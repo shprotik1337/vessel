@@ -689,6 +689,8 @@ mod tests {
             drm: false,
             isrc: None,
             origin: crate::model::TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
         };
 
         println!("[Server Test] Resolving track anmYryzI_9w via server relay: {}", server_url);

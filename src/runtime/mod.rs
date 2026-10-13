@@ -186,7 +186,10 @@ impl Runtime {
                         actions.push(Action::AudioOutputChanged(Err(error.to_string())));
                     }
                 },
-                AppEffect::Play(track) => self.start_playback(*track, &mut actions),
+                AppEffect::Play(track) => self.start_playback_with_cache_flag(*track, true, &mut actions),
+                AppEffect::PlayWithoutCache(track) => {
+                    self.start_playback_with_cache_flag(*track, false, &mut actions)
+                }
                 AppEffect::Pause => {
                     if let Some(audio) = &self.audio {
                         audio.pause();
@@ -335,6 +338,7 @@ impl Runtime {
             let status = audio.status();
             if self.last_audio_status.as_ref() != Some(&status) {
                 actions.push(Action::AudioProgress {
+                    generation: self.playback_generation,
                     position_ms: status.position_ms,
                     buffered_ms: status.buffered_ms,
                     duration_ms: status.duration_ms,
@@ -560,6 +564,15 @@ impl Runtime {
     }
 
     fn start_playback(&mut self, track: crate::model::TrackRef, actions: &mut Vec<Action>) {
+        self.start_playback_with_cache_flag(track, true, actions);
+    }
+
+    fn start_playback_with_cache_flag(
+        &mut self,
+        track: crate::model::TrackRef,
+        allow_cache: bool,
+        actions: &mut Vec<Action>,
+    ) {
         self.record_current(false, true);
         self.cancel_playback();
 
@@ -568,7 +581,7 @@ impl Runtime {
         self.playback_session_counter = self.playback_session_counter.wrapping_add(1);
         let session = self.playback_session_id.clone();
         crate::dlog!(
-            "[Playback][{session}] requested {} track «{}» ({}), source={}",
+            "[Playback][{session}] requested {} track «{}» ({}), source={}, allow_cache={allow_cache}",
             track.provider.label(),
             track.title,
             track.id,
@@ -580,8 +593,10 @@ impl Runtime {
         // Deezer → YouTube Music → YouTube (каждый следующий только если
         // предыдущий не смог).
         if track.provider == crate::model::ProviderKind::Spotify {
-            // Мгновенный офлайн-старт из локального кэша, если трек уже скачан
-            if let Some(cached_source) = crate::provider::cache::cached_source(&track) {
+            // Мгновенный офлайн-старт из локального кэша, если трек уже скачан и кэш разрешён
+            if allow_cache
+                && let Some(cached_source) = crate::provider::cache::cached_source(&track)
+            {
                 crate::dlog!(
                     "[Playback][{session}] Spotify-трек «{}» уже в кэше — играем напрямую",
                     track.title
@@ -1468,6 +1483,8 @@ mod tests {
             drm: false,
             isrc: None,
             origin: crate::model::TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
         }
     }
 }

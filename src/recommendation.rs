@@ -540,6 +540,39 @@ fn get_recently_served_recs() -> HashSet<String> {
     HashSet::new()
 }
 
+static RECENT_SMART_SHUFFLE_KEYS: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+fn remember_smart_shuffle_keys(keys: &[String]) {
+    if let Ok(mut guard) = RECENT_SMART_SHUFFLE_KEYS.lock() {
+        let list = guard.get_or_insert_with(Vec::new);
+        for k in keys {
+            if !list.contains(k) {
+                list.push(k.clone());
+            }
+        }
+        if list.len() > 64 {
+            let overflow = list.len() - 64;
+            list.drain(0..overflow);
+        }
+    }
+}
+
+fn get_recently_smart_shuffle_keys() -> HashSet<String> {
+    if let Ok(guard) = RECENT_SMART_SHUFFLE_KEYS.lock() {
+        if let Some(list) = guard.as_ref() {
+            return list.iter().cloned().collect();
+        }
+    }
+    HashSet::new()
+}
+
+#[cfg(test)]
+pub fn clear_smart_shuffle_memory_for_tests() {
+    if let Ok(mut guard) = RECENT_SMART_SHUFFLE_KEYS.lock() {
+        *guard = None;
+    }
+}
+
 /// Чистая генерация рекомендаций для домашней страницы («Рекомендации», 20-30 треков).
 /// Использует двухуровневую архитектуру Candidate Pool:
 /// 1. В SQLite кэшируется богатый пул кандидатов (60-80 треков) на 2 часа;
@@ -923,6 +956,59 @@ pub async fn generate_autoplay_chunk(
     let seed_count = (size / 2).clamp(4, 12);
     let mut seed_tracks = context.extract_seed_tracks(seed_count);
     let mut seed_artists = context.extract_seed_artists(seed_count);
+
+    // Обогащение сидов при короткой очереди: используем историю и библиотеку пользователя
+    if seed_tracks.len() < seed_count || seed_artists.len() < seed_count {
+        let mut seen_seed_artists: HashSet<String> = seed_artists.iter().cloned().collect();
+        let mut seen_seed_keys: HashSet<String> = seed_tracks.iter().map(track_semantic_key).collect();
+
+        // 1. Недавняя история прослушивания (свежие предпочтения)
+        if let Ok(history) = storage.recent_history(30) {
+            let mut hist_candidates: Vec<TrackRef> = history.into_iter().map(|h| h.track).collect();
+            crate::app::shuffle_slice(&mut hist_candidates);
+            for t in hist_candidates {
+                let sk = track_semantic_key(&t);
+                let art = crate::wave::clean_artist_name(&t.display_artist());
+                if !seen_seed_keys.contains(&sk) && !art.is_empty() && seen_seed_artists.insert(art.clone()) {
+                    seen_seed_keys.insert(sk);
+                    if seed_tracks.len() < seed_count {
+                        seed_tracks.push(t);
+                    }
+                    if seed_artists.len() < seed_count {
+                        seed_artists.push(art);
+                    }
+                }
+                if seed_tracks.len() >= seed_count && seed_artists.len() >= seed_count {
+                    break;
+                }
+            }
+        }
+
+        // 2. Когорта любимых треков (библиотека)
+        if (seed_tracks.len() < seed_count || seed_artists.len() < seed_count)
+            && let Ok(mut lib) = storage.library_tracks()
+            && !lib.is_empty()
+        {
+            crate::app::shuffle_slice(&mut lib);
+            for t in lib {
+                let sk = track_semantic_key(&t);
+                let art = crate::wave::clean_artist_name(&t.display_artist());
+                if !seen_seed_keys.contains(&sk) && !art.is_empty() && seen_seed_artists.insert(art.clone()) {
+                    seen_seed_keys.insert(sk);
+                    if seed_tracks.len() < seed_count {
+                        seed_tracks.push(t);
+                    }
+                    if seed_artists.len() < seed_count {
+                        seed_artists.push(art);
+                    }
+                }
+                if seed_tracks.len() >= seed_count && seed_artists.len() >= seed_count {
+                    break;
+                }
+            }
+        }
+    }
+
     crate::app::shuffle_slice(&mut seed_tracks);
     crate::app::shuffle_slice(&mut seed_artists);
     let genre_vec = context.calculate_genre_vector();
@@ -943,13 +1029,13 @@ pub async fn generate_autoplay_chunk(
                 seed_tasks.push(async move {
                     let _permit = sem.acquire().await;
                     if seed_clone.provider == prov_kind {
-                        timeout(Duration::from_millis(1800), provider.related(&seed_clone, 8))
+                        timeout(Duration::from_millis(3500), provider.related(&seed_clone, 8))
                             .await
                             .ok()
                             .and_then(|r| r.ok())
                             .unwrap_or_default()
                     } else if let Some(artist) = artist_clone {
-                        timeout(Duration::from_millis(1800), provider.search(&artist, None))
+                        timeout(Duration::from_millis(3500), provider.search(&artist, None))
                             .await
                             .ok()
                             .and_then(|r| r.ok())
@@ -972,7 +1058,7 @@ pub async fn generate_autoplay_chunk(
                 let artist_clone = artist.clone();
                 artist_tasks.push(async move {
                     let _permit = sem.acquire().await;
-                    timeout(Duration::from_millis(1800), provider.search(&artist_clone, None))
+                    timeout(Duration::from_millis(3500), provider.search(&artist_clone, None))
                         .await
                         .ok()
                         .and_then(|r| r.ok())
@@ -997,7 +1083,7 @@ pub async fn generate_autoplay_chunk(
         }
     }
 
-    // 3. Скоринг и отбор с учетом ArtistDiversityGuard, Artist Exhaustion Penalty и Alien Penalty
+    // 3. Скоринг и отбор с учетом ArtistDiversityGuard, Cooldown, стохастического PRNG и Alien Penalty
     let last_played_artist = context
         .current_track
         .as_ref()
@@ -1006,6 +1092,13 @@ pub async fn generate_autoplay_chunk(
         .or_else(|| {
             context.recent_played.last().and_then(|t| t.artists.first()).map(|a| crate::wave::clean_artist_name(a))
         });
+
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let mut rng = (now_ms as u64).wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let recent_smart_keys = get_recently_smart_shuffle_keys();
 
     let diversity_guard = ArtistDiversityGuard::new(2);
     let mut scored_candidates: Vec<(TrackRef, f64)> = candidate_pool
@@ -1034,13 +1127,21 @@ pub async fn generate_autoplay_chunk(
                 }
             }
 
-            // Стохастический микро-джиттер для разнообразия между близкими по скору кандидатами
-            let tie_breaker = {
-                let bytes = sk.as_bytes();
-                let hash_val = bytes.iter().fold(0u64, |acc, &b| acc.wrapping_mul(31).wrapping_add(b as u64));
-                ((hash_val % 100) as f64) * 0.002
-            };
-            score += tie_breaker;
+            // Штраф Cooldown за недавний показ в сессии Smart Shuffle
+            if recent_smart_keys.contains(&sk) {
+                score -= 0.40;
+            }
+
+            // Альтернативный сигнал релевантности при пустых жанрах: соответствие артисту очереди
+            let candidate_artist = crate::wave::clean_artist_name(&track.display_artist());
+            if !candidate_artist.is_empty() && seed_artists.contains(&candidate_artist) {
+                score += 0.5;
+            }
+
+            // Контролируемый шум PRNG (-0.08..+0.08) для ротации кандидатов с близким скором
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let noise = (((rng >> 32) % 1000) as f64 / 1000.0 - 0.5) * 0.16;
+            score += noise;
 
             (track, score)
         })
@@ -1073,7 +1174,8 @@ pub async fn generate_autoplay_chunk(
         }
     }
     if selected_chunk.len() < size {
-        if let Ok(library) = storage.library_tracks() {
+        if let Ok(mut library) = storage.library_tracks() {
+            crate::app::shuffle_slice(&mut library);
             for mut track in library {
                 if !context.is_already_used(&track)
                     && diversity_guard.can_add(&track, &selected_chunk)
@@ -1090,6 +1192,10 @@ pub async fn generate_autoplay_chunk(
     }
 
     let balanced = balance_providers_organic(selected_chunk, size, &allowed_providers);
+    if !balanced.is_empty() {
+        let served_keys: Vec<String> = balanced.iter().map(track_semantic_key).collect();
+        remember_smart_shuffle_keys(&served_keys);
+    }
     Ok(balanced)
 }
 
@@ -1144,7 +1250,8 @@ pub async fn apply_smart_shuffle(
 
         // Fallback к библиотеке, если онлайн-провайдеры ничего не вернули
         if recommendations.is_empty() {
-            if let Ok(lib) = storage.library_tracks() {
+            if let Ok(mut lib) = storage.library_tracks() {
+                crate::app::shuffle_slice(&mut lib);
                 let mut seen_lib = HashSet::new();
                 for mut t in lib {
                     let sk = track_semantic_key(&t);
@@ -1167,6 +1274,9 @@ pub async fn apply_smart_shuffle(
         for r in &recommendations {
             injected_keys.insert(track_key(r));
         }
+
+        let remembered_keys: Vec<String> = recommendations.iter().map(track_semantic_key).collect();
+        remember_smart_shuffle_keys(&remembered_keys);
 
         let mut full_queue = current_queue[..=current_index].to_vec();
         full_queue.extend(recommendations);
@@ -1203,7 +1313,8 @@ pub async fn apply_smart_shuffle(
 
     // Fallback: если онлайн-рекомендации не вернулись, берем треки со схожим вайбом из фонотеки
     if recommendations.is_empty() {
-        if let Ok(lib) = storage.library_tracks() {
+        if let Ok(mut lib) = storage.library_tracks() {
+            crate::app::shuffle_slice(&mut lib);
             let mut seen_lib = HashSet::new();
             for mut t in lib {
                 let sk = track_semantic_key(&t);
@@ -1226,6 +1337,8 @@ pub async fn apply_smart_shuffle(
     }
 
     let shuffle_res = SmartShuffleInterleaver::interleave(&unplayed_shuffled, &recommendations, 3);
+    let remembered_keys: Vec<String> = recommendations.iter().map(track_semantic_key).collect();
+    remember_smart_shuffle_keys(&remembered_keys);
 
     let mut full_queue = Vec::with_capacity(current_index + 1 + shuffle_res.interleaved_queue.len());
     full_queue.extend(current_queue[..=current_index].iter().cloned());
@@ -1958,6 +2071,8 @@ mod tests {
             drm: false,
             isrc: None,
             origin: crate::model::TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
         }
     }
 
