@@ -254,7 +254,9 @@ impl AppConfig {
 
         // Всегда гарантируем наличие и актуальный адрес официального сервера
         if let Some(official) = self.vessel_servers.iter_mut().find(|s| s.id == OFFICIAL_SERVER_ID) {
-            official.url = OFFICIAL_SERVER_URL.to_string();
+            if official.url.trim().is_empty() || official.url.contains("sslip.io") || official.url.contains("chickenkiller.com") {
+                official.url = OFFICIAL_SERVER_URL.to_string();
+            }
             official.name = OFFICIAL_SERVER_NAME.to_string();
         } else {
             self.vessel_servers.push(VesselServerConfig {
