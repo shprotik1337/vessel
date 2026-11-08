@@ -267,10 +267,7 @@ impl AppConfig {
             .iter_mut()
             .find(|s| s.id == OFFICIAL_SERVER_ID)
         {
-            if official.url.trim().is_empty()
-                || official.url.contains("sslip.io")
-                || official.url.contains("chickenkiller.com")
-            {
+            if official.url != OFFICIAL_SERVER_URL {
                 official.url = OFFICIAL_SERVER_URL.to_string();
             }
             official.name = OFFICIAL_SERVER_NAME.to_string();
