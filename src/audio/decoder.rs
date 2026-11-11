@@ -1,4 +1,10 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
 use crossbeam_channel::Sender;
@@ -13,7 +19,9 @@ use symphonia::core::{
 
 use crate::model::PlaybackSource;
 
-use super::{convert::convert_audio, media::open_media, output::AudioChunk};
+use super::{
+    convert::convert_audio, media::open_media, output::AudioChunk, session::TrackStreamingSession,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn decode_source(
@@ -26,12 +34,13 @@ pub(super) fn decode_source(
     chunks: &Sender<AudioChunk>,
     buffered_samples: &AtomicU64,
     duration_ms: &AtomicU64,
+    session: Option<Arc<TrackStreamingSession>>,
 ) -> Result<()> {
     if current_generation.load(Ordering::Acquire) != generation {
         return Ok(());
     }
     crate::dlog!("[decode][gen{generation}] opening media (pos={position_ms})");
-    let media = open_media(&source, position_ms)?;
+    let media = open_media(&source, position_ms, session.as_deref())?;
     if current_generation.load(Ordering::Acquire) != generation {
         return Ok(());
     }
@@ -100,17 +109,36 @@ pub(super) fn decode_source(
         }
         let seconds = (position_ms / 1000) as i64;
         let nanos = ((position_ms % 1000) * 1_000_000) as u32;
-        let time = Time::try_new(seconds, nanos).context("позиция перемотки слишком большая")?;
-        format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time,
-                    track_id: Some(track.id),
-                },
-            )
-            .context("источник не поддерживает перемотку")?;
-        decoder.reset();
+        if let Some(time) = Time::try_new(seconds, nanos) {
+            // Двухуровневый seek:
+            // 1. Сначала пробуем точный покадровый Accurate seek.
+            // 2. Если у потока нет Xing/TOC таблицы (характерно для сетевых MP3) — мягкий фоллбек на Coarse (по битрейту).
+            let seek_res = format
+                .seek(
+                    SeekMode::Accurate,
+                    SeekTo::Time {
+                        time,
+                        track_id: Some(track.id),
+                    },
+                )
+                .or_else(|err| {
+                    crate::dlog!("[audio] accurate seek failed ({err:?}), fallback to coarse");
+                    format.seek(
+                        SeekMode::Coarse,
+                        SeekTo::Time {
+                            time,
+                            track_id: Some(track.id),
+                        },
+                    )
+                });
+            if seek_res.is_ok() {
+                decoder.reset();
+            } else {
+                crate::dlog!(
+                    "[audio] перемотка не поддержана форматом, продолжаем воспроизведение"
+                );
+            }
+        }
     } else if position_ms > 0 {
         crate::dlog!(
             "[audio] seek {}ms отклонён: источник не seekable, играю с начала",
@@ -169,24 +197,64 @@ pub(super) fn decode_source(
                 continue;
             }
         }
+        if current_generation.load(Ordering::Acquire) != generation {
+            break;
+        }
+        if let Some(ref sess) = session {
+            if sess.cancel_token.is_cancelled() {
+                break;
+            }
+        }
+
         let sample_count = samples.len() as u64;
-        buffered_samples.fetch_add(sample_count, Ordering::AcqRel);
         if chunk_count == 0 {
             crate::dlog!(
                 "[decode][gen{generation}] sending FIRST chunk ({} samples)",
                 sample_count
             );
         }
-        if chunks
-            .send(AudioChunk {
-                generation,
-                samples,
-                end: false,
-            })
-            .is_err()
-        {
+
+        let mut chunk_to_send = Some(AudioChunk {
+            generation,
+            samples,
+            end: false,
+        });
+
+        let mut sent = false;
+        while let Some(chunk) = chunk_to_send.take() {
+            if current_generation.load(Ordering::Acquire) != generation {
+                break;
+            }
+            if let Some(ref sess) = session {
+                if sess.cancel_token.is_cancelled() {
+                    break;
+                }
+            }
+
+            match chunks.send_timeout(chunk, Duration::from_millis(50)) {
+                Ok(()) => {
+                    sent = true;
+                    break;
+                }
+                Err(crossbeam_channel::SendTimeoutError::Timeout(unsent)) => {
+                    chunk_to_send = Some(unsent);
+                }
+                Err(crossbeam_channel::SendTimeoutError::Disconnected(_)) => {
+                    break;
+                }
+            }
+        }
+
+        if !sent {
             break;
         }
+
+        // Защита Task D: увеличиваем buffered_samples ТОЛЬКО после успешной отправки чанка
+        // и только если поколение остаётся актуальным
+        if current_generation.load(Ordering::Acquire) == generation {
+            buffered_samples.fetch_add(sample_count, Ordering::AcqRel);
+        }
+
         if chunk_count == 0 {
             crate::dlog!("[decode][gen{generation}] FIRST CHUNK SENT");
         }

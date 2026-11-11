@@ -17,7 +17,9 @@ use crate::model::PlaybackSource;
 
 use super::{
     decoder::decode_source,
+    media::is_hls,
     output::{AudioChunk, build_stream},
+    session::TrackStreamingSession,
     types::{AudioEvent, AudioStatus},
 };
 
@@ -26,6 +28,7 @@ const AUDIO_CHUNKS: usize = 128;
 pub struct AudioEngine {
     _stream: Stream,
     source: Arc<Mutex<Option<PlaybackSource>>>,
+    session: Arc<Mutex<Option<Arc<TrackStreamingSession>>>>,
     chunks: Sender<AudioChunk>,
     events: Receiver<AudioEvent>,
     event_tx: Sender<AudioEvent>,
@@ -90,6 +93,7 @@ impl AudioEngine {
         Ok(Self {
             _stream: stream,
             source: Arc::new(Mutex::new(None)),
+            session: Arc::new(Mutex::new(None)),
             chunks: chunk_tx,
             events: event_rx,
             event_tx,
@@ -134,6 +138,44 @@ impl AudioEngine {
 
     pub fn play(&self, source: PlaybackSource) {
         let initial_duration_ms = source.duration_ms.unwrap_or(0);
+
+        // 1. Управление сессией: для HTTP-источников создаём TrackStreamingSession
+        let maybe_session = if source.url.scheme() != "file" && !is_hls(&source) {
+            let next_id = self.generation.load(Ordering::Acquire) + 1;
+            match TrackStreamingSession::new(next_id, &source, self.event_tx.clone()) {
+                Ok(new_session) => {
+                    new_session.start();
+                    let arc_session = Arc::new(new_session);
+                    if let Ok(mut guard) = self.session.lock() {
+                        if let Some(old) = guard.take() {
+                            old.stop();
+                        }
+                        *guard = Some(arc_session.clone());
+                    }
+                    Some(arc_session)
+                }
+                Err(err) => {
+                    let _ = self.event_tx.send(AudioEvent::Failed(format!(
+                        "не удалось инициализировать сетевой поток: {err}"
+                    )));
+                    if let Ok(mut guard) = self.session.lock() {
+                        if let Some(old) = guard.take() {
+                            old.stop();
+                        }
+                    }
+                    None
+                }
+            }
+        } else {
+            // Для локальных файлов и HLS останавливаем сетевую сессию (если была)
+            if let Ok(mut guard) = self.session.lock() {
+                if let Some(old) = guard.take() {
+                    old.stop();
+                }
+            }
+            None
+        };
+
         if let Ok(mut current) = self.source.lock() {
             *current = Some(source.clone());
         }
@@ -141,7 +183,27 @@ impl AudioEngine {
         self.buffered_samples.store(0, Ordering::Release);
         self.duration_ms
             .store(initial_duration_ms, Ordering::Release);
-        self.start_decoder(source, 0);
+        self.start_decoder(source, 0, maybe_session);
+    }
+
+    /// Запуск воспроизведения с явной потоковой сессией (для интеграционного тестирования).
+    pub fn play_with_session(&self, source: PlaybackSource, session: Arc<TrackStreamingSession>) {
+        session.start();
+        if let Ok(mut guard) = self.session.lock() {
+            if let Some(old) = guard.take() {
+                old.stop();
+            }
+            *guard = Some(session.clone());
+        }
+        let initial_duration_ms = source.duration_ms.unwrap_or(0);
+        if let Ok(mut current) = self.source.lock() {
+            *current = Some(source.clone());
+        }
+        self.played_samples.store(0, Ordering::Release);
+        self.buffered_samples.store(0, Ordering::Release);
+        self.duration_ms
+            .store(initial_duration_ms, Ordering::Release);
+        self.start_decoder(source, 0, Some(session));
     }
 
     pub fn seek_to(&self, position_ms: u64) -> Result<()> {
@@ -151,7 +213,12 @@ impl AudioEngine {
             .map_err(|_| anyhow!("состояние аудио повреждено"))?
             .clone()
             .context("сейчас ничего не воспроизводится")?;
-        self.start_decoder(source, position_ms);
+
+        // КРИТИЧНО: При перемотке потоковая сессия, TrackStorage и StreamLoader
+        // НЕ пересоздаются и НЕ сбрасываются! Мы удерживаем существующую сессию.
+        let existing_session = self.session.lock().ok().and_then(|guard| guard.clone());
+
+        self.start_decoder(source, position_ms, existing_session);
         Ok(())
     }
 
@@ -179,6 +246,11 @@ impl AudioEngine {
     }
 
     pub fn reset(&self) {
+        if let Ok(mut guard) = self.session.lock() {
+            if let Some(old) = guard.take() {
+                old.stop();
+            }
+        }
         self.generation.fetch_add(1, Ordering::AcqRel);
         self.played_samples.store(0, Ordering::Release);
         self.buffered_samples.store(0, Ordering::Release);
@@ -216,7 +288,17 @@ impl AudioEngine {
         self.events.try_recv().ok()
     }
 
-    fn start_decoder(&self, source: PlaybackSource, position_ms: u64) {
+    /// Ссылка на текущую активную потоковую сессию (для инспекции и интеграционных проверок).
+    pub fn current_session(&self) -> Option<Arc<TrackStreamingSession>> {
+        self.session.lock().ok().and_then(|guard| guard.clone())
+    }
+
+    fn start_decoder(
+        &self,
+        source: PlaybackSource,
+        position_ms: u64,
+        session: Option<Arc<TrackStreamingSession>>,
+    ) {
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         self.played_samples.store(
             position_ms
@@ -248,6 +330,7 @@ impl AudioEngine {
                 &chunks,
                 &buffered_samples,
                 &duration_ms,
+                session,
             );
             if current_generation.load(Ordering::Acquire) != generation {
                 return;
@@ -255,11 +338,20 @@ impl AudioEngine {
             match result {
                 Ok(()) => {
                     // Последняя пустая посылка это конвойный с табличкой КОНЕЦ, не стреляем в пианиста))))
-                    let _ = chunks.send(AudioChunk {
-                        generation,
-                        samples: Vec::new(),
-                        end: true,
-                    });
+                    while current_generation.load(Ordering::Acquire) == generation {
+                        match chunks.send_timeout(
+                            AudioChunk {
+                                generation,
+                                samples: Vec::new(),
+                                end: true,
+                            },
+                            std::time::Duration::from_millis(50),
+                        ) {
+                            Ok(()) => break,
+                            Err(crossbeam_channel::SendTimeoutError::Timeout(_)) => continue,
+                            Err(crossbeam_channel::SendTimeoutError::Disconnected(_)) => break,
+                        }
+                    }
                 }
                 Err(error) => {
                     let err_msg = if is_file_source {

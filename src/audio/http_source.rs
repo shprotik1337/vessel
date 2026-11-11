@@ -1,6 +1,10 @@
 use std::{
     collections::BTreeMap,
     io::{self, Read, Seek, SeekFrom},
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     thread::{self, JoinHandle},
     time::Duration,
 };
@@ -25,22 +29,17 @@ struct ChunkData {
     range_supported: bool,
 }
 
-struct PrefetchTask {
-    start: u64,
-    handle: JoinHandle<io::Result<ChunkData>>,
-}
-
 pub(crate) struct HttpRangeSource {
     client: Client,
     url: String,
     headers: HeaderMap,
     position: u64,
-    length: Option<u64>,
-    range_supported: bool,
+    length: Arc<AtomicU64>,
+    range_supported: Arc<AtomicBool>,
     /// Умный кэш чанков в оперативной памяти (устраняет пролаги при перемотке и повторном прослушивании)
-    chunks: BTreeMap<u64, Vec<u8>>,
-    /// Фоновая упреждающая загрузка следующего чанка
-    prefetch: Option<PrefetchTask>,
+    chunks: Arc<RwLock<BTreeMap<u64, Vec<u8>>>>,
+    abort_preload: Arc<AtomicBool>,
+    _preload_worker: Option<JoinHandle<()>>,
 }
 
 impl HttpRangeSource {
@@ -62,102 +61,133 @@ impl HttpRangeSource {
             .danger_accept_invalid_certs(true)
             .build()?;
         let headers = normalize_headers(headers)?;
-        let mut source = Self {
+
+        // Загружаем первый чанк (0..512KB) синхронно для мгновенного старта декодера (<150ms)
+        let first_chunk = fetch_chunk_bytes(&client, url, &headers, prefer_range, 0)?;
+        let chunk_len = first_chunk.bytes.len();
+        let is_eof = chunk_len < HTTP_CHUNK_BYTES;
+        let total_len = first_chunk.length.unwrap_or(0);
+        let range_supported = first_chunk.range_supported;
+
+        let mut initial_chunks = BTreeMap::new();
+        initial_chunks.insert(0, first_chunk.bytes);
+
+        let chunks = Arc::new(RwLock::new(initial_chunks));
+        let length = Arc::new(AtomicU64::new(total_len));
+        let range_supported_arc = Arc::new(AtomicBool::new(range_supported));
+        let abort_preload = Arc::new(AtomicBool::new(false));
+
+        // Запускаем непрерывный фоновый загрузчик: скачивает все чанки подряд до конца трека в ОЗУ
+        let preload_worker = if !is_eof {
+            let bg_client = client.clone();
+            let bg_url = url.to_string();
+            let bg_headers = headers.clone();
+            let bg_chunks = Arc::clone(&chunks);
+            let bg_length = Arc::clone(&length);
+            let bg_range = Arc::clone(&range_supported_arc);
+            let bg_abort = Arc::clone(&abort_preload);
+
+            thread::Builder::new()
+                .name("vessel-http-preload".to_string())
+                .spawn(move || {
+                    let mut cursor = HTTP_CHUNK_BYTES as u64;
+                    while !bg_abort.load(Ordering::Acquire) {
+                        let total = bg_length.load(Ordering::Acquire);
+                        if total > 0 && cursor >= total {
+                            break; // Весь трек успешно в памяти
+                        }
+
+                        // Если чанк уже скачан (например, через ensure_chunk при перемотке)
+                        if bg_chunks.read().unwrap().contains_key(&cursor) {
+                            cursor += HTTP_CHUNK_BYTES as u64;
+                            continue;
+                        }
+
+                        let range_ok = bg_range.load(Ordering::Acquire);
+                        match fetch_chunk_bytes(&bg_client, &bg_url, &bg_headers, range_ok, cursor)
+                        {
+                            Ok(data) => {
+                                let clen = data.bytes.len();
+                                let eof = clen < HTTP_CHUNK_BYTES;
+                                if let Some(len) = data.length {
+                                    bg_length.store(len, Ordering::Release);
+                                }
+                                if data.range_supported {
+                                    bg_range.store(true, Ordering::Release);
+                                }
+                                bg_chunks.write().unwrap().insert(cursor, data.bytes);
+
+                                let cur_total = bg_length.load(Ordering::Acquire);
+                                if eof || (cur_total > 0 && cursor + clen as u64 >= cur_total) {
+                                    break; // Достигли конца файла
+                                }
+                                cursor += HTTP_CHUNK_BYTES as u64;
+                            }
+                            Err(err) => {
+                                crate::dlog!(
+                                    "[http-preload] фоновая загрузка остановлена на {cursor}: {err}"
+                                );
+                                break;
+                            }
+                        }
+                    }
+                })
+                .ok()
+        } else {
+            None
+        };
+
+        Ok(Self {
             client,
             url: url.to_string(),
             headers,
             position: 0,
-            length: None,
-            range_supported: prefer_range,
-            chunks: BTreeMap::new(),
-            prefetch: None,
-        };
-
-        // Загружаем первый чанк (0..512KB) синхронно для мгновенного старта декодера
-        let first_chunk = fetch_chunk_bytes(
-            &source.client,
-            &source.url,
-            &source.headers,
-            source.range_supported,
-            0,
-        )?;
-        source.apply_chunk(first_chunk);
-
-        // И сразу же запускаем опережающую загрузку следующего чанка в фоне!
-        source.maybe_start_prefetch(HTTP_CHUNK_BYTES as u64);
-
-        Ok(source)
+            length,
+            range_supported: range_supported_arc,
+            chunks,
+            abort_preload,
+            _preload_worker: preload_worker,
+        })
     }
 
     fn apply_chunk(&mut self, chunk_data: ChunkData) {
-        if self.length.is_none() && chunk_data.length.is_some() {
-            self.length = chunk_data.length;
+        if self.length.load(Ordering::Acquire) == 0 && chunk_data.length.is_some() {
+            self.length
+                .store(chunk_data.length.unwrap(), Ordering::Release);
         }
-        self.range_supported = chunk_data.range_supported;
-        self.chunks.insert(chunk_data.start, chunk_data.bytes);
-    }
-
-    fn maybe_start_prefetch(&mut self, next_start: u64) {
-        if self.length.is_some_and(|len| next_start >= len) {
-            return;
+        if chunk_data.range_supported {
+            self.range_supported.store(true, Ordering::Release);
         }
-        if self.chunks.contains_key(&next_start) {
-            return;
-        }
-        if self
-            .prefetch
-            .as_ref()
-            .is_some_and(|p| p.start == next_start)
-        {
-            return;
-        }
-        let client = self.client.clone();
-        let url = self.url.clone();
-        let headers = self.headers.clone();
-        let range_supported = self.range_supported;
-        let handle = thread::spawn(move || {
-            fetch_chunk_bytes(&client, &url, &headers, range_supported, next_start)
-        });
-        self.prefetch = Some(PrefetchTask {
-            start: next_start,
-            handle,
-        });
+        self.chunks
+            .write()
+            .unwrap()
+            .insert(chunk_data.start, chunk_data.bytes);
     }
 
     fn ensure_chunk(&mut self, target_start: u64) -> io::Result<()> {
-        if self.chunks.contains_key(&target_start) {
+        if self.chunks.read().unwrap().contains_key(&target_start) {
             return Ok(());
         }
-        // Если для этой позиции уже работал фоновый предзагрузчик — забираем результат
-        if let Some(task) = self.prefetch.take() {
-            if task.start == target_start {
-                match task.handle.join() {
-                    Ok(Ok(chunk_data)) => {
-                        self.apply_chunk(chunk_data);
-                        return Ok(());
-                    }
-                    Ok(Err(err)) => {
-                        crate::dlog!(
-                            "[http] предзагрузка {target_start} завершилась ошибкой: {err}"
-                        );
-                    }
-                    Err(_) => {
-                        crate::dlog!("[http] поток предзагрузки запаниковал на {target_start}");
-                    }
-                }
-            }
-        }
 
-        // Загружаем чанк синхронно с повторными попытками
+        // Если пользователь перемотал быстрее, чем фоновый поток успел дойти:
+        // Скачиваем этот конкретный чанк прямо сейчас (занимает ~150 мс)
+        let range_ok = self.range_supported.load(Ordering::Acquire);
         let chunk_data = fetch_chunk_bytes(
             &self.client,
             &self.url,
             &self.headers,
-            self.range_supported,
+            range_ok,
             target_start,
         )?;
+
         self.apply_chunk(chunk_data);
         Ok(())
+    }
+}
+
+impl Drop for HttpRangeSource {
+    fn drop(&mut self) {
+        self.abort_preload.store(true, Ordering::Release);
     }
 }
 
@@ -216,8 +246,9 @@ fn fetch_chunk_once(
             "сервер игнорирует HTTP Range",
         ));
     }
+    let has_content_range = dlina_iz_range(&resp_headers).is_some();
     let length = dlina_iz_range(&resp_headers).or_else(|| {
-        if start == 0 && !partial {
+        if start == 0 {
             resp_headers
                 .get(CONTENT_LENGTH)
                 .and_then(|value| value.to_str().ok())
@@ -226,6 +257,12 @@ fn fetch_chunk_once(
             None
         }
     });
+    let has_accept_ranges = resp_headers
+        .get(reqwest::header::ACCEPT_RANGES)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("bytes"));
+    let range_ok = partial || has_accept_ranges || has_content_range || range_supported;
+
     let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES);
     response
         .take(HTTP_CHUNK_BYTES as u64)
@@ -235,7 +272,7 @@ fn fetch_chunk_once(
         start,
         bytes: chunk,
         length,
-        range_supported: partial,
+        range_supported: range_ok,
     })
 }
 
@@ -290,31 +327,37 @@ fn fetch_without_range(
 
 impl Read for HttpRangeSource {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
-        if output.is_empty() || self.length.is_some_and(|length| self.position >= length) {
+        let total_len = self.length.load(Ordering::Acquire);
+        if output.is_empty() || (total_len > 0 && self.position >= total_len) {
             return Ok(0);
         }
 
         let chunk_start = (self.position / HTTP_CHUNK_BYTES as u64) * HTTP_CHUNK_BYTES as u64;
 
-        if !self.chunks.contains_key(&chunk_start) {
+        if !self.chunks.read().unwrap().contains_key(&chunk_start) {
             self.ensure_chunk(chunk_start)?;
         }
 
-        let Some(chunk) = self.chunks.get(&chunk_start) else {
+        let chunks_lock = self.chunks.read().unwrap();
+        let Some(chunk) = chunks_lock.get(&chunk_start) else {
             return Ok(0);
         };
 
         let offset = (self.position - chunk_start) as usize;
         if offset >= chunk.len() {
             // Текущий чанк прочитан до конца
-            if self.length.is_some_and(|len| self.position >= len) || chunk.len() < HTTP_CHUNK_BYTES
-            {
+            if (total_len > 0 && self.position >= total_len) || chunk.len() < HTTP_CHUNK_BYTES {
                 return Ok(0);
             }
+            drop(chunks_lock);
+
             // Переходим к следующему чанку
             let next_start = chunk_start + HTTP_CHUNK_BYTES as u64;
-            self.ensure_chunk(next_start)?;
-            let Some(next_chunk) = self.chunks.get(&next_start) else {
+            if !self.chunks.read().unwrap().contains_key(&next_start) {
+                self.ensure_chunk(next_start)?;
+            }
+            let chunks_lock = self.chunks.read().unwrap();
+            let Some(next_chunk) = chunks_lock.get(&next_start) else {
                 return Ok(0);
             };
             let offset = (self.position - next_start) as usize;
@@ -324,9 +367,6 @@ impl Read for HttpRangeSource {
             let count = output.len().min(next_chunk.len() - offset);
             output[..count].copy_from_slice(&next_chunk[offset..offset + count]);
             self.position += count as u64;
-
-            // Запускаем предзагрузку следующего за ним
-            self.maybe_start_prefetch(next_start + HTTP_CHUNK_BYTES as u64);
             return Ok(count);
         }
 
@@ -334,24 +374,24 @@ impl Read for HttpRangeSource {
         output[..count].copy_from_slice(&chunk[offset..offset + count]);
         self.position += count as u64;
 
-        // Предзагружаем следующий чанк заранее
-        let next_start = chunk_start + HTTP_CHUNK_BYTES as u64;
-        self.maybe_start_prefetch(next_start);
-
         Ok(count)
     }
 }
 
 impl Seek for HttpRangeSource {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        let total_len = self.length.load(Ordering::Acquire);
         let target = match from {
             SeekFrom::Start(position) => position as i128,
             SeekFrom::Current(offset) => self.position as i128 + offset as i128,
             SeekFrom::End(offset) => {
-                self.length
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "длина неизвестна"))?
-                    as i128
-                    + offset as i128
+                if total_len == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        "длина неизвестна",
+                    ));
+                }
+                total_len as i128 + offset as i128
             }
         };
         if target < 0 || target > u64::MAX as i128 {
@@ -361,8 +401,8 @@ impl Seek for HttpRangeSource {
             ));
         }
         let target = target as u64;
-        if !self.range_supported && target != self.position {
-            // Сервер сказал Range? НЕ ЗНАЮ ТАКОГО, сиди теперь без перемотки как честный арестант ✌️
+        let range_supported = self.range_supported.load(Ordering::Acquire);
+        if !range_supported && target != self.position {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "источник не поддерживает HTTP Range",
@@ -375,11 +415,12 @@ impl Seek for HttpRangeSource {
 
 impl MediaSource for HttpRangeSource {
     fn is_seekable(&self) -> bool {
-        self.range_supported
+        self.range_supported.load(Ordering::Acquire)
     }
 
     fn byte_len(&self) -> Option<u64> {
-        self.length
+        let l = self.length.load(Ordering::Acquire);
+        if l > 0 { Some(l) } else { None }
     }
 }
 

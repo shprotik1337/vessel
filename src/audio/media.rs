@@ -3,7 +3,7 @@ use symphonia::core::io::MediaSource;
 
 use crate::model::PlaybackSource;
 
-use super::{hls::HlsSource, http_source::HttpRangeSource};
+use super::{hls::HlsSource, http_source::HttpRangeSource, session::TrackStreamingSession};
 pub(super) struct OpenedMedia {
     pub(super) source: Box<dyn MediaSource>,
     pub(super) extension: Option<String>,
@@ -12,7 +12,11 @@ pub(super) struct OpenedMedia {
     pub(super) discard_ms: u64,
 }
 
-pub(super) fn open_media(source: &PlaybackSource, position_ms: u64) -> Result<OpenedMedia> {
+pub(super) fn open_media(
+    source: &PlaybackSource,
+    position_ms: u64,
+    session: Option<&TrackStreamingSession>,
+) -> Result<OpenedMedia> {
     if source.url.scheme() == "file" {
         let path = source
             .url
@@ -41,6 +45,17 @@ pub(super) fn open_media(source: &PlaybackSource, position_ms: u64) -> Result<Op
             mime_type: None,
             seek_in_format: false,
             discard_ms,
+        });
+    }
+
+    if let Some(session) = session {
+        let adapter = session.next_decoder_adapter();
+        return Ok(OpenedMedia {
+            source: Box::new(adapter),
+            extension: extension_from_url(source),
+            mime_type: source.mime_type.clone(),
+            seek_in_format: position_ms > 0,
+            discard_ms: 0,
         });
     }
 
