@@ -108,7 +108,7 @@ pub fn normalize_title(raw: &str) -> String {
         })
         .collect();
     let mut s = s.to_lowercase();
-    // убираем содержимое скобок с типовыми маркерами
+    // убираем содержимое скобок с типовыми мета-маркерами (без стирания версий вроде live/instrumental)
     for marker in [
         "official",
         "audio",
@@ -119,10 +119,8 @@ pub fn normalize_title(raw: &str) -> String {
         "ft",
         "featuring",
         "with",
-        "live",
         "prod",
         "deluxe",
-        "instrumental",
     ] {
         // (…marker…) и […]marker…]
         strip_parenthesized(&mut s, marker);
@@ -277,4 +275,131 @@ pub(crate) fn artist_alias_keys(norm: &str) -> Vec<String> {
         "skryptonite" => vec!["skryptonite".into(), "skriptonit".into()],
         other => vec![other.to_string()],
     }
+}
+
+/// Разбивает строку артистов на отдельные имена: учитывает запятую,
+/// « & » (YTM EN) и « и » (YTM RU).
+pub(crate) fn split_artist_names(raw: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    for comma_part in raw.split(',') {
+        let mut current = comma_part.trim().to_string();
+        for sep in [" & ", " и ", " + ", " × "] {
+            current = current.replace(sep, "\n");
+        }
+        for sub in current.lines() {
+            let norm = normalize_title(sub);
+            if !norm.is_empty() && !is_unknown_artist(&norm) {
+                parts.push(norm);
+            }
+        }
+    }
+    parts
+}
+
+/// Извлекает канонические теги модифицированных версий трека
+/// (ремиксы, slowed, sped up, bass boosted, cover, instrumental и т.п.).
+/// Используется для защиты от подмены оригинала фанатским ремиксом.
+pub(crate) fn version_modifiers(raw: &str) -> Vec<&'static str> {
+    let lower = raw
+        .chars()
+        .map(|c| match c {
+            'ё' | 'Ё' => 'е',
+            other => other,
+        })
+        .collect::<String>()
+        .to_lowercase();
+
+    let mut bracketed = String::new();
+    let mut depth = 0usize;
+    for ch in lower.chars() {
+        match ch {
+            '(' | '[' | '{' => {
+                depth += 1;
+                bracketed.push(' ');
+            }
+            ')' | ']' | '}' => {
+                if depth > 0 {
+                    depth -= 1;
+                }
+                bracketed.push(' ');
+            }
+            c if depth > 0 => bracketed.push(c),
+            _ => {}
+        }
+    }
+
+    let flat: String = lower
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    let tokens: Vec<&str> = flat.split_whitespace().collect();
+    let joined = format!(" {} ", tokens.join(" "));
+
+    let bracket_flat: String = bracketed
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    let bracket_tokens: Vec<&str> = bracket_flat.split_whitespace().collect();
+
+    let mut mods: Vec<&'static str> = Vec::new();
+    let mut push_mod = |m: &'static str| {
+        if !mods.contains(&m) {
+            mods.push(m);
+        }
+    };
+
+    if tokens
+        .iter()
+        .any(|t| matches!(*t, "remix" | "rmx" | "rework" | "bootleg" | "mashup" | "flip"))
+    {
+        push_mod("remix");
+    }
+    if tokens
+        .iter()
+        .any(|t| matches!(*t, "slowed" | "reverb" | "reverbed" | "chopped" | "screwed"))
+    {
+        push_mod("slowed");
+    }
+    if joined.contains(" sped up ")
+        || joined.contains(" speed up ")
+        || tokens.iter().any(|t| matches!(*t, "nightcore" | "pitched"))
+    {
+        push_mod("sped_up");
+    }
+    if joined.contains(" bass boosted ")
+        || joined.contains(" bass boost ")
+        || tokens.iter().any(|t| *t == "bassboosted")
+    {
+        push_mod("bass_boosted");
+    }
+    if tokens.iter().any(|t| *t == "8d") {
+        push_mod("8d");
+    }
+    if tokens
+        .iter()
+        .any(|t| matches!(*t, "instrumental" | "karaoke"))
+        || joined.contains(" type beat ")
+    {
+        push_mod("instrumental");
+    }
+    if tokens.iter().any(|t| *t == "acapella") || joined.contains(" a capella ") {
+        push_mod("acapella");
+    }
+    if tokens.iter().any(|t| *t == "cover") {
+        push_mod("cover");
+    }
+    if tokens.iter().any(|t| *t == "acoustic") {
+        push_mod("acoustic");
+    }
+    if bracket_tokens.iter().any(|t| *t == "live")
+        || joined.contains(" live at ")
+        || joined.contains(" live session ")
+        || joined.contains(" live version ")
+    {
+        push_mod("live");
+    }
+    if joined.contains(" full ep ") || joined.contains(" full album ") {
+        push_mod("full_release");
+    }
+    mods
 }

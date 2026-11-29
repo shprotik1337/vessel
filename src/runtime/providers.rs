@@ -263,7 +263,12 @@ fn apply_provider_routing(
             continue;
         }
         let server_url = if server_id == crate::config::OFFICIAL_SERVER_ID {
-            crate::config::active_official_server_url()
+            let active = crate::config::active_official_server_url();
+            if !active.is_empty() {
+                active
+            } else {
+                &server.url
+            }
         } else {
             &server.url
         };
@@ -276,7 +281,12 @@ fn apply_provider_routing(
                     server_url
                 );
                 let preferred = if kind == ProviderKind::Spotify {
-                    Some("auto".to_string())
+                    let source = config
+                        .spotify_playback_source
+                        .as_deref()
+                        .and_then(crate::runtime::playback_resolver::PlaybackSourceKind::from_str)
+                        .unwrap_or(crate::runtime::playback_resolver::PlaybackSourceKind::Auto);
+                    Some(source.as_str().to_string())
                 } else {
                     None
                 };
@@ -287,13 +297,17 @@ fn apply_provider_routing(
         }
     }
 
-    // Автоматическое подключение проверенных гостевых аккаунтов Deezer и SoundCloud с официального Vessel Server,
-    // если у пользователя нет личных credentials Deezer/SoundCloud.
+    // Автоматическое подключение проверенных гостевых аккаунтов Deezer, SoundCloud и Yandex Music с официального Vessel Server,
+    // если у пользователя нет личных credentials соответствующего сервиса.
     if guest_providers.is_empty() {
         return;
     }
 
-    for kind in [ProviderKind::Deezer, ProviderKind::SoundCloud] {
+    for kind in [
+        ProviderKind::Deezer,
+        ProviderKind::SoundCloud,
+        ProviderKind::YandexMusic,
+    ] {
         let segment = crate::protocol::kind_segment(kind);
         if !guest_providers.iter().any(|g| g == segment) {
             continue;
@@ -321,6 +335,11 @@ fn apply_provider_routing(
                         .flatten()
                         .is_some_and(|s| !s.trim().is_empty())
             }
+            ProviderKind::YandexMusic => secrets
+                .get(SecretKey::YandexToken)
+                .ok()
+                .flatten()
+                .is_some_and(|s| !s.trim().is_empty()),
             _ => true,
         };
         if has_personal {
@@ -333,7 +352,7 @@ fn apply_provider_routing(
             .find(|s| s.id == crate::config::OFFICIAL_SERVER_ID)
             .filter(|s| !s.url.trim().is_empty())
             .map(|s| s.url.as_str())
-            .unwrap_or(crate::config::OFFICIAL_SERVER_URL);
+            .unwrap_or_else(|| crate::config::active_official_server_url());
         let token = secrets
             .get_named(&format!("vessel-server:{}", crate::config::OFFICIAL_SERVER_ID))
             .ok()

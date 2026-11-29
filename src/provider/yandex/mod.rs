@@ -37,6 +37,7 @@ use search::{search_collections, search_tracks};
 use album::import_album;
 use artist::{artist_all_tracks, artist_profile};
 
+pub use client::extract_oauth_token;
 pub use mapping::normalizovat_track;
 pub use playlist_url::{YandexPlaylistRef, parse_playlist_url};
 
@@ -100,18 +101,28 @@ impl MusicProvider for YandexProvider {
         personal_wave(&self.client, limit).await
     }
 
+    async fn liked_tracks(&self, profile_url: Option<&str>) -> Result<Vec<TrackRef>> {
+        user::liked_tracks(&self.client, profile_url).await
+    }
+
     async fn playback_source(&self, track: &TrackRef) -> Result<PlaybackSource> {
         poluchit_istochnik(&self.client, track).await
     }
 }
 
 impl YandexProvider {
-    /// Проверяет, что OAuth-токен валиден: делает реальный поисковый
-    /// запрос тем же кодом, которым идёт обычный поиск.
+    /// Проверяет, что OAuth-токен валиден: запрашивает статус аккаунта
+    /// и наличие авторизованного UID.
     pub async fn probe(&self) -> Result<()> {
-        search_tracks(&self.client, "vessel probe", None)
+        let status = self
+            .client
+            .get_account_status()
             .await
-            .map(|_| ())
+            .map_err(|e| anyhow::anyhow!("Yandex Music отклонил токен: {e}"))?;
+        if status.account.uid.is_none() {
+            anyhow::bail!("Yandex Music не подтвердил аккаунт по этому токену");
+        }
+        Ok(())
     }
 }
 

@@ -13,6 +13,31 @@ use vessel_core::{
 use super::common::{lock, now_ms, CoreState};
 use crate::GuiCore;
 
+/// Синхронизирует состояние гостевых провайдеров сервера и включает их в конфиге ядра.
+fn apply_guest_providers(core: &mut GuiCore, guest_provs: Vec<String>, preserve_personal_creds: bool) {
+    let has_guest_dz = guest_provs.iter().any(|g| g == "deezer");
+    let has_guest_sc = guest_provs.iter().any(|g| g == "soundcloud");
+    let has_guest_ym = guest_provs.iter().any(|g| g == "yandex_music");
+    if preserve_personal_creds {
+        let creds = core.runtime.credential_state().unwrap_or_default();
+        core.app.spotify_enabled = creds.spotify;
+        core.app.yandex_enabled = creds.yandex || has_guest_ym;
+        core.app.deezer_enabled = creds.deezer || has_guest_dz;
+        core.app.soundcloud_enabled = creds.soundcloud || has_guest_sc;
+    } else {
+        core.app.yandex_enabled = has_guest_ym;
+        core.app.deezer_enabled = has_guest_dz;
+        core.app.soundcloud_enabled = has_guest_sc;
+    }
+    core.config.yandex_enabled = core.app.yandex_enabled;
+    core.config.deezer_enabled = core.app.deezer_enabled;
+    core.config.soundcloud_enabled = core.app.soundcloud_enabled;
+    let cfg = core.config.clone();
+    core.runtime.sync_config(&cfg);
+    core.runtime.set_guest_providers(guest_provs);
+    core.app.config_dirty = true;
+}
+
 /// Полностью очищает локальные пользовательские данные в памяти и SQLite
 /// при выходе из аккаунта или переключении на другой аккаунт.
 fn clear_session_data(core: &mut GuiCore) {
@@ -70,15 +95,53 @@ fn enrich_playlist_metadata(
     }
 }
 
+fn resolve_official_credentials_sync(preferred_url: Option<&str>) -> (String, String) {
+    let mut url = preferred_url
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| vessel_core::config::active_official_server_url().to_string());
+    let mut token = OFFICIAL_SERVER_TOKEN.to_string();
+
+    if url.is_empty() || token.trim().is_empty() {
+        if let Ok(paths) = vessel_core::config::AppPaths::discover() {
+            if url.is_empty() {
+                if let Ok(cfg) = vessel_core::config::AppConfig::load(&paths) {
+                    if let Some(server) = cfg
+                        .vessel_servers
+                        .iter()
+                        .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
+                    {
+                        if !server.url.trim().is_empty() {
+                            url = server.url.trim().to_string();
+                        }
+                    }
+                }
+            }
+            if token.trim().is_empty() {
+                let secrets = vessel_core::secrets::SecretStore::new(paths.secrets_file);
+                let key = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
+                if let Ok(Some(saved)) = secrets.get_named(&key) {
+                    if !saved.trim().is_empty() {
+                        token = saved;
+                    }
+                }
+            }
+        }
+    }
+    (url, token)
+}
+
 pub async fn official_client_async() -> Result<ServerClient, String> {
-    let url = vessel_core::config::resolve_best_official_server_url().await;
-    ServerClient::new(url, OFFICIAL_SERVER_TOKEN)
+    let best = vessel_core::config::resolve_best_official_server_url().await;
+    let (url, token) = resolve_official_credentials_sync(Some(best));
+    ServerClient::new(&url, &token)
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 
 pub fn official_client() -> Result<ServerClient, String> {
-    let url = vessel_core::config::active_official_server_url();
-    ServerClient::new(url, OFFICIAL_SERVER_TOKEN)
+    let (url, token) = resolve_official_credentials_sync(None);
+    ServerClient::new(&url, &token)
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 
@@ -133,17 +196,7 @@ pub async fn auth_register(
         .unwrap_or_default();
     if !guest_provs.is_empty() {
         let mut core = lock(&core);
-        let creds = core.runtime.credential_state().unwrap_or_default();
-        let has_guest_dz = guest_provs.iter().any(|g| g == "deezer");
-        let has_guest_sc = guest_provs.iter().any(|g| g == "soundcloud");
-        core.app.deezer_enabled = creds.deezer || has_guest_dz;
-        core.app.soundcloud_enabled = creds.soundcloud || has_guest_sc;
-        core.config.deezer_enabled = core.app.deezer_enabled;
-        core.config.soundcloud_enabled = core.app.soundcloud_enabled;
-        let cfg = core.config.clone();
-        core.runtime.sync_config(&cfg);
-        core.runtime.set_guest_providers(guest_provs);
-        core.app.config_dirty = true;
+        apply_guest_providers(&mut core, guest_provs, true);
     }
 
     Ok(AuthResult {
@@ -254,19 +307,7 @@ pub async fn auth_login(core: CoreState<'_>, req: LoginRequest) -> Result<AuthRe
         .unwrap_or_default();
     {
         let mut core = lock(&core);
-        let creds = core.runtime.credential_state().unwrap_or_default();
-        let has_guest_dz = guest_provs.iter().any(|g| g == "deezer");
-        let has_guest_sc = guest_provs.iter().any(|g| g == "soundcloud");
-        core.app.spotify_enabled = creds.spotify;
-        core.app.yandex_enabled = creds.yandex;
-        core.app.deezer_enabled = creds.deezer || has_guest_dz;
-        core.app.soundcloud_enabled = creds.soundcloud || has_guest_sc;
-        core.config.deezer_enabled = core.app.deezer_enabled;
-        core.config.soundcloud_enabled = core.app.soundcloud_enabled;
-        let cfg = core.config.clone();
-        core.runtime.sync_config(&cfg);
-        core.runtime.set_guest_providers(guest_provs);
-        core.app.config_dirty = true;
+        apply_guest_providers(&mut core, guest_provs, true);
     }
 
     Ok(AuthResult {
@@ -317,20 +358,11 @@ pub async fn auth_logout(core: CoreState<'_>) -> Result<(), String> {
         core.app.config_dirty = true;
     }
 
-    // Сохраняем и обновляем публичные гостевые провайдеры (Deezer, SoundCloud)
+    // Сохраняем и обновляем публичные гостевые провайдеры (Deezer, SoundCloud, Yandex Music)
     if let Ok(client) = official_client() {
         if let Ok(info) = client.info().await {
             let mut core = lock(&core);
-            let has_guest_dz = info.guest_providers.iter().any(|g| g == "deezer");
-            let has_guest_sc = info.guest_providers.iter().any(|g| g == "soundcloud");
-            core.app.deezer_enabled = has_guest_dz;
-            core.app.soundcloud_enabled = has_guest_sc;
-            core.config.deezer_enabled = core.app.deezer_enabled;
-            core.config.soundcloud_enabled = core.app.soundcloud_enabled;
-            let cfg = core.config.clone();
-            core.runtime.sync_config(&cfg);
-            core.runtime.set_guest_providers(info.guest_providers);
-            core.app.config_dirty = true;
+            apply_guest_providers(&mut core, info.guest_providers, false);
         }
     }
 
@@ -360,16 +392,7 @@ pub async fn auth_continue_guest(core: CoreState<'_>) -> Result<(), String> {
     if let Ok(client) = official_client() {
         if let Ok(info) = client.info().await {
             let mut core = lock(&core);
-            let has_guest_dz = info.guest_providers.iter().any(|g| g == "deezer");
-            let has_guest_sc = info.guest_providers.iter().any(|g| g == "soundcloud");
-            core.app.deezer_enabled = has_guest_dz;
-            core.app.soundcloud_enabled = has_guest_sc;
-            core.config.deezer_enabled = core.app.deezer_enabled;
-            core.config.soundcloud_enabled = core.app.soundcloud_enabled;
-            let cfg = core.config.clone();
-            core.runtime.sync_config(&cfg);
-            core.runtime.set_guest_providers(info.guest_providers);
-            core.app.config_dirty = true;
+            apply_guest_providers(&mut core, info.guest_providers, false);
         }
     }
 

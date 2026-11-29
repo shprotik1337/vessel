@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../../../store";
 import { PlatformIcon } from "../../../components/PlatformIcon";
 import {
@@ -18,6 +18,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
 
   const [tokenInputs, setTokenInputs] = useState<Record<string, string>>({});
   const [savingService, setSavingService] = useState<string | null>(null);
+  const [authPollingService, setAuthPollingService] = useState<BrowserLoginKind | null>(null);
 
   const serviceKey = activeTab.replace("service_", "");
   const meta = SERVICE_META[serviceKey] || {
@@ -29,13 +30,33 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
   const providerStatus = state?.providers.find((p) => p.kind === serviceKey);
   const isYt = serviceKey === "youtube_music";
   const isSpotify = serviceKey === "spotify";
+  const isYandex = serviceKey === "yandex";
   const isGuest = Boolean(providerStatus?.guest);
   const hasCredentials = Boolean(providerStatus?.has_credentials);
   const hasBrowserLogin = serviceKey in BROWSER_LOGIN;
 
+  useEffect(() => {
+    if (!authPollingService) return;
+    const svc = authPollingService;
+    const timer = window.setInterval(async () => {
+      try {
+        const stillOpen = await BROWSER_LOGIN[svc].open();
+        if (!stillOpen) {
+          setAuthPollingService(null);
+          await refresh();
+        }
+      } catch {
+        setAuthPollingService(null);
+      }
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [authPollingService, refresh]);
+
   const displayName =
     serviceKey === "youtube_music"
       ? "YouTube"
+      : isYandex
+      ? "Yandex Music"
       : providerStatus?.label || serviceKey;
 
   const statusTitle = hasCredentials
@@ -52,6 +73,14 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     ? (lang === "ru"
         ? "Работает без входа. Вход нужен только для переноса лайков."
         : "Works without signing in. Sign-in is only needed to transfer liked tracks.")
+    : isYandex && isGuest
+    ? (lang === "ru"
+        ? "Доступен гостевой режим. Поиск, прослушивание и импорт плейлистов (включая «Мне нравится» по ссылке) работают без входа."
+        : "Guest access active. Search, playback and playlist import (including liked playlist links) work without signing in.")
+    : isYandex
+    ? (lang === "ru"
+        ? "Войдите в свой аккаунт Яндекса или используйте гостевой режим через сервер."
+        : "Sign in to your Yandex account or use server guest access.")
     : isGuest
     ? (lang === "ru"
         ? `Доступен гостевой режим. Вход в ${displayName} нужен только для переноса лайков.`
@@ -116,6 +145,10 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
             ? (lang === "ru"
                 ? "Подключение аккаунта YouTube нужно только для переноса лайков — поиск, воспроизведение и плейлисты работают без входа."
                 : "YouTube sign-in is only needed to transfer liked tracks — search, playback and playlists work without signing in.")
+            : isYandex
+            ? (lang === "ru"
+                ? "Поиск, прослушивание и импорт плейлистов и альбомов из Yandex Music (лайки можно импортировать по ссылке на плейлист)."
+                : "Search, playback and playlist/album import from Yandex Music (liked tracks can be imported via playlist URL).")
             : (lang === "ru"
                 ? `Подключение аккаунта ${displayName} нужно только для переноса лайков — плейлисты работают без входа.`
                 : `Connecting your ${displayName} account is only needed to transfer liked tracks — playlists work without signing in.`)}
@@ -166,13 +199,16 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
               className="sett-btn-primary"
               onClick={async () => {
                 try {
-                  await BROWSER_LOGIN[serviceKey as BrowserLoginKind].login();
+                  const kind = serviceKey as BrowserLoginKind;
+                  await BROWSER_LOGIN[kind].login();
+                  setAuthPollingService(kind);
                   showToast(
                     lang === "ru"
                       ? "Окно авторизации открыто. Выполните вход в браузере."
                       : "Login window opened. Sign in via browser.",
                   );
                 } catch (e) {
+                  setAuthPollingService(null);
                   showToast(String(e), true);
                 }
               }}

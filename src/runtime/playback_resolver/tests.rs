@@ -465,3 +465,138 @@ fn exact_title_artist_allows_album_single_cut_difference() {
         .expect("должен матчиться, так как название и артист совпадают точно");
     assert!(m.confidence >= MIN_CONFIDENCE);
 }
+
+#[test]
+fn rejects_unrequested_remixes_slowed_sped_up_and_mashups_for_castles() {
+    let mut spotify = track(ProviderKind::Spotify, "sp_castles", "castles", "Lil Peep", 144_000);
+    spotify.artists = vec!["Lil Peep".into(), "Lil Tracy".into()];
+
+    let slowed = track(
+        ProviderKind::YouTubeMusic,
+        "yt_slowed",
+        "Lil Peep x Lil Tracy - Castles ( Slowed to perfection )",
+        "Len Tao",
+        325_000,
+    );
+    let slowed_reverb = track(
+        ProviderKind::YouTubeMusic,
+        "yt_reverb",
+        "lil peep & lil tracy - castles ( slowed + reverb )",
+        "rafway",
+        175_000,
+    );
+    let remix = track(
+        ProviderKind::YouTubeMusic,
+        "yt_remix",
+        "castles (DJ Test Remix)",
+        "Lil Peep & Lil Tracy",
+        150_000,
+    );
+    let mashup = track(
+        ProviderKind::YouTubeMusic,
+        "yt_mashup",
+        "Lil Peep x Crystal Castles - Angeldust",
+        "socialaddicted",
+        121_000,
+    );
+    let full_ep = track(
+        ProviderKind::YouTubeMusic,
+        "yt_ep",
+        "LiL PEEP x Lil Tracy – Castles 2 [FULL EP]",
+        "COLD & VOID",
+        144_000,
+    );
+    let real = track(
+        ProviderKind::YouTubeMusic,
+        "yt_real",
+        "castles",
+        "Lil Peep & Lil Tracy",
+        145_000,
+    );
+
+    assert!(best_candidates_video(&spotify, &[slowed.clone(), slowed_reverb.clone(), remix.clone(), mashup.clone(), full_ep.clone()]).is_empty());
+    let ranked = best_candidates(
+        &spotify,
+        &[slowed, slowed_reverb, remix, mashup, full_ep, real],
+        ProviderKind::YouTubeMusic,
+    );
+    assert_eq!(ranked.len(), 1);
+    assert_eq!(ranked[0].track.id, "yt_real");
+}
+
+#[test]
+fn rejects_wrong_tracks_and_sped_up_for_cobain() {
+    let mut spotify = track(ProviderKind::Spotify, "sp_cobain", "cobain", "Lil Peep,Lil Tracy", 150_000);
+    spotify.artists = vec!["Lil Peep,Lil Tracy".into()];
+
+    let sped_up = track(
+        ProviderKind::YouTubeMusic,
+        "yt_sped",
+        "Cobain - Lil Peep & Lil Tracy - Sped up",
+        "Lovesick",
+        124_000,
+    );
+    let bass = track(
+        ProviderKind::YouTubeMusic,
+        "yt_bass",
+        "LiL PEEP - cobain w/ lil tracy(BASS BOOSTED)",
+        "Underground Bass Booster",
+        150_000,
+    );
+    let other_song = track(
+        ProviderKind::YouTubeMusic,
+        "yt_kurt",
+        "Kurt Cobain (feat. Bryce)",
+        "Lil Peep",
+        134_000,
+    );
+    let cocaine = track(
+        ProviderKind::YouTubeMusic,
+        "yt_coc",
+        "giving girls cocaine",
+        "Lil Peep и Lil Tracy",
+        156_000,
+    );
+    let wrong_artist = track(
+        ProviderKind::YouTubeMusic,
+        "yt_honestav",
+        "Cobain",
+        "honestav",
+        206_000,
+    );
+    let real = track(
+        ProviderKind::YouTubeMusic,
+        "yt_cobain_real",
+        "cobain (feat. Lil Tracy)",
+        "Lil Peep",
+        151_000,
+    );
+
+    assert!(best_candidates_video(&spotify, &[sped_up.clone(), bass.clone(), other_song.clone(), cocaine.clone(), wrong_artist.clone()]).is_empty());
+    let ranked = best_candidates(
+        &spotify,
+        &[sped_up, bass, other_song, cocaine, wrong_artist, real],
+        ProviderKind::YouTubeMusic,
+    );
+    assert_eq!(ranked.len(), 1);
+    assert_eq!(ranked[0].track.id, "yt_cobain_real");
+}
+
+#[test]
+fn ytm_collect_songs_parses_flex_column_duration_and_ru_artists() {
+    let json = serde_json::json!({
+        "contents": {
+            "musicResponsiveListItemRenderer": {
+                "playlistItemData": { "videoId": "RvWRmx6e4Vc" },
+                "flexColumns": [
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "cobain (feat. Lil Tracy)" }] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Lil Peep • HELLBOY • 2:31" }] } } }
+                ]
+            }
+        }
+    });
+    let tracks = crate::provider::youtube::search::collect_songs(&json);
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].duration_ms, Some(151_000));
+    assert_eq!(tracks[0].artists, vec!["Lil Peep"]);
+}

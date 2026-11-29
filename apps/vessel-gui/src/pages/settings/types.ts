@@ -41,7 +41,7 @@ export const SERVICE_META: Record<string, { key: string; hint: string; bg: strin
   },
   yandex: {
     key: "yandex",
-    hint: "OAuth-токен Яндекс Музыки. Хранится только локально.",
+    hint: "Войдите через Яндекс OAuth или вставьте токен / ссылку редиректа. Требуется подписка Плюс.",
     bg: "#FFCC00",
     brandColor: "#FFCC00",
   },
@@ -53,7 +53,7 @@ export const SERVICE_META: Record<string, { key: string; hint: string; bg: strin
   },
 };
 
-export type BrowserLoginKind = "spotify" | "soundcloud" | "deezer";
+export type BrowserLoginKind = "spotify" | "soundcloud" | "deezer" | "yandex";
 
 export const BROWSER_LOGIN: Record<
   BrowserLoginKind,
@@ -74,13 +74,17 @@ export const BROWSER_LOGIN: Record<
     open: api.deezerLoginWindowOpen,
     cancel: api.deezerAuthCancel,
   },
+  yandex: {
+    login: api.yandexBrowserLogin,
+    open: api.yandexLoginWindowOpen,
+    cancel: api.yandexAuthCancel,
+  },
 };
 
 export const UNIFIED_PLATFORMS = [
   { key: "youtube_music", label: "YouTube Music", color: "#FF0000" },
   { key: "soundcloud", label: "SoundCloud", color: "#FF5500" },
-  // Временно скрыто из выбора до доработки провайдера:
-  // { key: "yandex", label: "Yandex Music", color: "#FFCC00" },
+  { key: "yandex", label: "Yandex Music", color: "#FFCC00" },
   { key: "deezer", label: "Deezer", color: "#A238FF" },
 ];
 
@@ -158,14 +162,13 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     labelEn: "Deezer",
     keywords: ["deezer", "дизер", "arl", "cookie", "вход", "браузер"],
   },
-  // Временно скрыто из интеграций до доработки провайдера:
-  // {
-  //   id: "service_yandex",
-  //   group: "integrations",
-  //   labelRu: "Yandex Music",
-  //   labelEn: "Yandex Music",
-  //   keywords: ["yandex", "яндекс", "яндекс музыка", "токен", "oauth"],
-  // },
+  {
+    id: "service_yandex",
+    group: "integrations",
+    labelRu: "Yandex Music",
+    labelEn: "Yandex Music",
+    keywords: ["yandex", "яндекс", "яндекс музыка", "токен", "oauth"],
+  },
   {
     id: "service_spotify",
     group: "integrations",

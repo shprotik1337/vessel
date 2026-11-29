@@ -324,8 +324,8 @@ fn send_playback_activity(
             "https://cdn.rcd.gg/PreMiD/websites/D/Deezer/assets/logo.png",
         ),
         ProviderKind::YandexMusic => (
-            "Яндекс Музыка",
-            "https://cdn.rcd.gg/PreMiD/websites/Y/Yandex%20Music/assets/logo.png",
+            "Yandex Music",
+            "https://yastatic-net.ru/s3/music-frontend-static/music/v4.1780.1/apple-touch-icon.png",
         ),
         ProviderKind::Local => (
             "Локальный файл",

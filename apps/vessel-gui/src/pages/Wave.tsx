@@ -14,8 +14,7 @@ type SortDir = "asc" | "desc";
 const WAVE_PROVIDER_OPTIONS = [
   { key: "youtube_music", label: "YouTube Music", color: "#FF0000" },
   { key: "soundcloud", label: "SoundCloud", color: "#FF5500" },
-  // Временно скрыто из выбора до доработки провайдера:
-  // { key: "yandex", label: "Yandex Music", color: "#FFCC00" },
+  { key: "yandex", label: "Yandex Music", color: "#FFCC00" },
   { key: "deezer", label: "Deezer", color: "#A238FF" },
 ];
 

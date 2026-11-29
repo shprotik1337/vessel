@@ -30,8 +30,31 @@ fn named_and_uuid_playlist_urls_are_parsed() {
         })
     );
     assert_eq!(
+        parse_playlist_url(&Url::parse("https://music.yandex.com/users/vasya/playlists/1003?utm_medium=copy_link").unwrap()),
+        Some(YandexPlaylistRef::Named {
+            login: "vasya".to_string(),
+            kind: 1003,
+        })
+    );
+    assert_eq!(
         parse_playlist_url(&Url::parse("https://music.yandex.ru/playlists/dead-beef").unwrap()),
         Some(YandexPlaylistRef::Uuid("dead-beef".to_string()))
+    );
+}
+
+#[test]
+fn profile_owner_input_is_extracted() {
+    assert_eq!(
+        super::user::extract_owner_from_profile_input("https://music.yandex.ru/users/vasya/playlists/3"),
+        Some("vasya".to_string())
+    );
+    assert_eq!(
+        super::user::extract_owner_from_profile_input("https://music.yandex.com/users/123456"),
+        Some("123456".to_string())
+    );
+    assert_eq!(
+        super::user::extract_owner_from_profile_input("@vasya"),
+        Some("vasya".to_string())
     );
 }
 

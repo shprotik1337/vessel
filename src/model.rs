@@ -70,11 +70,29 @@ pub enum ProviderKind {
 }
 
 impl ProviderKind {
+    pub fn is_yandex_music_host(host: &str) -> bool {
+        let host = host.trim().to_ascii_lowercase();
+        matches!(
+            host.as_str(),
+            "music.yandex.ru"
+                | "music.yandex.com"
+                | "music.yandex.by"
+                | "music.yandex.kz"
+                | "music.yandex.uz"
+                | "music.yandex.com.tr"
+        ) || host.ends_with(".music.yandex.ru")
+            || host.ends_with(".music.yandex.com")
+            || host.ends_with(".music.yandex.by")
+            || host.ends_with(".music.yandex.kz")
+            || host.ends_with(".music.yandex.uz")
+            || host.ends_with(".music.yandex.com.tr")
+    }
+
     pub fn from_url(value: &str) -> Option<Self> {
         let host = Url::parse(value).ok()?.host_str()?.to_ascii_lowercase();
         if host == "soundcloud.com" || host.ends_with(".soundcloud.com") {
             Some(Self::SoundCloud)
-        } else if host == "music.yandex.ru" || host.ends_with(".music.yandex.ru") {
+        } else if Self::is_yandex_music_host(&host) {
             Some(Self::YandexMusic)
         } else if host == "deezer.com" || host.ends_with(".deezer.com") {
             Some(Self::Deezer)

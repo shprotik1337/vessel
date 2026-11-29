@@ -345,6 +345,10 @@ impl Default for AppConfig {
                 );
                 map.insert("deezer".to_string(), format!("server:{OFFICIAL_SERVER_ID}"));
                 map.insert(
+                    "yandex_music".to_string(),
+                    format!("server:{OFFICIAL_SERVER_ID}"),
+                );
+                map.insert(
                     "spotify".to_string(),
                     format!("server:{OFFICIAL_SERVER_ID}"),
                 );

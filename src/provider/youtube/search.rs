@@ -14,6 +14,13 @@ const PARAMS_SONG: &str = "EgWKAQIIAWoMEAMQBBAJEAoQDhAV";
 const PARAMS_ALBUM: &str = "EgWKAQIYAWoMEAMQBBAJEAoQDhAV";
 const PARAMS_ARTIST: &str = "EgWKAQIgAWoMEAMQBBAJEAoQDhAV";
 
+/// Поиск строго по каталогу песен YTM (PARAMS_SONG), без фолбэка в общие видео.
+/// Используется PlaybackResolver, чтобы не подмешивать slowed/remix клипы раньше Deezer.
+pub async fn search_tracks_songs_only(client: &YoutubeClient, query: &str) -> Result<Vec<TrackRef>> {
+    let response = client.search(query, Some(PARAMS_SONG)).await?;
+    Ok(collect_songs(&response))
+}
+
 /// Песни. Лестница: со старым Kopuz-фильтром, пусто — тот же запрос без него.
 /// Страховка на случай, когда Google начинает игнорировать/резать фильтры
 /// (с IPv6-выходов VPS Google отдавал пустой рендер вообще всегда — см.
@@ -137,7 +144,18 @@ fn map_song(renderer: &Value) -> Option<TrackRef> {
             if title.is_empty() {
                 title = text;
             } else if artists.is_empty() {
-                // Вторая колонка в songs-результатах: "Артист • Альбом".
+                // Вторая колонка в songs-результатах: "Артист • Альбом • 2:31".
+                // Длительность нередко лежит прямо в последнем сегменте после " • ".
+                if duration_ms.is_none()
+                    && let Some((_, tail)) = text.rsplit_once(" • ")
+                {
+                    let trimmed = tail.trim();
+                    if trimmed.contains(':')
+                        && trimmed.chars().all(|c| c.is_ascii_digit() || c == ':')
+                    {
+                        duration_ms = parse_duration(trimmed);
+                    }
+                }
                 // Артист — ДО первого " • ".
                 let mut artist_raw = text
                     .split_once(" • ")
@@ -385,15 +403,20 @@ fn parse_duration_label(label: &str) -> Option<u64> {
     if nums.is_empty() {
         return None;
     }
-    if lower.contains("hour") {
+    if lower.contains("hour") || lower.contains("час") {
         let hours = nums.first().copied().unwrap_or(0);
         let minutes = nums.get(1).copied().unwrap_or(0);
         Some((hours * 3600 + minutes * 60) * 1000)
-    } else if lower.contains("minute") || lower.contains("min ") || lower.contains(" min") {
+    } else if lower.contains("minute")
+        || lower.contains("min ")
+        || lower.contains(" min")
+        || lower.contains("минут")
+        || lower.contains("мин")
+    {
         let minutes = nums.first().copied().unwrap_or(0);
         let seconds = nums.get(1).copied().unwrap_or(0);
         Some((minutes * 60 + seconds) * 1000)
-    } else if lower.contains("second") {
+    } else if lower.contains("second") || lower.contains("секунд") || lower.contains("сек") {
         Some(nums.first().copied().unwrap_or(0) * 1000)
     } else {
         None

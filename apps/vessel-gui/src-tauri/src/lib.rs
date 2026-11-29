@@ -152,9 +152,7 @@ fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
             vessel_core::model::ProviderKind::YouTubeMusic => credentials.youtube,
             vessel_core::model::ProviderKind::Local => true,
         };
-        let guest = core.account_state.is_authenticated()
-            && core.runtime.is_guest_provider(kind)
-            && !has_credentials;
+        let guest = core.runtime.is_guest_provider(kind) && !has_credentials;
         let connected = match kind {
             // YouTube Music работает анонимно — всегда connected, если enabled
             vessel_core::model::ProviderKind::YouTubeMusic => {
@@ -208,20 +206,19 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
                 }
             }
         }
-        if core.account_state.is_authenticated() {
-            for kind in [
-                vessel_core::model::ProviderKind::Deezer,
-                vessel_core::model::ProviderKind::SoundCloud,
-            ] {
-                if core.runtime.is_guest_provider(kind) {
-                    let seg = vessel_core::protocol::kind_segment(kind).to_string();
-                    if !routed_providers.contains(&seg) {
-                        routed_providers.push(seg);
-                    }
-                    if active_server_id.is_none() {
-                        active_server_id =
-                            Some(vessel_core::config::OFFICIAL_SERVER_ID.to_string());
-                    }
+        for kind in [
+            vessel_core::model::ProviderKind::Deezer,
+            vessel_core::model::ProviderKind::SoundCloud,
+            vessel_core::model::ProviderKind::YandexMusic,
+        ] {
+            if core.runtime.is_guest_provider(kind) {
+                let seg = vessel_core::protocol::kind_segment(kind).to_string();
+                if !routed_providers.contains(&seg) {
+                    routed_providers.push(seg);
+                }
+                if active_server_id.is_none() {
+                    active_server_id =
+                        Some(vessel_core::config::OFFICIAL_SERVER_ID.to_string());
                 }
             }
         }
@@ -583,7 +580,35 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
                 "[image] direct fetch failed, trying server proxy fallback for {}",
                 target_url
             );
-            let server_url = vessel_core::config::active_official_server_url();
+            let (server_url, server_token) = if !vessel_core::config::active_official_server_url().is_empty()
+                && !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty()
+            {
+                (
+                    vessel_core::config::active_official_server_url().to_string(),
+                    vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string(),
+                )
+            } else if let Ok(paths) = vessel_core::config::AppPaths::discover() {
+                let u = vessel_core::config::AppConfig::load(&paths)
+                    .ok()
+                    .and_then(|c| {
+                        c.vessel_servers
+                            .into_iter()
+                            .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
+                    })
+                    .map(|s| s.url)
+                    .unwrap_or_default();
+                let t = vessel_core::secrets::SecretStore::new(paths.secrets_file)
+                    .get_named(&format!(
+                        "vessel-server:{}",
+                        vessel_core::config::OFFICIAL_SERVER_ID
+                    ))
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                (u, t)
+            } else {
+                (String::new(), String::new())
+            };
             if server_url.is_empty() {
                 None
             } else {
@@ -592,10 +617,7 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
                 let proxy_url = format!("{server_url}/api/v1/image?url={encoded_target}");
                 client
                     .get(&proxy_url)
-                    .header(
-                        "Authorization",
-                        format!("Bearer {}", vessel_core::config::OFFICIAL_SERVER_TOKEN),
-                    )
+                    .header("Authorization", format!("Bearer {server_token}"))
                     .timeout(std::time::Duration::from_secs(8))
                     .send()
                     .await
@@ -605,7 +627,35 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
     } else {
         // Серверный режим: сначала через прокси сервера Vessel
         vessel_core::dlog!("[image] server routed proxy fetch for {}", target_url);
-        let server_url = vessel_core::config::active_official_server_url();
+        let (server_url, server_token) = if !vessel_core::config::active_official_server_url().is_empty()
+            && !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty()
+        {
+            (
+                vessel_core::config::active_official_server_url().to_string(),
+                vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string(),
+            )
+        } else if let Ok(paths) = vessel_core::config::AppPaths::discover() {
+            let u = vessel_core::config::AppConfig::load(&paths)
+                .ok()
+                .and_then(|c| {
+                    c.vessel_servers
+                        .into_iter()
+                        .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
+                })
+                .map(|s| s.url)
+                .unwrap_or_default();
+            let t = vessel_core::secrets::SecretStore::new(paths.secrets_file)
+                .get_named(&format!(
+                    "vessel-server:{}",
+                    vessel_core::config::OFFICIAL_SERVER_ID
+                ))
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            (u, t)
+        } else {
+            (String::new(), String::new())
+        };
         let proxy_res = if server_url.is_empty() {
             None
         } else {
@@ -614,10 +664,7 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
             let proxy_url = format!("{server_url}/api/v1/image?url={encoded_target}");
             client
                 .get(&proxy_url)
-                .header(
-                    "Authorization",
-                    format!("Bearer {}", vessel_core::config::OFFICIAL_SERVER_TOKEN),
-                )
+                .header("Authorization", format!("Bearer {server_token}"))
                 .timeout(std::time::Duration::from_secs(8))
                 .send()
                 .await
@@ -1022,6 +1069,9 @@ pub fn run() -> anyhow::Result<()> {
             commands::deezer_browser_login,
             commands::deezer_login_window_open,
             commands::deezer_auth_cancel,
+            commands::yandex_browser_login,
+            commands::yandex_login_window_open,
+            commands::yandex_auth_cancel,
             commands::get_user_profile,
             commands::get_known_users,
             commands::switch_user,
@@ -1304,11 +1354,14 @@ pub fn run() -> anyhow::Result<()> {
                                 guest_provs.iter().any(|g| g == "deezer");
                             let has_guest_sc =
                                 guest_provs.iter().any(|g| g == "soundcloud");
+                            let has_guest_ym =
+                                guest_provs.iter().any(|g| g == "yandex_music");
                             core.app.spotify_enabled = creds.spotify;
-                            core.app.yandex_enabled = creds.yandex;
+                            core.app.yandex_enabled = creds.yandex || has_guest_ym;
                             core.app.deezer_enabled = creds.deezer || has_guest_dz;
                             core.app.soundcloud_enabled =
                                 creds.soundcloud || has_guest_sc;
+                            core.config.yandex_enabled = core.app.yandex_enabled;
                             core.config.deezer_enabled = core.app.deezer_enabled;
                             core.config.soundcloud_enabled =
                                 core.app.soundcloud_enabled;

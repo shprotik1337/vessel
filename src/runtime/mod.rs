@@ -84,8 +84,11 @@ impl Runtime {
         };
         let (sender, receiver) = mpsc::unbounded_channel();
         let providers_arc = Arc::new(setup.registry);
-        // Для Spotify всегда используется режим Auto (YouTube Music → Deezer)
-        let playback_source = playback_resolver::PlaybackSourceKind::Auto;
+        let playback_source = config
+            .spotify_playback_source
+            .as_deref()
+            .and_then(playback_resolver::PlaybackSourceKind::from_str)
+            .unwrap_or(playback_resolver::PlaybackSourceKind::Auto);
         let playback_resolver = Arc::new(playback_resolver::PlaybackResolver::new(
             Arc::clone(&providers_arc),
             playback_source,
@@ -412,6 +415,13 @@ impl Runtime {
     pub fn sync_config(&mut self, config: &AppConfig) {
         self.config = config.clone();
         self.search_delay = Duration::from_millis(config.search_debounce_ms);
+        if let Some(source) = config
+            .spotify_playback_source
+            .as_deref()
+            .and_then(playback_resolver::PlaybackSourceKind::from_str)
+        {
+            self.playback_resolver.set_source(source);
+        }
         self.reload_providers();
     }
 
@@ -441,7 +451,10 @@ impl Runtime {
     /// Проверяет, работает ли провайдер в гостевом (публичном) режиме через сервер.
     /// Возвращает `false`, если у пользователя заданы личные ключи.
     pub fn is_guest_provider(&self, kind: ProviderKind) -> bool {
-        if !matches!(kind, ProviderKind::Deezer | ProviderKind::SoundCloud) {
+        if !matches!(
+            kind,
+            ProviderKind::Deezer | ProviderKind::SoundCloud | ProviderKind::YandexMusic
+        ) {
             return false;
         }
         let seg = crate::protocol::kind_segment(kind);
@@ -468,6 +481,12 @@ impl Runtime {
                         .flatten()
                         .is_some_and(|s| !s.trim().is_empty())
             }
+            ProviderKind::YandexMusic => self
+                .secrets
+                .get(crate::secrets::SecretKey::YandexToken)
+                .ok()
+                .flatten()
+                .is_some_and(|s| !s.trim().is_empty()),
             _ => true,
         };
         !has_personal

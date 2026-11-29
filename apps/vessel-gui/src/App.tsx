@@ -218,7 +218,7 @@ function AppContent() {
       case "artist":
         return artist ? (
           <Artist
-            key={`${artist}:${artistId || ""}`}
+            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
             artist={artist}
             provider={artistProvider}
             artistId={artistId}
@@ -230,7 +230,7 @@ function AppContent() {
       case "artist-releases":
         return artist ? (
           <Artist
-            key={`${artist}:${artistId || ""}`}
+            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
             artist={artist}
             provider={artistProvider}
             artistId={artistId}
@@ -242,7 +242,7 @@ function AppContent() {
       case "artist-singles":
         return artist ? (
           <Artist
-            key={`${artist}:${artistId || ""}`}
+            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
             artist={artist}
             provider={artistProvider}
             artistId={artistId}
@@ -254,7 +254,7 @@ function AppContent() {
       case "artist-tracks":
         return artist ? (
           <Artist
-            key={`${artist}:${artistId || ""}`}
+            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
             artist={artist}
             provider={artistProvider}
             artistId={artistId}

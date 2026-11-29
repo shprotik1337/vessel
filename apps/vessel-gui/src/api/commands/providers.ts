@@ -79,6 +79,18 @@ export async function deezerAuthCancel(): Promise<void> {
   return invoke("deezer_auth_cancel");
 }
 
+export async function yandexBrowserLogin(): Promise<void> {
+  return invoke("yandex_browser_login");
+}
+
+export async function yandexLoginWindowOpen(): Promise<boolean> {
+  return invoke<boolean>("yandex_login_window_open");
+}
+
+export async function yandexAuthCancel(): Promise<void> {
+  return invoke("yandex_auth_cancel");
+}
+
 export async function vesselServers(): Promise<VesselServerView[]> {
   return invoke<VesselServerView[]>("vessel_servers");
 }

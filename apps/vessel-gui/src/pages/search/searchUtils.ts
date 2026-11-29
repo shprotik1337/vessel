@@ -46,6 +46,7 @@ export function filterCollectionsByProvider(
       c.provider === target ||
       c.provider === provider ||
       (provider === "soundcloud" && (c.provider as string) === "sound_cloud") ||
-      (provider === "youtube_music" && (c.provider as string) === "you_tube_music")
+      (provider === "youtube_music" && (c.provider as string) === "you_tube_music") ||
+      (provider === "yandex_music" && (c.provider as string) === "yandex")
   );
 }

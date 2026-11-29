@@ -1,5 +1,5 @@
 ﻿import type { CSSProperties } from "react";
-import yandexLogo from "../assets/yandex_music.png";
+import yandexLogo from "../assets/yandex_music.svg";
 
 export type PlatformKind =
   | "soundcloud"

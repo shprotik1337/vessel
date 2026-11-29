@@ -23,11 +23,16 @@ interface PlatformItem {
   color: string;
 }
 
-const PLATFORMS: PlatformItem[] = [
+const BASE_PLATFORMS: PlatformItem[] = [
   { id: "youtube_music", label: "YouTube Music", color: "#ff0000" },
   { id: "soundcloud", label: "SoundCloud", color: "#ff5500" },
   { id: "deezer", label: "Deezer", color: "#a238ff" },
 ];
+const YANDEX_PLATFORM: PlatformItem = {
+  id: "yandex_music",
+  label: "Yandex Music",
+  color: "#ffcc00",
+};
 
 export function PlatformSwitchMenu({
   track,
@@ -78,11 +83,14 @@ export function PlatformSwitchMenu({
   const normCurrentProvider = currentProvider === "you_tube_music" ? "youtube_music" : currentProvider;
   const currentBrandColor = getPlatformColor(track.provider);
 
+  const yandexConnected = Boolean(state?.providers?.some((p) => p.kind === "yandex" && p.connected));
+  const PLATFORMS = yandexConnected ? [...BASE_PLATFORMS, YANDEX_PLATFORM] : BASE_PLATFORMS;
+
   const isCurrentPlatform = (platformId: string) => {
     return (
       normCurrentProvider === platformId ||
       (platformId === "youtube_music" && normCurrentProvider === "you_tube_music") ||
-      (platformId === "yandex" && normCurrentProvider === "yandex_music")
+      ((platformId === "yandex" || platformId === "yandex_music") && normCurrentProvider === "yandex_music")
     );
   };
 

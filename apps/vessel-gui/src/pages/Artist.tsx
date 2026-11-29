@@ -1499,7 +1499,10 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
         socialLinks={geniusData?.social_links?.length ? geniusData.social_links : (geniusData?.socialLinks?.length ? geniusData.socialLinks : profile?.external_links)}
         onArtistClick={(artistName) => {
           setBioModalOpen(false);
-          navigateTo("artist", { artist: artistName });
+          navigateTo("artist", {
+            artist: artistName,
+            provider: activeTargetState?.provider || provider || undefined,
+          });
         }}
         lang={lang}
       />

@@ -177,6 +177,24 @@ pub(super) async fn resolve_and_play_chain(
     });
 }
 
+fn spotify_fallback_chain(
+    resolver: &PlaybackResolver,
+    has_deezer_arl: bool,
+    is_remote_deezer: bool,
+) -> Vec<PlaybackSourceKind> {
+    resolver
+        .source()
+        .chain()
+        .into_iter()
+        .filter(|s| {
+            if *s == PlaybackSourceKind::Deezer && !has_deezer_arl && !is_remote_deezer {
+                return false;
+            }
+            resolver.source_available(*s)
+        })
+        .collect()
+}
+
 pub(super) fn spawn_playback(
     provider: Arc<dyn MusicProvider>,
     sender: UnboundedSender<RuntimeMessage>,
@@ -215,23 +233,14 @@ pub(super) fn spawn_playback(
                     track.provider.label()
                 );
                 // Если родной провайдер не смог отдать поток:
-                // 1) Для Spotify — пробуем Deezer (YTM уже опрашивался сервером).
+                // 1) Для Spotify (например, при ошибке ServerProvider) — пробуем локальную цепочку (YTM → Deezer).
                 // 2) Для SoundCloud (DRM cbc/ctr-encrypted-hls, недоступные треки) и других
                 //    не-YouTube провайдеров — ищем точное совпадение на YouTube Music (stand-in),
                 //    сохраняя оригинальные метаданные и обложку трека.
                 let _ = auto_fallback;
                 if track.provider == ProviderKind::Spotify {
                     let origin = track.provider;
-                    let base_chain = vec![PlaybackSourceKind::Deezer];
-                    let chain: Vec<_> = base_chain
-                        .into_iter()
-                        .filter(|s| {
-                            if *s == PlaybackSourceKind::Deezer && !has_deezer_arl && !is_remote_deezer {
-                                return false;
-                            }
-                            resolver.source_available(*s)
-                        })
-                        .collect();
+                    let chain = spotify_fallback_chain(&resolver, has_deezer_arl, is_remote_deezer);
 
                     if !chain.is_empty() {
                         resolve_and_play_chain(
@@ -498,17 +507,11 @@ impl Runtime {
                 .flatten()
                 .map(|s| !s.trim().is_empty())
                 .unwrap_or(false);
-            let chain: Vec<_> = requested_source
-                .chain()
-                .into_iter()
-                .filter(|source| {
-                    if *source == PlaybackSourceKind::Deezer && !has_deezer_arl && !is_remote_deezer
-                    {
-                        return false;
-                    }
-                    self.playback_resolver.source_available(*source)
-                })
-                .collect();
+            let chain = spotify_fallback_chain(
+                &self.playback_resolver,
+                has_deezer_arl,
+                is_remote_deezer,
+            );
             if chain.is_empty() {
                 // Аудио Spotify нативным путём не играется НИКОГДА: только
                 // Deezer / YouTube Music каталоги.

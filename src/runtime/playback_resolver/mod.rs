@@ -148,44 +148,114 @@ impl PlaybackResolver {
             bail!("источник воспроизведения {} не подключён", source.as_str());
         };
 
-        // 3. Поиск в чужом каталоге: ВСЕГДА с исполнителем (Исполнитель + Трек).
+        // 2.5. Прямой lookup по ISRC в Deezer (100% совпадение оригинальной записи)
+        if foreign_kind == ProviderKind::Deezer
+            && let Some(isrc) = track.isrc.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            && let Some(deezer_provider) = foreign_provider
+                .as_any()
+                .downcast_ref::<crate::provider::deezer::DeezerProvider>()
+            && let Ok(Ok(Some(isrc_track))) = tokio::time::timeout(
+                SEARCH_TIMEOUT,
+                deezer_provider.track_by_isrc(isrc),
+            )
+            .await
+            && matching::match_confidence(track, &isrc_track).is_some()
+        {
+            let matched = vec![isrc_track];
+            self.cache.put(key, matched.clone());
+            return Ok((Some(matched), ResolveStage::MatchFound));
+        }
+
+        // 3. Поиск в чужом каталоге: сначала полный состав артистов, затем основной артист.
         // Поиск без исполнителя убран, чтобы исключить ложные совпадения с чужими треками.
         let artist = primary_artist(track);
+        let all_artists = track
+            .artists
+            .iter()
+            .flat_map(|raw| raw.split(','))
+            .map(str::trim)
+            .filter(|a| !a.is_empty() && !normalize::is_unknown_artist(a))
+            .collect::<Vec<_>>()
+            .join(" ");
         let raw_title = track.title.trim();
         let clean_title = strip_all_brackets(raw_title);
 
-        let mut queries = Vec::new();
-        if !artist.is_empty() {
-            queries.push(format!("{artist} {raw_title}"));
+        let mut queries: Vec<String> = Vec::new();
+        let mut push_query = |q: String| {
+            let trimmed = q.trim().to_string();
+            if !trimmed.is_empty() && !queries.contains(&trimmed) {
+                queries.push(trimmed);
+            }
+        };
+        if !all_artists.is_empty() {
+            push_query(format!("{all_artists} {raw_title}"));
             if !clean_title.is_empty() && clean_title != raw_title {
-                queries.push(format!("{artist} {clean_title}"));
+                push_query(format!("{all_artists} {clean_title}"));
+            }
+        }
+        if !artist.is_empty() {
+            push_query(format!("{artist} {raw_title}"));
+            if !clean_title.is_empty() && clean_title != raw_title {
+                push_query(format!("{artist} {clean_title}"));
             }
         } else if !raw_title.is_empty() {
-            queries.push(raw_title.to_string());
+            push_query(raw_title.to_string());
         }
 
-        let mut candidates: Vec<MatchCandidate> = Vec::new();
+        let mut best_by_key: std::collections::HashMap<String, MatchCandidate> =
+            std::collections::HashMap::new();
 
         for q in &queries {
-            if let Ok(Ok(page)) =
-                tokio::time::timeout(SEARCH_TIMEOUT, foreign_provider.search(q, None)).await
+            let search_result = if foreign_kind == ProviderKind::YouTubeMusic
+                && let Some(ytm_provider) = foreign_provider
+                    .as_any()
+                    .downcast_ref::<crate::provider::youtube::YouTubeMusicProvider>()
             {
-                if !page.tracks.is_empty() {
-                    let ranked = best_candidates(track, &page.tracks, foreign_kind);
-                    if !ranked.is_empty() {
-                        candidates = ranked;
-                        break;
-                    }
-                    if foreign_kind == ProviderKind::YouTubeMusic {
-                        let video_ranked = best_candidates_video(track, &page.tracks);
-                        if !video_ranked.is_empty() {
-                            candidates = video_ranked;
-                            break;
+                let client = ytm_provider.client();
+                tokio::time::timeout(
+                    SEARCH_TIMEOUT,
+                    crate::provider::youtube::search::search_tracks_songs_only(&client, q),
+                )
+                .await
+                .map(|r| {
+                    r.map(|tracks| crate::provider::SearchPage {
+                        tracks,
+                        next_cursor: None,
+                    })
+                })
+            } else {
+                tokio::time::timeout(SEARCH_TIMEOUT, foreign_provider.search(q, None)).await
+            };
+
+            if let Ok(Ok(page)) = search_result
+                && !page.tracks.is_empty()
+            {
+                let ranked = best_candidates(track, &page.tracks, foreign_kind);
+                let has_strong = ranked.first().is_some_and(|c| c.confidence >= 0.92);
+                for cand in ranked {
+                    let k = cand.track.provider_key();
+                    match best_by_key.get_mut(&k) {
+                        Some(existing) if cand.confidence > existing.confidence => {
+                            *existing = cand;
                         }
+                        None => {
+                            best_by_key.insert(k, cand);
+                        }
+                        _ => {}
                     }
+                }
+                if has_strong {
+                    break;
                 }
             }
         }
+
+        let mut candidates: Vec<MatchCandidate> = best_by_key.into_values().collect();
+        candidates.sort_by(|a, b| {
+            b.confidence
+                .partial_cmp(&a.confidence)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         if candidates.is_empty() {
             crate::dlog!(
@@ -243,19 +313,8 @@ impl PlaybackResolver {
             let candidates = match self.resolve_candidates_in(*source, track).await {
                 Ok((Some(candidates), _)) => candidates,
                 Ok((None, stage)) => {
-                    // клип-фолбэк для YouTube Music (и в Auto, и при прямом выборе источника)
-                    if *source == PlaybackSourceKind::YouTubeMusic {
-                        match self.resolve_candidates_general(track).await {
-                            Ok((Some(video), _)) => video,
-                            _ => {
-                                failures.push(format!("{}: {}", source.label(), stage.describe()));
-                                continue;
-                            }
-                        }
-                    } else {
-                        failures.push(format!("{}: {}", source.label(), stage.describe()));
-                        continue;
-                    }
+                    failures.push(format!("{}: {}", source.label(), stage.describe()));
+                    continue;
                 }
                 Err(error) => {
                     failures.push(format!("{}: {error:#}", source.label()));
@@ -282,8 +341,24 @@ impl PlaybackResolver {
             }
             failures.push(format!("{}: ни один кандидат не сыграл", source.label()));
         }
+
+        // Последний шанс: общий видеопоиск YouTube Music (клипы), только после того
+        // как все студийные каталоги цепочки (YouTube Music Songs → Deezer) не дали рабочего аудио.
+        if chain.contains(&PlaybackSourceKind::YouTubeMusic)
+            && let Ok((Some(video_candidates), _)) = self.resolve_candidates_general(track).await
+        {
+            for candidate in &video_candidates {
+                let Some(provider) = self.registry.get(candidate.provider) else {
+                    continue;
+                };
+                if let Ok(source_stream) = provider.playback_source(candidate).await {
+                    return Ok((candidate.clone(), source_stream));
+                }
+            }
+        }
+
         bail!(
-            "Не удалось найти аудио для «{}» в Deezer/YouTube Music ({})",
+            "Не удалось найти аудио для «{}» в YouTube Music/Deezer ({})",
             track.title,
             failures.join("; ")
         )

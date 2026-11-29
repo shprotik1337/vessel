@@ -494,6 +494,104 @@ pub async fn deezer_auth_cancel(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+const YANDEX_OAUTH_URL: &str = "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d";
+
+/// Открывает встроенный браузер для OAuth-входа в Яндекс Музыку.
+#[tauri::command]
+pub async fn yandex_browser_login(app: AppHandle, core: CoreState<'_>) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("yandex_login") {
+        let _ = window.close();
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let url = WebviewUrl::External(
+        url::Url::parse(YANDEX_OAUTH_URL).map_err(|e| e.to_string())?,
+    );
+    WebviewWindowBuilder::new(&app, "yandex_login", url)
+        .title("Yandex Music — вход")
+        .inner_size(960.0, 720.0)
+        .min_inner_size(560.0, 480.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    spawn_yandex_oauth_watcher(app, core);
+    Ok(())
+}
+
+fn spawn_yandex_oauth_watcher(app: AppHandle, core: CoreState<'_>) {
+    let core: Arc<Mutex<GuiCore>> = core.inner().clone();
+    tokio::spawn(async move {
+        const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(800);
+        for _attempt in 0..1125u32 {
+            tokio::time::sleep(POLL_INTERVAL).await;
+            let Some(window) = app.get_webview_window("yandex_login") else {
+                vessel_core::dlog!("[yandex] auth window closed without login — cancelled");
+                return;
+            };
+            if !window.is_visible().unwrap_or(false) {
+                continue;
+            }
+            let _ = window.eval(POPUP_HOOK_JS);
+            let Ok(current_url) = window.url() else {
+                continue;
+            };
+            let url_str = current_url.as_str();
+            if !url_str.contains("access_token=") {
+                continue;
+            }
+            let token = vessel_core::provider::yandex::extract_oauth_token(url_str).to_string();
+            if token.is_empty() {
+                continue;
+            }
+            vessel_core::dlog!("[yandex] oauth token captured ({} bytes) — saving", token.len());
+            let (account_state, secrets_file, session_token) = {
+                let mut core = core.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let _ = core
+                    .runtime
+                    .save_credential(CredentialKind::YandexToken, &token);
+                core.app.yandex_enabled = true;
+                core.app.config_dirty = true;
+                core.app.status_message = "Yandex Music подключён".to_string();
+
+                let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
+                let session = secrets.get_named("vessel-user-session").ok().flatten();
+                (core.account_state.clone(), core.paths.secrets_file.clone(), session)
+            };
+
+            let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+            let client = super::auth::official_client().ok();
+            let _ = vessel_core::vault_sync::sync_save_credential(
+                client.as_ref(),
+                session_token.as_deref(),
+                &account_state,
+                CredentialKind::YandexToken,
+                &token,
+                &secrets,
+            )
+            .await;
+
+            if let Some(window) = app.get_webview_window("yandex_login") {
+                let _ = window.close();
+            }
+            vessel_core::dlog!("[yandex] authenticated: credential saved, window closed");
+            return;
+        }
+        vessel_core::dlog!("[yandex] auth watcher timed out (15 min) — cancelled");
+    });
+}
+
+#[tauri::command]
+pub async fn yandex_login_window_open(app: AppHandle) -> Result<bool, String> {
+    Ok(app.get_webview_window("yandex_login").is_some())
+}
+
+#[tauri::command]
+pub async fn yandex_auth_cancel(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("yandex_login") {
+        let _ = window.close();
+    }
+    vessel_core::dlog!("[yandex] auth cancelled by user");
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn save_credential(
     core: CoreState<'_>,
@@ -501,7 +599,13 @@ pub async fn save_credential(
     value: String,
 ) -> Result<(), String> {
     let kind = credential_kind_from_str(&provider)?;
-    let value = value.trim();
+    let normalized_value;
+    let value = if kind == CredentialKind::YandexToken {
+        normalized_value = vessel_core::provider::yandex::extract_oauth_token(&value).to_string();
+        normalized_value.as_str()
+    } else {
+        value.trim()
+    };
     if value.is_empty() {
         return Err("ключ пустой".to_string());
     }
@@ -666,8 +770,11 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
                 core.config.soundcloud_enabled = enabled;
             }
             CredentialKind::YandexToken => {
-                core.app.yandex_enabled = false;
-                core.config.yandex_enabled = false;
+                let enabled = core
+                    .runtime
+                    .is_guest_provider(vessel_core::model::ProviderKind::YandexMusic);
+                core.app.yandex_enabled = enabled;
+                core.config.yandex_enabled = enabled;
             }
             CredentialKind::DeezerArl => {
                 let enabled = core

@@ -40,6 +40,20 @@ impl DeezerProvider {
         client::api_get(&self.http, url).await
     }
 
+    /// Прямой поиск трека по ISRC через Deezer API (/track/isrc:{isrc}).
+    pub async fn track_by_isrc(&self, isrc: &str) -> Result<Option<TrackRef>> {
+        let code = isrc.trim().to_ascii_uppercase();
+        if code.is_empty() {
+            return Ok(None);
+        }
+        let url = Url::parse(&format!("{}/track/isrc:{code}", client::API))?;
+        let track: mapping::ApiTrack = match self.get(url).await {
+            Ok(track) => track,
+            Err(_) => return Ok(None),
+        };
+        Ok(mapping::map_track(track))
+    }
+
     async fn playlist_page(&self, url: Url) -> Result<mapping::ApiPage<mapping::ApiTrack>> {
         self.get(url).await
     }
@@ -103,6 +117,10 @@ impl MusicProvider for DeezerProvider {
             label: "Deezer".to_string(),
             url: Url::parse("https://www.deezer.com").expect("статический адрес Deezer"),
         }
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
     }
 
     async fn search(&self, query: &str, cursor: Option<&str>) -> Result<SearchPage> {

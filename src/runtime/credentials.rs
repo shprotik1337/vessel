@@ -33,7 +33,9 @@ impl Runtime {
                 self.config.soundcloud_enabled =
                     self.is_guest_provider(ProviderKind::SoundCloud);
             }
-            SecretKey::YandexToken => self.config.yandex_enabled = false,
+            SecretKey::YandexToken => {
+                self.config.yandex_enabled = self.is_guest_provider(ProviderKind::YandexMusic);
+            }
             SecretKey::DeezerArl => {
                 self.config.deezer_enabled = self.is_guest_provider(ProviderKind::Deezer);
             }

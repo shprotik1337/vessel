@@ -563,8 +563,8 @@ export function CreateOrImportPlaylistModal({
                 </div>
                 <span style={{ fontSize: "11.5px", color: "var(--text3)" }}>
                   {lang === "ru"
-                    ? "Поддерживаются ссылки на плейлисты и альбомы Spotify, YouTube Music, Deezer, SoundCloud"
-                    : "Supports Spotify, YouTube Music, Deezer, SoundCloud playlists & albums"}
+                    ? "Поддерживаются ссылки на плейлисты и альбомы Spotify, YouTube Music, Deezer, SoundCloud и Yandex Music"
+                    : "Supports Spotify, YouTube Music, Deezer, SoundCloud & Yandex Music playlists & albums"}
                 </span>
 
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>

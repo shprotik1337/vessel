@@ -72,16 +72,51 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
 
   if (!state) return null;
 
+  const inferPlaylistProvider = (tracks?: TrackRef[] | null, sourceUrl?: string | null): string | null => {
+    const first = tracks?.[0]?.provider?.toLowerCase();
+    if (first) {
+      if (first === "you_tube_music") return "youtube_music";
+      if (first === "yandex") return "yandex_music";
+      return first;
+    }
+    const u = (sourceUrl || "").toLowerCase();
+    if (u.includes("yandex.")) return "yandex_music";
+    if (u.includes("spotify")) return "spotify";
+    if (u.includes("deezer")) return "deezer";
+    if (u.includes("soundcloud")) return "soundcloud";
+    if (u.includes("youtube") || u.includes("youtu.be")) return "youtube_music";
+    return null;
+  };
+
   const isExternal = playlistId === "external";
-  const foundPlaylist = state.playlists.find(
-    (p) =>
-      p.id === playlistId ||
-      (isExternal && externalPlaylist && (
-        (p.source_url && externalPlaylist.source_url && p.source_url === externalPlaylist.source_url) ||
-        (externalPlaylist.id && p.id === externalPlaylist.id) ||
-        (p.is_album && externalPlaylist.is_album && p.title.trim().toLowerCase() === externalPlaylist.title.trim().toLowerCase())
-      ))
-  );
+  const foundPlaylist = state.playlists.find((p) => {
+    if (p.id === playlistId) return true;
+    if (!isExternal || !externalPlaylist) return false;
+    if (p.source_url && externalPlaylist.source_url) {
+      return p.source_url === externalPlaylist.source_url;
+    }
+    if (externalPlaylist.id && p.id === externalPlaylist.id) {
+      return true;
+    }
+    if (
+      p.is_album &&
+      externalPlaylist.is_album &&
+      p.title.trim().toLowerCase() === externalPlaylist.title.trim().toLowerCase()
+    ) {
+      const pProv = inferPlaylistProvider(p.tracks, p.source_url);
+      const extProv = inferPlaylistProvider(externalPlaylist.tracks, externalPlaylist.source_url);
+      if (pProv && extProv && pProv !== extProv) {
+        return false;
+      }
+      const pArtist = (p.artist_name || p.tracks?.[0]?.artists?.[0] || "").trim().toLowerCase();
+      const extArtist = (externalPlaylist.artist_name || externalPlaylist.tracks?.[0]?.artists?.[0] || "").trim().toLowerCase();
+      if (pArtist && extArtist && pArtist !== extArtist) {
+        return false;
+      }
+      return Boolean(pProv && extProv);
+    }
+    return false;
+  });
   const isSaved = Boolean(foundPlaylist);
   const playlist = foundPlaylist || externalPlaylist;
   if (!playlist) {

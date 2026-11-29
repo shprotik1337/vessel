@@ -4,7 +4,10 @@ use anyhow::{Context, Result, ensure};
 use url::Url;
 use yandex_music::{
     YandexMusicClient,
-    api::track::get_file_info::{Codec, GetFileInfoOptions},
+    api::track::{
+        get_download_info::GetDownloadInfoOptions,
+        get_file_info::{Codec, GetFileInfoOptions},
+    },
     model::info::file_info::{Quality, TrackFileInfo},
 };
 
@@ -28,22 +31,67 @@ pub(super) async fn poluchit_istochnik(
         return Ok(source);
     }
 
-    let info = client
+    // 1. Пробуем Lossless / 320 kbps без шифрования (FLAC → MP3 → AAC)
+    let file_info = match client
         .get_file_info(
             &GetFileInfoOptions::new(&track.id)
-                .quality(Quality::Normal)
-                .codecs([Codec::Mp3, Codec::Aac, Codec::AacMp4])
+                .quality(Quality::Lossless)
+                .codecs([Codec::Flac, Codec::Mp3, Codec::Aac, Codec::AacMp4])
                 .is_encrypted(false),
         )
         .await
-        .context("Yandex Music не выдал незашифрованный источник")?;
-    let url = vybrat_url_potoka(&info).context("Yandex Music не вернул пригодную аудиоссылку")?;
+    {
+        Ok(info) if vybrat_url_potoka(&info).is_some() => Some(info),
+        _ => {
+            // 2. Фолбэк на Normal (192 kbps AAC/MP3)
+            client
+                .get_file_info(
+                    &GetFileInfoOptions::new(&track.id)
+                        .quality(Quality::Normal)
+                        .codecs([Codec::Mp3, Codec::Aac, Codec::AacMp4])
+                        .is_encrypted(false),
+                )
+                .await
+                .ok()
+        }
+    };
 
-    // Просили без drm, поэтому encraw даже не нюхаем, пусть этот чемодан несет официальный клиент))))
+    if let Some(info) = file_info
+        && let Some(url) = vybrat_url_potoka(&info)
+    {
+        return Ok(PlaybackSource {
+            url,
+            headers: BTreeMap::new(),
+            mime_type: codec_mime_type(&info.codec).map(str::to_string),
+            supports_range: true,
+            expires_at_ms: None,
+            capability: PlaybackCapability::Full,
+            duration_ms: track.duration_ms,
+        });
+    }
+
+    // 3. Последний фолбэк: /tracks/{id}/download-info (классический MP3 320/192)
+    let variants = client
+        .get_download_info(&GetDownloadInfoOptions::new(&track.id))
+        .await
+        .context("Yandex Music не выдал источник аудио")?;
+    let best = variants
+        .into_iter()
+        .filter(|v| !v.preview)
+        .max_by_key(|v| v.bitrate_in_kbps)
+        .context("Yandex Music не вернул полный вариант загрузки")?;
+    let codec = best.codec.clone();
+    let http = reqwest::Client::new();
+    let direct = best
+        .get_direct_link(&http)
+        .await
+        .context("не удалось получить прямую ссылку Yandex Music")?;
+    let url = Url::parse(&direct).context("некорректный URL аудио Yandex Music")?;
+
     Ok(PlaybackSource {
         url,
         headers: BTreeMap::new(),
-        mime_type: codec_mime_type(&info.codec).map(str::to_string),
+        mime_type: codec_mime_type(&codec).map(str::to_string),
         supports_range: true,
         expires_at_ms: None,
         capability: PlaybackCapability::Full,
