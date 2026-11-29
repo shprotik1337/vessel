@@ -8,9 +8,9 @@ import * as api from "../api/commands";
 
 function IconSearch() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="10.5" cy="10.5" r="7.5" />
-      <line x1="16.5" y1="16.5" x2="21.5" y2="21.5" strokeWidth="2.7" />
+      <line x1="16.5" y1="16.5" x2="21.5" y2="21.5" strokeWidth="2.6" />
     </svg>
   );
 }
@@ -25,7 +25,7 @@ function IconHome() {
 
 function IconWave() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
       <rect x="3" y="10" width="2.5" height="4" rx="1.25" />
       <rect x="8" y="5.5" width="2.5" height="13" rx="1.25" />
       <rect x="13.5" y="3" width="2.5" height="18" rx="1.25" />
@@ -36,7 +36,7 @@ function IconWave() {
 
 function IconFavorites() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
     </svg>
   );
@@ -44,7 +44,7 @@ function IconFavorites() {
 
 function IconPlaylists() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
       <path d="M18 2H6a2 2 0 0 0-2 2v18l8-4.5 8 4.5V4a2 2 0 0 0-2-2z" />
     </svg>
   );
@@ -52,7 +52,7 @@ function IconPlaylists() {
 
 function IconRecent() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="9.5" />
       <polyline points="12 6.5 12 12 15.5 14" />
     </svg>
@@ -61,16 +61,16 @@ function IconRecent() {
 
 function IconPlayer() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none" />
+    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="16" height="16" rx="4.5" />
+      <polygon points="9 7 15 11 9 15" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
 function IconSettings() {
   return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="3.2" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
@@ -103,10 +103,17 @@ export function Sidebar() {
 
   const [isRevealed, setIsRevealed] = useState(!autoHide);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slotRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!autoHide) setIsRevealed(true);
     else setIsRevealed(false);
+    return () => {
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
   }, [autoHide]);
 
   const reveal = () => {
@@ -118,12 +125,34 @@ export function Sidebar() {
   };
 
   const scheduleHide = () => {
-    if (!autoHide) return;
+    if (!autoHide || createOpen) return;
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
       setIsRevealed(false);
-    }, 380);
+    }, 340);
   };
+
+  useEffect(() => {
+    if (!autoHide || !isRevealed || createOpen || isIsland) return;
+    const onPointerMove = (e: MouseEvent) => {
+      const el = slotRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const pad = 12;
+      const inside =
+        e.clientX >= rect.left - pad &&
+        e.clientX <= rect.right + pad &&
+        e.clientY >= rect.top - pad &&
+        e.clientY <= rect.bottom + pad;
+      if (inside) {
+        reveal();
+      } else if (!hideTimerRef.current) {
+        scheduleHide();
+      }
+    };
+    window.addEventListener("mousemove", onPointerMove, { passive: true });
+    return () => window.removeEventListener("mousemove", onPointerMove);
+  }, [autoHide, isRevealed, createOpen, isIsland]);
 
   const doCreate = async (title: string) => {
     const name = title.trim();
@@ -252,139 +281,148 @@ export function Sidebar() {
   }
 
   if (isHorizontal) {
-    const defaultH = 58;
+    const defaultH = sidebarStyle === "compact" && isSidebarBottom ? 52 : 58;
     const currentH = config.sidebar?.height && config.sidebar.height >= 50
       ? config.sidebar.height
       : defaultH;
     const posClass = isSidebarBottom ? "pos-bottom" : "pos-top";
+    const styleClass =
+      sidebarStyle === "round"
+        ? "style-round"
+        : sidebarStyle === "compact"
+          ? "style-compact"
+          : "style-dock";
 
     return (
       <>
-        {autoHide && (
+        {autoHide && !isRevealed && (
           <div
             className={`sidebar-autohide-sensor ${posClass}`}
             onMouseEnter={reveal}
           />
         )}
-        <aside
-          className={`sidebar ${isSidebarBottom ? "dock-bottom" : "dock-top"} style-${sidebarStyle} ${
-            sidebarStyle === "round" ? "style-round" : sidebarStyle === "compact" ? "style-compact" : "style-dock full-dock"
-          } top-compact ${
-            autoHide ? "auto-hide" : ""
-          } ${isRevealed ? "revealed" : ""}`}
-          style={{
-            position: "relative",
-            zIndex: 50,
-            height: `${currentH}px`,
-          }}
+        <div
+          ref={slotRef}
+          className={`sidebar-slot ${posClass} ${styleClass} ${autoHide ? "auto-hide" : ""} ${isRevealed ? "revealed" : ""}`}
+          style={{ ["--sidebar-bar-h" as string]: `${currentH}px` }}
           onMouseEnter={reveal}
           onMouseLeave={scheduleHide}
         >
-          <div className="top-nav-bar compact">
-            <div className="top-nav-left">
-              <button
-                className={`nav-item top-nav-item ${view === "home" ? "active" : ""}`}
-                onClick={() => navigateTo("home")}
-                title={t(lang, "nav.home")}
-              >
-                <span className="nav-item-icon">{getNavMeta("home").icon}</span>
-              </button>
+          <aside
+            className={`sidebar ${isSidebarBottom ? "dock-bottom" : "dock-top"} style-${sidebarStyle} ${
+              sidebarStyle === "round" ? "style-round" : sidebarStyle === "compact" ? "style-compact" : "style-dock full-dock"
+            } top-compact`}
+          >
+            <div className="top-nav-bar compact">
+              <div className="top-nav-left">
+                <button
+                  className={`nav-item top-nav-item ${view === "home" ? "active" : ""}`}
+                  onClick={() => navigateTo("home")}
+                  title={t(lang, "nav.home")}
+                >
+                  <span className="nav-item-icon">{getNavMeta("home").icon}</span>
+                </button>
+              </div>
+              <div className="top-nav-center">
+                {(["search", "player", "library", "recent"] as const).map((v) => {
+                  const meta = getNavMeta(v);
+                  const isActive = view === v;
+                  return (
+                    <button
+                      key={v}
+                      className={`nav-item top-nav-item ${isActive ? "active" : ""}`}
+                      onClick={() => navigateTo(v)}
+                      title={meta.label}
+                    >
+                      <span className="nav-item-icon">{meta.icon}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="top-nav-right">
+                <button
+                  className={`nav-item top-nav-item ${isSettingsOpen ? "active" : ""}`}
+                  onClick={openSettings}
+                  title={t(lang, "nav.settings")}
+                >
+                  <span className="nav-item-icon"><IconSettings /></span>
+                </button>
+              </div>
             </div>
-            <div className="top-nav-center">
-              {(["search", "player", "library", "recent"] as const).map((v) => {
-                const meta = getNavMeta(v);
-                const isActive = view === v;
-                return (
-                  <button
-                    key={v}
-                    className={`nav-item top-nav-item ${isActive ? "active" : ""}`}
-                    onClick={() => navigateTo(v)}
-                    title={meta.label}
-                  >
-                    <span className="nav-item-icon">{meta.icon}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="top-nav-right">
-              <button
-                className={`nav-item top-nav-item ${isSettingsOpen ? "active" : ""}`}
-                onClick={openSettings}
-                title={t(lang, "nav.settings")}
-              >
-                <span className="nav-item-icon"><IconSettings /></span>
-              </button>
-            </div>
-          </div>
-        </aside>
+          </aside>
+        </div>
       </>
     );
   }
 
   const posClass = isSidebarRight ? "pos-right" : "pos-left";
+  const railStyleClass =
+    sidebarStyle === "round"
+      ? "style-round"
+      : sidebarStyle === "compact"
+        ? "style-compact"
+        : "style-dock";
 
   return (
     <>
-      {autoHide && (
+      {autoHide && !isRevealed && (
         <div
           className={`sidebar-autohide-sensor ${posClass}`}
           onMouseEnter={reveal}
         />
       )}
-      <aside
-        className={`sidebar collapsed rail-sidebar style-${sidebarStyle} ${
-          isSidebarRight ? "dock-right" : "dock-left"
-        } ${sidebarStyle === "round" ? "style-round" : sidebarStyle === "compact" ? "style-compact" : "style-dock full-dock"} ${
-          autoHide ? "auto-hide" : ""
-        } ${isRevealed ? "revealed" : ""}`}
-        style={{
-          position: "relative",
-          zIndex: 50,
-          width: "60px",
-        }}
+      <div
+        ref={slotRef}
+        className={`sidebar-slot ${posClass} ${railStyleClass} ${autoHide ? "auto-hide" : ""} ${isRevealed ? "revealed" : ""}`}
         onMouseEnter={reveal}
         onMouseLeave={scheduleHide}
       >
-        {/* Top item: home */}
-        <div className="sidebar-header collapsed" style={{ display: "flex", justifyContent: "center", padding: "6px 0", width: "100%" }}>
-          <button
-            className={`nav-item icon-only ${view === "home" ? "active" : ""}`}
-            onClick={() => navigateTo("home")}
-            title={t(lang, "nav.home")}
-            aria-label={t(lang, "nav.home")}
-          >
-            <span className="nav-item-icon">{getNavMeta("home").icon}</span>
-          </button>
-        </div>
+        <aside
+          className={`sidebar collapsed rail-sidebar style-${sidebarStyle} ${
+            isSidebarRight ? "dock-right" : "dock-left"
+          } ${sidebarStyle === "round" ? "style-round" : sidebarStyle === "compact" ? "style-compact" : "style-dock full-dock"}`}
+        >
+          {/* Top item: home */}
+          <div className="sidebar-header collapsed" style={{ display: "flex", justifyContent: "center", padding: "6px 0", width: "100%" }}>
+            <button
+              className={`nav-item icon-only ${view === "home" ? "active" : ""}`}
+              onClick={() => navigateTo("home")}
+              title={t(lang, "nav.home")}
+              aria-label={t(lang, "nav.home")}
+            >
+              <span className="nav-item-icon">{getNavMeta("home").icon}</span>
+            </button>
+          </div>
 
-        {/* Main navigation list */}
-        <div className="nav" style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center", width: "100%" }}>
-          {(["search", "player", "library", "recent"] as const).map((v) => nav(v))}
-        </div>
+          {/* Main navigation list */}
+          <div className="nav" style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center", width: "100%" }}>
+            {(["search", "player", "library", "recent"] as const).map((v) => nav(v))}
+          </div>
 
-        {/* Bottom section: settings */}
-        <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", paddingBottom: "12px", width: "100%" }}>
-          <button
-            className={`nav-item icon-only ${isSettingsOpen ? "active" : ""}`}
-            onClick={openSettings}
-            title={t(lang, "nav.settings")}
-            aria-label={t(lang, "nav.settings")}
-          >
-            <span className="nav-item-icon"><IconSettings /></span>
-          </button>
-        </div>
+          {/* Bottom section: settings */}
+          <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", paddingBottom: "12px", width: "100%" }}>
+            <button
+              className={`nav-item icon-only ${isSettingsOpen ? "active" : ""}`}
+              onClick={openSettings}
+              title={t(lang, "nav.settings")}
+              aria-label={t(lang, "nav.settings")}
+            >
+              <span className="nav-item-icon"><IconSettings /></span>
+            </button>
+          </div>
 
-        {createOpen && (
-          <TextInputModal
-            lang={lang}
-            title={t(lang, "playlists.createName")}
-            placeholder={t(lang, "playlists.createName")}
-            confirmText={t(lang, "common.create")}
-            onSubmit={doCreate}
-            onClose={() => setCreateOpen(false)}
-          />
-        )}
-      </aside>
+          {createOpen && (
+            <TextInputModal
+              lang={lang}
+              title={t(lang, "playlists.createName")}
+              placeholder={t(lang, "playlists.createName")}
+              confirmText={t(lang, "common.create")}
+              onSubmit={doCreate}
+              onClose={() => setCreateOpen(false)}
+            />
+          )}
+        </aside>
+      </div>
     </>
   );
 }

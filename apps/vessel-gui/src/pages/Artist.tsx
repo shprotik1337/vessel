@@ -1229,7 +1229,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                 {popular.length > 0 && (
                   <div className="section" style={{ marginBottom: "32px" }}>
                     <div className="sec-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                      <span className="sec-title" style={{ fontSize: "22px", fontWeight: 700, color: "var(--text, #ffffff)" }}>
+                      <span className="sec-title" style={{ color: "var(--text, #ffffff)" }}>
                         {t(lang, "artist.popular")}
                       </span>
                       {popular.length > 5 && (
@@ -1265,7 +1265,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                 {albums.length > 0 && (
                   <div className="section" style={{ marginBottom: "32px" }}>
                     <div className="sec-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                      <span className="sec-title" style={{ fontSize: "22px", fontWeight: 700, color: "var(--text, #ffffff)" }}>
+                      <span className="sec-title" style={{ color: "var(--text, #ffffff)" }}>
                         {lang === "ru" ? "Альбомы" : "Albums"}
                       </span>
                       {albums.length > INITIAL_RELEASES && (
@@ -1295,7 +1295,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                 {singles.length > 0 && (
                   <div className="section" style={{ marginBottom: "32px" }}>
                     <div className="sec-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                      <span className="sec-title" style={{ fontSize: "22px", fontWeight: 700, color: "var(--text, #ffffff)" }}>
+                      <span className="sec-title" style={{ color: "var(--text, #ffffff)" }}>
                         {lang === "ru" ? "Синглы и EP" : "Singles & EPs"}
                       </span>
                       {singles.length > INITIAL_RELEASES && (

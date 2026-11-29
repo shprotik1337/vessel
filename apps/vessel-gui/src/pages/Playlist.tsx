@@ -362,7 +362,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                         fontWeight: 500,
                         background: "rgba(255, 100, 100, 0.12)",
                         color: "#ff7b72",
-                        border: "1px solid rgba(255, 100, 100, 0.25)",
+                        border: "none",
                         cursor: "pointer",
                       }}
                     >
@@ -399,7 +399,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                     style={{
                       cursor: "default",
                       opacity: 0.9,
-                      borderColor: "var(--accent, rgba(255, 255, 255, 0.3))",
                       color: "var(--accent, #ffffff)",
                     }}
                     title={isAlbum ? (lang === "ru" ? "Альбом уже в медиатеке" : "Album in library") : (lang === "ru" ? "Плейлист уже в медиатеке" : "Playlist in library")}

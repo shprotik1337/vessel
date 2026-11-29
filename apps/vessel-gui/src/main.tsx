@@ -4,12 +4,13 @@ import App from "./App";
 import "./styles.css";
 
 import * as api from "./api/commands";
+import { resolveFontFamily } from "./lib/utils";
 
 // Restore font and UI scale on application startup
 try {
   const savedFont = localStorage.getItem("vessel_font");
-  if (savedFont && savedFont !== "Default") {
-    document.body.style.fontFamily = `${savedFont}, sans-serif`;
+  if (savedFont) {
+    document.body.style.fontFamily = resolveFontFamily(savedFont);
   }
   const savedScale = localStorage.getItem("vessel_scale") || localStorage.getItem("vessel_scale_windowed");
   if (savedScale) {

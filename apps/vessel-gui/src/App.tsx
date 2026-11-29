@@ -292,20 +292,29 @@ function AppContent() {
   const isPlayerTop = config.player?.position === "top";
   const isPlaybackActive = Boolean(state?.now_playing);
   const showBottomPlayer = view !== "player" && isPlaybackActive;
-const isProgressFill = config.player?.style === "progress_fill";
+  const isProgressFill = config.player?.style === "progress_fill";
+  const miniPreset = config.player?.miniPlayerPreset || "default";
   const effectivePlayerHeight = showBottomPlayer
-    ? (isProgressFill ? 66 : 68)
+    ? (miniPreset === "expanded"
+        ? 96
+        : miniPreset === "minimal"
+          ? 62
+          : miniPreset === "compact"
+            ? 64
+            : isProgressFill
+              ? 66
+              : 68)
     : 0;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    root.style.setProperty("--sidebar-width", isSidebarLeft ? "60px" : "0px");
+    root.style.setProperty("--sidebar-width", isSidebarLeft ? "58px" : "0px");
     root.style.setProperty("--player-height", `${effectivePlayerHeight}px`);
     if (!showBottomPlayer) {
       root.style.setProperty("--safe-area-bottom", "24px");
     } else {
-      const bottomGap = 24;
+      const bottomGap = 8;
       root.style.setProperty("--safe-area-bottom", `${effectivePlayerHeight + 8 + bottomGap}px`);
     }
   }, [showBottomPlayer, effectivePlayerHeight, isSidebarLeft]);

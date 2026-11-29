@@ -566,3 +566,16 @@ export function dedupe(tracks: TrackRef[]): TrackRef[] {
   }
   return out;
 }
+
+/**
+ * Resolves a stored font identifier into a consistent CSS font-family stack.
+ */
+export function resolveFontFamily(font: string | null | undefined): string {
+  if (!font || font === "Default" || font === "Inter") {
+    return "Inter, -apple-system, 'Segoe UI', sans-serif";
+  }
+  if (font === "Helvetica Neue" || font === "Helvetica") {
+    return "'Helvetica Neue', Helvetica, Arial, sans-serif";
+  }
+  return `${font}, sans-serif`;
+}

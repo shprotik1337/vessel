@@ -617,6 +617,9 @@ pub async fn report_now_playing(
 ) -> Result<(), String> {
     tokio::spawn(async move {
         let best_url = vessel_core::config::active_official_server_url();
+        if best_url.is_empty() {
+            return;
+        }
         if let Ok(client) = vessel_core::provider::remote::ServerClient::new(
             best_url,
             vessel_core::config::OFFICIAL_SERVER_TOKEN,

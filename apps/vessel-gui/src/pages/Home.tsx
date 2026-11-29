@@ -59,7 +59,7 @@ export function Home() {
 
   return (
     <div className="view home-view-container">
-      <PageAmbientBackdrop url={homeCover} />
+      <PageAmbientBackdrop url={homeCover} disableInLight />
       <div className="home-rows-container">
         {/* 1. Wave Section */}
         <div className="home-row-line">

@@ -46,10 +46,10 @@ const FALLBACK_PALETTES: Palette[] = [
 ];
 
 const RIBBONS = [
-  { freq1: 3.5, freq2: 2.0, speed1: 1.0, speed2: -0.7, amp: 52, thick: 48, primary: true, alpha: 0.75 },
-  { freq1: 2.8, freq2: 4.2, speed1: -0.8, speed2: 1.1, amp: 64, thick: 55, primary: false, alpha: 0.65 },
-  { freq1: 4.5, freq2: 1.5, speed1: 1.3, speed2: 0.5, amp: 40, thick: 36, primary: true, alpha: 0.5 },
-  { freq1: 2.2, freq2: 3.1, speed1: -1.1, speed2: -0.9, amp: 70, thick: 42, primary: false, alpha: 0.45 },
+  { freq1: 4.2, freq2: 2.3, speed1: 1.0, speed2: -0.7, amp: 50, thick: 48, primary: true, alpha: 0.75 },
+  { freq1: 3.4, freq2: 4.4, speed1: -0.8, speed2: 1.1, amp: 60, thick: 54, primary: false, alpha: 0.65 },
+  { freq1: 5.2, freq2: 1.8, speed1: 1.3, speed2: 0.5, amp: 38, thick: 36, primary: true, alpha: 0.5 },
+  { freq1: 2.8, freq2: 3.3, speed1: -1.1, speed2: -0.9, amp: 64, thick: 42, primary: false, alpha: 0.45 },
 ];
 
 function lerp(a: number, b: number, t: number): number {
@@ -168,13 +168,28 @@ export function WaveSection() {
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [switchingKey, setSwitchingKey] = useState<string | null>(null);
+  const [stageWidth, setStageWidth] = useState(780);
 
   const widgetRef = useRef<HTMLDivElement | null>(null);
+  const arcStageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paletteCacheRef = useRef<Map<string, Palette>>(new Map());
   const colorCanvasRef = useRef<CanvasRenderingContext2D | null>(null);
   const switchTimerRef = useRef<number | null>(null);
   const wheelLockRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const stage = arcStageRef.current;
+    if (!stage) return;
+    const updateWidth = () => {
+      const w = stage.clientWidth;
+      if (w > 0) setStageWidth(w);
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, []);
 
   // Рефы состояния для 60fps цикла шёлковой волны без перезапуска useEffect
   const isPlayingRef = useRef<boolean>(false);
@@ -380,22 +395,22 @@ export function WaveSection() {
       const rgb1 = clampLightColor(currentColor1);
       const rgb2 = clampLightColor(currentColor2);
 
-      // 1. Центральное мягкое свечение позади главной обложки
-      const centerGlow = ctx.createRadialGradient(
-        w * 0.5,
-        h * 0.55,
-        5,
-        w * 0.5,
-        h * 0.55,
-        w * 0.35,
-      );
-      centerGlow.addColorStop(0, `rgba(${rgb1}, ${isLight ? 0.24 : 0.55})`);
-      centerGlow.addColorStop(0.5, `rgba(${rgb2}, ${isLight ? 0.12 : 0.25})`);
+      // 1. Широкое мягкое свечение вдоль всей длины секции Моей волны
+      ctx.save();
+      const glowRadius = Math.max(1, w * 0.48);
+      const glowScaleY = Math.min(0.56, (h * 0.44) / glowRadius);
+      ctx.translate(w * 0.5, h * 0.52);
+      ctx.scale(1, glowScaleY);
+      const centerGlow = ctx.createRadialGradient(0, 0, 8, 0, 0, glowRadius);
+      centerGlow.addColorStop(0, `rgba(${rgb1}, ${isLight ? 0.18 : 0.46})`);
+      centerGlow.addColorStop(0.55, `rgba(${rgb2}, ${isLight ? 0.08 : 0.22})`);
       centerGlow.addColorStop(1, "transparent");
       ctx.fillStyle = centerGlow;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(-w * 0.5, -h / glowScaleY, w, (h * 2) / glowScaleY);
+      ctx.restore();
 
-      // 2. 4 переплетающиеся энергетические ленты (волны)
+      // 2. 4 переплетающиеся энергетические ленты (волны) по всей ширине блока
+      const hScale = Math.max(1, h / 230);
       for (let idx = 0; idx < RIBBONS.length; idx++) {
         const r = RIBBONS[idx];
         const color = r.primary ? rgb1 : rgb2;
@@ -407,15 +422,15 @@ export function WaveSection() {
 
         for (let x = 0; x <= w; x += step) {
           const nx = x / w;
-          const envelope = Math.pow(Math.sin(nx * Math.PI), 1.6);
-          const diagonalTilt = (0.5 - nx) * 35;
+          const envelope = Math.pow(Math.sin(nx * Math.PI), 0.45);
+          const diagonalTilt = (0.5 - nx) * 22 * hScale;
           const waveY =
-            Math.sin(nx * r.freq1 + time * r.speed1 + idx) * r.amp * currentAmp +
-            Math.cos(nx * r.freq2 + time * r.speed2) * (r.amp * 0.6) * currentAmp;
+            Math.sin(nx * r.freq1 + time * r.speed1 + idx) * r.amp * hScale * currentAmp +
+            Math.cos(nx * r.freq2 + time * r.speed2) * (r.amp * 0.6) * hScale * currentAmp;
 
           const centerY = h * 0.52 + diagonalTilt * envelope + waveY * envelope;
           const halfThickness =
-            r.thick * currentAmp * envelope * (0.7 + 0.3 * Math.sin(time * 2 + nx * 6));
+            r.thick * hScale * currentAmp * envelope * (0.72 + 0.28 * Math.sin(time * 2 + nx * 6));
 
           topPoints.push({ x, y: centerY - halfThickness });
           bottomPoints.push({ x, y: centerY + halfThickness });
@@ -431,12 +446,13 @@ export function WaveSection() {
         }
         ctx.closePath();
 
-        const ribbonAlpha = isLight ? r.alpha * 0.58 : r.alpha;
-        const grad = ctx.createLinearGradient(w * 0.1, 0, w * 0.9, 0);
+        const ribbonAlpha = isLight ? r.alpha * 0.52 : r.alpha;
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
         grad.addColorStop(0, "transparent");
-        grad.addColorStop(0.25, `rgba(${color}, ${ribbonAlpha * 0.6})`);
-        grad.addColorStop(0.5, `rgba(${color}, ${ribbonAlpha})`);
-        grad.addColorStop(0.75, `rgba(${color}, ${ribbonAlpha * 0.6})`);
+        grad.addColorStop(0.12, `rgba(${color}, ${ribbonAlpha * 0.72})`);
+        grad.addColorStop(0.35, `rgba(${color}, ${ribbonAlpha})`);
+        grad.addColorStop(0.65, `rgba(${color}, ${ribbonAlpha})`);
+        grad.addColorStop(0.88, `rgba(${color}, ${ribbonAlpha * 0.72})`);
         grad.addColorStop(1, "transparent");
 
         ctx.fillStyle = grad;
@@ -537,7 +553,7 @@ export function WaveSection() {
     [waveTracks.length, safeIndex, selectTrack],
   );
 
-  // Видимое окно обложек вокруг активного индекса (-4..+4), чтобы не рендерить все 50 сразу
+  // Видимое окно из 7 обложек вокруг активного индекса (-3..+3)
   const visibleCovers = useMemo(() => {
     const total = waveTracks.length;
     if (total === 0) return [];
@@ -548,7 +564,7 @@ export function WaveSection() {
       let offset = i - safeIndex;
       if (offset > half) offset -= total;
       if (offset < -half) offset += total;
-      if (Math.abs(offset) <= 4) {
+      if (Math.abs(offset) <= 3) {
         items.push({
           track: waveTracks[i],
           index: i,
@@ -573,8 +589,13 @@ export function WaveSection() {
       const artists = artistLabel(activeTrack.artists);
       return artists ? `${artists} — ${activeTrack.title}` : activeTrack.title;
     }
-    return lang === "ru" ? "Настроена под вас" : "Tuned for you";
+    return lang === "ru"
+      ? "Бесконечный поток любимых треков и открытий"
+      : "Endless stream of favorite tracks and discoveries";
   }, [waveLoading, waveTracks.length, isWavePlaying, activeTrack, lang]);
+
+  const stepX = Math.min(134, Math.max(58, stageWidth * 0.148));
+  const compactArc = stageWidth < 540;
 
   return (
     <div
@@ -585,106 +606,136 @@ export function WaveSection() {
       <canvas ref={canvasRef} className="wave-stream-canvas" />
       <div className="wave-stream-vignette" />
 
-      <div className="wave-stream-header">
-        <h1>{lang === "ru" ? "Моя волна" : "My Wave"}</h1>
-        <p className="wave-stream-subtitle" title={subtitleText}>
-          {subtitleText}
-        </p>
-      </div>
+      <div className="wave-stream-inner">
+        {/* Левая панель запуска (компоновка Дуга) */}
+        <div className="wave-stream-launch">
+          <h1 className="wave-launch-title">
+            {lang === "ru" ? "Моя волна" : "My Wave"}
+          </h1>
+          <p className="wave-launch-desc" title={subtitleText}>
+            {subtitleText}
+          </p>
+          <div className="wave-btn-row">
+            <button
+              type="button"
+              className={`wave-listen-pill${isActiveBuffering ? " loading" : ""}`}
+              onClick={handlePlayButtonClick}
+              aria-label={
+                isWavePlaying
+                  ? lang === "ru"
+                    ? "Пауза Моей волны"
+                    : "Pause My Wave"
+                  : lang === "ru"
+                    ? "Слушать Мою волну"
+                    : "Listen to My Wave"
+              }
+            >
+              <span className="wave-listen-icon-slot">
+                <span className="wave-btn-spinner" />
+                <MorphPlayIcon playing={isWavePlaying} size={18} />
+              </span>
+              <span className="wave-listen-label">
+                {isWavePlaying
+                  ? lang === "ru"
+                    ? "Пауза"
+                    : "Pause"
+                  : lang === "ru"
+                    ? "Слушать"
+                    : "Listen"}
+              </span>
+            </button>
+          </div>
+        </div>
 
-      {/* Параболическая дуга обложек */}
-      <div className="wave-covers-track">
-        {visibleCovers.length > 0
-          ? visibleCovers.map(({ track, index, offset, key }) => {
-              const absOff = Math.abs(offset);
-              const isCenter = offset === 0;
-              const x = offset * 128;
-              const y = -Math.pow(absOff, 1.42) * 29 + (isCenter ? 24 : 0);
-              const scale = isCenter ? 1.18 : Math.max(0.5, 0.86 - absOff * 0.12);
-              const opacity = absOff > 3 ? 0 : Math.max(0.18, 1 - absOff * 0.22);
-              const zIndex = 20 - absOff;
-              const filter = isCenter
-                ? "brightness(1.03)"
-                : isLightTheme
-                ? "brightness(0.96)"
-                : "brightness(0.6)";
-              const coverSrc = resolveArtworkUrl(track.artwork_url);
-              const itemLoading = isCenter && isActiveBuffering;
+        {/* Правая зона: симметричная дуга из 7 кликабельных обложек */}
+        <div className="wave-arc-stage" ref={arcStageRef}>
+          {visibleCovers.length > 0
+            ? visibleCovers.map(({ track, index, offset, key }) => {
+                const abs = Math.abs(offset);
+                const isCenter = offset === 0;
+                const x = offset * stepX;
+                const y = abs === 0 ? 22 : abs === 1 ? -18 : abs === 2 ? -64 : -108;
+                const scale =
+                  abs === 0
+                    ? compactArc
+                      ? 1.0
+                      : 1.05
+                    : abs === 1
+                      ? 0.78
+                      : abs === 2
+                        ? 0.60
+                        : 0.46;
+                const opacity = abs === 0 ? 1 : abs === 1 ? 0.88 : abs === 2 ? 0.64 : 0.38;
+                const zIndex = 20 - abs * 3;
+                const filter = isCenter
+                  ? "brightness(1.04)"
+                  : isLightTheme
+                    ? "brightness(0.97)"
+                    : "brightness(0.88)";
+                const coverSrc = resolveArtworkUrl(track.artwork_url);
+                const itemLoading = isCenter && isActiveBuffering;
 
-              return (
-                <div
-                  key={key}
-                  className={`wave-cover-item${isCenter ? " active" : ""}${itemLoading ? " loading" : ""}`}
-                  style={{
-                    transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
-                    zIndex,
-                    opacity,
-                    pointerEvents: absOff > 3 ? "none" : "auto",
-                    filter,
-                  }}
-                  onClick={() => selectTrack(index)}
-                  title={`${artistLabel(track.artists)} — ${track.title}`}
-                >
-                  {coverSrc ? (
-                    <img src={coverSrc} alt={track.title} decoding="async" draggable={false} />
-                  ) : (
-                    <div className="wave-cover-fallback">
-                      {track.title.charAt(0).toUpperCase()}
+                return (
+                  <div
+                    key={key}
+                    className={`wave-cover-item${isCenter ? " active" : ""}${itemLoading ? " loading" : ""}`}
+                    style={{
+                      transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
+                      zIndex,
+                      opacity,
+                      filter,
+                    }}
+                    onClick={() => selectTrack(index)}
+                    title={`${artistLabel(track.artists)} — ${track.title}`}
+                  >
+                    {coverSrc ? (
+                      <img src={coverSrc} alt={track.title} decoding="async" draggable={false} />
+                    ) : (
+                      <div className="wave-cover-fallback">
+                        {track.title.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="wave-cover-loader">
+                      <div className="wave-cover-spinner" />
                     </div>
-                  )}
-                  <div className="wave-cover-loader">
-                    <div className="wave-cover-spinner" />
                   </div>
-                </div>
-              );
-            })
-          : // Плейсхолдер-дуга на время первичной фоновой генерации при запуске
-            [-3, -2, -1, 0, 1, 2, 3].map((offset) => {
-              const absOff = Math.abs(offset);
-              const isCenter = offset === 0;
-              const x = offset * 128;
-              const y = -Math.pow(absOff, 1.42) * 29 + (isCenter ? 24 : 0);
-              const scale = isCenter ? 1.18 : Math.max(0.5, 0.86 - absOff * 0.12);
-              const opacity = Math.max(0.14, 0.55 - absOff * 0.13);
-              const zIndex = 20 - absOff;
-              return (
-                <div
-                  key={offset}
-                  className={`wave-cover-item wave-cover-placeholder${isCenter ? " active" : ""}${isCenter && waveLoading ? " loading" : ""}`}
-                  style={{
-                    transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
-                    zIndex,
-                    opacity,
-                    pointerEvents: "none",
-                  }}
-                >
-                  <div className="wave-cover-loader">
-                    <div className="wave-cover-spinner" />
+                );
+              })
+            : [-3, -2, -1, 0, 1, 2, 3].map((offset) => {
+                const abs = Math.abs(offset);
+                const isCenter = offset === 0;
+                const x = offset * stepX;
+                const y = abs === 0 ? 22 : abs === 1 ? -18 : abs === 2 ? -64 : -108;
+                const scale =
+                  abs === 0
+                    ? compactArc
+                      ? 1.0
+                      : 1.05
+                    : abs === 1
+                      ? 0.78
+                      : abs === 2
+                        ? 0.60
+                        : 0.46;
+                const opacity = Math.max(0.14, 0.55 - abs * 0.13);
+                const zIndex = 20 - abs * 3;
+                return (
+                  <div
+                    key={offset}
+                    className={`wave-cover-item wave-cover-placeholder${isCenter ? " active" : ""}${isCenter && waveLoading ? " loading" : ""}`}
+                    style={{
+                      transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
+                      zIndex,
+                      opacity,
+                      pointerEvents: "none",
+                    }}
+                  >
+                    <div className="wave-cover-loader">
+                      <div className="wave-cover-spinner" />
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-      </div>
-
-      {/* Центральная кнопка Play / Pause */}
-      <div className="wave-stream-controls">
-        <button
-          type="button"
-          className={`wave-stream-play-btn${isActiveBuffering ? " loading" : ""}`}
-          onClick={handlePlayButtonClick}
-          title={
-            isWavePlaying
-              ? lang === "ru"
-                ? "Пауза"
-                : "Pause"
-              : lang === "ru"
-                ? "Запустить Мою волну"
-                : "Launch My Wave"
-          }
-        >
-          <div className="wave-btn-spinner" />
-          <MorphPlayIcon playing={isWavePlaying} size={24} />
-        </button>
+                );
+              })}
+        </div>
       </div>
     </div>
   );

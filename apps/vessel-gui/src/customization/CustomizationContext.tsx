@@ -16,6 +16,7 @@ import { DARK_THEME_PRESET, LIGHT_THEME_PRESET } from "./builtinThemes";
 import { sanitizeConfig } from "./configSanitizer";
 import { applyThemeVariables } from "./cssVariables";
 import * as api from "../api/commands";
+import { resolveFontFamily } from "../lib/utils";
 
 // Re-export all types, utilities, constants, and themes for complete backward compatibility
 export * from "./types";
@@ -164,7 +165,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       }
       if (remote.font) {
         localStorage.setItem("vessel_font", remote.font);
-        document.body.style.fontFamily = remote.font === "Default" ? "Inter, -apple-system, sans-serif" : `${remote.font}, sans-serif`;
+        document.body.style.fontFamily = resolveFontFamily(remote.font);
       }
     };
     window.addEventListener("vessel:cloud-settings-synced", handleRemoteSettings);

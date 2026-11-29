@@ -406,7 +406,7 @@ fn persist(core: &mut GuiCore) {
         core.app.config_dirty = false;
         std::thread::spawn(move || {
             if let Err(error) = config.save(&paths) {
-                vessel_core::dlog!("[vessel] save config: {error}");
+                vessel_core::dlog!("[vessel] save config: {error:#}");
             }
         });
     }
@@ -471,17 +471,21 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         app.status_message = notice;
     }
 
-    // Ensure official server token is present in secrets
-    let official_secret = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
-    let existing_token = secrets.get_named(&official_secret).ok().flatten();
-    if existing_token.as_ref().map(|s| s.trim().is_empty()).unwrap_or(true) {
-        let _ = secrets.set_named(&official_secret, vessel_core::config::OFFICIAL_SERVER_TOKEN);
+    // Ensure official server token is present in secrets (only when bundled at build time)
+    if !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty() {
+        let official_secret = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
+        let existing_token = secrets.get_named(&official_secret).ok().flatten();
+        if existing_token.as_ref().map(|s| s.trim().is_empty()).unwrap_or(true) {
+            let _ = secrets.set_named(&official_secret, vessel_core::config::OFFICIAL_SERVER_TOKEN);
+        }
     }
 
-    // Фоновая проверка доступности серверов (RU redirect / Poland EU direct)
-    tauri::async_runtime::spawn(async {
-        vessel_core::config::resolve_best_official_server_url().await;
-    });
+    // Фоновая проверка доступности серверов (если официальные URL заданы при сборке)
+    if !vessel_core::config::OFFICIAL_SERVER_URL.is_empty() {
+        tauri::async_runtime::spawn(async {
+            vessel_core::config::resolve_best_official_server_url().await;
+        });
+    }
 
     let saved_session = secrets.get_named("vessel-user-session").ok().flatten();
     let saved_username = secrets.get_named("vessel-user-username").ok().flatten();
@@ -579,13 +583,35 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
                 "[image] direct fetch failed, trying server proxy fallback for {}",
                 target_url
             );
+            let server_url = vessel_core::config::active_official_server_url();
+            if server_url.is_empty() {
+                None
+            } else {
+                let encoded_target: String =
+                    url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
+                let proxy_url = format!("{server_url}/api/v1/image?url={encoded_target}");
+                client
+                    .get(&proxy_url)
+                    .header(
+                        "Authorization",
+                        format!("Bearer {}", vessel_core::config::OFFICIAL_SERVER_TOKEN),
+                    )
+                    .timeout(std::time::Duration::from_secs(8))
+                    .send()
+                    .await
+                    .ok()
+            }
+        }
+    } else {
+        // Серверный режим: сначала через прокси сервера Vessel
+        vessel_core::dlog!("[image] server routed proxy fetch for {}", target_url);
+        let server_url = vessel_core::config::active_official_server_url();
+        let proxy_res = if server_url.is_empty() {
+            None
+        } else {
             let encoded_target: String =
                 url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
-            let proxy_url = format!(
-                "{}/api/v1/image?url={}",
-                vessel_core::config::active_official_server_url(),
-                encoded_target
-            );
+            let proxy_url = format!("{server_url}/api/v1/image?url={encoded_target}");
             client
                 .get(&proxy_url)
                 .header(
@@ -596,27 +622,7 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
                 .send()
                 .await
                 .ok()
-        }
-    } else {
-        // Серверный режим: сначала через прокси сервера Vessel
-        vessel_core::dlog!("[image] server routed proxy fetch for {}", target_url);
-        let encoded_target: String =
-            url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
-        let proxy_url = format!(
-            "{}/api/v1/image?url={}",
-            vessel_core::config::active_official_server_url(),
-            encoded_target
-        );
-        let proxy_res = client
-            .get(&proxy_url)
-            .header(
-                "Authorization",
-                format!("Bearer {}", vessel_core::config::OFFICIAL_SERVER_TOKEN),
-            )
-            .timeout(std::time::Duration::from_secs(8))
-            .send()
-            .await
-            .ok();
+        };
 
         if proxy_res.as_ref().is_some_and(|r| r.status().is_success()) {
             proxy_res

@@ -22,8 +22,8 @@ export function clearHomeRecsCache() {
 
 export function getFirstHomeRecArtwork(): string | null {
   if (cachedHomeRecs && cachedHomeRecs.length > 0) {
-    const art = cachedHomeRecs[0]?.artwork_url;
-    if (art) return resolveArtworkUrl(art) ?? null;
+    const withArt = cachedHomeRecs.find((t) => Boolean(t?.artwork_url));
+    if (withArt?.artwork_url) return resolveArtworkUrl(withArt.artwork_url) ?? null;
   }
   return null;
 }
@@ -142,10 +142,11 @@ export function RecommendationsBlockContent({
             cachedHomeRecs = tracks;
             cachedHomeRecsProvidersKey = providers;
             setRecTracks(tracks);
-            if (tracks[0]?.artwork_url) {
+            const firstWithArt = tracks.find((t) => Boolean(t?.artwork_url));
+            if (firstWithArt?.artwork_url) {
               window.dispatchEvent(
                 new CustomEvent("vessel:home-recs-loaded", {
-                  detail: resolveArtworkUrl(tracks[0].artwork_url),
+                  detail: resolveArtworkUrl(firstWithArt.artwork_url),
                 })
               );
             }

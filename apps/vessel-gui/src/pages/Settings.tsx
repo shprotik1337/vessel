@@ -3,6 +3,7 @@ import { useApp } from "../store";
 import { useCustomization } from "../customization";
 import { ConfirmModal, PathModal } from "../components/Modal";
 import * as api from "../api/commands";
+import { resolveFontFamily } from "../lib/utils";
 
 import {
   SETTINGS_NAV_ITEMS,
@@ -23,12 +24,31 @@ import {
   AboutSection,
 } from "./settings/sections";
 
+const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
+
 export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const { state, lang, refresh, showToast } = useApp();
   const { resetToDefaults } = useCustomization();
 
   const [isClosing, setIsClosing] = useState(false);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("playback");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    try {
+      const saved = localStorage.getItem(LAST_SETTINGS_TAB_KEY);
+      if (
+        saved &&
+        (saved === "account" || SETTINGS_NAV_ITEMS.some((item) => item.id === saved))
+      ) {
+        return saved as SettingsTab;
+      }
+    } catch {}
+    return "playback";
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST_SETTINGS_TAB_KEY, activeTab);
+    } catch {}
+  }, [activeTab]);
   const [searchQuery, setSearchQuery] = useState("");
   const [profilePreview, setProfilePreview] = useState<{
     displayName: string;
@@ -136,7 +156,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const handleFontSelect = (font: string) => {
     setSelectedFont(font);
     localStorage.setItem("vessel_font", font);
-    document.body.style.fontFamily = font === "Default" ? "Inter, -apple-system, sans-serif" : `${font}, sans-serif`;
+    document.body.style.fontFamily = resolveFontFamily(font);
   };
 
   const changeDownloadDir = async (value: string) => {
@@ -179,6 +199,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
       document.documentElement.style.setProperty("--ui-scale", "1");
       localStorage.removeItem("vessel_font");
       setSelectedFont("Inter");
+      document.body.style.fontFamily = resolveFontFamily("Inter");
       document.documentElement.style.setProperty("--custom-font", "Inter");
       showToast(lang === "ru" ? "Настройки и интерфейс сброшены к значениям по умолчанию" : "Settings reset to defaults");
     } else {
@@ -196,6 +217,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
       document.documentElement.style.setProperty("--ui-scale", "1");
       localStorage.removeItem("vessel_font");
       setSelectedFont("Inter");
+      document.body.style.fontFamily = resolveFontFamily("Inter");
       document.documentElement.style.setProperty("--custom-font", "Inter");
       showToast(lang === "ru" ? "Все данные и настройки очищены" : "All data and settings purged");
     }

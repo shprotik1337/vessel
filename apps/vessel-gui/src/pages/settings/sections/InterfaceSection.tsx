@@ -13,6 +13,7 @@ import {
   IconCornerRound,
   IconDevice,
 } from "../../../components/Icons";
+import { resolveFontFamily } from "../../../lib/utils";
 
 interface InterfaceSectionProps {
   scale: number;
@@ -586,7 +587,7 @@ export function InterfaceSection({
               onClick={() => onFontSelect(f.id)}
               style={{ padding: 14, cursor: "pointer", alignItems: "center", textAlign: "center" }}
             >
-              <div style={{ fontSize: 24, fontWeight: 700, fontFamily: f.id, marginBottom: 6 }}>
+              <div style={{ fontSize: 24, fontWeight: 700, fontFamily: resolveFontFamily(f.id), marginBottom: 6 }}>
                 Aa
               </div>
               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{f.label}</div>

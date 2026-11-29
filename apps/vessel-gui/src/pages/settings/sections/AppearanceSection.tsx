@@ -8,6 +8,7 @@ import {
 } from "../../../customization";
 import { IconBackground, IconDevice, IconDisc, IconSparkles } from "../../../components/Icons";
 import * as api from "../../../api/commands";
+import { resolveFontFamily } from "../../../lib/utils";
 
 interface AppearanceSectionProps {
   scale: number;
@@ -759,7 +760,7 @@ export function AppearanceSection({
                   className={`sett-font-chip ${isSel ? "active" : ""}`}
                   onClick={() => onFontSelect(f.id)}
                 >
-                  <span className="sett-font-sample" style={{ fontFamily: f.id }}>Aa</span>
+                  <span className="sett-font-sample" style={{ fontFamily: resolveFontFamily(f.id) }}>Aa</span>
                   <span className="sett-font-name">{f.label}</span>
                 </button>
               );

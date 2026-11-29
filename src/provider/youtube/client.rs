@@ -14,12 +14,15 @@ struct OAuthPending {
     client_secret: String,
 }
 
-/// Ключ Innertube для music.youtube.com (публичный, у всех одинаковый).
-const INNERTUBE_API_KEY: &str = "";
 const MUSIC_BASE: &str = "https://music.youtube.com/youtubei/v1";
 const WWW_BASE: &str = "https://www.youtube.com/youtubei/v1";
 const MUSIC_HOMEPAGE: &str = "https://music.youtube.com/";
 const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+static GLOBAL_INNERTUBE_API_KEY: tokio::sync::OnceCell<String> =
+    tokio::sync::OnceCell::const_new();
+static GLOBAL_VISITOR_DATA: tokio::sync::OnceCell<String> =
+    tokio::sync::OnceCell::const_new();
 
 /// Версии клиентов Innertube. Постоянно обновляются у Google — держим актуальные.
 const WEB_REMIX_VERSION: &str = "1.20240801.01.00";
@@ -66,7 +69,7 @@ impl YoutubeClient {
             .context("не удалось создать HTTP-клиент YouTube")?;
         Ok(Self {
             http,
-            api_key: Mutex::new(INNERTUBE_API_KEY.to_string()),
+            api_key: Mutex::new(String::new()),
             visitor_data: Mutex::new(String::new()),
             potoken_provider: Mutex::new(None),
             cookie: Mutex::new(String::new()),
@@ -335,10 +338,52 @@ impl YoutubeClient {
         }
     }
 
+    /// Возвращает актуальный Innertube API key, при необходимости получая его с music.youtube.com.
+    async fn ensure_api_key(&self) -> Result<String> {
+        {
+            let guard = self.api_key.lock().unwrap();
+            if !guard.is_empty() {
+                return Ok(guard.clone());
+            }
+        }
+        if let Some(cached) = GLOBAL_INNERTUBE_API_KEY.get() {
+            if !cached.is_empty() {
+                *self.api_key.lock().unwrap() = cached.clone();
+                return Ok(cached.clone());
+            }
+        }
+
+        let response = self
+            .http
+            .get(MUSIC_HOMEPAGE)
+            .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA))
+            .send()
+            .await
+            .context("YouTube Music не ответил")?;
+        let text = response
+            .text()
+            .await
+            .context("не удалось прочитать страницу YouTube Music")?;
+
+        let key = extract_config(&text, "INNERTUBE_API_KEY")
+            .context("YouTube Music не отдал INNERTUBE_API_KEY")?;
+        let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());
+        *self.api_key.lock().unwrap() = key.clone();
+
+        if self.visitor_data.lock().unwrap().is_empty() {
+            if let Some(vid) = extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
+                .or_else(|| extract_config(&text, "VISITOR_DATA"))
+            {
+                let _ = GLOBAL_VISITOR_DATA.set(vid.clone());
+                *self.visitor_data.lock().unwrap() = vid;
+            }
+        }
+
+        Ok(key)
+    }
+
     /// Достаёт visitorData: сначала через лёгкий /visitor_id, затем ytcfg на главной.
     async fn fetch_visitor_data(&self) -> Result<String> {
-        static GLOBAL_VISITOR_DATA: tokio::sync::OnceCell<String> =
-            tokio::sync::OnceCell::const_new();
         if let Some(cached) = GLOBAL_VISITOR_DATA.get() {
             if !cached.is_empty() {
                 return Ok(cached.clone());
@@ -370,8 +415,8 @@ impl YoutubeClient {
             .await
             .context("не удалось прочитать страницу YouTube Music")?;
 
-        let api_key = extract_config(&text, "INNERTUBE_API_KEY");
-        if let Some(key) = api_key {
+        if let Some(key) = extract_config(&text, "INNERTUBE_API_KEY") {
+            let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());
             *self.api_key.lock().unwrap() = key;
         }
         let vid = extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
@@ -424,7 +469,7 @@ impl YoutubeClient {
         {
             self.refresh_access_token().await.ok();
         }
-        let api_key = self.api_key.lock().unwrap().clone();
+        let api_key = self.ensure_api_key().await?;
         let url = format!("{base}/{endpoint}?key={api_key}");
         let mut request = self
             .http

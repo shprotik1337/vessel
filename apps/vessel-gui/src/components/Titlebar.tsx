@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { useApp } from "../store";
 import { t } from "../i18n";
 import * as api from "../api/commands";
-import { APP_CURRENT_VERSION } from "../services/updater";
 
 interface TitlebarProps {
   hasUpdate?: boolean;
@@ -67,15 +66,6 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
     >
-      <div className="titlebar-brand" data-tauri-drag-region>
-        <span className="titlebar-app-name" data-tauri-drag-region>
-          Vessel
-        </span>
-        <span className="titlebar-app-version" data-tauri-drag-region>
-          {APP_CURRENT_VERSION}
-        </span>
-      </div>
-
       <div className="titlebar-drag-space" data-tauri-drag-region />
 
       <div className="titlebar-right" data-tauri-drag-region="false">

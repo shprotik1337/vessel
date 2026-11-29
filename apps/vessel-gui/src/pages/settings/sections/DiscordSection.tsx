@@ -64,16 +64,54 @@ export function DiscordSection() {
     setCustomArtError(false);
   }, [settings.custom_artwork_url]);
 
+  const validateCustomArtworkUrl = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    if (!trimmed.startsWith("https://")) {
+      showToast(
+        lang === "ru"
+          ? "Нужна прямая https://-ссылка на картинку или GIF (локальные файлы Discord не принимает)."
+          : "Please use a direct https:// image or GIF URL (Discord does not support local files).",
+        true,
+      );
+      return null;
+    }
+    if (trimmed.length > 256) {
+      showToast(
+        lang === "ru"
+          ? "Ссылка слишком длинная — Discord принимает до 256 символов."
+          : "URL is too long — Discord allows up to 256 characters.",
+        true,
+      );
+      return null;
+    }
+    return trimmed;
+  };
+
   const persistSettings = async (
     next: DiscordRpcSettings,
     toastMsg?: string,
+    syncArtInput = false,
   ): Promise<boolean> => {
     const prev = settings;
-    setSettings(next);
+    const trimmedDraft = customArtInput.trim();
+    let payload = next;
+    let shouldSyncInput = syncArtInput;
+    if (
+      !syncArtInput &&
+      trimmedDraft !== settings.custom_artwork_url &&
+      (!trimmedDraft || (trimmedDraft.startsWith("https://") && trimmedDraft.length <= 256))
+    ) {
+      payload = { ...next, custom_artwork_url: trimmedDraft };
+      shouldSyncInput = true;
+    }
+    setSettings(payload);
     try {
-      const saved = await api.setDiscordRpcSettings(next);
+      const saved = await api.setDiscordRpcSettings(payload);
       setSettings(saved);
-      setCustomArtInput(saved.custom_artwork_url);
+      if (shouldSyncInput) {
+        setCustomArtInput(saved.custom_artwork_url);
+      }
       if (toastMsg) {
         showToast(toastMsg);
       }
@@ -107,36 +145,20 @@ export function DiscordSection() {
     });
   };
 
-  const handleSaveCustomArtwork = async () => {
-    const trimmed = customArtInput.trim();
-    if (trimmed) {
-      if (!trimmed.startsWith("https://")) {
-        showToast(
-          lang === "ru"
-            ? "Нужна прямая https://-ссылка на картинку или GIF (локальные файлы Discord не принимает)."
-            : "Please use a direct https:// image or GIF URL (Discord does not support local files).",
-          true,
-        );
-        return;
-      }
-      if (trimmed.length > 256) {
-        showToast(
-          lang === "ru"
-            ? "Ссылка слишком длинная — Discord принимает до 256 символов."
-            : "URL is too long — Discord allows up to 256 characters.",
-          true,
-        );
-        return;
-      }
-    }
+  const handleSaveCustomArtwork = async (showConfirmation = true) => {
+    const validated = validateCustomArtworkUrl(customArtInput);
+    if (validated === null) return;
     await persistSettings(
       {
         ...settings,
-        custom_artwork_url: trimmed,
+        custom_artwork_url: validated,
       },
-      trimmed
-        ? (lang === "ru" ? "Своя обложка для Discord сохранена" : "Custom Discord cover saved")
-        : (lang === "ru" ? "Своя обложка сброшена" : "Custom Discord cover reset"),
+      showConfirmation
+        ? validated
+          ? (lang === "ru" ? "Своя обложка для Discord сохранена" : "Custom Discord cover saved")
+          : (lang === "ru" ? "Своя обложка сброшена" : "Custom Discord cover reset")
+        : undefined,
+      true,
     );
   };
 
@@ -148,6 +170,7 @@ export function DiscordSection() {
         custom_artwork_url: "",
       },
       lang === "ru" ? "Используется обложка трека" : "Using track artwork",
+      true,
     );
   };
 
@@ -425,9 +448,14 @@ export function DiscordSection() {
                 placeholder="https://example.com/cover.gif"
                 value={customArtInput}
                 onChange={(e) => setCustomArtInput(e.target.value)}
+                onBlur={() => {
+                  if (customArtInput.trim() !== settings.custom_artwork_url) {
+                    void handleSaveCustomArtwork(false);
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
-                    void handleSaveCustomArtwork();
+                    void handleSaveCustomArtwork(true);
                   }
                 }}
               />

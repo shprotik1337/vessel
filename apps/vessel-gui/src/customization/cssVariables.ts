@@ -1,6 +1,16 @@
 import type { CustomizationConfig, BorderRadiusPreset } from "./types";
 import { hexToRgba, getContrastTextColor, isLightColor } from "./colorUtils";
 
+function isNeutralDarkHex(hex: string): boolean {
+  const clean = (hex || "").trim().replace(/^#/, "");
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return false;
+  return Math.max(r, g, b) <= 28 && Math.max(r, g, b) - Math.min(r, g, b) <= 8;
+}
+
 /**
  * Injects dynamic CSS variables into document.documentElement based on the active configuration.
  */
@@ -68,7 +78,7 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   const playerRadius = player.miniPlayerShape === "capsule" ? "9999px" : "16px";
   root.style.setProperty("--radius-player", playerRadius);
   const isCompactRail = sidebar.variant === "compact";
-  const effectiveSidebarWidth = isCompactRail ? 60 : (sidebar.width || 232);
+  const effectiveSidebarWidth = isCompactRail ? 58 : (sidebar.width || 232);
   root.style.setProperty("--sidebar-width", `${effectiveSidebarWidth}px`);
   root.style.setProperty("--sidebar-height", `${sidebar.height || 64}px`);
   const isPlayerEnabled = true;
@@ -82,10 +92,35 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   const isGlass = Boolean(theme.glassMode);
   const winOpacity = typeof theme.windowOpacity === "number" ? theme.windowOpacity : Math.round((theme.glassOpacity ?? 0.35) * 100);
   const alpha = isGlass ? Math.max(0.08, Math.min(1, winOpacity / 100)) : 1;
-  const surfaceAlpha = isLight ? (isGlass ? Math.max(0.5, alpha) : 1) : alpha;
+  const surfaceAlpha = isLight ? (isGlass ? Math.max(0.55, alpha) : 1) : alpha;
+
+  // Серый матовый glass-стиль: нейтрально-тёмный #000..#1c не даёт «чёрной дыры»,
+  // а использует полупрозрачную серую базу #464646 (~20-24%), мягко пропускающую фон под собой.
+  const useNeutralDarkSidebarGlass = !isLight && isGlass && isNeutralDarkHex(theme.sidebarBgColor);
+  const useNeutralDarkPlayerGlass = !isLight && isGlass && isNeutralDarkHex(theme.playerBgColor);
+  const darkGlassBase = "#464646";
+  const darkSidebarAlpha = Math.max(0.18, Math.min(0.55, alpha * 0.62));
+  const darkPlayerAlpha = Math.max(0.20, Math.min(0.62, alpha * 0.68));
+
+  const sidebarGlassColor = useNeutralDarkSidebarGlass
+    ? hexToRgba(darkGlassBase, darkSidebarAlpha)
+    : hexToRgba(theme.sidebarBgColor, surfaceAlpha);
+  const sidebarPanel2Color = useNeutralDarkSidebarGlass
+    ? hexToRgba(darkGlassBase, Math.max(0.14, darkSidebarAlpha * 0.85))
+    : hexToRgba(theme.sidebarBgColor, Math.max(0.08, surfaceAlpha * 0.85));
+  const playerGlassColor = useNeutralDarkPlayerGlass
+    ? hexToRgba(darkGlassBase, darkPlayerAlpha)
+    : hexToRgba(theme.playerBgColor, surfaceAlpha);
+
   const playerBlurAlpha = isLight
-    ? (isGlass ? Math.max(0.82, surfaceAlpha) : 0.94)
-    : (isGlass ? Math.max(0.1, Math.min(0.9, surfaceAlpha * 0.9)) : 0.85);
+    ? (isGlass ? Math.max(0.68, surfaceAlpha) : 0.94)
+    : (useNeutralDarkPlayerGlass
+        ? darkPlayerAlpha
+        : (isGlass ? Math.max(0.1, Math.min(0.9, surfaceAlpha * 0.9)) : 0.85));
+  const playerBlurColor = useNeutralDarkPlayerGlass
+    ? hexToRgba(darkGlassBase, playerBlurAlpha)
+    : hexToRgba(theme.playerBgColor, playerBlurAlpha);
+
   const blurPx = isGlass ? (typeof theme.backdropBlur === "number" ? theme.backdropBlur : (theme.wallpaperBlur || 16)) : 0;
   const glassForceVal = typeof theme.glassForce === "number" ? theme.glassForce / 100 : 0.05;
 
@@ -94,13 +129,18 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   root.style.setProperty("--glass-force", `${glassForceVal}`);
 
   root.style.setProperty("--bg", theme.wallpaperData ? "transparent" : theme.appBgColor);
-  root.style.setProperty("--panel", hexToRgba(theme.sidebarBgColor, surfaceAlpha));
-  root.style.setProperty("--panel2", hexToRgba(theme.sidebarBgColor, Math.max(0.08, surfaceAlpha * 0.85)));
-  root.style.setProperty("--sidebar-bg", hexToRgba(theme.sidebarBgColor, surfaceAlpha));
-  root.style.setProperty("--player-bg", hexToRgba(theme.playerBgColor, surfaceAlpha));
-  root.style.setProperty("--player-blur-bg", hexToRgba(theme.playerBgColor, playerBlurAlpha));
-  root.style.setProperty("--panel-bg-glass", hexToRgba(theme.sidebarBgColor, surfaceAlpha));
-  root.style.setProperty("--player-bg-glass", hexToRgba(theme.playerBgColor, playerBlurAlpha));
+  root.style.setProperty("--panel", sidebarGlassColor);
+  root.style.setProperty("--panel2", sidebarPanel2Color);
+  root.style.setProperty("--sidebar-bg", sidebarGlassColor);
+  const sidebarFg = !isGlass || surfaceAlpha >= 0.72
+    ? (useNeutralDarkSidebarGlass ? theme.textColor : getContrastTextColor(theme.sidebarBgColor))
+    : theme.textColor;
+  root.style.setProperty("--sidebar-icon", hexToRgba(sidebarFg, 0.55));
+  root.style.setProperty("--sidebar-icon-active", sidebarFg);
+  root.style.setProperty("--player-bg", playerGlassColor);
+  root.style.setProperty("--player-blur-bg", playerBlurColor);
+  root.style.setProperty("--panel-bg-glass", sidebarGlassColor);
+  root.style.setProperty("--player-bg-glass", playerBlurColor);
   root.style.setProperty("--player-contrast-text", getContrastTextColor(theme.playerBgColor));
   root.style.setProperty("--card-bg", hexToRgba(theme.cardBgColor, Math.min(0.96, isLight && isGlass ? surfaceAlpha : alpha + 0.05)));
   root.style.setProperty("--card-bg-glass", hexToRgba(theme.cardBgColor, Math.min(0.96, isLight && isGlass ? surfaceAlpha : alpha + 0.05)));

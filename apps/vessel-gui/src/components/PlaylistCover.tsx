@@ -21,7 +21,7 @@ export function PlaylistCover({
   size,
   borderRadius,
   className,
-  border = true,
+  border = false,
   onPlayClick,
   isPlaying = false,
   style: customStyle,

@@ -65,19 +65,34 @@ pub struct HotkeyBindings {
 
 pub const OFFICIAL_SERVER_ID: &str = "official";
 pub const OFFICIAL_SERVER_NAME: &str = "Vessel Server";
-pub const OFFICIAL_SERVER_URL: &str = "";
-pub const OFFICIAL_SERVER_URL_PL: &str = "";
-pub const OFFICIAL_SERVERS: &[&str] = &[
-    "",
-    "",
-];
-pub const OFFICIAL_SERVER_TOKEN: &str = "";
+pub const OFFICIAL_SERVER_URL: &str = match option_env!("VESSEL_OFFICIAL_SERVER_URL") {
+    Some(url) => url,
+    None => "",
+};
+pub const OFFICIAL_SERVER_URL_PL: &str = match option_env!("VESSEL_OFFICIAL_SERVER_URL_PL") {
+    Some(url) => url,
+    None => "",
+};
+pub const OFFICIAL_SERVERS: &[&str] = &[OFFICIAL_SERVER_URL, OFFICIAL_SERVER_URL_PL];
+pub const OFFICIAL_SERVER_TOKEN: &str = match option_env!("VESSEL_OFFICIAL_SERVER_TOKEN") {
+    Some(token) => token,
+    None => "",
+};
 
 static ACTIVE_SERVER_INDEX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub fn active_official_server_url() -> &'static str {
     let idx = ACTIVE_SERVER_INDEX.load(std::sync::atomic::Ordering::Relaxed);
-    OFFICIAL_SERVERS.get(idx).copied().unwrap_or(OFFICIAL_SERVER_URL)
+    if let Some(&url) = OFFICIAL_SERVERS.get(idx) {
+        if !url.is_empty() {
+            return url;
+        }
+    }
+    OFFICIAL_SERVERS
+        .iter()
+        .copied()
+        .find(|u| !u.is_empty())
+        .unwrap_or(OFFICIAL_SERVER_URL)
 }
 
 pub fn set_active_official_server_index(idx: usize) {
@@ -87,6 +102,11 @@ pub fn set_active_official_server_index(idx: usize) {
 }
 
 pub async fn resolve_best_official_server_url() -> &'static str {
+    let current_url = active_official_server_url();
+    if current_url.is_empty() {
+        return "";
+    }
+
     let http = match reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_millis(1500))
         .timeout(std::time::Duration::from_millis(2000))
@@ -94,11 +114,10 @@ pub async fn resolve_best_official_server_url() -> &'static str {
         .build()
     {
         Ok(c) => c,
-        Err(_) => return active_official_server_url(),
+        Err(_) => return current_url,
     };
 
     let current_idx = ACTIVE_SERVER_INDEX.load(std::sync::atomic::Ordering::Relaxed);
-    let current_url = OFFICIAL_SERVERS.get(current_idx).copied().unwrap_or(OFFICIAL_SERVER_URL);
     if let Ok(resp) = http.get(format!("{current_url}/api/v1/health")).send().await {
         if resp.status().is_success() {
             return current_url;
@@ -106,7 +125,7 @@ pub async fn resolve_best_official_server_url() -> &'static str {
     }
 
     for (i, &url) in OFFICIAL_SERVERS.iter().enumerate() {
-        if i == current_idx {
+        if i == current_idx || url.is_empty() {
             continue;
         }
         if let Ok(resp) = http.get(format!("{url}/api/v1/health")).send().await {
@@ -307,12 +326,18 @@ impl Default for AppConfig {
             recommendation_providers: None,
             youtube_potoken_provider: None,
             spotify_playback_source: None,
-            vessel_servers: vec![VesselServerConfig {
-                id: OFFICIAL_SERVER_ID.to_string(),
-                name: OFFICIAL_SERVER_NAME.to_string(),
-                url: OFFICIAL_SERVER_URL.to_string(),
-            }],
-            provider_routing: {
+            vessel_servers: if OFFICIAL_SERVER_URL.is_empty() {
+                Vec::new()
+            } else {
+                vec![VesselServerConfig {
+                    id: OFFICIAL_SERVER_ID.to_string(),
+                    name: OFFICIAL_SERVER_NAME.to_string(),
+                    url: OFFICIAL_SERVER_URL.to_string(),
+                }]
+            },
+            provider_routing: if OFFICIAL_SERVER_URL.is_empty() {
+                std::collections::BTreeMap::new()
+            } else {
                 let mut map = std::collections::BTreeMap::new();
                 map.insert(
                     "soundcloud".to_string(),
@@ -358,12 +383,17 @@ impl AppConfig {
 
     pub fn save(&self, paths: &AppPaths) -> Result<()> {
         paths.ensure()?;
-        let source = toml::to_string_pretty(self).context("Не удалось собрать настройки")?;
+        let mut clean = self.clone();
+        clean.customization = clean.customization.take().and_then(sanitize_json_for_toml);
+        clean.user_presets = clean.user_presets.take().and_then(sanitize_json_for_toml);
+        let source = toml::to_string_pretty(&clean).context("Не удалось собрать настройки")?;
         fs::write(&paths.config_file, source)
             .with_context(|| format!("Не удалось сохранить {}", paths.config_file.display()))
     }
 
     pub fn normalized(mut self) -> Self {
+        self.customization = self.customization.take().and_then(sanitize_json_for_toml);
+        self.user_presets = self.user_presets.take().and_then(sanitize_json_for_toml);
         // юзер может вписать 9000 fps, но железо не обязано участвовать в этом перформансе 🤡
         self.volume_percent = self.volume_percent.min(100);
         self.cover_cache_mb = self.cover_cache_mb.clamp(16, 1024);
@@ -375,22 +405,24 @@ impl AppConfig {
             .filter(|value| !value.is_empty());
         self.history_limit = self.history_limit.clamp(500, 10_000);
 
-        // Всегда гарантируем наличие и актуальный адрес официального сервера
-        if let Some(official) = self
-            .vessel_servers
-            .iter_mut()
-            .find(|s| s.id == OFFICIAL_SERVER_ID)
-        {
-            if official.url != OFFICIAL_SERVER_URL {
-                official.url = OFFICIAL_SERVER_URL.to_string();
+        // Если при сборке задан адрес официального сервера, поддерживаем его в актуальном состоянии
+        if !OFFICIAL_SERVER_URL.is_empty() {
+            if let Some(official) = self
+                .vessel_servers
+                .iter_mut()
+                .find(|s| s.id == OFFICIAL_SERVER_ID)
+            {
+                if official.url != OFFICIAL_SERVER_URL {
+                    official.url = OFFICIAL_SERVER_URL.to_string();
+                }
+                official.name = OFFICIAL_SERVER_NAME.to_string();
+            } else {
+                self.vessel_servers.push(VesselServerConfig {
+                    id: OFFICIAL_SERVER_ID.to_string(),
+                    name: OFFICIAL_SERVER_NAME.to_string(),
+                    url: OFFICIAL_SERVER_URL.to_string(),
+                });
             }
-            official.name = OFFICIAL_SERVER_NAME.to_string();
-        } else {
-            self.vessel_servers.push(VesselServerConfig {
-                id: OFFICIAL_SERVER_ID.to_string(),
-                name: OFFICIAL_SERVER_NAME.to_string(),
-                url: OFFICIAL_SERVER_URL.to_string(),
-            });
         }
         self.vessel_servers.retain(|s| s.id != "4ec6d9b3e921694f");
         // Миграция старых хэшей официального сервера на единый official ID
@@ -399,16 +431,43 @@ impl AppConfig {
                 *target = format!("server:{OFFICIAL_SERVER_ID}");
             }
         }
-        // Тексты песен по умолчанию направляются на сервер
-        self.provider_routing
-            .entry("lyrics".to_string())
-            .or_insert_with(|| format!("server:{OFFICIAL_SERVER_ID}"));
+        // Тексты песен по умолчанию направляются на сервер (если он настроен)
+        if self.vessel_servers.iter().any(|s| s.id == OFFICIAL_SERVER_ID) {
+            self.provider_routing
+                .entry("lyrics".to_string())
+                .or_insert_with(|| format!("server:{OFFICIAL_SERVER_ID}"));
+        }
         self
     }
 }
 
 fn default_history_limit() -> usize {
     2000
+}
+
+/// Удаляет `null`-значения из произвольного JSON перед сериализацией в TOML,
+/// так как формат TOML не поддерживает тип `null`.
+pub fn sanitize_json_for_toml(value: serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::Array(items) => {
+            let cleaned: Vec<serde_json::Value> = items
+                .into_iter()
+                .filter_map(sanitize_json_for_toml)
+                .collect();
+            Some(serde_json::Value::Array(cleaned))
+        }
+        serde_json::Value::Object(map) => {
+            let mut cleaned = serde_json::Map::new();
+            for (k, v) in map {
+                if let Some(clean_v) = sanitize_json_for_toml(v) {
+                    cleaned.insert(k, clean_v);
+                }
+            }
+            Some(serde_json::Value::Object(cleaned))
+        }
+        other => Some(other),
+    }
 }
 
 #[cfg(test)]
@@ -466,5 +525,48 @@ mod tests {
         assert!(loaded.global_hotkeys_enabled);
         assert_eq!(loaded.hotkeys.play_pause, "Ctrl+Alt+P");
         assert!(!loaded.hotkeys.next.trim().is_empty());
+    }
+
+    #[test]
+    fn discord_rpc_gif_persists_even_with_nulls_and_nested_tables_in_customization() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_roots(
+            temp.path().join("config"),
+            temp.path().join("data"),
+            temp.path().join("cache"),
+        );
+        let gif_url = "https://media.tenor.com/8m06EkG3MXMAAAAj/hello-starfire.gif";
+        let config = AppConfig {
+            discord_rpc: true,
+            discord_rpc_settings: DiscordRpcSettings {
+                custom_artwork_url: gif_url.to_string(),
+                show_paused: false,
+                ..DiscordRpcSettings::default()
+            },
+            customization: Some(serde_json::json!({
+                "a_nested_first": { "flag": true, "empty": null },
+                "borderRadius": "round",
+                "theme": {
+                    "appBgColor": "#000000",
+                    "wallpaperData": null,
+                    "customTrackArt": null
+                },
+                "z_scalar_after_table": 42
+            })),
+            user_presets: Some(serde_json::json!([
+                {
+                    "id": "preset-1",
+                    "name": "Dark",
+                    "wallpaperData": null,
+                    "customTrackArt": null
+                }
+            ])),
+            ..AppConfig::default()
+        };
+        config.save(&paths).unwrap();
+        let loaded = AppConfig::load(&paths).unwrap();
+        assert_eq!(loaded.discord_rpc_settings.custom_artwork_url, gif_url);
+        assert!(!loaded.discord_rpc_settings.show_paused);
+        assert!(loaded.customization.is_some());
     }
 }

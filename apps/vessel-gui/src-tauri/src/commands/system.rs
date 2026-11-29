@@ -68,6 +68,9 @@ pub async fn get_discord_rpc(core: CoreState<'_>) -> Result<bool, String> {
 pub async fn set_discord_rpc(core: CoreState<'_>, enabled: bool) -> Result<(), String> {
     let mut core = lock(&core);
     core.config.discord_rpc = enabled;
+    core.config
+        .save(&core.paths)
+        .map_err(|e| format!("{e:#}"))?;
     core.app.config_dirty = true;
     Ok(())
 }
@@ -101,6 +104,9 @@ pub async fn set_discord_rpc_settings(
 
     let mut core = lock(&core);
     core.config.discord_rpc_settings = settings.clone();
+    core.config
+        .save(&core.paths)
+        .map_err(|e| format!("{e:#}"))?;
     core.app.config_dirty = true;
     Ok(settings)
 }
@@ -541,9 +547,9 @@ pub async fn save_customization(
     user_presets: Option<serde_json::Value>,
 ) -> Result<(), String> {
     let mut core = lock(&core);
-    core.config.customization = Some(customization);
+    core.config.customization = vessel_core::config::sanitize_json_for_toml(customization);
     if let Some(presets) = user_presets {
-        core.config.user_presets = Some(presets);
+        core.config.user_presets = vessel_core::config::sanitize_json_for_toml(presets);
     }
     core.app.config_dirty = true;
     Ok(())

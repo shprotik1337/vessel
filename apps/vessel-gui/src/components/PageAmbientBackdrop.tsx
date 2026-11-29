@@ -16,6 +16,7 @@ interface PageAmbientBackdropProps {
   url?: string | null;
   fallbackClass?: string;
   className?: string;
+  disableInLight?: boolean;
 }
 
 interface Layer {
@@ -30,6 +31,7 @@ let nextLayerId = 1;
 export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
   url,
   fallbackClass,
+  disableInLight = false,
 }: PageAmbientBackdropProps) {
   const { config } = useCustomization();
   const [mounted, setMounted] = useState(false);
@@ -37,7 +39,7 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
   const hasWallpaper = Boolean(config.theme?.wallpaperData);
   const isLightTheme = isLightColor(config.theme?.appBgColor || "#000000");
   const ambientMode = config.theme?.ambientMode ?? "dynamic";
-  const isOff = hasWallpaper || ambientMode === "off";
+  const isOff = hasWallpaper || ambientMode === "off" || (disableInLight && isLightTheme);
   const isTheme = ambientMode === "theme";
 
   const effectiveSrc = isTheme

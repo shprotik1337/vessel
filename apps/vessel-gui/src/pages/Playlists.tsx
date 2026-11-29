@@ -137,7 +137,7 @@ export function Playlists() {
           <div className="view-sub">{state.playlists.length} {t(lang, "playlists.count")}</div>
         </div>
         <div className="btns">
-          <button className="btn btn-ghost" onClick={openImport}>
+          <button className="btn btn-ghost" style={{ border: "none" }} onClick={openImport}>
             {t(lang, "playlists.import")}
           </button>
           <button className="btn btn-primary" onClick={() => setCreateOpen(true)}>
