@@ -810,7 +810,7 @@ export function CreateOrImportPlaylistModal({
                       transition: "color 0.15s ease",
                     }}
                   >
-                    {lang === "ru" ? "В Избранное (🤍)" : "Favorites (🤍)"}
+                    {lang === "ru" ? "В Избранное" : "Favorites"}
                   </button>
                   <button
                     type="button"

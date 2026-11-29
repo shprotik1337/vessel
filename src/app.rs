@@ -673,6 +673,24 @@ impl App {
         self.home_tracks.clear();
     }
 
+    /// Полностью сбрасывает пользовательское состояние сессии при выходе или смене аккаунта.
+    pub fn gui_reset_session(&mut self) {
+        self.library.clear();
+        self.playlists.clear();
+        self.home_tracks.clear();
+        self.queue.clear();
+        self.queue_index = None;
+        self.now_playing = None;
+        self.unshuffled_queue = None;
+        self.player.status = PlaybackStatus::Stopped;
+        self.player.position_ms = 0;
+        self.player.buffered_ms = 0;
+        self.player.duration_ms = 0;
+        self.queue_dirty = false;
+        self.playlists_dirty = false;
+        self.effects.push(AppEffect::Stop);
+    }
+
     pub fn gui_move_queue_item(&mut self, from: usize, to: usize) {
         if from >= self.queue.len() || to >= self.queue.len() || from == to {
             return;

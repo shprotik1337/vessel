@@ -42,6 +42,40 @@ impl FollowedArtistsRepository {
         Ok(changed > 0)
     }
 
+    fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<FollowedArtist> {
+        let id: String = row.get(0)?;
+        let provider_str: String = row.get(1)?;
+        let name: String = row.get(2)?;
+        let avatar_url_str: Option<String> = row.get(3)?;
+        let header_image_url_str: Option<String> = row.get(4)?;
+        let monthly_listeners: Option<i64> = row.get(5)?;
+        let verified_int: i64 = row.get(6)?;
+        let added_at_ms: i64 = row.get(7)?;
+
+        let provider = match provider_str.as_str() {
+            "soundcloud" | "sound_cloud" => ProviderKind::SoundCloud,
+            "yandex" | "yandex_music" => ProviderKind::YandexMusic,
+            "deezer" => ProviderKind::Deezer,
+            "spotify" => ProviderKind::Spotify,
+            "youtube_music" | "you_tube_music" => ProviderKind::YouTubeMusic,
+            _ => ProviderKind::Spotify,
+        };
+
+        let avatar_url = avatar_url_str.and_then(|u| Url::parse(&u).ok());
+        let header_image_url = header_image_url_str.and_then(|u| Url::parse(&u).ok());
+
+        Ok(FollowedArtist {
+            id,
+            provider,
+            name,
+            avatar_url,
+            header_image_url,
+            monthly_listeners: monthly_listeners.map(|v| v.max(0) as u64),
+            verified: verified_int != 0,
+            added_at_ms,
+        })
+    }
+
     pub fn get(connection: &Connection, id: &str) -> Result<Option<FollowedArtist>> {
         let mut statement = connection.prepare(
             "
@@ -50,45 +84,64 @@ impl FollowedArtistsRepository {
             WHERE id = ?1
             ",
         )?;
-        let mut rows = statement.query_map([id], |row| {
-            let id: String = row.get(0)?;
-            let provider_str: String = row.get(1)?;
-            let name: String = row.get(2)?;
-            let avatar_url_str: Option<String> = row.get(3)?;
-            let header_image_url_str: Option<String> = row.get(4)?;
-            let monthly_listeners: Option<i64> = row.get(5)?;
-            let verified_int: i64 = row.get(6)?;
-            let added_at_ms: i64 = row.get(7)?;
-
-            let provider = match provider_str.as_str() {
-                "soundcloud" | "sound_cloud" => ProviderKind::SoundCloud,
-                "yandex" | "yandex_music" => ProviderKind::YandexMusic,
-                "deezer" => ProviderKind::Deezer,
-                "spotify" => ProviderKind::Spotify,
-                "youtube_music" | "you_tube_music" => ProviderKind::YouTubeMusic,
-                _ => ProviderKind::Spotify,
-            };
-
-            let avatar_url = avatar_url_str.and_then(|u| Url::parse(&u).ok());
-            let header_image_url = header_image_url_str.and_then(|u| Url::parse(&u).ok());
-
-            Ok(FollowedArtist {
-                id,
-                provider,
-                name,
-                avatar_url,
-                header_image_url,
-                monthly_listeners: monthly_listeners.map(|v| v.max(0) as u64),
-                verified: verified_int != 0,
-                added_at_ms,
-            })
-        })?;
+        let mut rows = statement.query_map([id], Self::map_row)?;
 
         if let Some(row) = rows.next() {
             Ok(Some(row?))
         } else {
             Ok(None)
         }
+    }
+
+    /// Ищет подписку по точному `id`, а при отсутствии — по нормализованному имени артиста.
+    pub fn find(
+        connection: &Connection,
+        id: &str,
+        name: Option<&str>,
+    ) -> Result<Option<FollowedArtist>> {
+        if let Some(found) = Self::get(connection, id)? {
+            return Ok(Some(found));
+        }
+        let Some(clean_name) = name.map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(None);
+        };
+        let mut statement = connection.prepare(
+            "
+            SELECT id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
+            FROM followed_artists
+            WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1))
+            ORDER BY added_at_ms DESC
+            LIMIT 1
+            ",
+        )?;
+        let mut rows = statement.query_map([clean_name], Self::map_row)?;
+        if let Some(row) = rows.next() {
+            Ok(Some(row?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Возвращает все записи с указанным именем (без учёта регистра/пробелов),
+    /// чтобы при отписке очищались и старые дубликаты от других провайдеров.
+    pub fn find_all_by_name(connection: &Connection, name: &str) -> Result<Vec<FollowedArtist>> {
+        let clean_name = name.trim();
+        if clean_name.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut statement = connection.prepare(
+            "
+            SELECT id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
+            FROM followed_artists
+            WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1))
+            ",
+        )?;
+        let rows = statement.query_map([clean_name], Self::map_row)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
     }
 
     pub fn record_pending_deletion(
@@ -162,39 +215,7 @@ impl FollowedArtistsRepository {
             ORDER BY added_at_ms DESC, name COLLATE NOCASE
             ",
         )?;
-        let rows = statement.query_map([], |row| {
-            let id: String = row.get(0)?;
-            let provider_str: String = row.get(1)?;
-            let name: String = row.get(2)?;
-            let avatar_url_str: Option<String> = row.get(3)?;
-            let header_image_url_str: Option<String> = row.get(4)?;
-            let monthly_listeners: Option<i64> = row.get(5)?;
-            let verified_int: i64 = row.get(6)?;
-            let added_at_ms: i64 = row.get(7)?;
-
-            let provider = match provider_str.as_str() {
-                "soundcloud" | "sound_cloud" => ProviderKind::SoundCloud,
-                "yandex" | "yandex_music" => ProviderKind::YandexMusic,
-                "deezer" => ProviderKind::Deezer,
-                "spotify" => ProviderKind::Spotify,
-                "youtube_music" | "you_tube_music" => ProviderKind::YouTubeMusic,
-                _ => ProviderKind::Spotify,
-            };
-
-            let avatar_url = avatar_url_str.and_then(|u| Url::parse(&u).ok());
-            let header_image_url = header_image_url_str.and_then(|u| Url::parse(&u).ok());
-
-            Ok(FollowedArtist {
-                id,
-                provider,
-                name,
-                avatar_url,
-                header_image_url,
-                monthly_listeners: monthly_listeners.map(|v| v.max(0) as u64),
-                verified: verified_int != 0,
-                added_at_ms,
-            })
-        })?;
+        let rows = statement.query_map([], Self::map_row)?;
 
         let mut artists = Vec::new();
         for row in rows {
@@ -327,5 +348,38 @@ mod tests {
         let user2_still_intact =
             FollowedArtistsRepository::list_pending_deletions(&conn, "user_2").unwrap();
         assert_eq!(user2_still_intact.len(), 1);
+    }
+
+    #[test]
+    fn test_followed_artist_find_falls_back_to_normalized_name() {
+        let conn = make_test_db();
+        let artist = FollowedArtist {
+            id: "spotify_carti_id".to_string(),
+            provider: ProviderKind::Spotify,
+            name: "Playboi Carti".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: true,
+            added_at_ms: 500,
+        };
+        FollowedArtistsRepository::save(&conn, &artist).unwrap();
+
+        let matched = FollowedArtistsRepository::find(
+            &conn,
+            "deezer_other_id",
+            Some("  playboi carti "),
+        )
+        .unwrap()
+        .expect("should find artist by normalized name");
+        assert_eq!(matched.id, "spotify_carti_id");
+        assert_eq!(matched.provider, ProviderKind::Spotify);
+
+        assert!(FollowedArtistsRepository::delete(&conn, &matched.id).unwrap());
+        assert!(
+            FollowedArtistsRepository::find(&conn, "deezer_other_id", Some("Playboi Carti"))
+                .unwrap()
+                .is_none()
+        );
     }
 }

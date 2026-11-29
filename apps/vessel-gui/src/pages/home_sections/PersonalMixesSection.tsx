@@ -43,11 +43,19 @@ export function MixesBlockContent({
       setLoadingMixes(true);
       setRecProviders(e.detail || "all");
     };
+    const onAccountChanged = () => {
+      cachedPersonalMixes = null;
+      cachedRecProvidersKey = null;
+      setMixes([]);
+      setLoadingMixes(false);
+    };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
+    window.addEventListener("vessel:account-changed", onAccountChanged);
 
     return () => {
       cancelled = true;
       window.removeEventListener("vessel:providers-changed", onProvidersChanged);
+      window.removeEventListener("vessel:account-changed", onAccountChanged);
     };
   }, []);
 
@@ -123,11 +131,10 @@ export function MixesBlockContent({
           </div>
         </div>
         <div className="home-rec-empty">
-          <div className="home-rec-empty-icon">❤️</div>
           <div className="home-rec-empty-title">
             {lang === "ru"
-              ? "Добавьте треки в Избранное ❤️ или создайте плейлист, чтобы мы могли подобрать рекомендации"
-              : "Add tracks to Favorites ❤️ or create a playlist so we can generate recommendations"}
+              ? "Добавьте треки в Избранное или создайте плейлист, чтобы мы могли подобрать рекомендации"
+              : "Add tracks to Favorites or create a playlist so we can generate recommendations"}
           </div>
         </div>
       </div>

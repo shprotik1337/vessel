@@ -107,12 +107,16 @@ export async function followArtist(artist: FollowedArtist): Promise<void> {
   return invoke("follow_artist", { artist });
 }
 
-export async function unfollowArtist(id: string, provider?: string): Promise<boolean> {
-  return invoke<boolean>("unfollow_artist", { id, provider });
+export async function unfollowArtist(
+  id: string,
+  provider?: string,
+  name?: string,
+): Promise<boolean> {
+  return invoke<boolean>("unfollow_artist", { id, provider, name });
 }
 
-export async function isArtistFollowed(id: string): Promise<boolean> {
-  return invoke<boolean>("is_artist_followed", { id });
+export async function isArtistFollowed(id: string, name?: string): Promise<boolean> {
+  return invoke<boolean>("is_artist_followed", { id, name });
 }
 
 export async function syncFollowedArtists(): Promise<FollowedArtist[]> {
@@ -122,4 +126,3 @@ export async function syncFollowedArtists(): Promise<FollowedArtist[]> {
 export async function setPlaylistIsAlbum(id: string, isAlbum: boolean): Promise<void> {
   return invoke("set_playlist_is_album", { id, isAlbum });
 }
-

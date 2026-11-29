@@ -561,29 +561,69 @@ pub async fn unfollow_artist(
     core: CoreState<'_>,
     id: String,
     provider: Option<String>,
+    name: Option<String>,
 ) -> Result<bool, String> {
-    let (deleted, token_opt, user_id_opt, prov_str) = {
+    let (deleted_any, targets_to_sync, token_opt, user_id_opt) = {
         let core = lock(&core);
-        let existing = core.storage.get_followed_artist(&id).ok().flatten();
-        let prov_str = provider
-            .or_else(|| existing.as_ref().map(|a| a.provider.as_str().to_string()))
-            .unwrap_or_else(|| "spotify".to_string());
-
-        let deleted = core
+        let mut targets: Vec<(String, String)> = Vec::new();
+        let primary = core
             .storage
-            .unfollow_artist(&id)
-            .map_err(|e| e.to_string())?;
+            .find_followed_artist(&id, name.as_deref())
+            .ok()
+            .flatten();
+
+        let fallback_prov = provider.unwrap_or_else(|| "spotify".to_string());
+        if let Some(ref found) = primary {
+            targets.push((found.provider.as_str().to_string(), found.id.clone()));
+            for dup in core
+                .storage
+                .find_followed_artists_by_name(&found.name)
+                .unwrap_or_default()
+            {
+                let pair = (dup.provider.as_str().to_string(), dup.id);
+                if !targets.contains(&pair) {
+                    targets.push(pair);
+                }
+            }
+        } else {
+            targets.push((fallback_prov.clone(), id.clone()));
+            if let Some(ref raw_name) = name {
+                for dup in core
+                    .storage
+                    .find_followed_artists_by_name(raw_name)
+                    .unwrap_or_default()
+                {
+                    let pair = (dup.provider.as_str().to_string(), dup.id);
+                    if !targets.contains(&pair) {
+                        targets.push(pair);
+                    }
+                }
+            }
+        }
+
+        let mut deleted_any = false;
+        for (_, target_id) in &targets {
+            if core
+                .storage
+                .unfollow_artist(target_id)
+                .map_err(|e| e.to_string())?
+            {
+                deleted_any = true;
+            }
+        }
 
         if let vessel_core::user::AccountState::Authenticated { user_id, .. } = &core.account_state
         {
-            let _ = core
-                .storage
-                .record_pending_artist_deletion(user_id, &prov_str, &id);
+            for (prov_str, target_id) in &targets {
+                let _ = core
+                    .storage
+                    .record_pending_artist_deletion(user_id, prov_str, target_id);
+            }
             let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
             let token = secrets.get_named("vessel-user-session").ok().flatten();
-            (deleted, token, Some(user_id.clone()), prov_str)
+            (deleted_any, targets, token, Some(user_id.clone()))
         } else {
-            (deleted, None, None, prov_str)
+            (deleted_any, targets, None, None)
         }
     };
 
@@ -592,41 +632,43 @@ pub async fn unfollow_artist(
             let core = lock(&core);
             core.storage.clone()
         };
-        let id_clone = id.clone();
-        let prov_clone = prov_str.clone();
         tokio::spawn(async move {
             if let Ok(client) = super::users::official_client() {
-                let prov_kind = match prov_clone.as_str() {
-                    "soundcloud" | "sound_cloud" => vessel_core::model::ProviderKind::SoundCloud,
-                    "yandex" | "yandex_music" => vessel_core::model::ProviderKind::YandexMusic,
-                    "deezer" => vessel_core::model::ProviderKind::Deezer,
-                    "spotify" => vessel_core::model::ProviderKind::Spotify,
-                    "youtube_music" | "you_tube_music" => {
-                        vessel_core::model::ProviderKind::YouTubeMusic
-                    }
-                    _ => vessel_core::model::ProviderKind::Spotify,
-                };
-                let req = vessel_core::protocol::UnfollowArtistRequest {
-                    provider: prov_kind,
-                    id: id_clone.clone(),
-                };
-                match client.user_unfollow_artist(&token, &req).await {
-                    Ok(_) => {
-                        let _ = core_storage.remove_pending_artist_deletion(
-                            &uid,
-                            &prov_clone,
-                            &id_clone,
-                        );
-                    }
-                    Err(e) => {
-                        vessel_core::dlog!("[vessel] unfollow_artist network sync failed: {e}");
+                for (prov_clone, id_clone) in targets_to_sync {
+                    let prov_kind = match prov_clone.as_str() {
+                        "soundcloud" | "sound_cloud" => {
+                            vessel_core::model::ProviderKind::SoundCloud
+                        }
+                        "yandex" | "yandex_music" => vessel_core::model::ProviderKind::YandexMusic,
+                        "deezer" => vessel_core::model::ProviderKind::Deezer,
+                        "spotify" => vessel_core::model::ProviderKind::Spotify,
+                        "youtube_music" | "you_tube_music" => {
+                            vessel_core::model::ProviderKind::YouTubeMusic
+                        }
+                        _ => vessel_core::model::ProviderKind::Spotify,
+                    };
+                    let req = vessel_core::protocol::UnfollowArtistRequest {
+                        provider: prov_kind,
+                        id: id_clone.clone(),
+                    };
+                    match client.user_unfollow_artist(&token, &req).await {
+                        Ok(_) => {
+                            let _ = core_storage.remove_pending_artist_deletion(
+                                &uid,
+                                &prov_clone,
+                                &id_clone,
+                            );
+                        }
+                        Err(e) => {
+                            vessel_core::dlog!("[vessel] unfollow_artist network sync failed: {e}");
+                        }
                     }
                 }
             }
         });
     }
 
-    Ok(deleted)
+    Ok(deleted_any)
 }
 
 #[tauri::command]
@@ -722,10 +764,15 @@ pub async fn auth_sync_followed_artists(
 }
 
 #[tauri::command]
-pub async fn is_artist_followed(core: CoreState<'_>, id: String) -> Result<bool, String> {
+pub async fn is_artist_followed(
+    core: CoreState<'_>,
+    id: String,
+    name: Option<String>,
+) -> Result<bool, String> {
     let core = lock(&core);
     core.storage
-        .is_artist_followed(&id)
+        .find_followed_artist(&id, name.as_deref())
+        .map(|opt| opt.is_some())
         .map_err(|e| e.to_string())
 }
 

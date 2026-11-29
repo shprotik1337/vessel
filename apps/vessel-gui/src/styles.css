@@ -10607,6 +10607,7 @@ body.vessel-block-dragging .section-slot-wrapper {
 }
 
 .library-artist-card {
+  position: relative;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -10618,6 +10619,36 @@ body.vessel-block-dragging .section-slot-wrapper {
   min-width: 0;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   animation: libraryGridItemIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.library-artist-unfollow-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  color: var(--text2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+
+.library-artist-card:hover .library-artist-unfollow-btn,
+.library-artist-unfollow-btn:focus-visible {
+  opacity: 1;
+}
+
+.library-artist-unfollow-btn:hover {
+  color: var(--text);
+  background: var(--elev);
+  transform: scale(1.06);
 }
 
 .library-artist-card:hover {
@@ -10683,13 +10714,30 @@ body.vessel-block-dragging .section-slot-wrapper {
 }
 
 .library-empty-box {
-  padding: 56px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 16px;
   text-align: center;
   color: var(--text2);
   font-size: 14px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.library-empty-box .t1 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.library-empty-box .t2 {
+  font-size: 13px;
+  color: var(--text2);
+  line-height: 1.45;
+  max-width: 420px;
 }
 
 /* Local Tracks Page */
@@ -12455,20 +12503,12 @@ body.vessel-block-dragging .section-slot-wrapper {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 38px 24px;
-  background: var(--elev, rgba(255, 255, 255, 0.02));
-  border: 1px dashed var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: 14px;
+  padding: 28px 16px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
   text-align: center;
-  gap: 12px;
-}
-.home-rec-empty-icon {
-  font-size: 32px;
-  animation: heartPulse 1.8s ease-in-out infinite;
-}
-@keyframes heartPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.15); }
+  gap: 8px;
 }
 .home-rec-empty-title {
   font-size: 14.5px;

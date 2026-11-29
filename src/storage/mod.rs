@@ -139,6 +139,20 @@ impl Storage {
         FollowedArtistsRepository::get(&conn, id)
     }
 
+    pub fn find_followed_artist(
+        &self,
+        id: &str,
+        name: Option<&str>,
+    ) -> Result<Option<FollowedArtist>> {
+        let conn = self.connection()?;
+        FollowedArtistsRepository::find(&conn, id, name)
+    }
+
+    pub fn find_followed_artists_by_name(&self, name: &str) -> Result<Vec<FollowedArtist>> {
+        let conn = self.connection()?;
+        FollowedArtistsRepository::find_all_by_name(&conn, name)
+    }
+
     pub fn unfollow_artist(&self, id: &str) -> Result<bool> {
         let conn = self.connection()?;
         FollowedArtistsRepository::delete(&conn, id)
@@ -253,6 +267,25 @@ impl Storage {
 
     // --- Maintenance & Cache ---
 
+    /// Очищает все пользовательские данные аккаунта в локальной БД при выходе или смене аккаунта,
+    /// сохраняя локальные файлы устройства и отложенные удаления других аккаунтов.
+    pub fn clear_user_session_data(&self) -> Result<()> {
+        let connection = self.connection()?;
+        connection.execute_batch(
+            "
+            DELETE FROM playlist_tracks;
+            DELETE FROM playlists;
+            DELETE FROM library_tracks;
+            DELETE FROM history;
+            DELETE FROM queue_tracks;
+            DELETE FROM queue_state;
+            DELETE FROM followed_artists;
+            DELETE FROM recommendation_cache;
+            ",
+        )?;
+        Ok(())
+    }
+
     pub fn clear_all(&self) -> Result<()> {
         let connection = self.connection()?;
         connection.execute_batch(
@@ -263,6 +296,9 @@ impl Storage {
             DELETE FROM history;
             DELETE FROM queue_tracks;
             DELETE FROM queue_state;
+            DELETE FROM followed_artists;
+            DELETE FROM pending_artist_deletions;
+            DELETE FROM recommendation_cache;
             DELETE FROM local_tracks;
             ",
         )?;
@@ -429,5 +465,37 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![1_999, 1_000]
         );
+    }
+
+    #[test]
+    fn clear_user_session_data_wipes_account_tables_and_keeps_local_tracks() {
+        let (_temp, storage) = test_storage();
+        storage.like_track(&track("liked_1"), 10).unwrap();
+        storage
+            .follow_artist(&FollowedArtist {
+                id: "carti".to_string(),
+                provider: ProviderKind::Spotify,
+                name: "Playboi Carti".to_string(),
+                avatar_url: None,
+                header_image_url: None,
+                monthly_listeners: None,
+                verified: true,
+                added_at_ms: 10,
+            })
+            .unwrap();
+        storage
+            .add_local_track("C:/Music/local.mp3", &track("local_1"), 20)
+            .unwrap();
+        storage
+            .record_pending_artist_deletion("usr_a", "spotify", "old_id")
+            .unwrap();
+
+        storage.clear_user_session_data().unwrap();
+
+        assert!(storage.library_tracks().unwrap().is_empty());
+        assert!(storage.list_playlists().unwrap().is_empty());
+        assert!(storage.list_followed_artists().unwrap().is_empty());
+        assert_eq!(storage.list_local_tracks().unwrap().len(), 1);
+        assert_eq!(storage.list_pending_artist_deletions("usr_a").unwrap().len(), 1);
     }
 }

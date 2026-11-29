@@ -143,6 +143,7 @@ function AppContent() {
     setIsMigrationModalOpen,
     refresh,
     continueGuest,
+    resetSessionCaches,
     goBack,
     goForward,
   } = useApp();
@@ -406,6 +407,7 @@ function AppContent() {
       {view === "auth" ? (
         <AuthPage
           onSuccess={(hasLocalData, isRegister) => {
+            resetSessionCaches();
             void refresh();
             if (isRegister && hasLocalData) {
               setIsMigrationModalOpen(true);

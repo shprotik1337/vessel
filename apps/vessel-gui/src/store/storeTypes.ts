@@ -124,4 +124,5 @@ export interface AppStore {
   setIsMigrationModalOpen: (open: boolean) => void;
   logoutAccount: () => Promise<void>;
   continueGuest: () => Promise<void>;
+  resetSessionCaches: () => void;
 }

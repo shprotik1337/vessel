@@ -579,3 +579,12 @@ export function resolveFontFamily(font: string | null | undefined): string {
   }
   return `${font}, sans-serif`;
 }
+
+/**
+ * Broadcasts account changes so mounted components and module-scoped caches drop stale data.
+ */
+export function notifyAccountChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("vessel:account-changed"));
+  }
+}

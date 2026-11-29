@@ -32,6 +32,11 @@ interface CachedArtistEntry {
 
 const MAX_ARTIST_CACHE = 60;
 const artistCache = new Map<string, CachedArtistEntry>();
+if (typeof window !== "undefined") {
+  window.addEventListener("vessel:account-changed", () => {
+    artistCache.clear();
+  });
+}
 
 function getCacheKey(artist: string, provider: string | null, artistId?: string | null): string {
   if (artistId) {
@@ -330,11 +335,11 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
       setLoading(false);
       setError(null);
 
-      if (cached.activeTarget?.id) {
-        void api.isArtistFollowed(cached.activeTarget.id).then(setIsFollowed).catch(() => {});
-      } else if (artistId) {
-        void api.isArtistFollowed(artistId).then(setIsFollowed).catch(() => {});
-      }
+      const checkId = cached.activeTarget?.id || artistId || artist;
+      void api
+        .isArtistFollowed(checkId, cached.profile?.name || artist)
+        .then(setIsFollowed)
+        .catch(() => {});
 
       // If fresh within 3 minutes and already requested for this key, skip re-fetching
       if (Date.now() - cached.timestamp < 180_000 && requested.current === key) {
@@ -545,11 +550,11 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
             }
           });
         }
-        if (activeTarget?.id) {
-          void api.isArtistFollowed(activeTarget.id).then(setIsFollowed).catch(() => {});
-        } else if (artistId) {
-          void api.isArtistFollowed(artistId).then(setIsFollowed).catch(() => {});
-        }
+        const checkId = activeTarget?.id || artistId || loadedProfile.name || artist;
+        void api
+          .isArtistFollowed(checkId, loadedProfile.name || artist)
+          .then(setIsFollowed)
+          .catch(() => {});
 
         // Background load all tracks if official provider supported
         if (activeTarget && (mode === "tracks" || mode === "profile")) {
@@ -629,10 +634,13 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     const targetId = activeTargetState?.id || artistId || artist;
     const rawProv = activeTargetState?.provider || provider;
     const targetProv = !rawProv || rawProv === "spotify" ? "deezer" : rawProv;
+    const artistName = profile.name || artist;
     setFollowLoading(true);
     try {
       if (isFollowed) {
-        await api.unfollowArtist(targetId, targetProv);
+        const unfollowId = artistId || targetId;
+        const unfollowProv = artistId ? (provider || targetProv) : targetProv;
+        await api.unfollowArtist(unfollowId, unfollowProv, artistName);
         setIsFollowed(false);
       } else {
         await api.followArtist({

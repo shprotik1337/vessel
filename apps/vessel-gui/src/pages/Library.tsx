@@ -69,7 +69,7 @@ export function Library() {
     return () => {
       active = false;
     };
-  }, [state?.playlists, state?.library]);
+  }, [state?.playlists, state?.library, state?.account_state]);
 
   const playlists = state?.playlists ?? [];
   const userPlaylists = useMemo(() => playlists.filter((p) => !p.is_album), [playlists]);
@@ -314,6 +314,29 @@ export function Library() {
     );
   };
 
+  const handleUnfollowArtist = async (e: React.MouseEvent, artist: FollowedArtist) => {
+    e.stopPropagation();
+    try {
+      await api.unfollowArtist(artist.id, artist.provider, artist.name);
+      setFollowedArtists((prev) =>
+        prev.filter(
+          (a) =>
+            !(
+              (a.id === artist.id && a.provider === artist.provider) ||
+              a.name.trim().toLowerCase() === artist.name.trim().toLowerCase()
+            ),
+        ),
+      );
+      showToast(
+        lang === "ru"
+          ? `Отписка от ${artist.name}`
+          : `Unfollowed ${artist.name}`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
   const renderArtists = () => {
     if (loadingArtists && followedArtists.length === 0) {
       return (
@@ -352,6 +375,17 @@ export function Library() {
                   })
                 }
               >
+                <button
+                  type="button"
+                  className="library-artist-unfollow-btn"
+                  title={lang === "ru" ? "Отписаться" : "Unfollow"}
+                  onClick={(e) => void handleUnfollowArtist(e, artist)}
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
                 <div className="library-artist-avatar">
                   {avatar ? (
                     <img src={avatar} alt="" loading="lazy" />
@@ -401,6 +435,17 @@ export function Library() {
                 <div className="library-list-title">{artist.name}</div>
                 <div className="library-list-sub">{lang === "ru" ? "Исполнитель" : "Artist"}</div>
               </div>
+              <button
+                type="button"
+                className="library-row-delete-btn"
+                title={lang === "ru" ? "Отписаться" : "Unfollow"}
+                onClick={(e) => void handleUnfollowArtist(e, artist)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
             </div>
           );
         })}

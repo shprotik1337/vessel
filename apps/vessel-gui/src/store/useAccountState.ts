@@ -9,6 +9,7 @@ interface UseAccountStateProps {
   setState: (state: FullState) => void;
   triggerAutoplayLast: (state: FullState) => void;
   showToast: (message: string, error?: boolean, durationMs?: number) => void;
+  resetSessionCaches: () => void;
 }
 
 export function useAccountState({
@@ -18,6 +19,7 @@ export function useAccountState({
   setState,
   triggerAutoplayLast,
   showToast,
+  resetSessionCaches,
 }: UseAccountStateProps) {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isMigrationModalOpen, setIsMigrationModalOpen] = useState(false);
@@ -32,16 +34,18 @@ export function useAccountState({
   const logoutAccount = useCallback(async () => {
     try {
       await api.authLogout();
+      resetSessionCaches();
       await refresh();
       setView("auth");
     } catch (e: any) {
       showToast(String(e), true);
     }
-  }, [refresh, setView, showToast]);
+  }, [refresh, resetSessionCaches, setView, showToast]);
 
   const continueGuest = useCallback(async () => {
     try {
       await api.authContinueGuest();
+      resetSessionCaches();
       setView("home");
       const fresh = await api.getState();
       setState(fresh);
@@ -49,7 +53,7 @@ export function useAccountState({
     } catch (e: any) {
       showToast(String(e), true);
     }
-  }, [showToast, triggerAutoplayLast, setView, setState]);
+  }, [showToast, resetSessionCaches, triggerAutoplayLast, setView, setState]);
 
   return {
     isAuthModalOpen,

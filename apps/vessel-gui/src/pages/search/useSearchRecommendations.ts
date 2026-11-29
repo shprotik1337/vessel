@@ -21,9 +21,16 @@ export function useSearchRecommendations(
       setRecs([]);
       setRecRefreshKey((k) => k + 1);
     };
+    const onAccountChanged = () => {
+      cachedSearchRecs = null;
+      cachedSearchRecsKey = "";
+      setRecs([]);
+    };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
+    window.addEventListener("vessel:account-changed", onAccountChanged);
     return () => {
       window.removeEventListener("vessel:providers-changed", onProvidersChanged);
+      window.removeEventListener("vessel:account-changed", onAccountChanged);
     };
   }, []);
 

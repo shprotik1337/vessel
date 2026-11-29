@@ -16,7 +16,7 @@ import type {
   ProgressPayload,
 } from "../api/types";
 import { normalizeLang } from "../i18n";
-import { setActiveImageProxy } from "../lib/utils";
+import { notifyAccountChanged, setActiveImageProxy } from "../lib/utils";
 import * as api from "../api/commands";
 import type {
   AppStore,
@@ -193,24 +193,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showToast, triggerAutoplayLast, setView, syncCloudSettings]);
 
   const {
-    isAuthModalOpen,
-    setIsAuthModalOpen,
-    isMigrationModalOpen,
-    setIsMigrationModalOpen,
-    openAuthModal,
-    closeAuthModal,
-    logoutAccount,
-    continueGuest,
-  } = useAccountState({
-    setView,
-    setIsSettingsOpen,
-    refresh,
-    setState,
-    triggerAutoplayLast,
-    showToast,
-  });
-
-  const {
     waveTracks,
     setWaveTracks,
     isWaveActive,
@@ -236,6 +218,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refresh,
     showToast,
     setHasEverPlayed,
+  });
+
+  const resetSessionCaches = useCallback(() => {
+    setPlaylists([]);
+    setWaveTracks([]);
+    setIsWaveActive(false);
+    setActiveMixContext(null);
+    setExternalPlaylist(null);
+    setHasEverPlayed(false);
+    lastAutoCachedTrackKeyRef.current = null;
+    notifyAccountChanged();
+  }, [setWaveTracks, setIsWaveActive, setActiveMixContext, setExternalPlaylist]);
+
+  const {
+    isAuthModalOpen,
+    setIsAuthModalOpen,
+    isMigrationModalOpen,
+    setIsMigrationModalOpen,
+    openAuthModal,
+    closeAuthModal,
+    logoutAccount,
+    continueGuest,
+  } = useAccountState({
+    setView,
+    setIsSettingsOpen,
+    refresh,
+    setState,
+    triggerAutoplayLast,
+    showToast,
+    resetSessionCaches,
   });
 
   // Синхронизация Crossfade и AGC аудиодвижка при старте
@@ -511,6 +523,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setIsMigrationModalOpen,
         logoutAccount,
         continueGuest,
+        resetSessionCaches,
       }}
     >
       {children}

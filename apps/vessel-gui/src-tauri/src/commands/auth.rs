@@ -11,6 +11,14 @@ use vessel_core::{
 };
 
 use super::common::{lock, now_ms, CoreState};
+use crate::GuiCore;
+
+/// Полностью очищает локальные пользовательские данные в памяти и SQLite
+/// при выходе из аккаунта или переключении на другой аккаунт.
+fn clear_session_data(core: &mut GuiCore) {
+    core.app.gui_reset_session();
+    let _ = core.storage.clear_user_session_data();
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct AuthResult {
@@ -93,8 +101,16 @@ pub async fn auth_register(
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
+        let was_authenticated = matches!(core.account_state, AccountState::Authenticated { .. });
+        if was_authenticated {
+            clear_session_data(&mut core);
+        }
+
         let has_local_data = !core.storage.library_tracks().unwrap_or_default().is_empty()
             || !core.storage.list_playlists().unwrap_or_default().is_empty();
+        if !has_local_data {
+            core.app.gui_reset_session();
+        }
 
         core.account_state = AccountState::Authenticated {
             username: resp.user.username.clone(),
@@ -148,6 +164,11 @@ pub async fn auth_login(core: CoreState<'_>, req: LoginRequest) -> Result<AuthRe
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
+        let was_authenticated = matches!(core.account_state, AccountState::Authenticated { .. });
+        if was_authenticated {
+            clear_session_data(&mut core);
+        }
+
         let has_local_data = !core.storage.library_tracks().unwrap_or_default().is_empty()
             || !core.storage.list_playlists().unwrap_or_default().is_empty()
             || !core
@@ -155,6 +176,10 @@ pub async fn auth_login(core: CoreState<'_>, req: LoginRequest) -> Result<AuthRe
                 .list_followed_artists()
                 .unwrap_or_default()
                 .is_empty();
+
+        if !has_local_data {
+            core.app.gui_reset_session();
+        }
 
         core.account_state = AccountState::Authenticated {
             username: resp.user.username.clone(),
@@ -259,8 +284,12 @@ pub async fn auth_logout(core: CoreState<'_>) -> Result<(), String> {
             _ => None,
         };
         core.account_state = AccountState::Guest;
-        core.app.library = core.storage.library_tracks().unwrap_or_default();
-        core.app.playlists = core.storage.list_playlists().unwrap_or_default();
+        if user_id.is_some() {
+            clear_session_data(&mut core);
+        } else {
+            core.app.library = core.storage.library_tracks().unwrap_or_default();
+            core.app.playlists = core.storage.list_playlists().unwrap_or_default();
+        }
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets.get_named("vessel-user-session").ok().flatten();
         let _ = secrets.remove_named("vessel-user-session");
