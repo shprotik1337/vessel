@@ -384,6 +384,7 @@ impl Runtime {
         actions: &mut Vec<Action>,
     ) {
         self.record_current(false, true);
+        self.telemetry_tracker.reset_track();
         self.cancel_playback();
 
         // Session id для корреляции логов всего playback-пайплайна
@@ -635,17 +636,48 @@ impl Runtime {
     }
 
     pub(super) fn record_current(&mut self, completed: bool, skipped: bool) {
+        self.record_current_with_error(completed, skipped, false);
+    }
+
+    pub(super) fn record_current_with_error(
+        &mut self,
+        completed: bool,
+        skipped: bool,
+        failed: bool,
+    ) {
         let Some(track) = self.current_track.take() else {
+            self.telemetry_tracker.reset_track();
             return;
         };
         if !self.current_track_started {
+            self.telemetry_tracker.reset_track();
             return;
         }
         self.current_track_started = false;
+        let active_ms = self.telemetry_tracker.take_active_ms();
+        let context = self.telemetry_tracker.context;
+        let wave_session_id = self.telemetry_tracker.wave_session_id.clone();
+        let duration_ms = track.duration_ms.or_else(|| {
+            self.last_audio_status
+                .as_ref()
+                .map(|s| s.duration_ms)
+                .filter(|&d| d > 0)
+        });
         let played_at_ms = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map(|duration| duration.as_millis() as i64)
             .unwrap_or_default();
+        let outcome = classify_playback_outcome(active_ms, duration_ms, completed, failed);
+        let event = crate::protocol::TelemetryEventPayload {
+            event_id: uuid::Uuid::new_v4().to_string(),
+            track: track.clone(),
+            outcome,
+            context,
+            active_played_ms: active_ms,
+            duration_ms,
+            occurred_at_ms: played_at_ms,
+            wave_session_id,
+        };
         let storage = self.storage.clone();
         std::thread::spawn(move || {
             if let Err(error) = storage.record_history(&HistoryEntry {
@@ -656,6 +688,47 @@ impl Runtime {
             }) {
                 crate::dlog!("[vessel] record_history error: {error}");
             }
+            if let Err(error) = storage.enqueue_telemetry(&event) {
+                crate::dlog!("[vessel] enqueue_telemetry error: {error}");
+            }
         });
     }
+}
+
+pub(crate) fn classify_playback_outcome(
+    active_ms: u64,
+    duration_ms: Option<u64>,
+    completed: bool,
+    failed: bool,
+) -> crate::protocol::TelemetryOutcome {
+    use crate::protocol::TelemetryOutcome;
+    if failed {
+        return TelemetryOutcome::Error;
+    }
+    let ratio = duration_ms
+        .filter(|&d| d > 0)
+        .map(|d| active_ms as f64 / d as f64)
+        .unwrap_or(0.0);
+    if completed {
+        if duration_ms.is_some_and(|d| d > 5_000) && ratio >= 1.45 {
+            return TelemetryOutcome::Replay;
+        }
+        if active_ms < 2_000 {
+            return TelemetryOutcome::Skim;
+        }
+        if duration_ms.is_some_and(|d| d >= 30_000) && active_ms < 20_000 && ratio < 0.35 {
+            return TelemetryOutcome::MidSkip;
+        }
+        return TelemetryOutcome::Completed;
+    }
+    if ratio >= 0.80 && active_ms >= 15_000 {
+        return TelemetryOutcome::Completed;
+    }
+    if active_ms < 2_000 {
+        return TelemetryOutcome::Skim;
+    }
+    if active_ms <= 18_000 && ratio < 0.35 {
+        return TelemetryOutcome::EarlySkip;
+    }
+    TelemetryOutcome::MidSkip
 }

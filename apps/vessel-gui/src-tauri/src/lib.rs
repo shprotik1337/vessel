@@ -963,6 +963,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::artist_profile,
             commands::artist_all_tracks,
             commands::play,
+            commands::set_playback_context,
             commands::download_track,
             commands::get_download_dir,
             commands::set_download_dir,
@@ -1015,10 +1016,20 @@ pub fn run() -> anyhow::Result<()> {
             commands::get_provider_status,
             commands::save_credential,
             commands::probe_credential,
+            commands::probe_saved_credential,
             commands::remove_credential,
             commands::set_provider_enabled,
             commands::get_related,
             commands::get_wave_recommendations,
+            commands::start_server_wave,
+            commands::next_server_wave,
+            commands::start_track_station,
+            commands::get_user_taste,
+            commands::set_taste_preference,
+            commands::exclude_track_from_taste,
+            commands::unexclude_track_from_taste,
+            commands::exclude_artist_from_taste,
+            commands::get_user_stats,
             commands::get_wave_source,
             commands::set_wave_source,
             commands::get_wave_providers,
@@ -1369,7 +1380,20 @@ pub fn run() -> anyhow::Result<()> {
                             core.runtime.sync_config(&cfg);
                             core.runtime.set_guest_providers(guest_provs);
                             core.app.config_dirty = true;
+                            core.last_state_hash = 0;
                         }
+                    }
+                });
+
+                let core_telemetry = Arc::clone(&core);
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+                    let _ = flush_telemetry_once(&core_telemetry).await;
+                    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(20));
+                    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        ticker.tick().await;
+                        let _ = flush_telemetry_once(&core_telemetry).await;
                     }
                 });
 
@@ -1431,6 +1455,113 @@ pub fn run() -> anyhow::Result<()> {
             Ok(())
         })
         .run(tauri::generate_context!())?;
+
+    Ok(())
+}
+
+async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> {
+    let (storage, secrets_file, identity_scope, excluded_ids) = {
+        let core = core.lock().unwrap_or_else(|p| p.into_inner());
+        let scope = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => {
+                format!("user:{user_id}")
+            }
+            _ => "guest".to_string(),
+        };
+        (
+            core.storage.clone(),
+            core.paths.secrets_file.clone(),
+            scope,
+            core.config.excluded_recommendation_playlist_ids.clone(),
+        )
+    };
+
+    let seed_key = format!("seed_sent:{identity_scope}");
+    let need_seed = storage
+        .get_telemetry_meta(&seed_key)
+        .ok()
+        .flatten()
+        .is_none();
+
+    let mut pending_seed = if need_seed {
+        let liked = storage.library_tracks().unwrap_or_default();
+        let playlists = storage.list_playlists().unwrap_or_default();
+        let followed = storage.list_followed_artists().unwrap_or_default();
+        let mut seen_keys = std::collections::HashSet::new();
+        let mut pl_tracks = Vec::new();
+        for pl in playlists {
+            if excluded_ids.iter().any(|id| id == &pl.id.to_string()) {
+                continue;
+            }
+            for tr in pl.tracks {
+                if seen_keys.insert(tr.canonical_key()) {
+                    pl_tracks.push(tr);
+                    if pl_tracks.len() >= 150 {
+                        break;
+                    }
+                }
+            }
+            if pl_tracks.len() >= 150 {
+                break;
+            }
+        }
+        let liked_slice: Vec<_> = liked.into_iter().take(200).collect();
+        let followed_names: Vec<String> = followed.into_iter().take(100).map(|a| a.name).collect();
+        if liked_slice.is_empty() && pl_tracks.is_empty() && followed_names.is_empty() {
+            None
+        } else {
+            Some(vessel_core::protocol::TelemetrySeedPayload {
+                liked_tracks: liked_slice,
+                playlist_tracks: pl_tracks,
+                followed_artists: followed_names,
+            })
+        }
+    } else {
+        None
+    };
+
+    let secrets = SecretStore::new(secrets_file);
+    let client = commands::official_client_with_secrets(secrets).await?;
+
+    for _ in 0..5 {
+        let batch = storage
+            .peek_telemetry_batch(50)
+            .map_err(|e| e.to_string())?;
+        if batch.is_empty() && pending_seed.is_none() {
+            break;
+        }
+        let ids: Vec<i64> = batch.iter().map(|(id, _)| *id).collect();
+        let events: Vec<_> = batch.into_iter().map(|(_, ev)| ev).collect();
+        let sending_seed = pending_seed.take();
+        let req = vessel_core::protocol::TelemetryBatchRequest {
+            events,
+            seed: sending_seed.clone(),
+        };
+
+        match client.send_telemetry_batch(&req).await {
+            Ok(_) => {
+                if !ids.is_empty() {
+                    let _ = storage.ack_telemetry_ids(&ids);
+                }
+                if sending_seed.is_some() {
+                    let _ = storage.set_telemetry_meta(&seed_key, "1");
+                }
+                if storage.pending_telemetry_count().unwrap_or(0) == 0 {
+                    break;
+                }
+            }
+            Err(err) => {
+                if !ids.is_empty() {
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
+                        .unwrap_or_default();
+                    let _ = storage.fail_telemetry_ids(&ids, now_ms);
+                }
+                return Err(err.to_string());
+            }
+        }
+    }
 
     Ok(())
 }

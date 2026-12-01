@@ -504,16 +504,16 @@ export function normalizeProvider(provider: string | null | undefined): string {
 
 export function parseActiveProviders(
   pref: string | null | undefined,
-  defaultProviders: string[] = ["soundcloud", "deezer", "youtube_music"]
+  defaultProviders: string[] = ["yandex", "soundcloud", "deezer", "youtube_music", "spotify"]
 ): string[] {
   if (!pref || pref.trim() === "" || pref === "all") {
-    return defaultProviders.map(normalizeProvider).filter((p) => p !== "spotify");
+    return defaultProviders.map(normalizeProvider);
   }
   const parts = pref
     .split(",")
     .map(normalizeProvider)
-    .filter((p) => Boolean(p) && p !== "spotify");
-  return parts.length > 0 ? parts : defaultProviders.map(normalizeProvider).filter((p) => p !== "spotify");
+    .filter((p) => Boolean(p));
+  return parts.length > 0 ? parts : defaultProviders.map(normalizeProvider);
 }
 
 export function balanceProvidersRoundRobin(tracks: TrackRef[], targetCount: number): TrackRef[] {

@@ -145,6 +145,8 @@ impl ServerClient {
             request = request.header(crate::protocol::USER_SESSION_HEADER, session);
         }
         if let Some(secrets) = &self.secrets {
+            let device_id = secrets.ensure_installation_id();
+            request = request.header(crate::protocol::DEVICE_ID_HEADER, device_id);
             let credentials = crate::runtime::providers::collect_credentials(secrets);
             if !credentials.is_empty() {
                 if let Ok(encoded) = credentials.encode() {
@@ -744,6 +746,133 @@ impl ServerClient {
 
     pub async fn platform_now_playing(&self) -> Result<Vec<TrackRef>> {
         self.get_json("/platform/now-playing", &[]).await
+    }
+
+    pub async fn send_telemetry_batch(
+        &self,
+        req: &crate::protocol::TelemetryBatchRequest,
+    ) -> Result<crate::protocol::TelemetryBatchResponse> {
+        self.post_user_json("/telemetry/batch", None, req).await
+    }
+
+    pub async fn wave_start(
+        &self,
+        req: &crate::protocol::ServerWaveStartRequest,
+    ) -> Result<crate::protocol::ServerWaveChunkResponse> {
+        let response = self
+            .send_with_user(
+                self.http
+                    .post(self.endpoint("/wave/start"))
+                    .json(req)
+                    .timeout(std::time::Duration::from_secs(30)),
+                None,
+            )
+            .await?;
+        Self::decode(response, "/wave/start").await
+    }
+
+    pub async fn wave_next(
+        &self,
+        req: &crate::protocol::ServerWaveNextRequest,
+    ) -> Result<crate::protocol::ServerWaveChunkResponse> {
+        let response = self
+            .send_with_user(
+                self.http
+                    .post(self.endpoint("/wave/next"))
+                    .json(req)
+                    .timeout(std::time::Duration::from_secs(25)),
+                None,
+            )
+            .await?;
+        Self::decode(response, "/wave/next").await
+    }
+
+    pub async fn home_recommendations(
+        &self,
+        req: &crate::protocol::ServerHomeRecommendationsRequest,
+    ) -> Result<crate::protocol::ServerHomeRecommendationsResponse> {
+        let response = self
+            .send_with_user(
+                self.http
+                    .post(self.endpoint("/recommendations/home"))
+                    .json(req)
+                    .timeout(std::time::Duration::from_secs(30)),
+                None,
+            )
+            .await?;
+        Self::decode(response, "/recommendations/home").await
+    }
+
+    pub async fn explore_recommendations(
+        &self,
+        req: &crate::protocol::ServerExploreRequest,
+    ) -> Result<crate::protocol::ServerExploreResponse> {
+        let response = self
+            .send_with_user(
+                self.http
+                    .post(self.endpoint("/recommendations/explore"))
+                    .json(req)
+                    .timeout(std::time::Duration::from_secs(30)),
+                None,
+            )
+            .await?;
+        Self::decode(response, "/recommendations/explore").await
+    }
+
+    pub async fn user_taste(&self) -> Result<crate::protocol::UserTasteResponse> {
+        self.get_user_json("/user/taste", None, &[]).await
+    }
+
+    pub async fn set_taste_preference(
+        &self,
+        req: &crate::protocol::SetTastePreferenceRequest,
+    ) -> Result<crate::protocol::UserTasteResponse> {
+        self.post_user_json("/user/taste/preferences", None, req)
+            .await
+    }
+
+    pub async fn user_stats(&self, period: &str) -> Result<crate::protocol::UserStatsResponse> {
+        let query = [("period", period.to_string())];
+        self.get_user_json("/user/stats", None, &query).await
+    }
+
+    pub async fn exclude_track(
+        &self,
+        req: &crate::protocol::ExcludeTrackRequest,
+    ) -> Result<crate::protocol::ExcludeTrackResponse> {
+        self.post_user_json("/user/taste/exclude", None, req).await
+    }
+
+    pub async fn unexclude_track(
+        &self,
+        req: &crate::protocol::ExcludeTrackRequest,
+    ) -> Result<()> {
+        self.post_user_empty("/user/taste/unexclude", None, Some(req))
+            .await
+    }
+
+    pub async fn exclude_artist(
+        &self,
+        req: &crate::protocol::ExcludeArtistRequest,
+    ) -> Result<crate::protocol::ExcludeArtistResponse> {
+        self.post_user_json("/user/taste/exclude-artist", None, req)
+            .await
+    }
+
+    pub async fn track_station(
+        &self,
+        req: &crate::protocol::ServerTrackStationRequest,
+    ) -> Result<crate::protocol::ServerWaveChunkResponse> {
+        let response = self
+            .send_with_user(
+                self.http
+                    .post(self.endpoint("/wave/station"))
+                    .json(req)
+                    .timeout(std::time::Duration::from_secs(30)),
+                None,
+            )
+            .await?;
+        Self::decode(response, "/wave/station").await
     }
 }
 

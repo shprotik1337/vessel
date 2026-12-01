@@ -56,7 +56,7 @@ pub async fn generate_home_recommendations(
     prov_sorted.sort();
 
     let pool_cache_key = format!(
-        "home_candidate_pool_v4_{}_{}",
+        "home_candidate_pool_v5_{}_{}",
         prov_sorted.join("_"),
         library.len(),
     );
@@ -214,11 +214,21 @@ pub async fn generate_home_recommendations(
                             .and_then(|r| r.ok())
                             .unwrap_or_default()
                         } else if let Some(artist) = artist_clone {
+                            let expected = clean_artist_name(&artist);
                             timeout(Duration::from_millis(3000), provider.search(&artist, None))
                                 .await
                                 .ok()
                                 .and_then(|r| r.ok())
-                                .map(|res| res.tracks)
+                                .map(|res| {
+                                    res.tracks
+                                        .into_iter()
+                                        .filter(|t| {
+                                            is_clean_rec_track(t)
+                                                && (expected.is_empty()
+                                                    || track_mentions_artist(t, &expected))
+                                        })
+                                        .collect::<Vec<TrackRef>>()
+                                })
                                 .unwrap_or_default()
                         } else {
                             Vec::new()
@@ -233,6 +243,7 @@ pub async fn generate_home_recommendations(
             for t in list {
                 let sk = track_semantic_key(&t);
                 if is_tracklike(&t)
+                    && is_clean_rec_track(&t)
                     && !profile.known_semantic_keys.contains(&sk)
                     && !profile.known_track_ids.contains(&t.id)
                     && seen_candidates.insert(sk)
@@ -247,10 +258,12 @@ pub async fn generate_home_recommendations(
             let mut collab_tasks = Vec::new();
             for (_artist, collabs) in profile.collaborator_map.iter().take(8) {
                 for collab in collabs.iter().take(2) {
+                    let expected = clean_artist_name(collab);
                     for &prov_kind in &allowed_providers {
                         if let Some(provider) = providers.get(prov_kind) {
                             let sem = semaphore.clone();
                             let collab_clone = collab.clone();
+                            let expected_clone = expected.clone();
                             collab_tasks.push(async move {
                                 let _permit = sem.acquire().await;
                                 timeout(
@@ -261,7 +274,15 @@ pub async fn generate_home_recommendations(
                                 .ok()
                                 .and_then(|r| r.ok())
                                 .map(|res| {
-                                    res.tracks.into_iter().take(4).collect::<Vec<TrackRef>>()
+                                    res.tracks
+                                        .into_iter()
+                                        .filter(|t| {
+                                            is_clean_rec_track(t)
+                                                && (expected_clone.is_empty()
+                                                    || track_mentions_artist(t, &expected_clone))
+                                        })
+                                        .take(4)
+                                        .collect::<Vec<TrackRef>>()
                                 })
                                 .unwrap_or_default()
                             });
@@ -274,6 +295,7 @@ pub async fn generate_home_recommendations(
                 for t in list {
                     let sk = track_semantic_key(&t);
                     if is_tracklike(&t)
+                        && is_clean_rec_track(&t)
                         && !profile.known_semantic_keys.contains(&sk)
                         && !profile.known_track_ids.contains(&t.id)
                         && seen_candidates.insert(sk)
@@ -284,39 +306,38 @@ pub async fn generate_home_recommendations(
             }
         }
 
-        // Fallback: если кандидатов все еще мало
+        // Fallback без текстовых заглушек: если кандидатов всё ещё мало, расширяем related по дополнительным трекам фонотеки
         if new_candidates.len() < 24 {
-            let fallback_query = if profile.genre_profile.similarity(&TrackRef {
-                provider: ProviderKind::SoundCloud,
-                id: String::new(),
-                title: "rap".into(),
-                artists: vec!["rap".into()],
-                duration_ms: None,
-                artwork_url: None,
-                web_url: url::Url::parse("https://example.com").unwrap(),
-                capability: crate::model::PlaybackCapability::Full,
-                genres: vec!["rap".into()],
-                explicit: false,
-                drm: false,
-                isrc: None,
-                origin: crate::model::TrackOrigin::Original,
-                album_url: None,
-                album_title: None,
-            }) > 0.0
+            let mut extra_related_tasks = Vec::new();
+            let used_ids: HashSet<String> = seed_tracks.iter().map(|t| t.id.clone()).collect();
+            for t in library
+                .iter()
+                .filter(|tr| !used_ids.contains(&tr.id) && allowed_providers.contains(&tr.provider))
+                .take(8)
             {
-                "hip hop hits"
-            } else {
-                "top hits 2026"
-            };
-            for &prov_kind in &allowed_providers {
-                if let Some(provider) = providers.get(prov_kind) {
-                    if let Ok(s_res) = provider.search(fallback_query, None).await {
-                        for t in s_res.tracks {
-                            let sk = track_semantic_key(&t);
-                            if is_tracklike(&t) && seen_candidates.insert(sk) {
-                                new_candidates.push(t);
-                            }
-                        }
+                if let Some(provider) = providers.get(t.provider) {
+                    let sem = semaphore.clone();
+                    let tr_clone = t.clone();
+                    extra_related_tasks.push(async move {
+                        let _permit = sem.acquire().await;
+                        timeout(Duration::from_millis(3000), provider.related(&tr_clone, 12))
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok())
+                            .unwrap_or_default()
+                    });
+                }
+            }
+            for list in join_all(extra_related_tasks).await {
+                for t in list {
+                    let sk = track_semantic_key(&t);
+                    if is_tracklike(&t)
+                        && is_clean_rec_track(&t)
+                        && !profile.known_semantic_keys.contains(&sk)
+                        && !profile.known_track_ids.contains(&t.id)
+                        && seen_candidates.insert(sk)
+                    {
+                        new_candidates.push(t);
                     }
                 }
             }
@@ -341,6 +362,7 @@ pub async fn generate_home_recommendations(
                         for (top_artist, _) in profile.top_artists.iter().take(4) {
                             let sem = semaphore.clone();
                             let artist_name = top_artist.clone();
+                            let expected_name = clean_artist_name(top_artist);
                             let provider_cloned = provider.clone();
                             topup_tasks.push(async move {
                                 let _permit = sem.acquire().await;
@@ -352,7 +374,15 @@ pub async fn generate_home_recommendations(
                                 .ok()
                                 .and_then(|r| r.ok())
                                 .map(|res| {
-                                    res.tracks.into_iter().take(8).collect::<Vec<TrackRef>>()
+                                    res.tracks
+                                        .into_iter()
+                                        .filter(|t| {
+                                            is_clean_rec_track(t)
+                                                && (expected_name.is_empty()
+                                                    || track_mentions_artist(t, &expected_name))
+                                        })
+                                        .take(8)
+                                        .collect::<Vec<TrackRef>>()
                                 })
                                 .unwrap_or_default()
                             });
@@ -367,6 +397,7 @@ pub async fn generate_home_recommendations(
                     for t in list {
                         let sk = track_semantic_key(&t);
                         if is_tracklike(&t)
+                            && is_clean_rec_track(&t)
                             && !profile.known_semantic_keys.contains(&sk)
                             && !profile.known_track_ids.contains(&t.id)
                             && seen_candidates.insert(sk)
@@ -442,4 +473,35 @@ pub async fn generate_home_recommendations(
     }
 
     Ok(balanced)
+}
+
+fn is_clean_rec_track(track: &TrackRef) -> bool {
+    let title = track.title.to_ascii_lowercase();
+    let artist = track.display_artist().to_ascii_lowercase();
+    for bad in [
+        "type beat",
+        "[free]",
+        "free beat",
+        "rap instrumental",
+        "karaoke",
+        "караоке",
+        "ringtone",
+        "рингтон",
+        "tribute to",
+        "in the style of",
+    ] {
+        if title.contains(bad) || artist.contains(bad) {
+            return false;
+        }
+    }
+    true
+}
+
+fn track_mentions_artist(track: &TrackRef, expected_clean: &str) -> bool {
+    track.artists.iter().any(|a| {
+        let norm = clean_artist_name(a);
+        norm == expected_clean
+            || norm.contains(expected_clean)
+            || expected_clean.contains(&norm) && norm.len() >= 3
+    })
 }

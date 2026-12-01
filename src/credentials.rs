@@ -120,12 +120,10 @@ impl CredentialState {
     pub fn load(secrets: &SecretStore) -> Result<Self> {
         Ok(Self {
             soundcloud: has_value(secrets, SecretKey::SoundCloudClientIdOverride)?
-                || has_value(secrets, SecretKey::SoundCloudClientId)?
                 || has_value(secrets, SecretKey::SoundCloudOAuthToken)?,
             yandex: has_value(secrets, SecretKey::YandexToken)?,
             deezer: has_value(secrets, SecretKey::DeezerArl)?,
-            spotify: has_value(secrets, SecretKey::SpotifySpDc)?
-                || has_value(secrets, SecretKey::SpotifyOAuthRefreshToken)?,
+            spotify: has_value(secrets, SecretKey::SpotifySpDc)?,
             youtube: has_value(secrets, SecretKey::YouTubeCookie)?
                 || has_value(secrets, SecretKey::YouTubeOAuthRefresh)?,
         })
@@ -182,6 +180,23 @@ mod tests {
 
         assert!(state.soundcloud);
         assert!(!state.yandex);
+    }
+
+    #[test]
+    fn state_ignores_orphan_refresh_and_legacy_client_id() {
+        let temp = tempfile::tempdir().unwrap();
+        let secrets = SecretStore::file_only(temp.path().join("secrets.json"));
+        secrets
+            .set(SecretKey::SpotifyOAuthRefreshToken, "orphan-refresh")
+            .unwrap();
+        secrets
+            .set(SecretKey::SoundCloudClientId, "passive-client-id")
+            .unwrap();
+
+        let state = CredentialState::load(&secrets).unwrap();
+
+        assert!(!state.spotify);
+        assert!(!state.soundcloud);
     }
 
     #[test]

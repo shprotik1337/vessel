@@ -7,6 +7,7 @@ pub mod local_tracks;
 pub mod playlist;
 pub mod queue;
 pub mod schema;
+pub mod telemetry;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -27,6 +28,7 @@ pub use library::LibraryRepository;
 pub use local_tracks::LocalTracksRepository;
 pub use playlist::PlaylistRepository;
 pub use queue::QueueRepository;
+pub use telemetry::TelemetryRepository;
 
 #[derive(Clone)]
 pub struct Storage {
@@ -339,6 +341,49 @@ impl Storage {
     pub fn set_cached_recommendation(&self, key: &str, payload_json: &str) -> Result<()> {
         let conn = self.connection()?;
         RecommendationCacheRepository::set(&conn, key, payload_json)
+    }
+
+    // --- Telemetry Outbox Operations ---
+
+    pub fn enqueue_telemetry(
+        &self,
+        event: &crate::protocol::TelemetryEventPayload,
+    ) -> Result<()> {
+        let conn = self.connection()?;
+        TelemetryRepository::enqueue(&conn, event)
+    }
+
+    pub fn peek_telemetry_batch(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<(i64, crate::protocol::TelemetryEventPayload)>> {
+        let conn = self.connection()?;
+        TelemetryRepository::peek_batch(&conn, limit)
+    }
+
+    pub fn ack_telemetry_ids(&self, ids: &[i64]) -> Result<usize> {
+        let conn = self.connection()?;
+        TelemetryRepository::delete_ids(&conn, ids)
+    }
+
+    pub fn fail_telemetry_ids(&self, ids: &[i64], now_ms: i64) -> Result<()> {
+        let conn = self.connection()?;
+        TelemetryRepository::mark_attempt_failed(&conn, ids, now_ms)
+    }
+
+    pub fn pending_telemetry_count(&self) -> Result<usize> {
+        let conn = self.connection()?;
+        TelemetryRepository::pending_count(&conn)
+    }
+
+    pub fn get_telemetry_meta(&self, key: &str) -> Result<Option<String>> {
+        let conn = self.connection()?;
+        TelemetryRepository::get_meta(&conn, key)
+    }
+
+    pub fn set_telemetry_meta(&self, key: &str, value: &str) -> Result<()> {
+        let conn = self.connection()?;
+        TelemetryRepository::set_meta(&conn, key, value)
     }
 
     pub fn connection(&self) -> Result<StorageConnection<'_>> {

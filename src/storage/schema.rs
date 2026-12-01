@@ -101,6 +101,22 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_local_tracks_added
             ON local_tracks(added_at_ms DESC);
+
+        CREATE TABLE IF NOT EXISTS telemetry_outbox (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL UNIQUE,
+            payload_json TEXT NOT NULL,
+            occurred_at_ms INTEGER NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_attempt_ms INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_telemetry_outbox_time
+            ON telemetry_outbox(occurred_at_ms ASC, id ASC);
+
+        CREATE TABLE IF NOT EXISTS telemetry_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         ",
     )?;
 

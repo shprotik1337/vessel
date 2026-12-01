@@ -91,26 +91,15 @@ impl SecretStore {
 
     pub fn get(&self, key: SecretKey) -> Result<Option<String>> {
         if self.system_enabled {
-            // Новое хранилище (vessel), затем старый service name (noverplay-tui)
-            for service in [SERVICE_NAME, OLD_SERVICE_NAME] {
-                if let Ok(value) =
-                    Entry::new(service, key.name()).and_then(|entry| entry.get_password())
-                    && !value.is_empty()
-                {
-                    return Ok(Some(value));
-                }
+            if let Ok(value) =
+                Entry::new(SERVICE_NAME, key.name()).and_then(|entry| entry.get_password())
+                && !value.is_empty()
+            {
+                return Ok(Some(value));
             }
         }
         let file = self.load_file()?;
         if let Some(val) = file.values.get(key.name()).filter(|v| !v.trim().is_empty()) {
-            return Ok(Some(val.clone()));
-        }
-        let suffix = format!(":{}", key.name());
-        if let Some((_, val)) = file
-            .values
-            .iter()
-            .find(|(k, v)| k.ends_with(&suffix) && !v.trim().is_empty())
-        {
             return Ok(Some(val.clone()));
         }
         Ok(None)
@@ -118,6 +107,19 @@ impl SecretStore {
 
     pub fn remove(&self, key: SecretKey) -> Result<()> {
         self.remove_named(key.name())
+    }
+
+    /// Возвращает стабильный идентификатор установки (device ID) или генерирует новый UUID v4.
+    pub fn ensure_installation_id(&self) -> String {
+        if let Ok(Some(existing)) = self.get(SecretKey::InstallationId) {
+            let trimmed = existing.trim().to_string();
+            if !trimmed.is_empty() {
+                return trimmed;
+            }
+        }
+        let generated = uuid::Uuid::new_v4().to_string();
+        let _ = self.set_named(SecretKey::InstallationId.name(), &generated);
+        generated
     }
 
     /// Динамический ключ по имени — для токенов Vessel Server (`vessel-server:<id>`)
@@ -150,14 +152,6 @@ impl SecretStore {
         }
         let file = self.load_file()?;
         if let Some(val) = file.values.get(name).filter(|v| !v.trim().is_empty()) {
-            return Ok(Some(val.clone()));
-        }
-        let suffix = format!(":{name}");
-        if let Some((_, val)) = file
-            .values
-            .iter()
-            .find(|(k, v)| k.ends_with(&suffix) && !v.trim().is_empty())
-        {
             return Ok(Some(val.clone()));
         }
         Ok(None)

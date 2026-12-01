@@ -268,6 +268,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: crate::runtime::PlaybackTelemetryTracker::default(),
         };
         assert_eq!(runtime.select_wave_primary_provider(), None);
     }

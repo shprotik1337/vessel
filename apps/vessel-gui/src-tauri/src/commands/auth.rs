@@ -145,6 +145,13 @@ pub fn official_client() -> Result<ServerClient, String> {
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 
+pub async fn official_client_with_secrets(secrets: SecretStore) -> Result<ServerClient, String> {
+    let best = vessel_core::config::resolve_best_official_server_url().await;
+    let (url, token) = resolve_official_credentials_sync(Some(best));
+    ServerClient::with_secrets(&url, &token, Some(secrets))
+        .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
+}
+
 #[tauri::command]
 pub async fn auth_get_captcha() -> Result<CaptchaChallenge, String> {
     let client = official_client_async().await?;
@@ -154,9 +161,17 @@ pub async fn auth_get_captcha() -> Result<CaptchaChallenge, String> {
 #[tauri::command]
 pub async fn auth_register(
     core: CoreState<'_>,
-    req: RegisterRequest,
+    mut req: RegisterRequest,
 ) -> Result<AuthResult, String> {
-    let client = official_client_async().await?;
+    let secrets_file_init = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets_init = SecretStore::new(secrets_file_init);
+    if req.installation_id.as_deref().map_or(true, |s| s.trim().is_empty()) {
+        req.installation_id = Some(secrets_init.ensure_installation_id());
+    }
+    let client = official_client_with_secrets(secrets_init).await?;
     let resp = client
         .auth_register(&req)
         .await
@@ -206,8 +221,16 @@ pub async fn auth_register(
 }
 
 #[tauri::command]
-pub async fn auth_login(core: CoreState<'_>, req: LoginRequest) -> Result<AuthResult, String> {
-    let client = official_client_async().await?;
+pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<AuthResult, String> {
+    let secrets_file_init = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets_init = SecretStore::new(secrets_file_init);
+    if req.installation_id.as_deref().map_or(true, |s| s.trim().is_empty()) {
+        req.installation_id = Some(secrets_init.ensure_installation_id());
+    }
+    let client = official_client_with_secrets(secrets_init).await?;
     let resp = client.auth_login(&req).await.map_err(|e| e.to_string())?;
 
     let lib = client.user_library(&resp.token).await.ok();

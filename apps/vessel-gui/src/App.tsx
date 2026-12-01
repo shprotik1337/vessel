@@ -131,6 +131,8 @@ function AppContent() {
     artistId,
     toast,
     toastError,
+    toastAction,
+    dismissToast,
     cacheProgress,
     lang,
     navigateTo,
@@ -501,6 +503,19 @@ function AppContent() {
         >
           <div className={`toast ${toastError ? "error" : ""}`}>
             <span>{toast}</span>
+            {toastAction && (
+              <button
+                type="button"
+                className="toast-action-btn"
+                onClick={() => {
+                  const fn = toastAction.onClick;
+                  dismissToast();
+                  fn();
+                }}
+              >
+                {toastAction.label}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -22,6 +22,9 @@ pub const CREDENTIALS_HEADER: &str = "x-vessel-credentials";
 /// Заголовок пользовательской сессии Vessel Server
 pub const USER_SESSION_HEADER: &str = "x-vessel-session";
 
+/// Заголовок анонимного идентификатора установки (для телеметрии и Моей волны без входа)
+pub const DEVICE_ID_HEADER: &str = "x-vessel-device";
+
 /// Учётные данные клиента для серверной обработки. Клиент собирает их из
 /// своего SecretStore, сервер строит провайдера на каждый запрос из этих
 /// полей вместо собственных сохранённых аккаунтов.
@@ -530,6 +533,330 @@ pub struct GeniusArtistResponse {
 pub struct GeniusSocialLink {
     pub name: String,
     pub url: String,
+}
+
+// ---------------------------------------------------------------------------
+// Телеметрия прослушиваний и серверная «Моя волна»
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryContext {
+    Wave,
+    Search,
+    Playlist,
+    Album,
+    Artist,
+    Favorites,
+    Recent,
+    Queue,
+    #[default]
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryOutcome {
+    Completed,
+    Replay,
+    Like,
+    Unlike,
+    EarlySkip,
+    MidSkip,
+    Skim,
+    Error,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct TelemetryEventPayload {
+    pub event_id: String,
+    pub track: TrackRef,
+    pub outcome: TelemetryOutcome,
+    #[serde(default)]
+    pub context: TelemetryContext,
+    #[serde(default)]
+    pub active_played_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    pub occurred_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wave_session_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct TelemetrySeedPayload {
+    #[serde(default)]
+    pub liked_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub playlist_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub followed_artists: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct TelemetryBatchRequest {
+    #[serde(default)]
+    pub events: Vec<TelemetryEventPayload>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<TelemetrySeedPayload>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct TelemetryBatchResponse {
+    pub accepted: usize,
+    #[serde(default)]
+    pub merged_from_device: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ServerWaveStartRequest {
+    #[serde(default)]
+    pub mood: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_cluster_id: Option<String>,
+    #[serde(default)]
+    pub novelty: String,
+    #[serde(default)]
+    pub providers: Vec<ProviderKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_mode: Option<String>,
+    #[serde(default)]
+    pub excluded_playlist_ids: Vec<String>,
+    #[serde(default)]
+    pub liked_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub seed_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub exclude_canonical_keys: Vec<String>,
+    #[serde(default)]
+    pub limit: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ServerWaveNextRequest {
+    pub session_id: String,
+    #[serde(default)]
+    pub recent_events: Vec<TelemetryEventPayload>,
+    #[serde(default)]
+    pub exclude_canonical_keys: Vec<String>,
+    #[serde(default)]
+    pub limit: usize,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ServerWaveChunkResponse {
+    pub session_id: String,
+    #[serde(default)]
+    pub tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub has_more: bool,
+    #[serde(default)]
+    pub taste_profile_ready: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ServerHomeRecommendationsRequest {
+    #[serde(default)]
+    pub providers: Vec<ProviderKind>,
+    #[serde(default)]
+    pub liked_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub seed_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub exclude_canonical_keys: Vec<String>,
+    #[serde(default)]
+    pub limit: usize,
+    #[serde(default)]
+    pub force_refresh: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ServerHomeRecommendationsResponse {
+    #[serde(default)]
+    pub tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub taste_profile_ready: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ServerExploreRequest {
+    #[serde(default)]
+    pub providers: Vec<ProviderKind>,
+    #[serde(default)]
+    pub liked_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub seed_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub limit: usize,
+    #[serde(default)]
+    pub force_refresh: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ServerExploreResponse {
+    #[serde(default)]
+    pub artists: Vec<crate::provider::CollectionItem>,
+    #[serde(default)]
+    pub albums: Vec<crate::provider::CollectionItem>,
+    #[serde(default)]
+    pub taste_profile_ready: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TastePreference {
+    More,
+    #[default]
+    Medium,
+    Less,
+    None,
+}
+
+impl TastePreference {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::More => "more",
+            Self::Medium => "medium",
+            Self::Less => "less",
+            Self::None => "none",
+        }
+    }
+
+    pub fn from_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "more" => Self::More,
+            "less" => Self::Less,
+            "none" => Self::None,
+            _ => Self::Medium,
+        }
+    }
+
+    pub fn weight_multiplier(self) -> f64 {
+        match self {
+            Self::More => 1.65,
+            Self::Medium => 1.0,
+            Self::Less => 0.35,
+            Self::None => 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct TasteArtistSummary {
+    pub artist_norm: String,
+    pub display_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<String>,
+    #[serde(default)]
+    pub score: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct TasteClusterInfo {
+    pub cluster_id: String,
+    pub percentage: u8,
+    #[serde(default)]
+    pub preference: TastePreference,
+    #[serde(default)]
+    pub artists: Vec<TasteArtistSummary>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct UserTasteResponse {
+    #[serde(default)]
+    pub clusters: Vec<TasteClusterInfo>,
+    #[serde(default)]
+    pub excluded_artists: Vec<String>,
+    #[serde(default)]
+    pub total_tracks_heard: u64,
+    #[serde(default)]
+    pub total_artists: u64,
+    #[serde(default)]
+    pub taste_profile_ready: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ExcludeTrackRequest {
+    pub track: TrackRef,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ExcludeTrackResponse {
+    pub canonical_key: String,
+    pub artist_norm: String,
+    #[serde(default)]
+    pub artist_auto_suppressed: bool,
+    #[serde(default)]
+    pub excluded_count_for_artist: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ExcludeArtistRequest {
+    pub artist_name: String,
+    pub excluded: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ExcludeArtistResponse {
+    pub artist_norm: String,
+    pub excluded: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ServerTrackStationRequest {
+    pub seed_track: TrackRef,
+    #[serde(default)]
+    pub providers: Vec<ProviderKind>,
+    #[serde(default)]
+    pub exclude_canonical_keys: Vec<String>,
+    #[serde(default)]
+    pub limit: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SetTastePreferenceRequest {
+    pub cluster_id: String,
+    pub preference: TastePreference,
+    #[serde(default)]
+    pub artist_norms: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct StatTrackItem {
+    pub track: TrackRef,
+    pub play_count: u64,
+    pub total_played_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct StatArtistItem {
+    pub artist_norm: String,
+    pub display_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<String>,
+    pub play_count: u64,
+    pub total_played_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct StatRecentItem {
+    pub track: TrackRef,
+    pub played_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct UserStatsResponse {
+    pub period: String,
+    #[serde(default)]
+    pub total_listened_ms: u64,
+    #[serde(default)]
+    pub top_tracks: Vec<StatTrackItem>,
+    #[serde(default)]
+    pub top_artists: Vec<StatArtistItem>,
+    #[serde(default)]
+    pub recent_tracks: Vec<StatRecentItem>,
 }
 
 #[cfg(test)]

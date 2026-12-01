@@ -2,11 +2,47 @@ use vessel_core::{model::TrackRef, storage::HistoryEntry};
 
 use super::common::{lock, repeat_from_str, CoreState};
 
+fn parse_telemetry_context(raw: Option<&str>) -> vessel_core::protocol::TelemetryContext {
+    use vessel_core::protocol::TelemetryContext;
+    match raw.map(str::trim).unwrap_or_default() {
+        "wave" => TelemetryContext::Wave,
+        "search" => TelemetryContext::Search,
+        "playlist" => TelemetryContext::Playlist,
+        "album" => TelemetryContext::Album,
+        "artist" => TelemetryContext::Artist,
+        "favorites" => TelemetryContext::Favorites,
+        "recent" => TelemetryContext::Recent,
+        "queue" => TelemetryContext::Queue,
+        _ => TelemetryContext::Other,
+    }
+}
+
 #[tauri::command]
-pub async fn play(core: CoreState<'_>, track: TrackRef) -> Result<(), String> {
+pub async fn set_playback_context(
+    core: CoreState<'_>,
+    context: Option<String>,
+    wave_session_id: Option<String>,
+) -> Result<(), String> {
+    let mut core = lock(&core);
+    core.runtime
+        .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn play(
+    core: CoreState<'_>,
+    track: TrackRef,
+    context: Option<String>,
+    wave_session_id: Option<String>,
+) -> Result<(), String> {
     let mut core = lock(&core);
     if !track.capability.can_play() {
         return Err("Этот трек недоступен для воспроизведения".to_string());
+    }
+    if context.is_some() || wave_session_id.is_some() {
+        core.runtime
+            .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
     }
     core.app.gui_play_tracks(vec![track], 0);
     Ok(())
@@ -17,6 +53,8 @@ pub async fn play_tracks(
     core: CoreState<'_>,
     tracks: Vec<TrackRef>,
     start: usize,
+    context: Option<String>,
+    wave_session_id: Option<String>,
 ) -> Result<(), String> {
     let mut core = lock(&core);
     if tracks.is_empty() {
@@ -26,6 +64,10 @@ pub async fn play_tracks(
     if !tracks[start].capability.can_play() {
         return Err("Выбранный трек недоступен для воспроизведения".to_string());
     }
+    if context.is_some() || wave_session_id.is_some() {
+        core.runtime
+            .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    }
     core.app.gui_play_tracks(tracks, start);
     Ok(())
 }
@@ -34,8 +76,14 @@ pub async fn play_tracks(
 pub async fn play_queue_index(
     core: CoreState<'_>,
     index: usize,
+    context: Option<String>,
+    wave_session_id: Option<String>,
 ) -> Result<(), String> {
     let mut core = lock(&core);
+    if context.is_some() || wave_session_id.is_some() {
+        core.runtime
+            .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    }
     if !core.app.gui_play_queue_index(index) {
         return Err("Не удалось переключить трек в очереди".to_string());
     }

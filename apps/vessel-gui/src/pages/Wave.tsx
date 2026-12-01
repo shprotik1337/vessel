@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "../store";
 import { TrackRow } from "../components/TrackRow";
+import { WaveTuneButton } from "../components/WaveTunePopover";
 import { trackKey, artistLabel } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
@@ -259,6 +260,8 @@ export function WavePage() {
                     <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                   </svg>
                 </button>
+
+                <WaveTuneButton compact />
 
                 {waveTracks.length > 0 && (
                   <div className="sort-dropdown-wrap" onClick={(e) => e.stopPropagation()}>

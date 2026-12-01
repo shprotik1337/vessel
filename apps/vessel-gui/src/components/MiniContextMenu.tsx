@@ -33,7 +33,14 @@ export function MiniContextMenu({
   onStation,
   lang,
 }: MiniContextMenuProps) {
-  const { state, favoriteKeysSet, showToast, refresh, playTracks } = useApp();
+  const {
+    state,
+    favoriteKeysSet,
+    showToast,
+    refresh,
+    startTrackStation,
+    excludeTrackFromTaste,
+  } = useApp();
   const menuRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pickerTrack, setPickerTrack] = useState<TrackRef | null>(null);
@@ -158,17 +165,13 @@ export function MiniContextMenu({
       onStation(track);
       return;
     }
-    try {
-      const recs = await api.getWaveRecommendations(track.title, 20);
-      if (recs && recs.length > 0) {
-        await playTracks([track, ...recs], 0);
-        showToast(lang === "ru" ? `Моя волна по треку: ${track.title}` : `Radio started for: ${track.title}`);
-      } else {
-        await playTracks([track], 0);
-      }
-    } catch (e) {
-      showToast(String(e), true);
-    }
+    await startTrackStation(track);
+  };
+
+  const handleExcludeFromTaste = async () => {
+    if (!track) return;
+    onClose();
+    await excludeTrackFromTaste(track);
   };
 
   const handlePlayNextInternal = async () => {
@@ -334,6 +337,19 @@ export function MiniContextMenu({
                   </svg>
                 </span>
                 <span>{lang === "ru" ? "Поделиться" : "Share"}</span>
+              </div>
+            )}
+
+            {/* 8. Исключить из вкуса */}
+            {!isLocal && (
+              <div className="mini-ctx-item" onClick={() => void handleExcludeFromTaste()}>
+                <span className="mini-ctx-item-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+                  </svg>
+                </span>
+                <span>{lang === "ru" ? "Исключить из вкуса" : "Exclude from taste"}</span>
               </div>
             )}
 

@@ -8,7 +8,13 @@ import type {
   QueueContext,
   SearchOutcome,
   SmartShuffleResult,
+  ServerWaveChunkResponse,
+  TastePreference,
   TrackRef,
+  ExcludeArtistResponse,
+  ExcludeTrackResponse,
+  UserStatsResponse,
+  UserTasteResponse,
 } from "../types";
 
 export async function search(query: string, provider?: string): Promise<SearchOutcome> {
@@ -135,4 +141,88 @@ export async function reportNowPlaying(track: TrackRef): Promise<void> {
 
 export async function getPlatformNowPlaying(): Promise<TrackRef[]> {
   return invoke<TrackRef[]>("get_platform_now_playing");
+}
+
+export async function startServerWave(params: {
+  mood?: string;
+  language?: string;
+  styleClusterId?: string | null;
+  novelty?: string;
+  size?: number;
+  providers?: string | null;
+  excludeCanonicalKeys?: string[];
+}): Promise<ServerWaveChunkResponse> {
+  return invoke<ServerWaveChunkResponse>("start_server_wave", {
+    mood: params.mood ?? null,
+    language: params.language ?? null,
+    styleClusterId: params.styleClusterId ?? null,
+    novelty: params.novelty ?? null,
+    size: params.size ?? null,
+    providers: params.providers ?? null,
+    excludeCanonicalKeys: params.excludeCanonicalKeys ?? null,
+  });
+}
+
+export async function nextServerWave(params: {
+  sessionId: string;
+  size?: number;
+  excludeCanonicalKeys?: string[];
+}): Promise<ServerWaveChunkResponse> {
+  return invoke<ServerWaveChunkResponse>("next_server_wave", {
+    sessionId: params.sessionId,
+    size: params.size ?? null,
+    excludeCanonicalKeys: params.excludeCanonicalKeys ?? null,
+  });
+}
+
+export async function getUserTaste(): Promise<UserTasteResponse> {
+  return invoke<UserTasteResponse>("get_user_taste");
+}
+
+export async function setTastePreference(params: {
+  clusterId: string;
+  preference: TastePreference;
+  artistNorms?: string[];
+}): Promise<UserTasteResponse> {
+  return invoke<UserTasteResponse>("set_taste_preference", {
+    clusterId: params.clusterId,
+    preference: params.preference,
+    artistNorms: params.artistNorms ?? null,
+  });
+}
+
+export async function getUserStats(period?: "week" | "month" | "all"): Promise<UserStatsResponse> {
+  return invoke<UserStatsResponse>("get_user_stats", { period: period ?? "month" });
+}
+
+export async function excludeTrackFromTaste(track: TrackRef): Promise<ExcludeTrackResponse> {
+  return invoke<ExcludeTrackResponse>("exclude_track_from_taste", { track });
+}
+
+export async function unexcludeTrackFromTaste(track: TrackRef): Promise<void> {
+  return invoke<void>("unexclude_track_from_taste", { track });
+}
+
+export async function excludeArtistFromTaste(
+  artistName: string,
+  excluded: boolean,
+): Promise<ExcludeArtistResponse> {
+  return invoke<ExcludeArtistResponse>("exclude_artist_from_taste", {
+    artistName,
+    excluded,
+  });
+}
+
+export async function startTrackStation(params: {
+  seedTrack: TrackRef;
+  size?: number;
+  providers?: string | null;
+  excludeCanonicalKeys?: string[];
+}): Promise<ServerWaveChunkResponse> {
+  return invoke<ServerWaveChunkResponse>("start_track_station", {
+    seedTrack: params.seedTrack,
+    size: params.size ?? null,
+    providers: params.providers ?? null,
+    excludeCanonicalKeys: params.excludeCanonicalKeys ?? null,
+  });
 }

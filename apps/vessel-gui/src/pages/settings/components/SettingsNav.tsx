@@ -31,6 +31,7 @@ interface SettingsNavProps {
 }
 
 const GROUP_META: Array<{ id: SettingsGroup; labelRu: string; labelEn: string }> = [
+  { id: "account", labelRu: "Аккаунт", labelEn: "Account" },
   { id: "player", labelRu: "Плеер", labelEn: "Player" },
   { id: "interface", labelRu: "Интерфейс", labelEn: "Interface" },
   { id: "integrations", labelRu: "Интеграции", labelEn: "Integrations" },
@@ -77,6 +78,21 @@ function renderItemIcon(id: SettingsTab) {
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
       );
+    case "account_taste":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z" />
+          <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+        </svg>
+      );
+    case "account_stats":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+      );
     default:
       return <IconUser size={16} />;
   }
@@ -87,10 +103,8 @@ export function SettingsNav({
   setActiveTab,
   searchQuery,
   setSearchQuery,
-  profilePreview,
-  onClose,
 }: SettingsNavProps) {
-  const { state, lang, logoutAccount, showToast } = useApp();
+  const { lang } = useApp();
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -114,18 +128,6 @@ export function SettingsNav({
       return { ...group, items };
     }).filter((g) => g.items.length > 0);
   }, [normalizedQuery]);
-
-  const accState = state?.account_state;
-  const isAuthenticated = accState?.kind === "authenticated";
-  const isRestoring = accState?.kind === "restoring";
-  const username = accState?.kind === "authenticated" ? accState.username : "";
-  const displayName = profilePreview?.displayName || username || (lang === "ru" ? "Гость" : "Guest");
-  const avatarUrl = profilePreview?.avatarUrl || "";
-  const handleTag = isAuthenticated
-    ? `@${username.replace(/^@+/, "")}`
-    : isRestoring
-    ? (lang === "ru" ? "Вход..." : "Restoring...")
-    : (lang === "ru" ? "Войти в аккаунт" : "Sign in");
 
   return (
     <aside className="sett-sidebar">
@@ -193,60 +195,6 @@ export function SettingsNav({
           ))
         )}
       </nav>
-
-      {/* Bottom Profile Dock */}
-      <div className="sett-sidebar-footer">
-        <div
-          role="button"
-          tabIndex={0}
-          className={`sett-profile-dock ${activeTab === "account" ? "active" : ""}`}
-          onClick={() => setActiveTab("account")}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setActiveTab("account");
-            }
-          }}
-          title={lang === "ru" ? "Настройка профиля" : "Profile settings"}
-        >
-          <div className="sett-profile-avatar-wrap">
-            <div className="sett-profile-avatar">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt={displayName} />
-              ) : (
-                <span>{displayName.slice(0, 1).toUpperCase()}</span>
-              )}
-            </div>
-            {isAuthenticated && <span className="sett-profile-status-dot" />}
-          </div>
-
-          <div className="sett-profile-meta">
-            <div className="sett-profile-name">{displayName}</div>
-            <div className="sett-profile-tag">{handleTag}</div>
-          </div>
-
-          {isAuthenticated && (
-            <button
-              type="button"
-              className="sett-profile-logout"
-              onClick={async (e) => {
-                e.stopPropagation();
-                await logoutAccount();
-                onClose?.();
-                showToast(lang === "ru" ? "Вы вышли из аккаунта Vessel" : "Logged out from Vessel");
-              }}
-              title={lang === "ru" ? "Выйти из аккаунта" : "Log out"}
-              aria-label={lang === "ru" ? "Выйти из аккаунта" : "Log out"}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-            </button>
-          )}
-        </div>
-      </div>
     </aside>
   );
 }

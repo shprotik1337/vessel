@@ -289,6 +289,8 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
   const [bioModalOpen, setBioModalOpen] = useState(false);
   const [isFollowed, setIsFollowed] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [isTasteExcluded, setIsTasteExcluded] = useState(false);
+  const [tasteExcludeLoading, setTasteExcludeLoading] = useState(false);
   const [activeTargetState, setActiveTargetState] = useState<{ provider: string; id: string } | null>(initialCached?.activeTarget ?? null);
   const [showAllPopular, setShowAllPopular] = useState(false);
   const [preview, setPreview] = useState<{
@@ -628,6 +630,61 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
   const singles = useMemo(() => {
     return releases.filter((r) => isSingleOrEp(r));
   }, [releases]);
+
+  const currentArtistName = (profile?.name || artist || "").trim();
+
+  useEffect(() => {
+    if (!currentArtistName) return;
+    let alive = true;
+    const normTarget = currentArtistName.toLowerCase();
+    const syncStatus = () => {
+      void api
+        .getUserTaste()
+        .then((res) => {
+          if (!alive) return;
+          const list = res.excluded_artists ?? [];
+          setIsTasteExcluded(
+            list.some((n) => n.trim().toLowerCase() === normTarget),
+          );
+        })
+        .catch(() => {});
+    };
+    syncStatus();
+    window.addEventListener("vessel:taste-changed", syncStatus);
+    return () => {
+      alive = false;
+      window.removeEventListener("vessel:taste-changed", syncStatus);
+    };
+  }, [currentArtistName]);
+
+  const handleToggleTasteExclude = async () => {
+    if (!currentArtistName || tasteExcludeLoading) return;
+    const nextExcluded = !isTasteExcluded;
+    setTasteExcludeLoading(true);
+    try {
+      await api.excludeArtistFromTaste(currentArtistName, nextExcluded);
+      setIsTasteExcluded(nextExcluded);
+      try {
+        localStorage.removeItem("vessel_wave_cache_v1");
+        localStorage.removeItem("vessel_home_recs_v1");
+        localStorage.removeItem("vessel_home_explore_v1");
+      } catch {}
+      window.dispatchEvent(new CustomEvent("vessel:taste-changed"));
+      showToast(
+        nextExcluded
+          ? lang === "ru"
+            ? `${currentArtistName} исключён из вкуса`
+            : `${currentArtistName} excluded from taste`
+          : lang === "ru"
+            ? `${currentArtistName} возвращён во вкус`
+            : `${currentArtistName} restored to taste`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setTasteExcludeLoading(false);
+    }
+  };
 
   const handleToggleFollow = async () => {
     if (!profile) return;
@@ -1172,6 +1229,53 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                               <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
                             </svg>
                           )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleTasteExclude()}
+                          disabled={tasteExcludeLoading}
+                          title={
+                            isTasteExcluded
+                              ? lang === "ru"
+                                ? "Исключён из вкуса (нажмите, чтобы вернуть)"
+                                : "Excluded from taste (click to restore)"
+                              : lang === "ru"
+                                ? "Исключить из вкуса"
+                                : "Exclude from taste"
+                          }
+                          style={{
+                            background: isTasteExcluded
+                              ? "rgba(239, 68, 68, 0.22)"
+                              : "var(--card-bg, rgba(255, 255, 255, 0.1))",
+                            color: isTasteExcluded ? "#f87171" : "var(--text, #ffffff)",
+                            border: "1px solid var(--border, transparent)",
+                            borderRadius: "10px",
+                            width: "40px",
+                            height: "40px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            backdropFilter: "blur(8px)",
+                            WebkitBackdropFilter: "blur(8px)",
+                            transition: "all 0.16s ease",
+                          }}
+                          onMouseEnter={(e) =>
+                            (e.currentTarget.style.background = isTasteExcluded
+                              ? "rgba(239, 68, 68, 0.32)"
+                              : "var(--hover, rgba(255, 255, 255, 0.22))")
+                          }
+                          onMouseLeave={(e) =>
+                            (e.currentTarget.style.background = isTasteExcluded
+                              ? "rgba(239, 68, 68, 0.22)"
+                              : "var(--card-bg, rgba(255, 255, 255, 0.1))")
+                          }
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+                          </svg>
                         </button>
                       </div>
                     </div>

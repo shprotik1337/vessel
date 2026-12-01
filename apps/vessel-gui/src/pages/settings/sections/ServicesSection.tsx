@@ -19,6 +19,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
   const [tokenInputs, setTokenInputs] = useState<Record<string, string>>({});
   const [savingService, setSavingService] = useState<string | null>(null);
   const [authPollingService, setAuthPollingService] = useState<BrowserLoginKind | null>(null);
+  const [credProbeStatus, setCredProbeStatus] = useState<"idle" | "valid" | "invalid">("idle");
 
   const serviceKey = activeTab.replace("service_", "");
   const meta = SERVICE_META[serviceKey] || {
@@ -31,9 +32,28 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
   const isYt = serviceKey === "youtube_music";
   const isSpotify = serviceKey === "spotify";
   const isYandex = serviceKey === "yandex";
-  const isGuest = Boolean(providerStatus?.guest);
+  const isGuestCapable = isYt || isYandex || serviceKey === "soundcloud" || serviceKey === "deezer";
   const hasCredentials = Boolean(providerStatus?.has_credentials);
+  const isGuest = !hasCredentials && (Boolean(providerStatus?.guest) || isGuestCapable);
   const hasBrowserLogin = serviceKey in BROWSER_LOGIN;
+
+  useEffect(() => {
+    setCredProbeStatus("idle");
+    if (!hasCredentials || isYt) return;
+    let cancelled = false;
+    const providerKey = serviceKey === "youtube_music" ? "you_tube_music" : serviceKey;
+    void api
+      .probeSavedCredential(providerKey)
+      .then((ok) => {
+        if (!cancelled) setCredProbeStatus(ok ? "valid" : "idle");
+      })
+      .catch(() => {
+        if (!cancelled) setCredProbeStatus("invalid");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [serviceKey, hasCredentials, isYt]);
 
   useEffect(() => {
     if (!authPollingService) return;
@@ -60,15 +80,25 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
       : providerStatus?.label || serviceKey;
 
   const statusTitle = hasCredentials
-    ? (lang === "ru" ? "Вход выполнен" : "Signed in")
+    ? credProbeStatus === "invalid"
+      ? (lang === "ru" ? "Сессия недействительна" : "Session expired")
+      : (lang === "ru" ? "Вход выполнен" : "Signed in")
     : isYt || isGuest
     ? (lang === "ru" ? "Гостевой доступ" : "Guest access")
     : (lang === "ru" ? "Вход не выполнен" : "Not signed in");
 
   const statusSub = hasCredentials
-    ? (lang === "ru"
-        ? `Аккаунт ${displayName} подключён и активен.`
-        : `${displayName} account is connected and active.`)
+    ? credProbeStatus === "invalid"
+      ? isSpotify
+        ? (lang === "ru"
+            ? "Сохранённая сессия Spotify устарела. Нажмите «Выйти» и выполните вход заново."
+            : "Saved Spotify session expired. Click Sign out and sign in again.")
+        : (lang === "ru"
+            ? `Сохранённый ключ ${displayName} устарел и не работает (для поиска и музыки используется гостевой доступ). Нажмите «Выйти» или войдите заново.`
+            : `Saved ${displayName} credentials expired (guest fallback active for search/playback). Click Sign out or sign in again.`)
+      : (lang === "ru"
+          ? `Аккаунт ${displayName} подключён и активен.`
+          : `${displayName} account is connected and active.`)
     : isYt
     ? (lang === "ru"
         ? "Работает без входа. Вход нужен только для переноса лайков."

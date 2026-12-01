@@ -371,3 +371,73 @@ export interface SaveUserSettingsResponse {
   version: number;
   updated_at_ms: number;
 }
+
+export interface ServerWaveChunkResponse {
+  session_id: string;
+  tracks: TrackRef[];
+  has_more: boolean;
+  taste_profile_ready: boolean;
+}
+
+export type TastePreference = "more" | "medium" | "less" | "none";
+
+export interface TasteArtistSummary {
+  artist_norm: string;
+  display_name: string;
+  artwork_url?: string | null;
+  score: number;
+}
+
+export interface TasteClusterInfo {
+  cluster_id: string;
+  percentage: number;
+  preference: TastePreference;
+  artists: TasteArtistSummary[];
+}
+
+export interface UserTasteResponse {
+  clusters: TasteClusterInfo[];
+  excluded_artists?: string[];
+  total_tracks_heard: number;
+  total_artists: number;
+  taste_profile_ready: boolean;
+}
+
+export interface ExcludeTrackResponse {
+  canonical_key: string;
+  artist_norm: string;
+  artist_auto_suppressed: boolean;
+  excluded_count_for_artist: number;
+}
+
+export interface ExcludeArtistResponse {
+  artist_norm: string;
+  excluded: boolean;
+}
+
+export interface StatTrackItem {
+  track: TrackRef;
+  play_count: number;
+  total_played_ms: number;
+}
+
+export interface StatArtistItem {
+  artist_norm: string;
+  display_name: string;
+  artwork_url?: string | null;
+  play_count: number;
+  total_played_ms: number;
+}
+
+export interface StatRecentItem {
+  track: TrackRef;
+  played_at_ms: number;
+}
+
+export interface UserStatsResponse {
+  period: string;
+  total_listened_ms: number;
+  top_tracks: StatTrackItem[];
+  top_artists: StatArtistItem[];
+  recent_tracks: StatRecentItem[];
+}

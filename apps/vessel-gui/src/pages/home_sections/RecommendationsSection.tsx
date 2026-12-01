@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useApp, semanticTrackKey } from "../../store";
 import { Artwork } from "../../components/Artwork";
+import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
 import {
   trackKey,
   filterValidArtists,
@@ -12,12 +13,51 @@ import type { TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
+const HOME_RECS_STORAGE_KEY = "vessel_home_recs_v1";
+const HOME_RECS_TTL_MS = 4 * 60 * 60 * 1000;
+
 let cachedHomeRecs: TrackRef[] | null = null;
 let cachedHomeRecsProvidersKey: string | null = null;
+let cachedHomeRecsAccountKey: string | null = null;
+
+function readPersistedHomeRecs(accountKey: string, providersKey: string): TrackRef[] | null {
+  try {
+    const raw = localStorage.getItem(HOME_RECS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      parsed.accountKey !== accountKey ||
+      parsed.providersKey !== providersKey ||
+      !Array.isArray(parsed.tracks) ||
+      parsed.tracks.length === 0 ||
+      typeof parsed.ts !== "number" ||
+      Date.now() - parsed.ts > HOME_RECS_TTL_MS
+    ) {
+      return null;
+    }
+    return parsed.tracks;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedHomeRecs(accountKey: string, providersKey: string, tracks: TrackRef[]) {
+  try {
+    localStorage.setItem(
+      HOME_RECS_STORAGE_KEY,
+      JSON.stringify({ accountKey, providersKey, tracks, ts: Date.now() })
+    );
+  } catch {}
+}
 
 export function clearHomeRecsCache() {
   cachedHomeRecs = null;
   cachedHomeRecsProvidersKey = null;
+  cachedHomeRecsAccountKey = null;
+  try {
+    localStorage.removeItem(HOME_RECS_STORAGE_KEY);
+  } catch {}
 }
 
 export function getFirstHomeRecArtwork(): string | null {
@@ -41,12 +81,17 @@ export function RecommendationsBlockContent({
   const [recTracks, setRecTracks] = useState<TrackRef[]>(() => cachedHomeRecs ?? []);
   const [loading, setLoading] = useState(() => !cachedHomeRecs || cachedHomeRecs.length === 0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
   const loadingRef = useRef(false);
   const reqIdRef = useRef(0);
   const [providers, setProviders] = useState<string | null>(() => cachedHomeRecsProvidersKey);
   const [excludedPlaylists, setExcludedPlaylists] = useState<string[]>([]);
   const favorites = state?.library ?? [];
   const playlists = state?.playlists ?? [];
+  const accountKey =
+    state?.account_state?.kind === "authenticated"
+      ? state.account_state.user_id
+      : state?.account_state?.kind || "guest";
 
   useEffect(() => {
     let cancelled = false;
@@ -66,15 +111,13 @@ export function RecommendationsBlockContent({
       .catch(() => {});
 
     const onProvidersChanged = (e: any) => {
-      cachedHomeRecs = null;
-      cachedHomeRecsProvidersKey = null;
+      clearHomeRecsCache();
       setRecTracks([]);
       setLoading(true);
       setProviders(e.detail || "all");
     };
     const onAccountChanged = () => {
-      cachedHomeRecs = null;
-      cachedHomeRecsProvidersKey = null;
+      clearHomeRecsCache();
       setRecTracks([]);
       setLoading(false);
       loadingRef.current = false;
@@ -82,10 +125,36 @@ export function RecommendationsBlockContent({
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
     window.addEventListener("vessel:account-changed", onAccountChanged);
 
+    const onExcluded = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        key?: string;
+        semanticKey?: string;
+        artistNorm?: string;
+        artistAutoSuppressed?: boolean;
+      }>).detail;
+      if (!detail) return;
+      setRecTracks((prev) => {
+        const next = prev.filter((t) => {
+          if (detail.key && trackKey(t) === detail.key) return false;
+          if (detail.semanticKey && semanticTrackKey(t) === detail.semanticKey) return false;
+          if (detail.artistAutoSuppressed && detail.artistNorm) {
+            const pNorm = (t.artists[0] || "").trim().toLowerCase();
+            if (pNorm === detail.artistNorm) return false;
+          }
+          return true;
+        });
+        cachedHomeRecs = next;
+        if (providers) writePersistedHomeRecs(accountKey, providers, next);
+        return next;
+      });
+    };
+    window.addEventListener("vessel:track-excluded", onExcluded);
+
     return () => {
       cancelled = true;
       window.removeEventListener("vessel:providers-changed", onProvidersChanged);
       window.removeEventListener("vessel:account-changed", onAccountChanged);
+      window.removeEventListener("vessel:track-excluded", onExcluded);
     };
   }, []);
 
@@ -114,16 +183,12 @@ export function RecommendationsBlockContent({
     let cancelled = false;
     const providersChanged =
       cachedHomeRecsProvidersKey !== null && cachedHomeRecsProvidersKey !== providers;
-    if (providersChanged) {
+    const accountChanged =
+      cachedHomeRecsAccountKey !== null && cachedHomeRecsAccountKey !== accountKey;
+    if (providersChanged || accountChanged) {
       cachedHomeRecs = null;
       cachedHomeRecsProvidersKey = null;
-    }
-
-    if (tasteTracks.length === 0) {
-      setRecTracks([]);
-      setLoading(false);
-      loadingRef.current = false;
-      return;
+      cachedHomeRecsAccountKey = null;
     }
 
     const activeProviders = parseActiveProviders(providers);
@@ -131,9 +196,31 @@ export function RecommendationsBlockContent({
       cachedHomeRecs &&
       cachedHomeRecs.length > 0 &&
       !providersChanged &&
+      !accountChanged &&
       cachedHomeRecs.every((t) => activeProviders.includes(normalizeProvider(t.provider)))
     ) {
       setRecTracks(cachedHomeRecs);
+      setLoading(false);
+      loadingRef.current = false;
+      return;
+    }
+
+    const persisted = readPersistedHomeRecs(accountKey, providers);
+    if (
+      persisted &&
+      persisted.every((t) => activeProviders.includes(normalizeProvider(t.provider)))
+    ) {
+      cachedHomeRecs = persisted;
+      cachedHomeRecsProvidersKey = providers;
+      cachedHomeRecsAccountKey = accountKey;
+      setRecTracks(persisted);
+      setLoading(false);
+      loadingRef.current = false;
+      return;
+    }
+
+    if (tasteTracks.length === 0) {
+      setRecTracks([]);
       setLoading(false);
       loadingRef.current = false;
       return;
@@ -150,6 +237,8 @@ export function RecommendationsBlockContent({
           if (tracks.length > 0) {
             cachedHomeRecs = tracks;
             cachedHomeRecsProvidersKey = providers;
+            cachedHomeRecsAccountKey = accountKey;
+            writePersistedHomeRecs(accountKey, providers, tracks);
             setRecTracks(tracks);
             const firstWithArt = tracks.find((t) => Boolean(t?.artwork_url));
             if (firstWithArt?.artwork_url) {
@@ -184,7 +273,7 @@ export function RecommendationsBlockContent({
     return () => {
       cancelled = true;
     };
-  }, [providers]);
+  }, [providers, accountKey]);
 
   const handlePlayTrack = (_track: TrackRef, index: number) => {
     if (trackKey(_track) === nowKey) {
@@ -211,6 +300,8 @@ export function RecommendationsBlockContent({
           const merged = [...prev, ...newTracks].slice(0, 100);
           cachedHomeRecs = merged;
           cachedHomeRecsProvidersKey = providers;
+          cachedHomeRecsAccountKey = accountKey;
+          if (providers) writePersistedHomeRecs(accountKey, providers, merged);
           return merged;
         });
       }
@@ -220,7 +311,7 @@ export function RecommendationsBlockContent({
       loadingRef.current = false;
       setLoadingMore(false);
     }
-  }, [tasteTracks.length, recTracks, providers]);
+  }, [tasteTracks.length, recTracks, providers, accountKey]);
 
   if (tasteTracks.length === 0) {
     return (
@@ -270,6 +361,11 @@ export function RecommendationsBlockContent({
                   key={trackKey(track) + i}
                   className="home-rec-card"
                   onClick={() => handlePlayTrack(track, i)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenu({ track, x: e.clientX, y: e.clientY });
+                  }}
                   title={`${track.title} — ${filterValidArtists(track.artists).join(", ")}`}
                 >
                   <div className="home-rec-cover-wrap">
@@ -328,6 +424,11 @@ export function RecommendationsBlockContent({
           </>
         )}
       </ScrollableCardRow>
+      <MiniContextMenu
+        menu={menu}
+        onClose={() => setMenu(null)}
+        lang={lang}
+      />
     </div>
   );
 }

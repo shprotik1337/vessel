@@ -43,6 +43,11 @@ pub fn account_version_key(user_id: &str, provider_kind: &str) -> String {
     format!("vessel:account:{user_id}:version:{provider_kind}")
 }
 
+/// Формирует ключ отложенного удаления из облачного Vault (чтобы удалённый оффлайн/при сбое токен не скачался обратно).
+pub fn account_pending_delete_key(user_id: &str, provider_kind: &str) -> String {
+    format!("vessel:account:{user_id}:pending_delete:{provider_kind}")
+}
+
 /// Сопоставляет `CredentialKind` с `provider_kind` серверного Vault.
 ///
 /// Возвращает `None` для чисто локальных секретов, не подлежащих отправке на сервер
@@ -436,6 +441,31 @@ pub async fn sync_credentials_on_login(
     expected_generation: u64,
     secrets: &SecretStore,
 ) -> Result<(), VaultTransportError> {
+    // Сначала пробуем дослать отложенные удаления (если пользователь нажал «Выйти» из сервиса оффлайн или при сбое сети).
+    for prov_kind in ["spotify", "yandex_music", "deezer", "soundcloud"] {
+        let pend_key = account_pending_delete_key(user_id, prov_kind);
+        let is_pending = secrets
+            .get_named(&pend_key)
+            .ok()
+            .flatten()
+            .is_some_and(|v| v == "1");
+        if is_pending {
+            match client.user_credentials_delete(session_token, prov_kind).await {
+                Ok(_) => {
+                    let _ = secrets.remove_named(&pend_key);
+                }
+                Err(VaultTransportError::Server { status, .. })
+                    if status == reqwest::StatusCode::NOT_FOUND =>
+                {
+                    let _ = secrets.remove_named(&pend_key);
+                }
+                Err(err) => {
+                    crate::dlog!("[vault_sync] pending delete retry failed for {prov_kind}: {err}");
+                }
+            }
+        }
+    }
+
     let resp = client.user_credentials(session_token).await?;
 
     // Защита от гонок: если произошёл logout во время выполнения сетевого запроса,
@@ -446,6 +476,19 @@ pub async fn sync_credentials_on_login(
 
     // Если сервер вернул пустой список — НЕ очищаем существующие локальные секреты
     for item in &resp.credentials {
+        let pend_key = account_pending_delete_key(user_id, &item.provider_kind);
+        let is_pending = secrets
+            .get_named(&pend_key)
+            .ok()
+            .flatten()
+            .is_some_and(|v| v == "1");
+        if is_pending {
+            crate::dlog!(
+                "[vault_sync] skipping {} from server because pending_delete is active",
+                item.provider_kind
+            );
+            continue;
+        }
         apply_server_credential_to_local(user_id, item, secrets);
     }
 
@@ -484,6 +527,9 @@ pub async fn sync_save_credential(
     let Some(provider_kind) = provider_for_credential(kind) else {
         return Ok(None);
     };
+
+    // Снимаем флаг отложенного удаления, так как пользователь явно сохранил новый ключ
+    let _ = secrets.remove_named(&account_pending_delete_key(user_id, provider_kind));
 
     let Some(client) = client else {
         return Ok(None);
@@ -559,6 +605,8 @@ pub async fn sync_delete_credential(
 
     let ver_key = account_version_key(user_id, provider_kind);
     let _ = secrets.remove_named(&ver_key);
+    let pend_key = account_pending_delete_key(user_id, provider_kind);
+    let _ = secrets.set_named(&pend_key, "1");
 
     let Some(client) = client else {
         return Ok(None);
@@ -567,8 +615,22 @@ pub async fn sync_delete_credential(
         return Ok(None);
     };
 
-    let res = client.user_credentials_delete(session_token, provider_kind).await?;
-    Ok(Some(res))
+    match client
+        .user_credentials_delete(session_token, provider_kind)
+        .await
+    {
+        Ok(res) => {
+            let _ = secrets.remove_named(&pend_key);
+            Ok(Some(res))
+        }
+        Err(VaultTransportError::Server { status, .. })
+            if status == reqwest::StatusCode::NOT_FOUND =>
+        {
+            let _ = secrets.remove_named(&pend_key);
+            Ok(None)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 #[cfg(test)]

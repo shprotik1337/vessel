@@ -1,4 +1,6 @@
 export { UsersSection } from "./UsersSection";
+export { TasteSection } from "./TasteSection";
+export { StatsSection } from "./StatsSection";
 export { PlaybackSection } from "./PlaybackSection";
 export { AppearanceSection } from "./AppearanceSection";
 export { StorageSection } from "./StorageSection";

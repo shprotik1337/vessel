@@ -37,12 +37,20 @@ pub fn normalizovat_track(track: ScTrack) -> Option<TrackRef> {
         .as_deref()
         .and_then(|value| Url::parse(value).ok())
         .or_else(|| Url::parse(&format!("https://soundcloud.com/tracks/{id}")).ok())?;
-    let genres = track
+    let mut genres: Vec<String> = track
         .genre
         .into_iter()
         .map(|genre| genre.trim().to_string())
         .filter(|genre| !genre.is_empty())
         .collect();
+    for tag in parse_tag_list(&track.tag_list) {
+        if genres.len() >= 8 {
+            break;
+        }
+        if !genres.iter().any(|g| g.eq_ignore_ascii_case(&tag)) {
+            genres.push(tag);
+        }
+    }
 
     Some(TrackRef {
         provider: ProviderKind::SoundCloud,
@@ -68,4 +76,35 @@ pub fn normalizovat_track(track: ScTrack) -> Option<TrackRef> {
         album_url: None,
         album_title: None,
     })
+}
+
+fn parse_tag_list(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    for ch in raw.chars() {
+        match ch {
+            '"' => {
+                in_quotes = !in_quotes;
+                if !in_quotes && !current.trim().is_empty() {
+                    out.push(current.trim().to_string());
+                    current.clear();
+                }
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if !current.trim().is_empty() {
+                    out.push(current.trim().to_string());
+                    current.clear();
+                }
+            }
+            c => current.push(c),
+        }
+    }
+    if !current.trim().is_empty() {
+        out.push(current.trim().to_string());
+    }
+    out.into_iter()
+        .filter(|t| t.len() >= 2 && t.len() <= 32)
+        .take(6)
+        .collect()
 }

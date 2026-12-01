@@ -21,10 +21,17 @@ export interface CacheCompletePayload {
   failed: number;
 }
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface PlayTracksOptions {
   preserveWave?: boolean;
   preserveMix?: boolean;
+  preserveStation?: boolean;
   preserveShuffle?: boolean;
+  context?: string;
 }
 
 export interface MixContext {
@@ -54,6 +61,8 @@ export interface AppStore {
   cacheProgress: CacheProgressPayload | null;
   toast: string | null;
   toastError: boolean;
+  toastAction: ToastAction | null;
+  dismissToast: () => void;
   playlists: Playlist[];
   view: string;
   playlistId: string | null;
@@ -66,7 +75,23 @@ export interface AppStore {
   isWaveActive: boolean;
   setIsWaveActive: (active: boolean) => void;
   waveLoading: boolean;
+  waveOffline: boolean;
+  waveMood: string;
+  setWaveMood: (mood: string) => void;
+  waveLanguage: string;
+  setWaveLanguage: (language: string) => void;
+  waveStyleClusterId: string | null;
+  waveNovelty: "familiar" | "balance" | "fresh";
+  applyWaveTuning: (opts: {
+    styleClusterId: string | null;
+    novelty: "familiar" | "balance" | "fresh";
+    language: string;
+    autoplay?: boolean;
+  }) => Promise<TrackRef[]>;
   regenerateWave: (opts?: { force?: boolean; autoplay?: boolean }) => Promise<TrackRef[]>;
+  loadMoreWaveArc: () => Promise<void>;
+  startTrackStation: (track: TrackRef) => Promise<void>;
+  excludeTrackFromTaste: (track: TrackRef) => Promise<void>;
   activeMixContext: MixContext | null;
   setActiveMixContext: (ctx: MixContext | null) => void;
   externalPlaylist: Playlist | null;
@@ -102,7 +127,12 @@ export interface AppStore {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   toggleSidebarCollapsed: () => void;
-  showToast: (message: string, error?: boolean, durationMs?: number) => void;
+  showToast: (
+    message: string,
+    error?: boolean,
+    durationMs?: number,
+    action?: ToastAction,
+  ) => void;
   isSettingsOpen: boolean;
   setIsSettingsOpen: (open: boolean) => void;
   openSettings: () => void;

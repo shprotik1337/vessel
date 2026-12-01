@@ -15,6 +15,10 @@ export async function probeCredential(provider: string, value: string): Promise<
   return invoke<boolean>("probe_credential", { provider, value });
 }
 
+export async function probeSavedCredential(provider: string): Promise<boolean> {
+  return invoke<boolean>("probe_saved_credential", { provider });
+}
+
 export async function removeCredential(provider: string): Promise<void> {
   return invoke("remove_credential", { provider });
 }

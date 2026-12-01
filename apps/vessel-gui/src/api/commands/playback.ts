@@ -1,16 +1,36 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { RepeatMode, TrackRef } from "../types";
 
-export async function play(track: TrackRef): Promise<void> {
-  return invoke("play", { track });
+export async function play(
+  track: TrackRef,
+  context?: string,
+  waveSessionId?: string,
+): Promise<void> {
+  return invoke("play", { track, context, waveSessionId });
 }
 
-export async function playTracks(tracks: TrackRef[], start: number): Promise<void> {
-  return invoke("play_tracks", { tracks, start });
+export async function playTracks(
+  tracks: TrackRef[],
+  start: number,
+  context?: string,
+  waveSessionId?: string,
+): Promise<void> {
+  return invoke("play_tracks", { tracks, start, context, waveSessionId });
 }
 
-export async function playQueueIndex(index: number): Promise<void> {
-  return invoke("play_queue_index", { index });
+export async function playQueueIndex(
+  index: number,
+  context?: string,
+  waveSessionId?: string,
+): Promise<void> {
+  return invoke("play_queue_index", { index, context, waveSessionId });
+}
+
+export async function setPlaybackContext(
+  context?: string,
+  waveSessionId?: string,
+): Promise<void> {
+  return invoke("set_playback_context", { context, waveSessionId });
 }
 
 export async function togglePlayback(): Promise<void> {

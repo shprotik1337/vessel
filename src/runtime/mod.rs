@@ -2,7 +2,7 @@ mod credentials;
 mod importer;
 mod message;
 mod onboarding;
-mod playback;
+pub(crate) mod playback;
 pub mod playback_resolver;
 pub mod providers;
 mod search;
@@ -69,6 +69,43 @@ pub struct Runtime {
     /// Проверенные сервером гостевые провайдеры (например `["deezer", "soundcloud"]`),
     /// активны только для онлайн-аккаунтов Vessel.
     pub(super) guest_providers: Vec<String>,
+    pub(super) telemetry_tracker: PlaybackTelemetryTracker,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct PlaybackTelemetryTracker {
+    pub context: crate::protocol::TelemetryContext,
+    pub wave_session_id: Option<String>,
+    pub active_accumulated_ms: u64,
+    pub playing_since: Option<std::time::Instant>,
+}
+
+impl PlaybackTelemetryTracker {
+    pub fn reset_track(&mut self) {
+        self.active_accumulated_ms = 0;
+        self.playing_since = None;
+    }
+
+    pub fn on_playing(&mut self) {
+        if self.playing_since.is_none() {
+            self.playing_since = Some(std::time::Instant::now());
+        }
+    }
+
+    pub fn on_paused(&mut self) {
+        if let Some(since) = self.playing_since.take() {
+            self.active_accumulated_ms = self
+                .active_accumulated_ms
+                .saturating_add(since.elapsed().as_millis() as u64);
+        }
+    }
+
+    pub fn take_active_ms(&mut self) -> u64 {
+        self.on_paused();
+        let ms = self.active_accumulated_ms;
+        self.active_accumulated_ms = 0;
+        ms
+    }
 }
 
 impl Runtime {
@@ -124,6 +161,7 @@ impl Runtime {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         }
     }
 
@@ -150,8 +188,33 @@ impl Runtime {
                 AppEffect::GenerateWave => self.start_wave(&mut actions),
                 AppEffect::ControlWave => self.start_control_wave(&mut actions),
                 AppEffect::SetLiked { track, liked } => {
+                    let result = self.set_liked(&track, liked);
+                    if result.is_ok() {
+                        let occurred_at_ms = SystemTime::now()
+                            .duration_since(SystemTime::UNIX_EPOCH)
+                            .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
+                            .unwrap_or_default();
+                        let event = crate::protocol::TelemetryEventPayload {
+                            event_id: uuid::Uuid::new_v4().to_string(),
+                            track: (*track).clone(),
+                            outcome: if liked {
+                                crate::protocol::TelemetryOutcome::Like
+                            } else {
+                                crate::protocol::TelemetryOutcome::Unlike
+                            },
+                            context: self.telemetry_tracker.context,
+                            active_played_ms: 0,
+                            duration_ms: track.duration_ms,
+                            occurred_at_ms,
+                            wave_session_id: self.telemetry_tracker.wave_session_id.clone(),
+                        };
+                        let storage = self.storage.clone();
+                        std::thread::spawn(move || {
+                            let _ = storage.enqueue_telemetry(&event);
+                        });
+                    }
                     actions.push(Action::LikeSaved {
-                        result: self.set_liked(&track, liked),
+                        result,
                         track,
                         liked,
                     });
@@ -199,6 +262,7 @@ impl Runtime {
                     self.start_playback_with_cache_flag(*track, false, &mut actions)
                 }
                 AppEffect::Pause => {
+                    self.telemetry_tracker.on_paused();
                     if let Some(audio) = &self.audio {
                         audio.pause();
                     }
@@ -371,6 +435,7 @@ impl Runtime {
         for event in audio_events {
             match &event {
                 crate::audio::AudioEvent::Playing => {
+                    self.telemetry_tracker.on_playing();
                     if !self.current_track_started && self.current_track.is_some() {
                         let played_at = SystemTime::now()
                             .duration_since(SystemTime::UNIX_EPOCH)
@@ -391,9 +456,12 @@ impl Runtime {
                     }
                     self.current_track_started = true;
                 }
-                crate::audio::AudioEvent::Ended => self.record_current(true, false),
+                crate::audio::AudioEvent::Paused => {
+                    self.telemetry_tracker.on_paused();
+                }
+                crate::audio::AudioEvent::Ended => self.record_current_with_error(true, false, false),
                 crate::audio::AudioEvent::Failed(_) | crate::audio::AudioEvent::OutputFailed(_) => {
-                    self.record_current(false, true)
+                    self.record_current_with_error(false, true, true)
                 }
                 _ => {}
             }
@@ -427,6 +495,17 @@ impl Runtime {
 
     pub fn set_auto_cache(&mut self, enabled: bool) {
         self.config.auto_cache = enabled;
+    }
+
+    pub fn set_playback_context(
+        &mut self,
+        context: crate::protocol::TelemetryContext,
+        wave_session_id: Option<String>,
+    ) {
+        self.telemetry_tracker.context = context;
+        self.telemetry_tracker.wave_session_id = wave_session_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
     }
 
     pub fn set_auto_fallback(&mut self, enabled: bool) {
@@ -594,6 +673,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         sender
             .send(RuntimeMessage::SearchFinished {
@@ -662,6 +742,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         let actions = runtime.dispatch(vec![AppEffect::Search {
             query: String::new(),
@@ -713,6 +794,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
         let actions = runtime.dispatch(vec![AppEffect::SaveCredential {
@@ -772,6 +854,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         let actions = runtime.dispatch(vec![AppEffect::GenerateWave]);
         assert!(matches!(
@@ -821,6 +904,7 @@ mod tests {
             current_track: Some(history_track()),
             current_track_started: true,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         runtime.record_current(true, false);
         runtime.record_current(true, false);
@@ -916,6 +1000,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
         drop(runtime);
@@ -961,6 +1046,7 @@ mod tests {
             current_track: None,
             current_track_started: false,
             guest_providers: Vec::new(),
+            telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
         let t = history_track();

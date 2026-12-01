@@ -349,9 +349,33 @@ pub async fn add_to_playlist(
     track: TrackRef,
 ) -> Result<bool, String> {
     let mut core = lock(&core);
-    let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
-    let res = core.app.gui_add_to_playlist(id, track);
-    sync_playlist_if_authenticated(&core, id);
+    let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let res = core.app.gui_add_to_playlist(uuid, track.clone());
+    if res
+        && track.provider != vessel_core::model::ProviderKind::Local
+        && !core
+            .config
+            .excluded_recommendation_playlist_ids
+            .iter()
+            .any(|excl| excl == &id)
+    {
+        let occurred_at_ms = now_ms();
+        let ev = vessel_core::protocol::TelemetryEventPayload {
+            event_id: format!("pl-add:{id}:{}:{occurred_at_ms}", track.canonical_key()),
+            duration_ms: track.duration_ms,
+            track,
+            outcome: vessel_core::protocol::TelemetryOutcome::Completed,
+            context: vessel_core::protocol::TelemetryContext::Playlist,
+            active_played_ms: 0,
+            occurred_at_ms,
+            wave_session_id: None,
+        };
+        let storage = core.storage.clone();
+        std::thread::spawn(move || {
+            let _ = storage.enqueue_telemetry(&ev);
+        });
+    }
+    sync_playlist_if_authenticated(&core, uuid);
     Ok(res)
 }
 

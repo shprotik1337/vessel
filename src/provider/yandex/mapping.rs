@@ -16,14 +16,23 @@ pub fn normalizovat_track(track: Track) -> Option<TrackRef> {
         .filter(|name| !name.is_empty())
         .map(str::to_string)
         .collect::<Vec<_>>();
-    let genres = track
+    let mut genres: Vec<String> = Vec::new();
+    for raw in track
         .artists
         .iter()
-        .flat_map(|artist| artist.genres.iter().flatten())
-        .map(|genre| genre.trim())
-        .filter(|genre| !genre.is_empty())
-        .map(str::to_string)
-        .collect::<Vec<_>>();
+        .flat_map(|artist| artist.genres.iter().flatten().map(String::as_str))
+        .chain(
+            track
+                .albums
+                .iter()
+                .filter_map(|album| album.genre.as_deref()),
+        )
+    {
+        let clean = raw.trim();
+        if !clean.is_empty() && !genres.iter().any(|g| g.eq_ignore_ascii_case(clean)) {
+            genres.push(clean.to_string());
+        }
+    }
     let artwork_url = track
         .cover_uri
         .as_deref()

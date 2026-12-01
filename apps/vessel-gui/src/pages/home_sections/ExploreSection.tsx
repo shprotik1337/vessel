@@ -5,14 +5,54 @@ import { cleanAlbumTitle } from "../../lib/utils";
 import * as api from "../../api/commands";
 import { ScrollableCardRow, globalArtistAvatars } from "./HomeHelpers";
 
+const EXPLORE_STORAGE_KEY = "vessel_home_explore_v1";
+const EXPLORE_TTL_MS = 4 * 60 * 60 * 1000;
+
 let cachedExploreAlbums: any[] | null = null;
 let cachedExploreArtists: any[] | null = null;
 let cachedExploreProvidersKey: string | null = null;
+let cachedExploreAccountKey: string | null = null;
+
+function readPersistedExplore(accountKey: string, providersKey: string): { albums: any[]; artists: any[] } | null {
+  try {
+    const raw = localStorage.getItem(EXPLORE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      parsed.accountKey !== accountKey ||
+      parsed.providersKey !== providersKey ||
+      !Array.isArray(parsed.albums) ||
+      !Array.isArray(parsed.artists) ||
+      (parsed.albums.length === 0 && parsed.artists.length === 0) ||
+      typeof parsed.ts !== "number" ||
+      Date.now() - parsed.ts > EXPLORE_TTL_MS
+    ) {
+      return null;
+    }
+    return { albums: parsed.albums, artists: parsed.artists };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedExplore(accountKey: string, providersKey: string, albums: any[], artists: any[]) {
+  try {
+    localStorage.setItem(
+      EXPLORE_STORAGE_KEY,
+      JSON.stringify({ accountKey, providersKey, albums, artists, ts: Date.now() })
+    );
+  } catch {}
+}
 
 export function clearExploreCache() {
   cachedExploreAlbums = null;
   cachedExploreArtists = null;
   cachedExploreProvidersKey = null;
+  cachedExploreAccountKey = null;
+  try {
+    localStorage.removeItem(EXPLORE_STORAGE_KEY);
+  } catch {}
 }
 
 export function ExploreBlockContent({
@@ -29,11 +69,14 @@ export function ExploreBlockContent({
   const { state, playTracks, showToast, setExternalPlaylist } = useApp();
   const [realAlbums, setRealAlbums] = useState<any[]>(() => cachedExploreAlbums || []);
   const [artistsQuadrant, setArtistsQuadrant] = useState<any[]>(() => cachedExploreArtists || []);
-  const [artistAvatars, setArtistAvatars] = useState<Record<string, string>>(() => ({ ...globalArtistAvatars }));
+  const [artistAvatars] = useState<Record<string, string>>(() => ({ ...globalArtistAvatars }));
   const [loadingExplore, setLoadingExplore] = useState(() => !cachedExploreAlbums && !cachedExploreArtists);
   const [providers, setProviders] = useState<string | null>(() => cachedExploreProvidersKey);
-  const fetchedAvatarNames = useRef(new Set<string>());
   const inFlightRef = useRef(false);
+  const accountKey =
+    state?.account_state?.kind === "authenticated"
+      ? state.account_state.user_id
+      : state?.account_state?.kind || "guest";
 
   useEffect(() => {
     let cancelled = false;
@@ -47,18 +90,14 @@ export function ExploreBlockContent({
       });
 
     const onProvidersChanged = (e: any) => {
-      cachedExploreAlbums = null;
-      cachedExploreArtists = null;
-      cachedExploreProvidersKey = null;
+      clearExploreCache();
       setRealAlbums([]);
       setArtistsQuadrant([]);
       setLoadingExplore(true);
       setProviders(e.detail || "all");
     };
     const onAccountChanged = () => {
-      cachedExploreAlbums = null;
-      cachedExploreArtists = null;
-      cachedExploreProvidersKey = null;
+      clearExploreCache();
       setRealAlbums([]);
       setArtistsQuadrant([]);
       setLoadingExplore(false);
@@ -77,16 +116,32 @@ export function ExploreBlockContent({
     if (providers === null) return;
     let cancelled = false;
     const providersChanged = cachedExploreProvidersKey !== null && cachedExploreProvidersKey !== providers;
-    if (providersChanged) {
+    const accountChanged = cachedExploreAccountKey !== null && cachedExploreAccountKey !== accountKey;
+    if (providersChanged || accountChanged) {
       cachedExploreAlbums = null;
       cachedExploreArtists = null;
+      cachedExploreProvidersKey = null;
+      cachedExploreAccountKey = null;
     }
-    if (cachedExploreAlbums && cachedExploreArtists && !providersChanged) {
+    if (cachedExploreAlbums && cachedExploreArtists && !providersChanged && !accountChanged) {
       setRealAlbums(cachedExploreAlbums);
       setArtistsQuadrant(cachedExploreArtists);
       setLoadingExplore(false);
       return;
     }
+
+    const persisted = readPersistedExplore(accountKey, providers);
+    if (persisted) {
+      cachedExploreAlbums = persisted.albums;
+      cachedExploreArtists = persisted.artists;
+      cachedExploreProvidersKey = providers;
+      cachedExploreAccountKey = accountKey;
+      setRealAlbums(persisted.albums);
+      setArtistsQuadrant(persisted.artists);
+      setLoadingExplore(false);
+      return;
+    }
+
     if (inFlightRef.current) return;
 
     inFlightRef.current = true;
@@ -96,27 +151,25 @@ export function ExploreBlockContent({
       try {
         const content = await api.getExploreContent(providersChanged, providers || undefined);
         if (!cancelled) {
-          if (content.albums && content.albums.length > 0) {
-            cachedExploreAlbums = content.albums;
-            setRealAlbums(content.albums);
-          } else {
-            cachedExploreAlbums = [];
-            setRealAlbums([]);
-          }
-          if (content.artists && content.artists.length > 0) {
-            const mappedArtists = content.artists.map((item) => ({
-              name: item.title,
-              provider: item.provider,
-              avatarUrl: item.artwork_url,
-              weight: 1,
-            }));
-            cachedExploreArtists = mappedArtists;
-            setArtistsQuadrant(mappedArtists);
-          } else {
-            cachedExploreArtists = [];
-            setArtistsQuadrant([]);
-          }
+          const nextAlbums = content.albums && content.albums.length > 0 ? content.albums : [];
+          const nextArtists =
+            content.artists && content.artists.length > 0
+              ? content.artists.map((item) => ({
+                  name: item.title,
+                  provider: item.provider,
+                  avatarUrl: item.artwork_url,
+                  weight: 1,
+                }))
+              : [];
+          cachedExploreAlbums = nextAlbums;
+          cachedExploreArtists = nextArtists;
           cachedExploreProvidersKey = providers;
+          cachedExploreAccountKey = accountKey;
+          setRealAlbums(nextAlbums);
+          setArtistsQuadrant(nextArtists);
+          if (nextAlbums.length > 0 || nextArtists.length > 0) {
+            writePersistedExplore(accountKey, providers, nextAlbums, nextArtists);
+          }
         }
       } catch (e) {
         console.warn("Explore content error:", e);
@@ -131,43 +184,7 @@ export function ExploreBlockContent({
     return () => {
       cancelled = true;
     };
-  }, [state?.library?.length, state?.playlists?.length, providers]);
-
-  // Asynchronously resolve true artist profile pictures without flood or loops
-  useEffect(() => {
-    if (artistsQuadrant.length === 0) return;
-    const namesToFetch = artistsQuadrant
-      .filter((a) => {
-        const lower = a.name.toLowerCase().trim();
-        return !artistAvatars[lower] && !globalArtistAvatars[lower] && !a.avatarUrl && !fetchedAvatarNames.current.has(lower);
-      })
-      .map((a) => a.name);
-    if (namesToFetch.length === 0) return;
-
-    for (const name of namesToFetch) {
-      fetchedAvatarNames.current.add(name.toLowerCase().trim());
-    }
-
-    let cancelled = false;
-    void (async () => {
-      for (const name of namesToFetch.slice(0, 8)) {
-        if (cancelled) break;
-        try {
-          const colls = await api.searchCollections(name, "artists");
-          const lower = name.toLowerCase().trim();
-          const match = colls.find((c: any) => c.title.toLowerCase().trim() === lower) || colls[0];
-          if (match?.artwork_url && !cancelled) {
-            globalArtistAvatars[lower] = match.artwork_url;
-            setArtistAvatars((prev) => ({ ...prev, [lower]: match.artwork_url! }));
-          }
-        } catch {}
-        await new Promise((r) => setTimeout(r, 150));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [artistsQuadrant]);
+  }, [providers, accountKey]);
 
   const handlePlayRealAlbum = async (alb: any) => {
     try {

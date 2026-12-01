@@ -476,12 +476,13 @@ pub async fn get_explore_content(
     force_refresh: Option<bool>,
     providers: Option<String>,
 ) -> Result<vessel_core::recommendation::ExploreContent, String> {
-    let (registry, storage, rec_config, library, include_pl, excl_pl) = {
+    let (registry, storage, rec_config, secrets_file, library, include_pl, excl_pl) = {
         let core = lock(&core);
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
             core.config.recommendation_providers.clone(),
+            core.paths.secrets_file.clone(),
             core.app.library.clone(),
             true,
             core.config.excluded_recommendation_playlist_ids.clone(),
@@ -490,13 +491,63 @@ pub async fn get_explore_content(
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
     let filter = explicit_filter.or(rec_config.as_deref());
     let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
-        .unwrap_or_else(|| registry.kinds().collect());
+        .unwrap_or_else(|| {
+            vec![
+                vessel_core::model::ProviderKind::YandexMusic,
+                vessel_core::model::ProviderKind::SoundCloud,
+                vessel_core::model::ProviderKind::Deezer,
+                vessel_core::model::ProviderKind::YouTubeMusic,
+                vessel_core::model::ProviderKind::Spotify,
+            ]
+        });
+    let force = force_refresh.unwrap_or(false);
+
+    // 1) Основной путь: серверный Explore с графом co_listens и 4ч/24ч кэшем
+    let mut liked_tracks = storage.library_tracks().unwrap_or_default();
+    if liked_tracks.is_empty() {
+        liked_tracks = library.clone();
+    }
+    liked_tracks.truncate(60);
+
+    let mut seed_tracks = Vec::new();
+    if let Ok(history) = storage.recent_history(40) {
+        for entry in history {
+            if !entry.skipped {
+                seed_tracks.push(entry.track);
+                if seed_tracks.len() >= 30 {
+                    break;
+                }
+            }
+        }
+    }
+
+    let req = vessel_core::protocol::ServerExploreRequest {
+        providers: allowed_providers.clone(),
+        liked_tracks,
+        seed_tracks,
+        limit: 12,
+        force_refresh: force,
+    };
+
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
+        if let Ok(resp) = client.explore_recommendations(&req).await {
+            if !resp.artists.is_empty() || !resp.albums.is_empty() {
+                return Ok(vessel_core::recommendation::ExploreContent {
+                    albums: resp.albums,
+                    artists: resp.artists,
+                });
+            }
+        }
+    }
+
+    // 2) Оффлайн-резерв
     vessel_core::recommendation::get_or_generate_explore_content(
         &storage,
         &registry,
         &library,
         &allowed_providers,
-        force_refresh.unwrap_or(false),
+        force,
         include_pl,
         &excl_pl,
     )
@@ -511,22 +562,76 @@ pub async fn get_home_recommendations(
     force_refresh: Option<bool>,
     providers: Option<String>,
 ) -> Result<Vec<TrackRef>, String> {
-    let (registry, storage, rec_config) = {
+    let (registry, storage, rec_config, secrets_file, app_library) = {
         let core = lock(&core);
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
             core.config.recommendation_providers.clone(),
+            core.paths.secrets_file.clone(),
+            core.app.library.clone(),
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
     let filter = explicit_filter.or(rec_config.as_deref());
+    let limit = size.unwrap_or(24);
+    let force = force_refresh.unwrap_or(false);
+
+    // 1) Основной путь: серверные «Рекомендации» на базе телеметрии, co_listens и всех активных провайдеров (вкл. SoundCloud).
+    let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
+        .unwrap_or_else(|| {
+            vec![
+                vessel_core::model::ProviderKind::YandexMusic,
+                vessel_core::model::ProviderKind::SoundCloud,
+                vessel_core::model::ProviderKind::Deezer,
+                vessel_core::model::ProviderKind::YouTubeMusic,
+                vessel_core::model::ProviderKind::Spotify,
+            ]
+        });
+
+    let mut liked_tracks = storage.library_tracks().unwrap_or_default();
+    if liked_tracks.is_empty() {
+        liked_tracks = app_library;
+    }
+    liked_tracks.truncate(60);
+
+    let mut seed_tracks = Vec::new();
+    if let Ok(history) = storage.recent_history(40) {
+        for entry in history {
+            if !entry.skipped {
+                seed_tracks.push(entry.track);
+                if seed_tracks.len() >= 30 {
+                    break;
+                }
+            }
+        }
+    }
+
+    let req = vessel_core::protocol::ServerHomeRecommendationsRequest {
+        providers: allowed_providers,
+        liked_tracks,
+        seed_tracks,
+        exclude_canonical_keys: Vec::new(),
+        limit,
+        force_refresh: force,
+    };
+
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
+        if let Ok(resp) = client.home_recommendations(&req).await {
+            if !resp.tracks.is_empty() {
+                return Ok(resp.tracks);
+            }
+        }
+    }
+
+    // 2) Оффлайн / резервный путь: чистый локальный движок без заглушек
     vessel_core::recommendation::generate_home_recommendations(
         &storage,
         &registry,
-        size.unwrap_or(24),
+        limit,
         filter,
-        force_refresh.unwrap_or(false),
+        force,
     )
     .await
     .map_err(|e| e.to_string())
@@ -632,4 +737,286 @@ pub async fn get_platform_now_playing(
         .platform_now_playing()
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn start_server_wave(
+    core: CoreState<'_>,
+    mood: Option<String>,
+    language: Option<String>,
+    style_cluster_id: Option<String>,
+    novelty: Option<String>,
+    size: Option<usize>,
+    providers: Option<String>,
+    exclude_canonical_keys: Option<Vec<String>>,
+) -> Result<vessel_core::protocol::ServerWaveChunkResponse, String> {
+    let (
+        secrets_file,
+        storage,
+        wave_source,
+        wave_providers_cfg,
+        rec_providers_cfg,
+        excluded_playlist_ids,
+        app_library,
+    ) = {
+        let core = lock(&core);
+        (
+            core.paths.secrets_file.clone(),
+            core.storage.clone(),
+            core.config.wave_source.clone(),
+            core.config.wave_providers.clone(),
+            core.config.recommendation_providers.clone(),
+            core.config.excluded_recommendation_playlist_ids.clone(),
+            core.app.library.clone(),
+        )
+    };
+
+    let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
+    let filter_str = explicit_filter
+        .or(rec_providers_cfg.as_deref())
+        .or(wave_providers_cfg.as_deref());
+    let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter_str)
+        .unwrap_or_else(|| {
+            vec![
+                vessel_core::model::ProviderKind::YandexMusic,
+                vessel_core::model::ProviderKind::SoundCloud,
+                vessel_core::model::ProviderKind::Deezer,
+                vessel_core::model::ProviderKind::YouTubeMusic,
+                vessel_core::model::ProviderKind::Spotify,
+            ]
+        });
+
+    let mut liked_tracks = storage.library_tracks().unwrap_or_default();
+    if liked_tracks.is_empty() {
+        liked_tracks = app_library;
+    }
+    liked_tracks.truncate(60);
+
+    let mut seed_tracks = Vec::new();
+    if let Ok(history) = storage.recent_history(40) {
+        for entry in history {
+            if !entry.skipped {
+                seed_tracks.push(entry.track);
+                if seed_tracks.len() >= 30 {
+                    break;
+                }
+            }
+        }
+    }
+
+    let req = vessel_core::protocol::ServerWaveStartRequest {
+        mood: mood
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("ordinary")
+            .to_string(),
+        language: language
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("any")
+            .to_string(),
+        style_cluster_id: style_cluster_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "auto")
+            .map(str::to_string),
+        novelty: novelty
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("balance")
+            .to_string(),
+        providers: allowed_providers,
+        source_mode: wave_source,
+        excluded_playlist_ids,
+        liked_tracks,
+        seed_tracks,
+        exclude_canonical_keys: exclude_canonical_keys.unwrap_or_default(),
+        limit: size.unwrap_or(20).clamp(5, 40),
+    };
+
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client.wave_start(&req).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn next_server_wave(
+    core: CoreState<'_>,
+    session_id: String,
+    size: Option<usize>,
+    exclude_canonical_keys: Option<Vec<String>>,
+) -> Result<vessel_core::protocol::ServerWaveChunkResponse, String> {
+    let (secrets_file, storage) = {
+        let core = lock(&core);
+        (core.paths.secrets_file.clone(), core.storage.clone())
+    };
+
+    let batch = storage.peek_telemetry_batch(20).unwrap_or_default();
+    let ack_ids: Vec<i64> = batch.iter().map(|(id, _)| *id).collect();
+    let recent_events: Vec<_> = batch.into_iter().map(|(_, ev)| ev).collect();
+
+    let req = vessel_core::protocol::ServerWaveNextRequest {
+        session_id,
+        recent_events,
+        exclude_canonical_keys: exclude_canonical_keys.unwrap_or_default(),
+        limit: size.unwrap_or(20).clamp(5, 40),
+    };
+
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let resp = client.wave_next(&req).await.map_err(|e| e.to_string())?;
+    if !ack_ids.is_empty() {
+        let _ = storage.ack_telemetry_ids(&ack_ids);
+    }
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn get_user_taste(
+    core: CoreState<'_>,
+) -> Result<vessel_core::protocol::UserTasteResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client.user_taste().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_taste_preference(
+    core: CoreState<'_>,
+    cluster_id: String,
+    preference: String,
+    artist_norms: Option<Vec<String>>,
+) -> Result<vessel_core::protocol::UserTasteResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let req = vessel_core::protocol::SetTastePreferenceRequest {
+        cluster_id,
+        preference: vessel_core::protocol::TastePreference::from_str(&preference),
+        artist_norms: artist_norms.unwrap_or_default(),
+    };
+    client
+        .set_taste_preference(&req)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_user_stats(
+    core: CoreState<'_>,
+    period: Option<String>,
+) -> Result<vessel_core::protocol::UserStatsResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let norm = period
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("month");
+    client.user_stats(norm).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn exclude_track_from_taste(
+    core: CoreState<'_>,
+    track: TrackRef,
+) -> Result<vessel_core::protocol::ExcludeTrackResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let req = vessel_core::protocol::ExcludeTrackRequest { track };
+    client.exclude_track(&req).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn unexclude_track_from_taste(
+    core: CoreState<'_>,
+    track: TrackRef,
+) -> Result<(), String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let req = vessel_core::protocol::ExcludeTrackRequest { track };
+    client.unexclude_track(&req).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn exclude_artist_from_taste(
+    core: CoreState<'_>,
+    artist_name: String,
+    excluded: bool,
+) -> Result<vessel_core::protocol::ExcludeArtistResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let req = vessel_core::protocol::ExcludeArtistRequest {
+        artist_name,
+        excluded,
+    };
+    client.exclude_artist(&req).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn start_track_station(
+    core: CoreState<'_>,
+    seed_track: TrackRef,
+    size: Option<usize>,
+    providers: Option<String>,
+    exclude_canonical_keys: Option<Vec<String>>,
+) -> Result<vessel_core::protocol::ServerWaveChunkResponse, String> {
+    let (secrets_file, wave_providers_cfg, rec_providers_cfg) = {
+        let core = lock(&core);
+        (
+            core.paths.secrets_file.clone(),
+            core.config.wave_providers.clone(),
+            core.config.recommendation_providers.clone(),
+        )
+    };
+    let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
+    let filter_str = explicit_filter
+        .or(rec_providers_cfg.as_deref())
+        .or(wave_providers_cfg.as_deref());
+    let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter_str)
+        .unwrap_or_else(|| {
+            vec![
+                vessel_core::model::ProviderKind::YandexMusic,
+                vessel_core::model::ProviderKind::SoundCloud,
+                vessel_core::model::ProviderKind::Deezer,
+                vessel_core::model::ProviderKind::YouTubeMusic,
+                vessel_core::model::ProviderKind::Spotify,
+            ]
+        });
+
+    let req = vessel_core::protocol::ServerTrackStationRequest {
+        seed_track,
+        providers: allowed_providers,
+        exclude_canonical_keys: exclude_canonical_keys.unwrap_or_default(),
+        limit: size.unwrap_or(20).clamp(8, 40),
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client.track_station(&req).await.map_err(|e| e.to_string())
 }

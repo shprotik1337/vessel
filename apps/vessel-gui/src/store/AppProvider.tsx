@@ -56,7 +56,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const lastErrorRef = useRef<string | null>(null);
   const lastNoticeRef = useRef<string | null>(null);
 
-  const { toast, toastError, showToast } = useToastState();
+  const { toast, toastError, toastAction, showToast, dismissToast } = useToastState();
 
   const {
     view,
@@ -198,7 +198,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     isWaveActive,
     setIsWaveActive,
     waveLoading,
+    waveOffline,
+    waveMood,
+    setWaveMood,
+    waveLanguage,
+    setWaveLanguage,
+    waveStyleClusterId,
+    waveNovelty,
+    applyWaveTuning,
     regenerateWave,
+    loadMoreWaveArc,
+    startTrackStation,
+    excludeTrackFromTaste,
     activeMixContext,
     setActiveMixContext,
     externalPlaylist,
@@ -228,6 +239,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setExternalPlaylist(null);
     setHasEverPlayed(false);
     lastAutoCachedTrackKeyRef.current = null;
+    try {
+      localStorage.removeItem("vessel_wave_cache_v1");
+      localStorage.removeItem("vessel_home_recs_v1");
+      localStorage.removeItem("vessel_home_explore_v1");
+    } catch {}
     notifyAccountChanged();
   }, [setWaveTracks, setIsWaveActive, setActiveMixContext, setExternalPlaylist]);
 
@@ -466,6 +482,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         cacheProgress,
         toast,
         toastError,
+        toastAction,
+        dismissToast,
         playlists,
         view,
         playlistId,
@@ -494,7 +512,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isWaveActive,
         setIsWaveActive,
         waveLoading,
+        waveOffline,
+        waveMood,
+        setWaveMood,
+        waveLanguage,
+        setWaveLanguage,
+        waveStyleClusterId,
+        waveNovelty,
+        applyWaveTuning,
         regenerateWave,
+        loadMoreWaveArc,
+        startTrackStation,
+        excludeTrackFromTaste,
         activeMixContext,
         setActiveMixContext,
         externalPlaylist,

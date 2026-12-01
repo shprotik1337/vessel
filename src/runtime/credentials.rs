@@ -24,6 +24,12 @@ impl Runtime {
             let _ = self.secrets.remove(SecretKey::SoundCloudClientIdOverride);
             let _ = self.secrets.remove(SecretKey::SoundCloudClientId);
             let _ = self.secrets.remove(SecretKey::SoundCloudOAuthToken);
+        } else if key == SecretKey::SpotifySpDc || key == SecretKey::SpotifyOAuthRefreshToken {
+            let _ = self.secrets.remove(SecretKey::SpotifySpDc);
+            let _ = self.secrets.remove(SecretKey::SpotifyOAuthRefreshToken);
+        } else if key == SecretKey::YouTubeCookie || key == SecretKey::YouTubeOAuthRefresh {
+            let _ = self.secrets.remove(SecretKey::YouTubeCookie);
+            let _ = self.secrets.remove(SecretKey::YouTubeOAuthRefresh);
         }
         match key {
             SecretKey::SoundCloudClientIdOverride
@@ -39,7 +45,9 @@ impl Runtime {
             SecretKey::DeezerArl => {
                 self.config.deezer_enabled = self.is_guest_provider(ProviderKind::Deezer);
             }
-            SecretKey::SpotifySpDc => self.config.spotify_enabled = false,
+            SecretKey::SpotifySpDc | SecretKey::SpotifyOAuthRefreshToken => {
+                self.config.spotify_enabled = false;
+            }
             SecretKey::YouTubeCookie | SecretKey::YouTubeOAuthRefresh => {}
             _ => {}
         }

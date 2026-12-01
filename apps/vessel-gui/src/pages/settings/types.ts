@@ -1,6 +1,6 @@
 import * as api from "../../api/commands";
 
-export type SettingsGroup = "player" | "interface" | "integrations" | "app";
+export type SettingsGroup = "account" | "player" | "interface" | "integrations" | "app";
 
 export type SettingsTab =
   | "playback"
@@ -15,7 +15,9 @@ export type SettingsTab =
   | "discord"
   | "storage"
   | "about"
-  | "account";
+  | "account"
+  | "account_taste"
+  | "account_stats";
 
 export type ConfirmTarget = "settings" | "data" | null;
 export type DirTarget = "download" | "cache" | null;
@@ -97,6 +99,31 @@ export interface SettingsNavItemMeta {
 }
 
 export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
+  {
+    id: "account",
+    group: "account",
+    labelRu: "Профиль",
+    labelEn: "Profile",
+    keywords: ["аккаунт", "профиль", "account", "profile", "аватар", "avatar", "био", "bio"],
+  },
+  {
+    id: "account_taste",
+    group: "account",
+    labelRu: "Вкус",
+    labelEn: "Taste",
+    keywords: [
+      "вкус", "оттенки", "taste", "shades", "рекомендации", "чаще", "реже", "нет", "артисты",
+    ],
+  },
+  {
+    id: "account_stats",
+    group: "account",
+    labelRu: "Статистика",
+    labelEn: "Statistics",
+    keywords: [
+      "статистика", "stats", "топ", "top", "недавние", "recent", "прослушивания", "минуты",
+    ],
+  },
   {
     id: "playback",
     group: "player",

@@ -8,6 +8,13 @@ use super::common::{
 };
 use crate::GuiCore;
 
+async fn vault_client() -> Option<vessel_core::provider::remote::ServerClient> {
+    match super::auth::official_client_async().await {
+        Ok(client) => Some(client),
+        Err(_) => super::auth::official_client().ok(),
+    }
+}
+
 /// Текущий источник аудио для Spotify-треков ("youtube_music" | "deezer" | "").
 #[tauri::command]
 pub async fn get_spotify_playback_source(core: CoreState<'_>) -> Result<String, String> {
@@ -170,7 +177,7 @@ fn spawn_spotify_cookie_watcher(app: AppHandle, core: CoreState<'_>) {
             };
 
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = super::auth::official_client().ok();
+            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -252,7 +259,7 @@ pub async fn spotify_capture_cookies(
     };
 
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-    let client = super::auth::official_client().ok();
+    let client = vault_client().await;
     let _ = vessel_core::vault_sync::sync_save_credential(
         client.as_ref(),
         session_token.as_deref(),
@@ -355,7 +362,7 @@ fn spawn_soundcloud_auth_watcher(app: AppHandle, core: CoreState<'_>) {
             };
 
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = super::auth::official_client().ok();
+            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -457,7 +464,7 @@ fn spawn_deezer_arl_watcher(app: AppHandle, core: CoreState<'_>) {
             };
 
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = super::auth::official_client().ok();
+            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -557,7 +564,7 @@ fn spawn_yandex_oauth_watcher(app: AppHandle, core: CoreState<'_>) {
             };
 
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = super::auth::official_client().ok();
+            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -642,7 +649,7 @@ pub async fn save_credential(
     };
 
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-    let client = super::auth::official_client().ok();
+    let client = vault_client().await;
     if let Err(err) = vessel_core::vault_sync::sync_save_credential(
         client.as_ref(),
         session_token.as_deref(),
@@ -682,6 +689,55 @@ pub async fn probe_credential(
         core.config.spotify_proxy.clone()
     };
     match vessel_core::provider::probe_provider(kind, value, proxy.as_deref()).await {
+        Ok(()) => Ok(true),
+        Err(error) => Err(format!("{error:#}")),
+    }
+}
+
+#[tauri::command]
+pub async fn probe_saved_credential(
+    core: CoreState<'_>,
+    provider: String,
+) -> Result<bool, String> {
+    let kind = provider_kind_from_str(&provider)?;
+    let (value_opt, proxy) = {
+        let core = lock(&core);
+        let secrets = core.runtime.secrets();
+        let val = match kind {
+            vessel_core::model::ProviderKind::YandexMusic => secrets
+                .get(vessel_core::secrets::SecretKey::YandexToken)
+                .ok()
+                .flatten(),
+            vessel_core::model::ProviderKind::Deezer => secrets
+                .get(vessel_core::secrets::SecretKey::DeezerArl)
+                .ok()
+                .flatten(),
+            vessel_core::model::ProviderKind::Spotify => secrets
+                .get(vessel_core::secrets::SecretKey::SpotifySpDc)
+                .ok()
+                .flatten(),
+            vessel_core::model::ProviderKind::SoundCloud => secrets
+                .get(vessel_core::secrets::SecretKey::SoundCloudOAuthToken)
+                .ok()
+                .flatten()
+                .or_else(|| {
+                    secrets
+                        .get(vessel_core::secrets::SecretKey::SoundCloudClientIdOverride)
+                        .ok()
+                        .flatten()
+                }),
+            vessel_core::model::ProviderKind::YouTubeMusic
+            | vessel_core::model::ProviderKind::Local => None,
+        };
+        (
+            val.filter(|s| !s.trim().is_empty()),
+            core.config.spotify_proxy.clone(),
+        )
+    };
+    let Some(val) = value_opt else {
+        return Ok(false);
+    };
+    match vessel_core::provider::probe_provider(kind, &val, proxy.as_deref()).await {
         Ok(()) => Ok(true),
         Err(error) => Err(format!("{error:#}")),
     }
@@ -747,6 +803,17 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
                 }
             } else if matches!(
                 kind,
+                CredentialKind::SpotifySpDc | CredentialKind::SpotifyOAuthRefreshToken
+            ) {
+                for sp_key in [
+                    vessel_core::secrets::SecretKey::SpotifySpDc,
+                    vessel_core::secrets::SecretKey::SpotifyOAuthRefreshToken,
+                ] {
+                    let k = vessel_core::vault_sync::account_secret_key(user_id, sp_key.name());
+                    let _ = secrets.remove_named(&k);
+                }
+            } else if matches!(
+                kind,
                 CredentialKind::YouTubeCookie | CredentialKind::YouTubeOAuthRefresh
             ) {
                 for yt_key in [
@@ -802,15 +869,21 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
     };
 
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-    let client = super::auth::official_client().ok();
-    let _ = vessel_core::vault_sync::sync_delete_credential(
+    let client = vault_client().await;
+    if let Err(err) = vessel_core::vault_sync::sync_delete_credential(
         client.as_ref(),
         session_token.as_deref(),
         &account_state,
         kind,
         &secrets,
     )
-    .await;
+    .await
+    {
+        vessel_core::dlog!(
+            "[vault_sync] delete queued (pending_delete set) for {:?}: {err}",
+            kind
+        );
+    }
 
     Ok(())
 }
