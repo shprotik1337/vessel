@@ -5,7 +5,6 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 
 const SERVICE_NAME: &str = "vessel";
-const OLD_SERVICE_NAME: &str = "noverplay-tui";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SecretKey {
@@ -159,10 +158,8 @@ impl SecretStore {
 
     pub fn remove_named(&self, name: &str) -> Result<()> {
         if self.system_enabled {
-            for service in [SERVICE_NAME, OLD_SERVICE_NAME] {
-                if let Ok(entry) = Entry::new(service, name) {
-                    let _ = entry.delete_credential();
-                }
+            if let Ok(entry) = Entry::new(SERVICE_NAME, name) {
+                let _ = entry.delete_credential();
             }
         }
         self.remove_named_file_value(name)

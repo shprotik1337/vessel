@@ -79,7 +79,7 @@ export function Home() {
           </div>
         </div>
 
-        {/* 3. Currently Listening Section (Liner Style) */}
+        {/* 3. Currently Listening Section */}
         <div className="home-row-line">
           <div className="home-block-wrapper" data-block-id="currently-listening" data-width="full">
             <CurrentlyListeningSection

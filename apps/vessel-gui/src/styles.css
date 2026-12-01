@@ -1609,7 +1609,7 @@ button{font-family:inherit}
 .ctx-sep{height:1px;background:var(--border);margin:5px 4px}
 .ctx-head{padding:4px 10px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
 
-/* Liner-Style Miniature Context Menu */
+/* Miniature Context Menu */
 .mini-ctx-menu{position:fixed;z-index:65000;width:204px;background:var(--card-bg, rgba(28,28,32,0.95));border:1px solid var(--border, rgba(255,255,255,0.09));border-radius:14px;padding:5px;box-shadow:0 16px 40px rgba(0,0,0,.68), 0 2px 8px rgba(0,0,0,.35);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);animation:miniCtxIn .12s cubic-bezier(0.16, 1, 0.3, 1);display:flex;flex-direction:column;gap:1.5px}
 @keyframes miniCtxIn{from{opacity:0;transform:scale(0.96) translateY(-4px)}to{opacity:1;transform:scale(1) translateY(0)}}
 .mini-ctx-sep{height:1px;background:var(--border, rgba(255,255,255,0.08));margin:3px 4px}
@@ -3667,7 +3667,7 @@ braccato-lyrics .blyrics-container {
   }
 }
 
-/* Compact Window Height Adaptation (Liner-like fluid scaling) */
+/* Compact Window Height Adaptation (fluid scaling) */
 @media (max-height: 680px) {
   .fs-top-bar {
     padding: 12px 18px 6px 18px;
@@ -15149,7 +15149,7 @@ body.vessel-block-dragging .section-slot-wrapper {
   border-color: var(--border2);
 }
 
-/* Liner-Style Currently Listening Section */
+/* Currently Listening Section */
 .cur-listen-block {
   width: 100%;
   margin-bottom: 28px;

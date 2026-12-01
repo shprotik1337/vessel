@@ -276,7 +276,7 @@ pub async fn fetch_totp_secret(http: &Client) -> Result<(Vec<u8>, String)> {
     Ok((secret, version))
 }
 
-/// Тот же derive, что в Dotify: byte ^ ((i % 33) + 9), затем ascii-байты строки.
+/// Вычисляет TOTP-секрет из шифртекста Spotify: byte ^ ((i % 33) + 9), затем ascii-байты строки.
 pub fn derive_totp_secret(ciphertext: &[u8]) -> Vec<u8> {
     let mut out = String::new();
     for (i, byte) in ciphertext.iter().enumerate() {
@@ -303,7 +303,7 @@ pub fn generate_totp(secret: &[u8], timestamp_ms: i64) -> String {
     format!("{code:06}")
 }
 
-/// Заголовки для clienttoken.spotify.com — точный набор как в Dotify.
+/// Стандартный набор заголовков для clienttoken.spotify.com.
 pub fn client_token_headers(cookie: &str) -> HeaderMap {
     use reqwest::header::*;
     let mut h = HeaderMap::new();
