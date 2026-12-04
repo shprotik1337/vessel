@@ -54,3 +54,5 @@ deploy*.py
 # Server standalone repo
 apps/vessel-server/
 
+deploy/
+release_notes*.md
