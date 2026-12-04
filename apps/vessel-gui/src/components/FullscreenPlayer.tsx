@@ -25,6 +25,7 @@ export function FullscreenPlayer() {
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
+    activeRoom,
   } = useApp();
   const progress = usePlaybackProgress();
   const { config } = useCustomization();
@@ -55,6 +56,8 @@ export function FullscreenPlayer() {
   const track = state?.now_playing;
   const player = state?.player;
   const fav = track && state ? isFavorite(state.library, track) : false;
+  const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const guestLocked = Boolean(activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId);
   const playing = player?.status === "playing" || player?.status === "buffering";
   const durationMs = progress.duration_ms || player?.duration_ms || track?.duration_ms || 0;
   const positionMs = progress.position_ms ?? player?.position_ms ?? 0;
@@ -106,14 +109,15 @@ export function FullscreenPlayer() {
         setFullscreenOpen(false);
       } else if (e.key === " " && (e.target as HTMLElement)?.tagName !== "INPUT") {
         e.preventDefault();
-        void handleToggle();
+        if (!guestLocked) void handleToggle();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [fullscreenOpen, playing]);
+  }, [fullscreenOpen, playing, guestLocked]);
 
   const handleToggle = async () => {
+    if (guestLocked) return;
     try {
       await api.togglePlayback();
       await refresh();
@@ -123,6 +127,7 @@ export function FullscreenPlayer() {
   };
 
   const handlePrev = async () => {
+    if (guestLocked) return;
     try {
       await api.previous();
       await refresh();
@@ -132,11 +137,12 @@ export function FullscreenPlayer() {
   };
 
   const handleNext = async () => {
+    if (guestLocked) return;
     await playNextTrack();
   };
 
   const handleRepeat = async () => {
-    if (!player) return;
+    if (!player || guestLocked) return;
     const next = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
     try {
       await api.setRepeat(next);
@@ -171,6 +177,7 @@ export function FullscreenPlayer() {
       fav={fav}
       playing={playing}
       smartShuffle={smartShuffle}
+      guestLocked={guestLocked}
       durationMs={durationMs}
       positionMs={positionMs}
       lang={lang}
@@ -179,7 +186,7 @@ export function FullscreenPlayer() {
       onNext={handleNext}
       onRepeat={handleRepeat}
       onFav={handleFav}
-      onCycleShuffle={() => void cycleShuffleMode()}
+      onCycleShuffle={() => { if (!guestLocked) void cycleShuffleMode(); }}
       onNavigateArtist={handleNavigateArtist}
       refresh={refresh}
       showToast={showToast}

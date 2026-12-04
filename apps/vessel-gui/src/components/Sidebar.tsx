@@ -68,6 +68,17 @@ function IconPlayer() {
   );
 }
 
+function IconCommunity() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
 function IconSettings() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -172,6 +183,8 @@ export function Sidebar() {
     switch (v) {
       case "home":
         return { label: t(lang, "nav.home"), icon: <IconHome /> };
+      case "community":
+        return { label: t(lang, "nav.community"), icon: <IconCommunity /> };
       case "player":
         return { label: lang === "ru" ? "Плеер" : "Player", icon: <IconPlayer /> };
       case "wave":
@@ -195,7 +208,7 @@ export function Sidebar() {
 
   const nav = (v: string) => {
     const meta = getNavMeta(v);
-    const isActive = view === v;
+    const isActive = view === v || (v === "community" && view === "room");
 
     if (isCompactRail) {
       return (
@@ -252,9 +265,9 @@ export function Sidebar() {
               >
                 <span className="island-nav-icon">{getNavMeta("home").icon}</span>
               </button>
-              {(["search", "player", "library", "recent"] as const).map((v) => {
+              {(["search", "player", "library", "community", "recent"] as const).map((v) => {
                 const meta = getNavMeta(v);
-                const isActive = view === v;
+                const isActive = view === v || (v === "community" && view === "room");
                 return (
                   <button
                     key={v}
@@ -324,9 +337,9 @@ export function Sidebar() {
                 </button>
               </div>
               <div className="top-nav-center">
-                {(["search", "player", "library", "recent"] as const).map((v) => {
+                {(["search", "player", "library", "community", "recent"] as const).map((v) => {
                   const meta = getNavMeta(v);
-                  const isActive = view === v;
+                  const isActive = view === v || (v === "community" && view === "room");
                   return (
                     <button
                       key={v}
@@ -396,7 +409,7 @@ export function Sidebar() {
 
           {/* Main navigation list */}
           <div className="nav" style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center", width: "100%" }}>
-            {(["search", "player", "library", "recent"] as const).map((v) => nav(v))}
+            {(["search", "player", "library", "community", "recent"] as const).map((v) => nav(v))}
           </div>
 
           {/* Bottom section: settings */}

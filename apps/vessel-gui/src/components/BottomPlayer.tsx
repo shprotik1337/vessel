@@ -100,6 +100,7 @@ export function BottomPlayer() {
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
+    activeRoom,
   } = useApp();
   const progress = usePlaybackProgress();
   const {
@@ -135,6 +136,8 @@ export function BottomPlayer() {
   const track = state?.now_playing ?? null;
   const player = state?.player;
   const fav = track && state ? isFavorite(state.library, track) : false;
+  const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const guestLocked = Boolean(activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId);
 
   const durationMs = progress.duration_ms || player?.duration_ms || track?.duration_ms || 0;
   const currentPosMs = progress.position_ms ?? player?.position_ms ?? 0;
@@ -181,7 +184,7 @@ export function BottomPlayer() {
     : activePosMs;
 
   const onPlayerBarPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (!isProgressFill || e.button !== 0) return;
+    if (!isProgressFill || e.button !== 0 || guestLocked) return;
     const target = e.target as HTMLElement;
     if (
       target.closest(
@@ -244,6 +247,7 @@ export function BottomPlayer() {
   };
 
   const onSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (guestLocked) return;
     e.preventDefault();
     seekFromEvent(e.clientX, false);
     const move = (ev: PointerEvent) => {
@@ -306,6 +310,7 @@ export function BottomPlayer() {
   };
 
   const handleToggle = async () => {
+    if (guestLocked) return;
     try {
       await api.togglePlayback();
       await refresh();
@@ -315,10 +320,12 @@ export function BottomPlayer() {
   };
 
   const handleNext = async () => {
+    if (guestLocked) return;
     await playNextTrack();
   };
 
   const handlePrev = async () => {
+    if (guestLocked) return;
     try {
       await api.previous();
       await refresh();
@@ -338,6 +345,7 @@ export function BottomPlayer() {
   };
 
   const handleRepeat = async () => {
+    if (guestLocked) return;
     const next = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
     try {
       await api.setRepeat(next);
@@ -619,7 +627,8 @@ export function BottomPlayer() {
             <button
               className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
               style={smartShuffle ? { color: "#1db954" } : undefined}
-              onClick={() => void cycleShuffleMode()}
+              onClick={() => { if (!guestLocked) void cycleShuffleMode(); }}
+              disabled={guestLocked}
               title={
                 smartShuffle
                   ? (lang === "ru" ? "Умное перемешивание (включено)" : "Smart Shuffle (On)")
@@ -633,19 +642,20 @@ export function BottomPlayer() {
               {smartShuffle && <span className="smart-sparkle-badge"><IconSparkle size={10} /></span>}
             </button>
           )}
-          <button className="ctrl-btn skip-btn" onClick={handlePrev} title={t(lang, "bottom.previous")} aria-label="Previous">
+          <button className="ctrl-btn skip-btn" onClick={handlePrev} disabled={guestLocked} title={t(lang, "bottom.previous")} aria-label="Previous">
             {PREV_SVG}
           </button>
-          <button className="p-play" onClick={handleToggle} title={t(lang, "bottom.playPause")} type="button" aria-label={playing ? "Pause" : "Play"}>
+          <button className="p-play" onClick={handleToggle} disabled={guestLocked} title={t(lang, "bottom.playPause")} type="button" aria-label={playing ? "Pause" : "Play"}>
             <MorphPlayIcon playing={playing} size={20} />
           </button>
-          <button className="ctrl-btn skip-btn" onClick={handleNext} title={t(lang, "bottom.next")} aria-label="Next">
+          <button className="ctrl-btn skip-btn" onClick={handleNext} disabled={guestLocked} title={t(lang, "bottom.next")} aria-label="Next">
             {NEXT_SVG}
           </button>
           {!isProgressFill && (
             <button
               className={`ctrl-btn ${player?.repeat === "off" ? "muted" : "active"}`}
               onClick={handleRepeat}
+              disabled={guestLocked}
               title={t(lang, "bottom.repeat")}
               aria-label="Repeat"
             >
@@ -657,7 +667,12 @@ export function BottomPlayer() {
         {!isProgressFill && (
           <div className="pl-progress">
             <span className="pl-time">{formatTime(shownMs)}</span>
-            <div ref={seekBarRef} className="pl-bar" onPointerDown={onSeekPointerDown}>
+            <div
+              ref={seekBarRef}
+              className="pl-bar"
+              style={guestLocked ? { cursor: "not-allowed" } : undefined}
+              onPointerDown={onSeekPointerDown}
+            >
               <div className="fill" style={{ width: `${shownPercent}%` }} />
               <div className="knob" style={{ left: `${shownPercent}%` }} />
             </div>
@@ -671,7 +686,8 @@ export function BottomPlayer() {
             <button
               className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
               style={smartShuffle ? { color: "#1db954" } : undefined}
-              onClick={() => void cycleShuffleMode()}
+              onClick={() => { if (!guestLocked) void cycleShuffleMode(); }}
+              disabled={guestLocked}
               title={
                 smartShuffle
                   ? (lang === "ru" ? "Умное перемешивание (включено)" : "Smart Shuffle (On)")
@@ -687,6 +703,7 @@ export function BottomPlayer() {
             <button
               className={`ctrl-btn ${player?.repeat === "off" ? "muted" : "active"}`}
               onClick={handleRepeat}
+              disabled={guestLocked}
               title={t(lang, "bottom.repeat")}
               aria-label="Repeat"
             >

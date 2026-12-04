@@ -14,6 +14,7 @@ import type {
   FullState,
   Playlist,
   ProgressPayload,
+  RoomDetail,
 } from "../api/types";
 import { normalizeLang } from "../i18n";
 import { notifyAccountChanged, setActiveImageProxy } from "../lib/utils";
@@ -38,6 +39,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchProvider, setSearchProvider] = useState<string>("soundcloud");
+  const [activeRoom, setActiveRoom] = useState<RoomDetail | null>(null);
 
   const hasCheckedAuthOnStartupRef = useRef(false);
   const hasTriggeredAutoplayRef = useRef(false);
@@ -65,6 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     artist,
     artistProvider,
     artistId,
+    targetUserId,
     canGoBack,
     canGoForward,
     sidebarCollapsed,
@@ -442,6 +445,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [refresh, lang, showToast]);
 
   useEffect(() => {
+    void api.communityRoomCurrent().then((res) => {
+      if (res.room) setActiveRoom(res.room);
+    }).catch(() => {});
+
+    const unlistenRoomUpdated = listen<RoomDetail | null>("vessel:room-updated", (event) => {
+      setActiveRoom(event.payload ?? null);
+    });
+    const unlistenRoomClosed = listen<{ room_id: string; reason: string }>("vessel:room-closed", (event) => {
+      setActiveRoom(null);
+      if (event.payload?.reason) {
+        showToast(event.payload.reason, false);
+      }
+      setView((cur) => (cur === "room" ? "community" : cur));
+    });
+    const unlistenRoomKicked = listen<{ room_id: string; reason: string }>("vessel:room-kicked", (event) => {
+      setActiveRoom(null);
+      showToast(event.payload?.reason || "Вас исключили из комнаты", true);
+      setView((cur) => (cur === "room" ? "community" : cur));
+    });
+    const unlistenRoomError = listen<string>("vessel:room-error", (event) => {
+      if (event.payload) {
+        showToast(event.payload, true);
+      }
+    });
+    return () => {
+      void unlistenRoomUpdated.then((fn) => fn());
+      void unlistenRoomClosed.then((fn) => fn());
+      void unlistenRoomKicked.then((fn) => fn());
+      void unlistenRoomError.then((fn) => fn());
+    };
+  }, [setView, showToast]);
+
+  useEffect(() => {
     if (state?.player.status === "error" && state?.status_message) {
       if (lastErrorRef.current !== state.status_message) {
         lastErrorRef.current = state.status_message;
@@ -490,6 +526,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         artist,
         artistProvider,
         artistId,
+        targetUserId,
         setView,
         navigateTo,
         canGoBack,
@@ -553,6 +590,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         logoutAccount,
         continueGuest,
         resetSessionCaches,
+        activeRoom,
+        setActiveRoom,
       }}
     >
       {children}

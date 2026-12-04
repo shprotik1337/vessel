@@ -3,6 +3,7 @@ export type Lang = "ru" | "en";
 const ru = {
   "app.name": "Vessel",
   "nav.home": "Главная",
+  "nav.community": "Сообщество",
   "nav.search": "Поиск",
   "nav.library": "Библиотека",
   "nav.playlists": "Плейлисты",
@@ -361,6 +362,7 @@ const ru = {
 const en: typeof ru = {
   "app.name": "Vessel",
   "nav.home": "Home",
+  "nav.community": "Community",
   "nav.search": "Search",
   "nav.library": "Library",
   "nav.playlists": "Playlists",

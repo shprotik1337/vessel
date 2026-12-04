@@ -16,6 +16,9 @@ import { Recent } from "./pages/Recent";
 import { Settings } from "./pages/Settings";
 import { Artist } from "./pages/Artist";
 import { PlayerPage } from "./pages/PlayerPage";
+import { Community } from "./pages/Community";
+import { Room } from "./pages/Room";
+import { UserProfile } from "./pages/UserProfile";
 import { UserSelector } from "./components/UserSelector";
 import { FullscreenPlayer } from "./components/FullscreenPlayer";
 import { Titlebar } from "./components/Titlebar";
@@ -129,6 +132,7 @@ function AppContent() {
     artist,
     artistProvider,
     artistId,
+    targetUserId,
     toast,
     toastError,
     toastAction,
@@ -148,6 +152,7 @@ function AppContent() {
     resetSessionCaches,
     goBack,
     goForward,
+    activeRoom,
   } = useApp();
   const progress = usePlaybackProgress();
 
@@ -281,6 +286,12 @@ function AppContent() {
         return <PlayerPage />;
       case "player":
         return <PlayerPage />;
+      case "community":
+        return <Community />;
+      case "room":
+        return <Room />;
+      case "user-profile":
+        return targetUserId ? <UserProfile userId={targetUserId} /> : <Community />;
       default:
         return <Home />;
     }
@@ -294,7 +305,8 @@ function AppContent() {
   const isSidebarLeft = !isSidebarRight && !isSidebarTop && !isSidebarBottom;
   const isPlayerTop = config.player?.position === "top";
   const isPlaybackActive = Boolean(state?.now_playing);
-  const showBottomPlayer = view !== "player" && isPlaybackActive;
+  const isInsideRoom = view === "room" && Boolean(activeRoom);
+  const showBottomPlayer = view !== "player" && !isInsideRoom && isPlaybackActive;
   const isProgressFill = config.player?.style === "progress_fill";
   const miniPreset = config.player?.miniPlayerPreset || "default";
   const effectivePlayerHeight = showBottomPlayer

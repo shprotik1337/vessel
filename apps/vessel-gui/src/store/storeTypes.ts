@@ -1,6 +1,7 @@
 import type {
   FullState,
   Playlist,
+  RoomDetail,
   TrackRef,
 } from "../api/types";
 import type { Lang } from "../i18n";
@@ -46,6 +47,7 @@ export interface NavEntry {
   artist: string | null;
   artistProvider: string | null;
   artistId: string | null;
+  targetUserId: string | null;
 }
 
 export interface PlaybackProgress {
@@ -69,6 +71,7 @@ export interface AppStore {
   artist: string | null;
   artistProvider: string | null;
   artistId: string | null;
+  targetUserId: string | null;
   lang: Lang;
   waveTracks: TrackRef[];
   setWaveTracks: (tracks: TrackRef[]) => void;
@@ -118,6 +121,7 @@ export interface AppStore {
       artist?: string;
       provider?: string;
       artistId?: string;
+      userId?: string;
     },
   ) => void;
   canGoBack: boolean;
@@ -155,4 +159,6 @@ export interface AppStore {
   logoutAccount: () => Promise<void>;
   continueGuest: () => Promise<void>;
   resetSessionCaches: () => void;
+  activeRoom: RoomDetail | null;
+  setActiveRoom: React.Dispatch<React.SetStateAction<RoomDetail | null>>;
 }

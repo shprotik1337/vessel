@@ -26,11 +26,14 @@ export function PlayerPage() {
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
+    activeRoom,
   } = useApp();
   const progress = usePlaybackProgress();
   const { config } = useCustomization();
   const track = state?.now_playing;
   const player = state?.player;
+  const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const guestLocked = Boolean(activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId);
   const queue = state?.queue || [];
   const currentIndex = state?.queue_index ?? -1;
   const fav = track && state ? isFavorite(state.library, track) : false;
@@ -200,6 +203,7 @@ export function PlayerPage() {
         muted={muted}
         smartShuffle={smartShuffle}
         fullscreenOpen={fullscreenOpen}
+        guestLocked={guestLocked}
         lang={lang}
         customTrackArt={config.theme?.customTrackArt}
         shownPercent={shownPercent}
@@ -216,7 +220,7 @@ export function PlayerPage() {
         onRepeat={handleRepeat}
         onFav={handleFav}
         onMute={handleMute}
-        onCycleShuffle={() => void cycleShuffleMode()}
+        onCycleShuffle={() => { if (!guestLocked) void cycleShuffleMode(); }}
         onToggleFullscreen={() => setFullscreenOpen(!fullscreenOpen)}
         onNavigateArtist={(artist, provider) => navigateTo("artist", { artist, provider })}
       />

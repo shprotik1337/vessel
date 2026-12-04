@@ -29,6 +29,7 @@ interface PlayerNowPlayingCardProps {
   muted: boolean;
   smartShuffle: boolean;
   fullscreenOpen: boolean;
+  guestLocked?: boolean;
   lang: Lang;
   customTrackArt?: string | null;
   shownPercent: number;
@@ -58,6 +59,7 @@ export function PlayerNowPlayingCard({
   muted,
   smartShuffle,
   fullscreenOpen,
+  guestLocked = false,
   lang,
   customTrackArt,
   shownPercent,
@@ -212,14 +214,14 @@ export function PlayerNowPlayingCard({
             <div style={{ marginBottom: 18 }}>
               <div
                 ref={seekBarRef}
-                onPointerDown={onSeekPointerDown}
+                onPointerDown={guestLocked ? undefined : onSeekPointerDown}
                 style={{
                   width: "100%",
                   height: 5,
                   background: "rgba(255, 255, 255, 0.15)",
                   borderRadius: 3,
                   position: "relative",
-                  cursor: "pointer",
+                  cursor: guestLocked ? "default" : "pointer",
                   marginBottom: 7,
                 }}
               >
@@ -253,6 +255,7 @@ export function PlayerNowPlayingCard({
               <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
                 <button
                   onClick={onCycleShuffle}
+                  disabled={guestLocked}
                   style={{
                     background: "none",
                     border: "none",
@@ -261,7 +264,8 @@ export function PlayerNowPlayingCard({
                       : player?.shuffle
                       ? "var(--accent, #3b82f6)"
                       : "var(--text3, rgba(255,255,255,0.45))",
-                    cursor: "pointer",
+                    cursor: guestLocked ? "not-allowed" : "pointer",
+                    opacity: guestLocked ? 0.35 : 1,
                     padding: 4,
                     display: "flex",
                     position: "relative",
@@ -284,6 +288,8 @@ export function PlayerNowPlayingCard({
                 <button
                   type="button"
                   className="np-skip-btn"
+                  disabled={guestLocked}
+                  style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
                   onClick={onPrev}
                   title={t(lang, "bottom.previous")}
                   aria-label="Previous"
@@ -293,6 +299,8 @@ export function PlayerNowPlayingCard({
                 <button
                   type="button"
                   className="np-play-btn"
+                  disabled={guestLocked}
+                  style={guestLocked ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
                   onClick={onToggle}
                   title={playing ? "Пауза" : "Воспроизвести"}
                   aria-label={playing ? "Pause" : "Play"}
@@ -302,6 +310,8 @@ export function PlayerNowPlayingCard({
                 <button
                   type="button"
                   className="np-skip-btn"
+                  disabled={guestLocked}
+                  style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
                   onClick={onNext}
                   title={t(lang, "bottom.next")}
                   aria-label="Next"
@@ -310,11 +320,13 @@ export function PlayerNowPlayingCard({
                 </button>
                 <button
                   onClick={onRepeat}
+                  disabled={guestLocked}
                   style={{
                     background: "none",
                     border: "none",
                     color: player?.repeat !== "off" ? "var(--accent, #3b82f6)" : "var(--text3, rgba(255,255,255,0.45))",
-                    cursor: "pointer",
+                    cursor: guestLocked ? "not-allowed" : "pointer",
+                    opacity: guestLocked ? 0.35 : 1,
                     padding: 4,
                     display: "flex",
                     position: "relative",
@@ -331,11 +343,13 @@ export function PlayerNowPlayingCard({
               {/* Platform Switch, Like, Expand & Volume slider */}
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 {/* Platform Switch Menu (BEFORE Like) */}
-                <PlatformSwitchMenu
-                  track={track}
-                  positionMs={shownMs}
-                  size={42}
-                />
+                <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+                  <PlatformSwitchMenu
+                    track={track}
+                    positionMs={shownMs}
+                    size={42}
+                  />
+                </div>
 
                 {/* Like button */}
                 <button

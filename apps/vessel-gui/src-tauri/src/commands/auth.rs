@@ -340,7 +340,12 @@ pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<Au
 }
 
 #[tauri::command]
-pub async fn auth_logout(core: CoreState<'_>) -> Result<(), String> {
+pub async fn auth_logout(
+    app: tauri::AppHandle,
+    core: CoreState<'_>,
+    community: tauri::State<'_, std::sync::Arc<crate::community::CommunityManager>>,
+) -> Result<(), String> {
+    community.clear_room(Some(&app));
     let (token_opt, user_id_opt) = {
         let mut core = lock(&core);
         let user_id = match &core.account_state {

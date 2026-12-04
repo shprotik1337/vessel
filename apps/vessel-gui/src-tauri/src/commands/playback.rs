@@ -1,6 +1,14 @@
 use vessel_core::{model::TrackRef, storage::HistoryEntry};
 
 use super::common::{lock, repeat_from_str, CoreState};
+use super::community::CommunityState;
+
+fn ensure_not_room_guest(community: &CommunityState<'_>) -> Result<(), String> {
+    if community.is_guest_in_room() {
+        return Err("В комнате воспроизведением управляет создатель".to_string());
+    }
+    Ok(())
+}
 
 fn parse_telemetry_context(raw: Option<&str>) -> vessel_core::protocol::TelemetryContext {
     use vessel_core::protocol::TelemetryContext;
@@ -32,10 +40,12 @@ pub async fn set_playback_context(
 #[tauri::command]
 pub async fn play(
     core: CoreState<'_>,
+    community: CommunityState<'_>,
     track: TrackRef,
     context: Option<String>,
     wave_session_id: Option<String>,
 ) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if !track.capability.can_play() {
         return Err("Этот трек недоступен для воспроизведения".to_string());
@@ -51,11 +61,13 @@ pub async fn play(
 #[tauri::command]
 pub async fn play_tracks(
     core: CoreState<'_>,
+    community: CommunityState<'_>,
     tracks: Vec<TrackRef>,
     start: usize,
     context: Option<String>,
     wave_session_id: Option<String>,
 ) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if tracks.is_empty() {
         return Err("нет треков".to_string());
@@ -75,10 +87,12 @@ pub async fn play_tracks(
 #[tauri::command]
 pub async fn play_queue_index(
     core: CoreState<'_>,
+    community: CommunityState<'_>,
     index: usize,
     context: Option<String>,
     wave_session_id: Option<String>,
 ) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if context.is_some() || wave_session_id.is_some() {
         core.runtime
@@ -91,13 +105,18 @@ pub async fn play_queue_index(
 }
 
 #[tauri::command]
-pub async fn toggle_playback(core: CoreState<'_>) -> Result<(), String> {
+pub async fn toggle_playback(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.control_toggle()
 }
 
 #[tauri::command]
-pub async fn next(core: CoreState<'_>) -> Result<(), String> {
+pub async fn next(core: CoreState<'_>, community: CommunityState<'_>) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if core.app.queue.is_empty() {
         return Err("очередь пуста".to_string());
@@ -107,7 +126,8 @@ pub async fn next(core: CoreState<'_>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn previous(core: CoreState<'_>) -> Result<(), String> {
+pub async fn previous(core: CoreState<'_>, community: CommunityState<'_>) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if core.app.queue.is_empty() {
         return Err("очередь пуста".to_string());
@@ -117,7 +137,12 @@ pub async fn previous(core: CoreState<'_>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn seek(core: CoreState<'_>, position_ms: u64) -> Result<(), String> {
+pub async fn seek(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    position_ms: u64,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     vessel_core::dlog!("[seek] invoke position_ms={}", position_ms);
     let mut core = lock(&core);
     core.app.gui_seek_to(position_ms);
@@ -137,42 +162,68 @@ pub async fn set_volume(core: CoreState<'_>, volume_percent: u8) -> Result<(), S
 }
 
 #[tauri::command]
-pub async fn stop(core: CoreState<'_>) -> Result<(), String> {
+pub async fn stop(core: CoreState<'_>, community: CommunityState<'_>) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.control_stop();
     Ok(())
 }
 
 #[tauri::command]
-pub async fn set_shuffle(core: CoreState<'_>, on: bool) -> Result<(), String> {
+pub async fn set_shuffle(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    on: bool,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.gui_set_shuffle(on);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn set_repeat(core: CoreState<'_>, mode: String) -> Result<(), String> {
+pub async fn set_repeat(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    mode: String,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.gui_set_repeat(repeat_from_str(&mode)?);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn add_to_queue(core: CoreState<'_>, track: TrackRef) -> Result<(), String> {
+pub async fn add_to_queue(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    track: TrackRef,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.gui_add_to_queue(track);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn play_next(core: CoreState<'_>, track: TrackRef) -> Result<(), String> {
+pub async fn play_next(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    track: TrackRef,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.gui_play_next(track);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn remove_from_queue(core: CoreState<'_>, index: usize) -> Result<(), String> {
+pub async fn remove_from_queue(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    index: usize,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if index >= core.app.queue.len() {
         return Err("индекс вне очереди".to_string());
@@ -182,7 +233,13 @@ pub async fn remove_from_queue(core: CoreState<'_>, index: usize) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn move_queue_item(core: CoreState<'_>, from: usize, to: usize) -> Result<(), String> {
+pub async fn move_queue_item(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    from: usize,
+    to: usize,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if from >= core.app.queue.len() || to >= core.app.queue.len() {
         return Err("индекс вне очереди".to_string());
@@ -192,7 +249,12 @@ pub async fn move_queue_item(core: CoreState<'_>, from: usize, to: usize) -> Res
 }
 
 #[tauri::command]
-pub async fn reorder_queue(core: CoreState<'_>, tracks: Vec<TrackRef>) -> Result<(), String> {
+pub async fn reorder_queue(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    tracks: Vec<TrackRef>,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     if tracks.is_empty() && !core.app.queue.is_empty() {
         return Err("пустой порядок очереди".to_string());
@@ -209,14 +271,23 @@ pub async fn reorder_queue(core: CoreState<'_>, tracks: Vec<TrackRef>) -> Result
 }
 
 #[tauri::command]
-pub async fn clear_queue(core: CoreState<'_>) -> Result<(), String> {
+pub async fn clear_queue(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     core.app.control_queue_clear();
     Ok(())
 }
 
 #[tauri::command]
-pub async fn play_playlist(core: CoreState<'_>, id: String) -> Result<(), String> {
+pub async fn play_playlist(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    id: String,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     if !core.app.gui_play_playlist(id) {

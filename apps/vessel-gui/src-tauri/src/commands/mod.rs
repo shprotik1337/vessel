@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod catalog;
 pub mod common;
+pub mod community;
 pub mod downloads;
 pub mod library;
 pub mod local;
@@ -12,6 +13,7 @@ pub mod window;
 
 pub use auth::*;
 pub use catalog::*;
+pub use community::*;
 pub use downloads::*;
 pub use library::*;
 pub use local::*;

@@ -1,0 +1,379 @@
+use std::sync::Arc;
+
+use tauri::{AppHandle, State};
+use vessel_core::{
+    app::PlaybackStatus,
+    model::{ProviderKind, TrackRef},
+    protocol::{
+        CommunityOverviewResponse, CommunityUserProfileResponse, CommunityUsersSearchResponse,
+        CreateRoomRequest, JoinRoomRequest, RoomChatMessage, RoomDetail, RoomResponse,
+        RoomTrackSuggestion, RoomWsClientMsg, SendFriendRequestBody,
+    },
+};
+
+use super::common::{CoreState, lock};
+use crate::community::{CommunityManager, client_with_secrets_from_core};
+
+pub type CommunityState<'a> = State<'a, Arc<CommunityManager>>;
+
+#[tauri::command]
+pub async fn community_overview(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+) -> Result<CommunityOverviewResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (client, my_uid) = client_with_secrets_from_core(&core_arc).await?;
+    let overview = client
+        .community_overview()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if let (Some(my_room), Some(uid)) = (&overview.my_room, my_uid) {
+        mgr_arc.set_active_room(
+            my_room.clone(),
+            uid,
+            crate::community::now_ms(),
+            &app,
+            &core_arc,
+        );
+    } else if overview.my_room.is_none() && mgr_arc.current_room().is_some() {
+        mgr_arc.clear_room(Some(&app));
+    }
+
+    Ok(overview)
+}
+
+#[tauri::command]
+pub async fn community_friends_search(
+    core: CoreState<'_>,
+    query: String,
+) -> Result<CommunityUsersSearchResponse, String> {
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    client
+        .community_friends_search(&query)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn community_friends_request(
+    core: CoreState<'_>,
+    username: Option<String>,
+    user_id: Option<String>,
+) -> Result<String, String> {
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    client
+        .community_friends_request(&SendFriendRequestBody { username, user_id })
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn community_friends_accept(
+    core: CoreState<'_>,
+    user_id: String,
+) -> Result<(), String> {
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    client
+        .community_friends_accept(&user_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn community_friends_remove(
+    core: CoreState<'_>,
+    user_id: String,
+) -> Result<(), String> {
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    client
+        .community_friends_remove(&user_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct RoomCurrentState {
+    pub room: Option<RoomDetail>,
+    pub clock_offset_ms: i64,
+}
+
+#[tauri::command]
+pub async fn community_room_current(
+    community: CommunityState<'_>,
+) -> Result<RoomCurrentState, String> {
+    Ok(RoomCurrentState {
+        room: community.current_room(),
+        clock_offset_ms: community.clock_offset_ms(),
+    })
+}
+
+#[tauri::command]
+pub async fn community_room_create(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    title: String,
+    max_members: u32,
+    is_private: bool,
+) -> Result<RoomResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (initial_track, initial_is_playing, initial_pos_ms) = {
+        let core_g = lock(&core);
+        let tr = core_g
+            .app
+            .now_playing
+            .clone()
+            .filter(|t| t.provider != ProviderKind::Local);
+        let playing = matches!(
+            core_g.app.player.status,
+            PlaybackStatus::Playing | PlaybackStatus::Buffering
+        );
+        (tr, playing, core_g.app.player.position_ms)
+    };
+
+    let (client, my_uid) = client_with_secrets_from_core(&core_arc).await?;
+    let uid = my_uid.ok_or_else(|| "Войдите в аккаунт Vessel, чтобы создать комнату".to_string())?;
+    let resp = client
+        .community_room_create(&CreateRoomRequest {
+            title,
+            max_members: max_members.clamp(2, 5),
+            is_private,
+            initial_track,
+            initial_is_playing,
+            initial_pos_ms,
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+
+    mgr_arc.set_active_room(
+        resp.room.clone(),
+        uid,
+        resp.server_ts_ms,
+        &app,
+        &core_arc,
+    );
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn community_room_join(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    code: Option<String>,
+    room_id: Option<String>,
+) -> Result<RoomResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (client, my_uid) = client_with_secrets_from_core(&core_arc).await?;
+    let uid = my_uid.ok_or_else(|| "Войдите в аккаунт Vessel, чтобы войти в комнату".to_string())?;
+    let resp = client
+        .community_room_join(&JoinRoomRequest { code, room_id })
+        .await
+        .map_err(|e| e.to_string())?;
+
+    mgr_arc.set_active_room(
+        resp.room.clone(),
+        uid,
+        resp.server_ts_ms,
+        &app,
+        &core_arc,
+    );
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn community_room_leave(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+) -> Result<(), String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let is_guest = {
+        let room_opt = mgr_arc.current_room();
+        let uid = {
+            let core_g = lock(&core);
+            match &core_g.account_state {
+                vessel_core::user::AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
+                _ => None,
+            }
+        };
+        room_opt
+            .zip(uid)
+            .is_some_and(|(r, id)| r.summary.id == room_id && r.summary.owner.id != id)
+    };
+
+    mgr_arc.clear_room(Some(&app));
+    if is_guest {
+        let mut core_g = lock(&core);
+        core_g.app.control_stop();
+    }
+
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    client
+        .community_room_leave(&room_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn community_room_close(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+) -> Result<(), String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    mgr_arc.clear_room(Some(&app));
+
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    client
+        .community_room_close(&room_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn community_room_chat(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    text: String,
+) -> Result<(), String> {
+    if community.send_ws(RoomWsClientMsg::ChatSend { text: text.clone() }) {
+        return Ok(());
+    }
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    let _: RoomChatMessage = client
+        .community_room_chat(&room_id, &text)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn community_room_suggest(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    track: TrackRef,
+) -> Result<(), String> {
+    if track.provider == ProviderKind::Local {
+        return Err("Локальные файлы с диска нельзя предложить в комнату".to_string());
+    }
+    if community.send_ws(RoomWsClientMsg::SuggestTrack {
+        track: track.clone(),
+    }) {
+        return Ok(());
+    }
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    let _: RoomTrackSuggestion = client
+        .community_room_suggest(&room_id, &track)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn community_room_decide_suggestion(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    suggestion_id: String,
+    approve: bool,
+    play_immediately: bool,
+) -> Result<(), String> {
+    let mgr_arc = Arc::clone(&*community);
+
+    // Если одобряем — находим трек в текущем снэпшоте комнаты и сразу ставим в очередь ведущего
+    if approve {
+        if let Some(room) = mgr_arc.current_room() {
+            if let Some(item) = room.suggestions.iter().find(|s| s.id == suggestion_id) {
+                if item.status == "pending" {
+                    let tr = item.track.clone();
+                    mgr_arc.mark_locally_approved(&tr.provider_key());
+                    let mut core_g = lock(&core);
+                    if play_immediately {
+                        core_g.app.gui_play_tracks(vec![tr], 0);
+                    } else {
+                        core_g.app.gui_play_next(tr);
+                    }
+                }
+            }
+        }
+    }
+
+    if mgr_arc.send_ws(RoomWsClientMsg::DecideSuggestion {
+        suggestion_id: suggestion_id.clone(),
+        approve,
+        play_immediately,
+    }) {
+        return Ok(());
+    }
+
+    let (client, _) = client_with_secrets_from_core(&core).await?;
+    let _ = client
+        .community_room_decide_suggestion(&room_id, &suggestion_id, approve, play_immediately)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn community_room_kick(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    user_id: String,
+) -> Result<RoomResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    let resp = client
+        .community_room_kick(&room_id, &user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    mgr_arc.update_room_snapshot(resp.room.clone(), &app);
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn community_room_transfer(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    user_id: String,
+) -> Result<RoomResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    let resp = client
+        .community_room_transfer(&room_id, &user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    mgr_arc.update_room_snapshot(resp.room.clone(), &app);
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn community_user_profile(
+    core: CoreState<'_>,
+    user_id: String,
+    period: Option<String>,
+) -> Result<CommunityUserProfileResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    client
+        .community_user_profile(&user_id, period.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}

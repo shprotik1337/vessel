@@ -37,6 +37,7 @@ export interface FullscreenControlsProps {
   fav: boolean;
   playing: boolean;
   smartShuffle: boolean;
+  guestLocked?: boolean;
   durationMs: number;
   positionMs: number;
   lang: Lang;
@@ -58,6 +59,7 @@ export function FullscreenControls({
   fav,
   playing,
   smartShuffle,
+  guestLocked = false,
   durationMs,
   positionMs,
   lang,
@@ -111,14 +113,16 @@ export function FullscreenControls({
             {track.title}
           </div>
           <div className="fs-track-actions">
-            <PlatformSwitchMenu
-              track={track}
-              positionMs={shownMs}
-              size={30}
-              iconSize={20}
-              direction="down"
-              transparent={true}
-            />
+            <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+              <PlatformSwitchMenu
+                track={track}
+                positionMs={shownMs}
+                size={30}
+                iconSize={20}
+                direction="down"
+                transparent={true}
+              />
+            </div>
             <button
               className={`fs-heart-btn ${fav ? "active" : ""}`}
               onClick={onFav}
@@ -155,7 +159,8 @@ export function FullscreenControls({
         <div
           ref={seekBarRef}
           className="fs-seek-bar"
-          onPointerDown={onSeekPointerDown}
+          style={guestLocked ? { cursor: "default" } : undefined}
+          onPointerDown={guestLocked ? undefined : onSeekPointerDown}
         >
           <div className="fill" style={{ width: `${shownPercent}%` }} />
           <div className="knob" style={{ left: `${shownPercent}%` }} />
@@ -170,8 +175,12 @@ export function FullscreenControls({
       <div className="fs-controls">
         <button
           className={`fs-ctrl-btn smart-shuffle ${smartShuffle ? "active" : player.shuffle ? "active" : "muted"}`}
-          style={smartShuffle ? { color: "#1db954" } : undefined}
+          style={{
+            ...(smartShuffle ? { color: "#1db954" } : {}),
+            ...(guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : {}),
+          }}
           onClick={onCycleShuffle}
+          disabled={guestLocked}
           title={
             smartShuffle
               ? (lang === "ru" ? "Умное перемешивание (включено)" : "Smart Shuffle (On)")
@@ -186,7 +195,9 @@ export function FullscreenControls({
         </button>
         <button
           className="fs-ctrl-btn skip-btn"
+          style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
           onClick={onPrev}
+          disabled={guestLocked}
           title={t(lang, "bottom.previous")}
           aria-label="Previous"
         >
@@ -194,7 +205,9 @@ export function FullscreenControls({
         </button>
         <button
           className="fs-play-btn"
+          style={guestLocked ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
           onClick={onToggle}
+          disabled={guestLocked}
           title={t(lang, "bottom.playPause")}
           aria-label={playing ? "Pause" : "Play"}
         >
@@ -202,7 +215,9 @@ export function FullscreenControls({
         </button>
         <button
           className="fs-ctrl-btn skip-btn"
+          style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
           onClick={onNext}
+          disabled={guestLocked}
           title={t(lang, "bottom.next")}
           aria-label="Next"
         >
@@ -210,7 +225,9 @@ export function FullscreenControls({
         </button>
         <button
           className={`fs-ctrl-btn ${player.repeat === "off" ? "muted" : "active"}`}
+          style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
           onClick={onRepeat}
+          disabled={guestLocked}
           title={t(lang, "bottom.repeat")}
           aria-label="Repeat"
         >

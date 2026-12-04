@@ -668,10 +668,14 @@ pub async fn get_next_autoplay_chunk(
 #[tauri::command]
 pub async fn apply_smart_shuffle(
     core: CoreState<'_>,
+    community: super::community::CommunityState<'_>,
     current_queue: Vec<TrackRef>,
     current_index: usize,
     providers: Option<String>,
 ) -> Result<vessel_core::wave::SmartShuffleResult, String> {
+    if community.is_guest_in_room() {
+        return Err("В комнате воспроизведением управляет создатель".to_string());
+    }
     let (registry, storage, rec_config) = {
         let core = lock(&core);
         (

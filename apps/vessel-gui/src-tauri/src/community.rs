@@ -1,0 +1,1046 @@
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use futures_util::{SinkExt, StreamExt};
+use tauri::{AppHandle, Emitter};
+use tokio::sync::mpsc;
+use tokio_tungstenite::{
+    Connector, MaybeTlsStream, WebSocketStream,
+    tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
+};
+
+#[derive(Debug)]
+struct AcceptAnyServerCert;
+
+impl rustls::client::danger::ServerCertVerifier for AcceptAnyServerCert {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::aws_lc_rs::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+fn build_ws_connector() -> Connector {
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+    let tls_config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("valid TLS protocol versions")
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(AcceptAnyServerCert))
+        .with_no_client_auth();
+    Connector::Rustls(Arc::new(tls_config))
+}
+
+async fn connect_vessel_ws(
+    ws_path: &str,
+    client: &ServerClient,
+    session_token: &str,
+    secrets: &SecretStore,
+) -> Result<
+    (
+        WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
+        tokio_tungstenite::tungstenite::handshake::client::Response,
+    ),
+    String,
+> {
+    let ws_base = client
+        .base_url()
+        .replacen("https://", "wss://", 1)
+        .replacen("http://", "ws://", 1);
+    let ws_url = format!("{ws_base}{ws_path}");
+    let mut req = ws_url
+        .into_client_request()
+        .map_err(|e| format!("invalid ws url: {e}"))?;
+    if let Ok(v) = HeaderValue::from_str(&format!("Bearer {}", client.auth_token())) {
+        req.headers_mut().insert("Authorization", v);
+    }
+    if let Ok(v) = HeaderValue::from_str(session_token) {
+        req.headers_mut().insert(USER_SESSION_HEADER, v);
+    }
+    let creds = vessel_core::runtime::providers::collect_credentials(secrets);
+    if !creds.is_empty() {
+        if let Ok(encoded) = creds.encode() {
+            if let Ok(v) = HeaderValue::from_str(&encoded) {
+                req.headers_mut().insert(CREDENTIALS_HEADER, v);
+            }
+        }
+    }
+    tokio_tungstenite::connect_async_tls_with_config(
+        req,
+        None,
+        false,
+        Some(build_ws_connector()),
+    )
+    .await
+    .map_err(|e| format!("{e}"))
+}
+use vessel_core::{
+    app::PlaybackStatus,
+    model::{ProviderKind, TrackRef},
+    protocol::{
+        CREDENTIALS_HEADER, RoomDetail, RoomHostSyncRequest, RoomPlaybackState, RoomWsClientMsg,
+        RoomWsServerMsg, USER_SESSION_HEADER,
+    },
+    provider::remote::ServerClient,
+    secrets::SecretStore,
+    user::AccountState,
+};
+
+use crate::{GuiCore, commands};
+
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+#[derive(Default)]
+struct CommunityRuntime {
+    room: Option<RoomDetail>,
+    my_user_id: Option<String>,
+    generation: u64,
+    ws_tx: Option<mpsc::UnboundedSender<RoomWsClientMsg>>,
+    clock_offset_ms: i64,
+    best_rtt_ms: Option<i64>,
+
+    // Состояние синхронизации гостя
+    guest_target_track_key: Option<String>,
+    guest_needs_initial_seek: bool,
+    guest_last_seek_at: Option<Instant>,
+    guest_last_seq: u64,
+
+    // Состояние синхронизации ведущего
+    host_last_track_key: Option<String>,
+    host_last_is_playing: bool,
+    host_last_pos_ms: u64,
+    host_last_check_ms: i64,
+    host_last_heartbeat_at: Option<Instant>,
+    host_last_queue_sig: Option<u64>,
+
+    // Защита от двойного добавления при локальном approve
+    locally_approved_tracks: HashSet<String>,
+}
+
+pub struct CommunityManager {
+    inner: Mutex<CommunityRuntime>,
+}
+
+impl CommunityManager {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(CommunityRuntime::default()),
+        }
+    }
+
+    pub fn current_room(&self) -> Option<RoomDetail> {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.room.clone()
+    }
+
+    pub fn is_guest_in_room(&self) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        match (&inner.room, &inner.my_user_id) {
+            (Some(room), Some(uid)) => &room.summary.owner.id != uid,
+            _ => false,
+        }
+    }
+
+    pub fn clock_offset_ms(&self) -> i64 {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.clock_offset_ms
+    }
+
+    pub fn mark_locally_approved(&self, track_key: &str) {
+        let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.locally_approved_tracks.insert(track_key.to_string());
+    }
+
+    pub fn update_room_snapshot(&self, room: RoomDetail, app: &AppHandle) {
+        let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if inner
+            .room
+            .as_ref()
+            .is_some_and(|r| r.summary.id == room.summary.id)
+        {
+            inner.room = Some(room.clone());
+            let _ = app.emit("vessel:room-updated", Some(room));
+        }
+    }
+
+    pub fn clear_room(&self, app: Option<&AppHandle>) {
+        let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.generation = inner.generation.saturating_add(1);
+        inner.ws_tx = None;
+        inner.room = None;
+        inner.guest_target_track_key = None;
+        inner.guest_needs_initial_seek = false;
+        inner.guest_last_seek_at = None;
+        inner.guest_last_seq = 0;
+        inner.host_last_track_key = None;
+        inner.host_last_heartbeat_at = None;
+        inner.host_last_queue_sig = None;
+        inner.locally_approved_tracks.clear();
+        if let Some(app_handle) = app {
+            let _ = app_handle.emit("vessel:room-updated", Option::<RoomDetail>::None);
+        }
+    }
+
+    pub fn set_active_room(
+        self: &Arc<Self>,
+        room: RoomDetail,
+        my_user_id: String,
+        server_ts_ms: i64,
+        app: &AppHandle,
+        core: &Arc<Mutex<GuiCore>>,
+    ) {
+        let room_id = room.summary.id.clone();
+        let is_host = room.summary.owner.id == my_user_id;
+        let gen = {
+            let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+            let already_same = inner
+                .room
+                .as_ref()
+                .is_some_and(|r| r.summary.id == room_id && inner.ws_tx.is_some());
+
+            inner.room = Some(room.clone());
+            inner.my_user_id = Some(my_user_id);
+            if server_ts_ms > 0 && inner.best_rtt_ms.is_none() {
+                inner.clock_offset_ms = server_ts_ms - now_ms();
+            }
+
+            if !is_host {
+                inner.guest_last_seq = room.playback.seq;
+                if !already_same {
+                    inner.guest_target_track_key = None;
+                    inner.guest_needs_initial_seek = false;
+                    inner.guest_last_seek_at = None;
+                }
+            } else if !already_same {
+                inner.host_last_track_key = room.playback.track.as_ref().map(|t| t.provider_key());
+                inner.host_last_is_playing = room.playback.is_playing;
+                inner.host_last_pos_ms = room.playback.anchor_pos_ms;
+                inner.host_last_check_ms = now_ms();
+                inner.host_last_heartbeat_at = Some(Instant::now());
+                inner.host_last_queue_sig = None;
+            }
+
+            if already_same {
+                let _ = app.emit("vessel:room-updated", Some(room));
+                return;
+            }
+
+            inner.generation = inner.generation.saturating_add(1);
+            inner.ws_tx = None;
+            inner.generation
+        };
+
+        let _ = app.emit("vessel:room-updated", Some(room));
+
+        let mgr = Arc::clone(self);
+        let app_c = app.clone();
+        let core_c = Arc::clone(core);
+        tokio::spawn(async move {
+            run_room_ws_loop(mgr, gen, room_id, app_c, core_c).await;
+        });
+    }
+
+    pub fn send_ws(&self, msg: RoomWsClientMsg) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(ref tx) = inner.ws_tx {
+            tx.send(msg).is_ok()
+        } else {
+            false
+        }
+    }
+}
+
+async fn run_room_ws_loop(
+    mgr: Arc<CommunityManager>,
+    gen: u64,
+    room_id: String,
+    app: AppHandle,
+    core: Arc<Mutex<GuiCore>>,
+) {
+    let mut backoff_secs = 1u64;
+
+    loop {
+        {
+            let inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            if inner.generation != gen || inner.room.as_ref().map(|r| r.summary.id.as_str()) != Some(&room_id) {
+                return;
+            }
+        }
+
+        let secrets_file = {
+            let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            core_g.paths.secrets_file.clone()
+        };
+        let secrets = SecretStore::new(secrets_file);
+        let client = match commands::official_client_with_secrets(secrets.clone()).await {
+            Ok(c) => c,
+            Err(_) => {
+                tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+                backoff_secs = (backoff_secs * 2).min(8);
+                continue;
+            }
+        };
+
+        let Some(session_token) = client.session_token() else {
+            return;
+        };
+
+        let connected = connect_vessel_ws(
+            &format!("/api/v1/community/rooms/{room_id}/ws"),
+            &client,
+            &session_token,
+            &secrets,
+        )
+        .await;
+        let (ws_stream, _) = match connected {
+            Ok(ok) => ok,
+            Err(err) => {
+                vessel_core::dlog!("[community-ws] connect failed: {err}");
+                tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+                backoff_secs = (backoff_secs * 2).min(8);
+                continue;
+            }
+        };
+
+        backoff_secs = 1;
+        let (mut ws_sink, mut ws_source) = ws_stream.split();
+        let (out_tx, mut out_rx) = mpsc::unbounded_channel::<RoomWsClientMsg>();
+
+        {
+            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            if inner.generation != gen {
+                return;
+            }
+            inner.ws_tx = Some(out_tx.clone());
+        }
+
+        // Стартовые замеры RTT / clock offset
+        let _ = out_tx.send(RoomWsClientMsg::Ping {
+            client_ts_ms: now_ms(),
+        });
+
+        let out_tx_ping = out_tx.clone();
+        let ping_task = tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(10));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                interval.tick().await;
+                if out_tx_ping
+                    .send(RoomWsClientMsg::Ping {
+                        client_ts_ms: now_ms(),
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+
+        let writer_task = tokio::spawn(async move {
+            while let Some(msg) = out_rx.recv().await {
+                if let Ok(txt) = serde_json::to_string(&msg) {
+                    if ws_sink.send(Message::Text(txt.into())).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+
+        let mut closed_by_server = false;
+        while let Some(frame_res) = ws_source.next().await {
+            let Ok(frame) = frame_res else {
+                break;
+            };
+            match frame {
+                Message::Text(txt) => {
+                    let Ok(ev) = serde_json::from_str::<RoomWsServerMsg>(&txt) else {
+                        continue;
+                    };
+                    if handle_ws_server_event(&mgr, gen, &room_id, ev, &app, &core) {
+                        closed_by_server = true;
+                        break;
+                    }
+                }
+                Message::Close(_) => break,
+                _ => {}
+            }
+        }
+
+        ping_task.abort();
+        writer_task.abort();
+
+        {
+            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            if inner.generation == gen {
+                inner.ws_tx = None;
+            }
+        }
+
+        if closed_by_server {
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+        backoff_secs = (backoff_secs * 2).min(8);
+    }
+}
+
+/// Возвращает `true`, если комната закрыта сервером.
+fn handle_ws_server_event(
+    mgr: &Arc<CommunityManager>,
+    gen: u64,
+    room_id: &str,
+    ev: RoomWsServerMsg,
+    app: &AppHandle,
+    core: &Arc<Mutex<GuiCore>>,
+) -> bool {
+    let mut should_sync_guest: Option<(RoomPlaybackState, bool)> = None;
+    let mut play_for_host: Option<(TrackRef, bool)> = None;
+    let mut closed_payload: Option<(String, String)> = None;
+    let mut kicked_payload: Option<(String, String)> = None;
+
+    {
+        let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if inner.generation != gen {
+            return true;
+        }
+        let is_host = inner
+            .room
+            .as_ref()
+            .zip(inner.my_user_id.as_ref())
+            .is_some_and(|(r, uid)| &r.summary.owner.id == uid);
+
+        match ev {
+            RoomWsServerMsg::Pong {
+                client_ts_ms,
+                server_ts_ms,
+            } => {
+                let rtt = (now_ms() - client_ts_ms).max(0);
+                let est_offset = server_ts_ms - (client_ts_ms + rtt / 2);
+                match inner.best_rtt_ms {
+                    None => {
+                        inner.best_rtt_ms = Some(rtt);
+                        inner.clock_offset_ms = est_offset;
+                    }
+                    Some(best) if rtt <= best + 25 => {
+                        inner.best_rtt_ms = Some(rtt.min(best));
+                        inner.clock_offset_ms = est_offset;
+                    }
+                    _ => {
+                        // Плавная коррекция на случай дрейфа часов
+                        inner.clock_offset_ms = (inner.clock_offset_ms * 3 + est_offset) / 4;
+                    }
+                }
+            }
+            RoomWsServerMsg::RoomSnapshot { room, server_ts_ms } => {
+                if inner.best_rtt_ms.is_none() && server_ts_ms > 0 {
+                    inner.clock_offset_ms = server_ts_ms - now_ms();
+                }
+                let new_is_host = inner
+                    .my_user_id
+                    .as_ref()
+                    .is_some_and(|uid| &room.summary.owner.id == uid);
+                let pb = room.playback.clone();
+                inner.room = Some(room.clone());
+                let _ = app.emit("vessel:room-updated", Some(room));
+                if !new_is_host {
+                    should_sync_guest = Some((pb, false));
+                }
+            }
+            RoomWsServerMsg::PlaybackUpdated {
+                playback,
+                server_ts_ms,
+                reason,
+            } => {
+                if inner.best_rtt_ms.is_none() && server_ts_ms > 0 {
+                    inner.clock_offset_ms = server_ts_ms - now_ms();
+                }
+                if let Some(ref mut room) = inner.room {
+                    room.playback = playback.clone();
+                    room.summary.current_track = playback.track.clone();
+                    let snapshot = room.clone();
+                    let _ = app.emit("vessel:room-updated", Some(snapshot));
+                }
+                if !is_host {
+                    should_sync_guest = Some((playback, reason == "seek"));
+                }
+            }
+            RoomWsServerMsg::MembersUpdated {
+                members,
+                member_count,
+            } => {
+                if let Some(ref mut room) = inner.room {
+                    room.members = members.clone();
+                    room.summary.member_count = member_count;
+                    room.summary.members_preview =
+                        members.into_iter().take(3).map(|m| m.user).collect();
+                    let snapshot = room.clone();
+                    let _ = app.emit("vessel:room-updated", Some(snapshot));
+                }
+            }
+            RoomWsServerMsg::ChatMessage { message } => {
+                if let Some(ref mut room) = inner.room {
+                    if !room.messages.iter().any(|m| m.id == message.id) {
+                        room.messages.push(message.clone());
+                        if room.messages.len() > 150 {
+                            let drop_n = room.messages.len() - 150;
+                            room.messages.drain(..drop_n);
+                        }
+                    }
+                    let snapshot = room.clone();
+                    let _ = app.emit("vessel:room-updated", Some(snapshot));
+                }
+                let _ = app.emit("vessel:room-chat", message);
+            }
+            RoomWsServerMsg::SuggestionsUpdated { suggestions } => {
+                if let Some(ref mut room) = inner.room {
+                    room.suggestions = suggestions.clone();
+                    for msg in room.messages.iter_mut() {
+                        if let Some(ref mut s) = msg.suggestion {
+                            if let Some(fresh) = suggestions.iter().find(|it| it.id == s.id) {
+                                s.status = fresh.status.clone();
+                            }
+                        }
+                    }
+                    let snapshot = room.clone();
+                    let _ = app.emit("vessel:room-updated", Some(snapshot));
+                }
+            }
+            RoomWsServerMsg::PlayApprovedTrack {
+                track,
+                play_immediately,
+            } => {
+                if is_host {
+                    let key = track.provider_key();
+                    if !inner.locally_approved_tracks.remove(&key) {
+                        play_for_host = Some((track, play_immediately));
+                    }
+                }
+            }
+            RoomWsServerMsg::RoomClosed {
+                room_id: closed_id,
+                reason,
+            } => {
+                if closed_id == room_id {
+                    inner.generation = inner.generation.saturating_add(1);
+                    inner.ws_tx = None;
+                    inner.room = None;
+                    inner.guest_target_track_key = None;
+                    inner.guest_needs_initial_seek = false;
+                    closed_payload = Some((closed_id, reason));
+                }
+            }
+            RoomWsServerMsg::Kicked {
+                room_id: kicked_id,
+                reason,
+            } => {
+                if kicked_id == room_id {
+                    inner.generation = inner.generation.saturating_add(1);
+                    inner.ws_tx = None;
+                    inner.room = None;
+                    inner.guest_target_track_key = None;
+                    inner.guest_needs_initial_seek = false;
+                    kicked_payload = Some((kicked_id, reason));
+                }
+            }
+            RoomWsServerMsg::Error { detail } => {
+                let _ = app.emit("vessel:room-error", detail);
+            }
+        }
+    }
+
+    if let Some((closed_id, reason)) = closed_payload {
+        let _ = app.emit("vessel:room-updated", Option::<RoomDetail>::None);
+        let _ = app.emit(
+            "vessel:room-closed",
+            serde_json::json!({ "room_id": closed_id, "reason": reason }),
+        );
+        return true;
+    }
+
+    if let Some((kicked_id, reason)) = kicked_payload {
+        {
+            let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            core_g.app.control_stop();
+        }
+        let _ = app.emit("vessel:room-updated", Option::<RoomDetail>::None);
+        let _ = app.emit(
+            "vessel:room-kicked",
+            serde_json::json!({ "room_id": kicked_id, "reason": reason }),
+        );
+        return true;
+    }
+
+    if let Some((track, play_immediately)) = play_for_host {
+        let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+        if play_immediately {
+            core_g.app.gui_play_tracks(vec![track], 0);
+        } else {
+            core_g.app.gui_play_next(track);
+        }
+    }
+
+    if let Some((playback, force_seek)) = should_sync_guest {
+        apply_guest_playback_step(mgr, core, &playback, force_seek);
+    }
+
+    false
+}
+
+fn expected_room_pos_ms(playback: &RoomPlaybackState, clock_offset_ms: i64) -> u64 {
+    if !playback.is_playing {
+        return playback.anchor_pos_ms;
+    }
+    let server_now = now_ms() + clock_offset_ms;
+    let elapsed = (server_now - playback.anchor_server_ts_ms).max(0) as u64;
+    let raw = playback.anchor_pos_ms.saturating_add(elapsed);
+    if let Some(dur) = playback.track.as_ref().and_then(|t| t.duration_ms) {
+        if dur > 0 {
+            return raw.min(dur);
+        }
+    }
+    raw
+}
+
+fn apply_guest_playback_step(
+    mgr: &Arc<CommunityManager>,
+    core: &Arc<Mutex<GuiCore>>,
+    playback: &RoomPlaybackState,
+    force_seek: bool,
+) {
+    let offset_ms = mgr.clock_offset_ms();
+    let expected_pos = expected_room_pos_ms(playback, offset_ms);
+    let room_track_key = playback.track.as_ref().map(|t| t.provider_key());
+
+    let (local_track_key, local_status, local_pos_ms) = {
+        let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+        (
+            core_g.app.now_playing.as_ref().map(|t| t.provider_key()),
+            core_g.app.player.status,
+            core_g.app.player.position_ms,
+        )
+    };
+
+    let (need_track_switch, needs_initial_seek, last_seek_at) = {
+        let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let switch = inner.guest_target_track_key != room_track_key
+            || (room_track_key.is_some() && local_track_key != room_track_key);
+        if switch {
+            inner.guest_target_track_key = room_track_key.clone();
+            inner.guest_needs_initial_seek = room_track_key.is_some();
+            inner.guest_last_seek_at = None;
+        }
+        inner.guest_last_seq = playback.seq;
+        (
+            switch,
+            inner.guest_needs_initial_seek,
+            inner.guest_last_seek_at,
+        )
+    };
+
+    if need_track_switch {
+        let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(track) = playback.track.clone() {
+            core_g.app.gui_play_tracks(vec![track], 0);
+        } else {
+            core_g.app.control_stop();
+        }
+        return;
+    }
+
+    if room_track_key.is_none() {
+        return;
+    }
+
+    // Пока новый трек ещё резолвится/буферизуется — ждём перехода в Playing
+    if matches!(local_status, PlaybackStatus::Buffering | PlaybackStatus::Stopped) {
+        return;
+    }
+
+    if needs_initial_seek {
+        if local_status == PlaybackStatus::Playing {
+            let fresh_expected = expected_room_pos_ms(playback, offset_ms);
+            {
+                let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                if !playback.is_playing {
+                    let _ = core_g.app.control_pause();
+                    if playback.anchor_pos_ms > 350 {
+                        core_g.app.gui_seek_to(playback.anchor_pos_ms);
+                    }
+                } else if fresh_expected > 350 {
+                    core_g.app.gui_seek_to(fresh_expected);
+                }
+            }
+            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.guest_needs_initial_seek = false;
+            inner.guest_last_seek_at = Some(Instant::now());
+            return;
+        } else if local_status == PlaybackStatus::Paused && !playback.is_playing {
+            if playback.anchor_pos_ms > 350 && local_pos_ms.abs_diff(playback.anchor_pos_ms) > 400 {
+                let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                core_g.app.gui_seek_to(playback.anchor_pos_ms);
+            }
+            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.guest_needs_initial_seek = false;
+            inner.guest_last_seek_at = Some(Instant::now());
+            return;
+        }
+    }
+
+    // Синхронизация Play / Pause
+    if playback.is_playing && local_status == PlaybackStatus::Paused {
+        let fresh_expected = expected_room_pos_ms(playback, offset_ms);
+        {
+            let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            let _ = core_g.app.control_resume();
+            if local_pos_ms.abs_diff(fresh_expected) > 650 {
+                core_g.app.gui_seek_to(fresh_expected);
+            }
+        }
+        let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.guest_last_seek_at = Some(Instant::now());
+        return;
+    }
+
+    if !playback.is_playing && local_status == PlaybackStatus::Playing {
+        let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = core_g.app.control_pause();
+        if local_pos_ms.abs_diff(playback.anchor_pos_ms) > 500 {
+            core_g.app.gui_seek_to(playback.anchor_pos_ms);
+        }
+        return;
+    }
+
+    // Синхронизация перемотки и дрейфа
+    if playback.is_playing && local_status == PlaybackStatus::Playing {
+        let cooldown_ok = last_seek_at
+            .map(|t| t.elapsed() >= Duration::from_millis(2600))
+            .unwrap_or(true);
+        let drift = local_pos_ms.abs_diff(expected_pos);
+        if (force_seek && drift > 450) || (cooldown_ok && drift > 850) {
+            {
+                let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                core_g.app.gui_seek_to(expected_pos);
+            }
+            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.guest_last_seek_at = Some(Instant::now());
+        }
+    }
+}
+
+fn compute_queue_sig(queue: &[TrackRef], queue_index: Option<usize>) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    queue.len().hash(&mut hasher);
+    queue_index.hash(&mut hasher);
+    for tr in queue {
+        tr.provider.as_str().hash(&mut hasher);
+        tr.id.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+async fn run_community_events_ws_loop(core: Arc<Mutex<GuiCore>>, app: AppHandle) {
+    let mut backoff_secs = 1u64;
+    loop {
+        let (is_auth, secrets_file) = {
+            let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            let authed = matches!(core_g.account_state, AccountState::Authenticated { .. });
+            (authed, core_g.paths.secrets_file.clone())
+        };
+        if !is_auth {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            backoff_secs = 1;
+            continue;
+        }
+        let secrets = SecretStore::new(secrets_file);
+        let client = match commands::official_client_with_secrets(secrets.clone()).await {
+            Ok(c) => c,
+            Err(_) => {
+                tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+                backoff_secs = (backoff_secs * 2).min(10);
+                continue;
+            }
+        };
+        let Some(session_token) = client.session_token() else {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            continue;
+        };
+
+        let (ws_stream, _) = match connect_vessel_ws(
+            "/api/v1/community/ws",
+            &client,
+            &session_token,
+            &secrets,
+        )
+        .await
+        {
+            Ok(ok) => ok,
+            Err(err) => {
+                vessel_core::dlog!("[community-events-ws] connect failed: {err}");
+                tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+                backoff_secs = (backoff_secs * 2).min(10);
+                continue;
+            }
+        };
+
+        backoff_secs = 1;
+        let (mut ws_sink, mut ws_source) = ws_stream.split();
+        let ping_task = tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(20));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                interval.tick().await;
+                if ws_sink.send(Message::Text("{}".into())).await.is_err() {
+                    break;
+                }
+            }
+        });
+
+        while let Some(frame_res) = ws_source.next().await {
+            let Ok(frame) = frame_res else {
+                break;
+            };
+            match frame {
+                Message::Text(txt) => {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                        let kind = val
+                            .get("kind")
+                            .and_then(|k| k.as_str())
+                            .unwrap_or("refresh")
+                            .to_string();
+                        let _ = app.emit("vessel:community-updated", kind);
+                    }
+                }
+                Message::Close(_) => break,
+                _ => {}
+            }
+        }
+        ping_task.abort();
+        tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+        backoff_secs = (backoff_secs * 2).min(10);
+    }
+}
+
+pub async fn run_community_background_loop(
+    core: Arc<Mutex<GuiCore>>,
+    mgr: Arc<CommunityManager>,
+    app: AppHandle,
+) {
+    let core_ev = Arc::clone(&core);
+    let app_ev = app.clone();
+    tokio::spawn(async move {
+        run_community_events_ws_loop(core_ev, app_ev).await;
+    });
+
+    let mut sync_tick = tokio::time::interval(Duration::from_millis(150));
+    sync_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    let mut last_presence_at = Instant::now() - Duration::from_secs(60);
+    let mut last_presence_state: Option<String> = None;
+
+    loop {
+        sync_tick.tick().await;
+
+        let (is_auth, my_uid, now_track, is_playing, pos_ms, secrets_file, queue_sig) = {
+            let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            let (is_auth, uid) = match &core_g.account_state {
+                AccountState::Authenticated { user_id, .. } => (true, Some(user_id.clone())),
+                _ => (false, None),
+            };
+            let track = core_g
+                .app
+                .now_playing
+                .clone()
+                .filter(|t| t.provider != ProviderKind::Local);
+            let playing = matches!(
+                core_g.app.player.status,
+                PlaybackStatus::Playing | PlaybackStatus::Buffering
+            );
+            let sig = compute_queue_sig(&core_g.app.queue, core_g.app.queue_index);
+            (
+                is_auth,
+                uid,
+                track,
+                playing,
+                core_g.app.player.position_ms,
+                core_g.paths.secrets_file.clone(),
+                sig,
+            )
+        };
+
+        if !is_auth {
+            continue;
+        }
+
+        // Проверяем состояние активной комнаты
+        let room_opt = mgr.current_room();
+        if let (Some(room), Some(uid)) = (room_opt, my_uid) {
+            if room.summary.owner.id == uid {
+                // Ведущий: отслеживаем смену трека, паузу, seek, изменение очереди и шлём в комнату
+                let cur_key = now_track.as_ref().map(|t| t.provider_key());
+                let now = now_ms();
+                let (sync_reason, send_queue): (Option<String>, bool) = {
+                    let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+                    let track_changed = inner.host_last_track_key != cur_key;
+                    let play_changed = inner.host_last_is_playing != is_playing;
+                    let queue_changed = inner.host_last_queue_sig != Some(queue_sig);
+                    let dt = (now - inner.host_last_check_ms).max(0) as u64;
+                    let predicted_pos = if inner.host_last_is_playing {
+                        inner.host_last_pos_ms.saturating_add(dt)
+                    } else {
+                        inner.host_last_pos_ms
+                    };
+                    let jumped = !track_changed
+                        && !play_changed
+                        && pos_ms.abs_diff(predicted_pos) > 950;
+                    let heartbeat_due = inner
+                        .host_last_heartbeat_at
+                        .map(|t| t.elapsed() >= Duration::from_secs(7))
+                        .unwrap_or(true);
+
+                    let reason = if track_changed {
+                        Some("track_change".to_string())
+                    } else if queue_changed {
+                        Some("queue_change".to_string())
+                    } else if play_changed {
+                        Some("play_pause".to_string())
+                    } else if jumped {
+                        Some("seek".to_string())
+                    } else if heartbeat_due && is_playing {
+                        Some("heartbeat".to_string())
+                    } else {
+                        None
+                    };
+
+                    let should_send_q = reason.is_some() && (queue_changed || track_changed);
+                    if reason.is_some() {
+                        inner.host_last_track_key = cur_key;
+                        inner.host_last_is_playing = is_playing;
+                        inner.host_last_pos_ms = pos_ms;
+                        inner.host_last_check_ms = now;
+                        inner.host_last_heartbeat_at = Some(Instant::now());
+                        if should_send_q {
+                            inner.host_last_queue_sig = Some(queue_sig);
+                        }
+                    } else {
+                        inner.host_last_pos_ms = pos_ms;
+                        inner.host_last_check_ms = now;
+                    }
+                    (reason, should_send_q)
+                };
+
+                if let Some(reason) = sync_reason {
+                    let (queue_payload, queue_idx_payload) = if send_queue {
+                        let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                        (Some(core_g.app.queue.clone()), core_g.app.queue_index)
+                    } else {
+                        (None, None)
+                    };
+                    let sent_ws = mgr.send_ws(RoomWsClientMsg::HostSync {
+                        track: now_track.clone(),
+                        is_playing,
+                        position_ms: pos_ms,
+                        reason: reason.clone(),
+                        queue: queue_payload.clone(),
+                        queue_index: queue_idx_payload,
+                    });
+                    if !sent_ws {
+                        let secrets = SecretStore::new(secrets_file.clone());
+                        if let Ok(client) = commands::official_client_with_secrets(secrets).await {
+                            let _ = client
+                                .community_room_host_sync(
+                                    &room.summary.id,
+                                    &RoomHostSyncRequest {
+                                        track: now_track.clone(),
+                                        is_playing,
+                                        position_ms: pos_ms,
+                                        reason,
+                                        queue: queue_payload,
+                                        queue_index: queue_idx_payload,
+                                    },
+                                )
+                                .await;
+                        }
+                    }
+                }
+            } else {
+                // Гость: поддерживаем синхронность локального плеера с якорем комнаты
+                apply_guest_playback_step(&mgr, &core, &room.playback, false);
+            }
+        }
+
+        // Фоновый heartbeat присутствия для вкладки «Друзья» (показывает кто что слушает)
+        let cur_presence_key = if is_playing {
+            now_track.as_ref().map(|t| t.provider_key())
+        } else {
+            None
+        };
+        let track_switched_for_presence = last_presence_state != cur_presence_key;
+        if track_switched_for_presence || last_presence_at.elapsed() >= Duration::from_secs(8) {
+            last_presence_state = cur_presence_key;
+            last_presence_at = Instant::now();
+            let secrets = SecretStore::new(secrets_file);
+            if let Ok(client) = commands::official_client_with_secrets(secrets).await {
+                let track_for_presence = if is_playing { now_track } else { None };
+                let _ = client.community_presence_heartbeat(track_for_presence).await;
+            }
+        }
+    }
+}
+
+pub async fn client_with_secrets_from_core(
+    core: &Arc<Mutex<GuiCore>>,
+) -> Result<(ServerClient, Option<String>), String> {
+    let (secrets_file, my_user_id) = {
+        let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+        let uid = match &core_g.account_state {
+            AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
+            _ => None,
+        };
+        (core_g.paths.secrets_file.clone(), uid)
+    };
+    let secrets = SecretStore::new(secrets_file);
+    let client = commands::official_client_with_secrets(secrets).await?;
+    Ok((client, my_user_id))
+}

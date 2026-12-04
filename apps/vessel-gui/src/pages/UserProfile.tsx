@@ -1,0 +1,492 @@
+import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useApp } from "../store";
+import { Artwork } from "../components/Artwork";
+import { UserAvatar, formatDurationBadge, formatPlays } from "./Community";
+import { artistLabel, resolveArtworkUrl, trackKey } from "../lib/utils";
+import * as api from "../api/commands";
+import type { CommunityUserProfileResponse } from "../api/types";
+
+function pluralRu(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+function formatRegistrationInfo(createdAtMs: number, lang: "ru" | "en"): {
+  dateStr: string;
+  tenureStr: string;
+} {
+  if (!createdAtMs || createdAtMs <= 0) {
+    return {
+      dateStr: "—",
+      tenureStr: lang === "ru" ? "Недавно в Vessel" : "Recently joined",
+    };
+  }
+  const d = new Date(createdAtMs);
+  const dateStr = d.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const diffDays = Math.max(0, Math.floor((Date.now() - createdAtMs) / (24 * 60 * 60 * 1000)));
+  let tenureStr: string;
+  if (diffDays < 1) {
+    tenureStr = lang === "ru" ? "С сегодняшнего дня" : "Joined today";
+  } else if (diffDays < 30) {
+    tenureStr =
+      lang === "ru"
+        ? `${diffDays} ${pluralRu(diffDays, "день", "дня", "дней")} на платформе`
+        : `${diffDays} ${diffDays === 1 ? "day" : "days"} on Vessel`;
+  } else if (diffDays < 365) {
+    const months = Math.floor(diffDays / 30);
+    tenureStr =
+      lang === "ru"
+        ? `${months} ${pluralRu(months, "месяц", "месяца", "месяцев")} на платформе`
+        : `${months} ${months === 1 ? "month" : "months"} on Vessel`;
+  } else {
+    const years = Math.floor(diffDays / 365);
+    const remMonths = Math.floor((diffDays % 365) / 30);
+    if (lang === "ru") {
+      const yTxt = `${years} ${pluralRu(years, "год", "года", "лет")}`;
+      tenureStr =
+        remMonths > 0
+          ? `${yTxt} ${remMonths} ${pluralRu(remMonths, "мес.", "мес.", "мес.")} на платформе`
+          : `${yTxt} на платформе`;
+    } else {
+      tenureStr = `${years}y ${remMonths}m on Vessel`;
+    }
+  }
+  return { dateStr, tenureStr };
+}
+
+function formatRelativeListenTime(tsMs: number, lang: "ru" | "en"): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
+  if (diffSec < 60) return lang === "ru" ? "только что" : "just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return lang === "ru" ? `${mins} мин. назад` : `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return lang === "ru" ? `${hours} ч. назад` : `${hours}h ago`;
+  return new Date(tsMs).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+export function UserProfile({ userId }: { userId: string }) {
+  const {
+    state,
+    lang,
+    navigateTo,
+    goBack,
+    showToast,
+    openAuthModal,
+    playTracks,
+    setActiveRoom,
+  } = useApp();
+
+  const isAuth = state?.account_state.kind === "authenticated";
+  const [period, setPeriod] = useState<"week" | "month" | "all">("all");
+  const [profile, setProfile] = useState<CommunityUserProfileResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyFriend, setBusyFriend] = useState(false);
+
+  const loadProfile = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const res = await api.communityUserProfile(userId, period);
+        setProfile(res);
+      } catch (err) {
+        if (!silent) showToast(String(err), true);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [userId, period, showToast],
+  );
+
+  useEffect(() => {
+    void loadProfile(false);
+    let debounceTimer: number | null = null;
+    const unlisten = listen<string>("vessel:community-updated", () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        void loadProfile(true);
+      }, 300);
+    });
+    return () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      void unlisten.then((fn) => fn());
+    };
+  }, [loadProfile]);
+
+  const handleFriendAction = async () => {
+    if (!profile) return;
+    if (!isAuth) {
+      openAuthModal();
+      return;
+    }
+    setBusyFriend(true);
+    try {
+      const st = profile.friendship_status;
+      if (st === "none") {
+        await api.communityFriendsRequest({ userId: profile.user.id });
+        showToast(lang === "ru" ? "Заявка в друзья отправлена" : "Friend request sent");
+      } else if (st === "incoming") {
+        await api.communityFriendsAccept(profile.user.id);
+        showToast(lang === "ru" ? "Добавлен в друзья" : "Friend added");
+      } else if (st === "friends") {
+        await api.communityFriendsRemove(profile.user.id);
+        showToast(lang === "ru" ? "Удалён из друзей" : "Removed from friends");
+      }
+      await loadProfile(true);
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setBusyFriend(false);
+    }
+  };
+
+  if (loading && !profile) {
+    return (
+      <div className="view user-prof-page">
+        <div className="user-prof-topbar">
+          <button type="button" className="btn-back-pill" onClick={goBack}>
+            {lang === "ru" ? "← Назад" : "← Back"}
+          </button>
+        </div>
+        <div className="user-prof-loading">
+          {lang === "ru" ? "Загрузка профиля…" : "Loading profile…"}
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="view user-prof-page">
+        <div className="user-prof-topbar">
+          <button type="button" className="btn-back-pill" onClick={goBack}>
+            {lang === "ru" ? "← Назад" : "← Back"}
+          </button>
+        </div>
+        <div className="user-prof-loading">
+          {lang === "ru" ? "Пользователь не найден" : "User not found"}
+        </div>
+      </div>
+    );
+  }
+
+  const u = profile.user;
+  const displayName = u.display_name || u.username;
+  const bannerImg = resolveArtworkUrl(profile.banner_url || u.avatar_url);
+  const reg = formatRegistrationInfo(profile.created_at_ms, lang);
+
+  return (
+    <div className="view user-prof-page">
+      <div className="user-prof-topbar">
+        <button type="button" className="btn-back-pill" onClick={goBack}>
+          {lang === "ru" ? "← Назад" : "← Back"}
+        </button>
+      </div>
+
+      {/* Герой профиля */}
+      <section className="user-prof-hero">
+        {bannerImg && (
+          <div
+            className="user-prof-banner-bg"
+            style={{ backgroundImage: `url("${bannerImg}")` }}
+          />
+        )}
+        <div className="user-prof-hero-scrim" />
+
+        <div className="user-prof-hero-content">
+          <UserAvatar user={u} size={92} showOnline />
+
+          <div className="user-prof-identity">
+            <div className="user-prof-name-row">
+              <h1 className="user-prof-name">{displayName}</h1>
+              <span className="user-prof-handle">@{u.username}</span>
+              {u.status && <span className="user-prof-status-pill">{u.status}</span>}
+            </div>
+
+            {profile.bio && <p className="user-prof-bio">{profile.bio}</p>}
+
+            <div className="user-prof-meta-line">
+              <span>{reg.tenureStr}</span>
+              <span>·</span>
+              <span>
+                {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
+              </span>
+              <span>·</span>
+              <span>
+                {profile.friends_count}{" "}
+                {lang === "ru"
+                  ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
+                  : profile.friends_count === 1
+                    ? "friend"
+                    : "friends"}
+              </span>
+            </div>
+
+            {u.current_track && (
+              <button
+                type="button"
+                className="user-prof-now-listening"
+                onClick={() => void playTracks([u.current_track!], 0)}
+              >
+                <span className="room-sync-dot live" />
+                <span>
+                  {lang === "ru" ? "Сейчас слушает:" : "Listening to:"} {u.current_track.title}
+                  {u.current_track.artists?.length ? ` — ${u.current_track.artists[0]}` : ""}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="user-prof-actions">
+            {u.current_room_id && (
+              <button
+                type="button"
+                className="comm-primary-btn"
+                onClick={() => {
+                  if (!isAuth) {
+                    openAuthModal();
+                    return;
+                  }
+                  void api
+                    .communityRoomJoin({ roomId: u.current_room_id! })
+                    .then((r) => {
+                      setActiveRoom(r.room);
+                      navigateTo("room");
+                    })
+                    .catch((e) => showToast(String(e), true));
+                }}
+              >
+                {lang === "ru" ? "В комнату" : "Join room"}
+              </button>
+            )}
+
+            {profile.friendship_status !== "self" &&
+              (profile.friendship_status === "outgoing" ? (
+                <span className="user-prof-friend-badge">
+                  {lang === "ru" ? "Заявка отправлена" : "Request sent"}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className={
+                    profile.friendship_status === "friends" ? "comm-ghost-btn" : "comm-primary-btn"
+                  }
+                  disabled={busyFriend}
+                  onClick={() => void handleFriendAction()}
+                >
+                  {profile.friendship_status === "friends"
+                    ? lang === "ru"
+                      ? "В друзьях (удалить)"
+                      : "Friends (remove)"
+                    : profile.friendship_status === "incoming"
+                      ? lang === "ru"
+                        ? "Принять в друзья"
+                        : "Accept request"
+                      : lang === "ru"
+                        ? "Добавить в друзья"
+                        : "Add friend"}
+                </button>
+              ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Сводная статистика */}
+      <section className="user-prof-summary-grid">
+        <div className="user-prof-stat-tile">
+          <div className="user-prof-stat-label">
+            {lang === "ru" ? "За всё время" : "All time"}
+          </div>
+          <div className="user-prof-stat-val">
+            {formatDurationBadge(profile.all_time_played_ms, lang)}
+          </div>
+          <div className="user-prof-stat-sub">
+            {formatPlays(profile.all_time_plays, lang)}
+            {profile.all_time_rank ? ` · #${profile.all_time_rank}` : ""}
+          </div>
+        </div>
+
+        <div className="user-prof-stat-tile">
+          <div className="user-prof-stat-label">
+            {lang === "ru" ? "За месяц" : "Last 30 days"}
+          </div>
+          <div className="user-prof-stat-val">
+            {formatDurationBadge(profile.monthly_played_ms, lang)}
+          </div>
+          <div className="user-prof-stat-sub">
+            {formatPlays(profile.monthly_plays, lang)}
+            {profile.monthly_rank ? ` · #${profile.monthly_rank}` : ""}
+          </div>
+        </div>
+
+        <div className="user-prof-stat-tile">
+          <div className="user-prof-stat-label">
+            {lang === "ru" ? "За выбранный период" : "Selected period"}
+          </div>
+          <div className="user-prof-stat-val">
+            {formatDurationBadge(profile.stats.total_listened_ms, lang)}
+          </div>
+          <div className="user-prof-stat-sub">
+            {profile.stats.top_tracks.length}{" "}
+            {lang === "ru" ? "топ-треков" : "top tracks"}
+          </div>
+        </div>
+      </section>
+
+      {/* Переключатель периода статистики */}
+      <div className="user-prof-period-row">
+        <button
+          type="button"
+          className={`user-prof-period-btn${period === "week" ? " active" : ""}`}
+          onClick={() => setPeriod("week")}
+        >
+          {lang === "ru" ? "За неделю" : "Week"}
+        </button>
+        <button
+          type="button"
+          className={`user-prof-period-btn${period === "month" ? " active" : ""}`}
+          onClick={() => setPeriod("month")}
+        >
+          {lang === "ru" ? "За месяц" : "Month"}
+        </button>
+        <button
+          type="button"
+          className={`user-prof-period-btn${period === "all" ? " active" : ""}`}
+          onClick={() => setPeriod("all")}
+        >
+          {lang === "ru" ? "За всё время" : "All time"}
+        </button>
+      </div>
+
+      {/* Двухколоночная сетка: Топ треков + Топ исполнителей */}
+      <div className="user-prof-cols">
+        <section className="user-prof-section">
+          <h2 className="user-prof-sec-title">
+            {lang === "ru" ? "Топ треков" : "Top tracks"}
+          </h2>
+          {profile.stats.top_tracks.length === 0 ? (
+            <div className="user-prof-empty">
+              {lang === "ru" ? "Пока нет прослушиваний за период" : "No tracks for this period"}
+            </div>
+          ) : (
+            <div className="user-prof-list">
+              {profile.stats.top_tracks.slice(0, 10).map((item, idx) => (
+                <button
+                  key={trackKey(item.track)}
+                  type="button"
+                  className="user-prof-track-row"
+                  onClick={() =>
+                    void playTracks(
+                      profile.stats.top_tracks.map((t) => t.track),
+                      idx,
+                    )
+                  }
+                >
+                  <span className="comm-listener-rank">{idx + 1}</span>
+                  <Artwork url={item.track.artwork_url} alt={item.track.title} size={40} className="room-sugg-art" />
+                  <div className="comm-listener-info">
+                    <div className="comm-listener-name">{item.track.title}</div>
+                    <div className="comm-listener-sub">
+                      {artistLabel(item.track.artists)} · {formatPlays(item.play_count, lang)}
+                    </div>
+                  </div>
+                  <span className="comm-listener-hours">
+                    {formatDurationBadge(item.total_played_ms, lang)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="user-prof-section">
+          <h2 className="user-prof-sec-title">
+            {lang === "ru" ? "Топ исполнителей" : "Top artists"}
+          </h2>
+          {profile.stats.top_artists.length === 0 ? (
+            <div className="user-prof-empty">
+              {lang === "ru" ? "Пока нет данных об исполнителях" : "No artists for this period"}
+            </div>
+          ) : (
+            <div className="user-prof-list">
+              {profile.stats.top_artists.slice(0, 10).map((art, idx) => {
+                const artImg = resolveArtworkUrl(art.artwork_url);
+                return (
+                  <button
+                    key={art.artist_norm}
+                    type="button"
+                    className="user-prof-track-row"
+                    onClick={() => navigateTo("artist", { artist: art.display_name })}
+                  >
+                    <span className="comm-listener-rank">{idx + 1}</span>
+                    <div className="comm-avatar-wrap" style={{ width: 40, height: 40 }}>
+                      {artImg ? (
+                        <img src={artImg} alt={art.display_name} className="comm-avatar-img" />
+                      ) : (
+                        <span className="comm-avatar-fallback" style={{ fontSize: 15 }}>
+                          {art.display_name.slice(0, 1).toUpperCase() || "?"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="comm-listener-info">
+                      <div className="comm-listener-name">{art.display_name}</div>
+                      <div className="comm-listener-sub">
+                        {formatPlays(art.play_count, lang)}
+                      </div>
+                    </div>
+                    <span className="comm-listener-hours">
+                      {formatDurationBadge(art.total_played_ms, lang)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Недавно прослушанные */}
+      {profile.stats.recent_tracks.length > 0 && (
+        <section className="user-prof-section">
+          <h2 className="user-prof-sec-title">
+            {lang === "ru" ? "Недавно слушал" : "Recently played"}
+          </h2>
+          <div className="user-prof-recent-grid">
+            {profile.stats.recent_tracks.slice(0, 12).map((item, idx) => (
+              <button
+                key={`${trackKey(item.track)}-${item.played_at_ms}-${idx}`}
+                type="button"
+                className="user-prof-track-row"
+                onClick={() => void playTracks([item.track], 0)}
+              >
+                <Artwork url={item.track.artwork_url} alt={item.track.title} size={40} className="room-sugg-art" />
+                <div className="comm-listener-info">
+                  <div className="comm-listener-name">{item.track.title}</div>
+                  <div className="comm-listener-sub">{artistLabel(item.track.artists)}</div>
+                </div>
+                <span className="user-prof-recent-time">
+                  {formatRelativeListenTime(item.played_at_ms, lang)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

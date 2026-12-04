@@ -859,6 +859,350 @@ pub struct UserStatsResponse {
     pub recent_tracks: Vec<StatRecentItem>,
 }
 
+// ---------------------------------------------------------------------------
+// Community: Friends, Rooms, Chat, Track Suggestions, Listeners Leaderboard
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct CommunityUser {
+    pub id: String,
+    pub username: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_track: Option<TrackRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_room_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct FriendItem {
+    pub user: CommunityUser,
+    pub since_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct FriendRequestItem {
+    pub user: CommunityUser,
+    /// "incoming" | "outgoing"
+    pub direction: String,
+    pub created_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ListenerEntry {
+    pub rank: usize,
+    pub user: CommunityUser,
+    pub play_count: u64,
+    pub total_played_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ListenersLeaderboard {
+    #[serde(default)]
+    pub all_time: Vec<ListenerEntry>,
+    #[serde(default)]
+    pub monthly: Vec<ListenerEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_all_time: Option<ListenerEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_monthly: Option<ListenerEntry>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CommunityUserProfileResponse {
+    pub user: CommunityUser,
+    pub created_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner_url: Option<String>,
+    /// "self" | "friends" | "incoming" | "outgoing" | "none"
+    pub friendship_status: String,
+    pub friends_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_time_rank: Option<usize>,
+    pub all_time_plays: u64,
+    pub all_time_played_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monthly_rank: Option<usize>,
+    pub monthly_plays: u64,
+    pub monthly_played_ms: u64,
+    pub stats: UserStatsResponse,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomUserActionRequest {
+    pub user_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomMemberInfo {
+    pub user: CommunityUser,
+    /// "host" | "guest"
+    pub role: String,
+    pub joined_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct RoomPlaybackState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<TrackRef>,
+    #[serde(default)]
+    pub is_playing: bool,
+    #[serde(default)]
+    pub anchor_pos_ms: u64,
+    #[serde(default)]
+    pub anchor_server_ts_ms: i64,
+    #[serde(default)]
+    pub seq: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<TrackRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_index: Option<usize>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomTrackSuggestion {
+    pub id: String,
+    pub room_id: String,
+    pub track: TrackRef,
+    pub suggested_by: CommunityUser,
+    /// "pending" | "approved" | "rejected"
+    pub status: String,
+    pub created_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomChatMessage {
+    pub id: String,
+    pub room_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<CommunityUser>,
+    /// "text" | "system" | "suggestion"
+    pub kind: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<RoomTrackSuggestion>,
+    pub created_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomSummary {
+    pub id: String,
+    pub code: String,
+    pub title: String,
+    pub owner: CommunityUser,
+    pub is_private: bool,
+    pub max_members: u32,
+    pub member_count: u32,
+    #[serde(default)]
+    pub members_preview: Vec<CommunityUser>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_track: Option<TrackRef>,
+    pub created_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomDetail {
+    pub summary: RoomSummary,
+    #[serde(default)]
+    pub members: Vec<RoomMemberInfo>,
+    pub playback: RoomPlaybackState,
+    #[serde(default)]
+    pub messages: Vec<RoomChatMessage>,
+    #[serde(default)]
+    pub suggestions: Vec<RoomTrackSuggestion>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct CommunityOverviewResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub me: Option<CommunityUser>,
+    #[serde(default)]
+    pub friends: Vec<FriendItem>,
+    #[serde(default)]
+    pub incoming_requests: Vec<FriendRequestItem>,
+    #[serde(default)]
+    pub outgoing_requests: Vec<FriendRequestItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_room: Option<RoomDetail>,
+    #[serde(default)]
+    pub public_rooms: Vec<RoomSummary>,
+    #[serde(default)]
+    pub listeners: ListenersLeaderboard,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CommunityUsersSearchResponse {
+    #[serde(default)]
+    pub users: Vec<CommunityUser>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SendFriendRequestBody {
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct FriendTargetBody {
+    pub user_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CreateRoomRequest {
+    pub title: String,
+    #[serde(default = "default_room_max_members")]
+    pub max_members: u32,
+    #[serde(default)]
+    pub is_private: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_track: Option<TrackRef>,
+    #[serde(default)]
+    pub initial_is_playing: bool,
+    #[serde(default)]
+    pub initial_pos_ms: u64,
+}
+
+fn default_room_max_members() -> u32 {
+    2
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct JoinRoomRequest {
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub room_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomResponse {
+    pub room: RoomDetail,
+    pub server_ts_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomChatSendRequest {
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomSuggestTrackRequest {
+    pub track: TrackRef,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomDecideSuggestionRequest {
+    pub approve: bool,
+    #[serde(default)]
+    pub play_immediately: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomHostSyncRequest {
+    #[serde(default)]
+    pub track: Option<TrackRef>,
+    pub is_playing: bool,
+    pub position_ms: u64,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<TrackRef>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_index: Option<usize>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CommunityPresenceHeartbeatRequest {
+    #[serde(default)]
+    pub current_track: Option<TrackRef>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RoomWsClientMsg {
+    Ping {
+        client_ts_ms: i64,
+    },
+    HostSync {
+        #[serde(default)]
+        track: Option<TrackRef>,
+        is_playing: bool,
+        position_ms: u64,
+        #[serde(default)]
+        reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        queue: Option<Vec<TrackRef>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        queue_index: Option<usize>,
+    },
+    ChatSend {
+        text: String,
+    },
+    SuggestTrack {
+        track: TrackRef,
+    },
+    DecideSuggestion {
+        suggestion_id: String,
+        approve: bool,
+        #[serde(default)]
+        play_immediately: bool,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RoomWsServerMsg {
+    Pong {
+        client_ts_ms: i64,
+        server_ts_ms: i64,
+    },
+    RoomSnapshot {
+        room: RoomDetail,
+        server_ts_ms: i64,
+    },
+    PlaybackUpdated {
+        playback: RoomPlaybackState,
+        server_ts_ms: i64,
+        reason: String,
+    },
+    MembersUpdated {
+        members: Vec<RoomMemberInfo>,
+        member_count: u32,
+    },
+    ChatMessage {
+        message: RoomChatMessage,
+    },
+    SuggestionsUpdated {
+        suggestions: Vec<RoomTrackSuggestion>,
+    },
+    PlayApprovedTrack {
+        track: TrackRef,
+        play_immediately: bool,
+    },
+    RoomClosed {
+        room_id: String,
+        reason: String,
+    },
+    Kicked {
+        room_id: String,
+        reason: String,
+    },
+    Error {
+        detail: String,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

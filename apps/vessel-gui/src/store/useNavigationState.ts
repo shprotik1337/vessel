@@ -7,6 +7,7 @@ export function useNavigationState() {
   const [artist, setArtist] = useState<string | null>(null);
   const [artistProvider, setArtistProvider] = useState<string | null>(null);
   const [artistId, setArtistId] = useState<string | null>(null);
+  const [targetUserId, setTargetUserId] = useState<string | null>(null);
   const [history, setHistory] = useState<NavEntry[]>([]);
   const [forwardHistory, setForwardHistory] = useState<NavEntry[]>([]);
   const canGoBack = history.length > 0;
@@ -42,6 +43,7 @@ export function useNavigationState() {
         artist?: string;
         provider?: string;
         artistId?: string;
+        userId?: string;
       },
     ) => {
       if (target === "settings") {
@@ -50,7 +52,7 @@ export function useNavigationState() {
       }
       setHistory((h) => [
         ...h,
-        { view, playlistId, artist, artistProvider, artistId },
+        { view, playlistId, artist, artistProvider, artistId, targetUserId },
       ]);
       setForwardHistory([]);
       if (target === "playlist" && params?.playlistId) {
@@ -61,9 +63,12 @@ export function useNavigationState() {
         setArtistProvider(params?.provider ?? null);
         setArtistId(params?.artistId ?? null);
       }
+      if (target === "user-profile") {
+        setTargetUserId(params?.userId ?? null);
+      }
       setView(target);
     },
-    [view, playlistId, artist, artistProvider, artistId],
+    [view, playlistId, artist, artistProvider, artistId, targetUserId],
   );
 
   const goBack = useCallback(() => {
@@ -75,16 +80,17 @@ export function useNavigationState() {
       }
       setForwardHistory((f) => [
         ...f,
-        { view, playlistId, artist, artistProvider, artistId },
+        { view, playlistId, artist, artistProvider, artistId, targetUserId },
       ]);
       setView(prev.view);
       setPlaylistId(prev.playlistId);
       setArtist(prev.artist);
       setArtistProvider(prev.artistProvider);
       setArtistId(prev.artistId);
+      setTargetUserId(prev.targetUserId);
       return h.slice(0, -1);
     });
-  }, [view, playlistId, artist, artistProvider, artistId]);
+  }, [view, playlistId, artist, artistProvider, artistId, targetUserId]);
 
   const goForward = useCallback(() => {
     setForwardHistory((f) => {
@@ -92,16 +98,17 @@ export function useNavigationState() {
       if (!next) return f;
       setHistory((h) => [
         ...h,
-        { view, playlistId, artist, artistProvider, artistId },
+        { view, playlistId, artist, artistProvider, artistId, targetUserId },
       ]);
       setView(next.view);
       setPlaylistId(next.playlistId);
       setArtist(next.artist);
       setArtistProvider(next.artistProvider);
       setArtistId(next.artistId);
+      setTargetUserId(next.targetUserId);
       return f.slice(0, -1);
     });
-  }, [view, playlistId, artist, artistProvider, artistId]);
+  }, [view, playlistId, artist, artistProvider, artistId, targetUserId]);
 
   return {
     view,
@@ -114,6 +121,8 @@ export function useNavigationState() {
     setArtistProvider,
     artistId,
     setArtistId,
+    targetUserId,
+    setTargetUserId,
     history,
     canGoBack,
     canGoForward,

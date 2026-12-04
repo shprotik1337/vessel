@@ -18,6 +18,7 @@ use vessel_core::{
 };
 
 mod commands;
+mod community;
 mod discord_rpc;
 mod webview_cookies;
 
@@ -789,6 +790,7 @@ pub fn run() -> anyhow::Result<()> {
 
     let core = load_core(&paths).expect("Р Р…Р Вµ РЎС“Р Т‘Р В°Р В»Р С•РЎРѓРЎРЉ Р В·Р В°Р С–РЎР‚РЎС“Р В·Р С‘РЎвЂљРЎРЉ РЎРЏР Т‘РЎР‚Р С•");
     let core = Arc::new(Mutex::new(core));
+    let community_mgr = Arc::new(community::CommunityManager::new());
     let core_for_img = Arc::clone(&core);
 
     tauri::Builder::default()
@@ -955,6 +957,7 @@ pub fn run() -> anyhow::Result<()> {
             });
         })
         .manage(core)
+        .manage(community_mgr)
         .invoke_handler(tauri::generate_handler![
             get_state,
             get_artwork_data,
@@ -1143,6 +1146,22 @@ pub fn run() -> anyhow::Result<()> {
             commands::save_customization,
             commands::get_artist_extras,
             commands::fetch_server_lyrics,
+            commands::community_overview,
+            commands::community_friends_search,
+            commands::community_friends_request,
+            commands::community_friends_accept,
+            commands::community_friends_remove,
+            commands::community_room_current,
+            commands::community_room_create,
+            commands::community_room_join,
+            commands::community_room_leave,
+            commands::community_room_close,
+            commands::community_room_chat,
+            commands::community_room_suggest,
+            commands::community_room_decide_suggestion,
+            commands::community_room_kick,
+            commands::community_room_transfer,
+            commands::community_user_profile,
         ])
         .on_window_event(|window, event| {
             vessel_core::dlog!("[window_event] {:?} on {:?}", event, window.label());
@@ -1156,6 +1175,8 @@ pub fn run() -> anyhow::Result<()> {
             let app_handle = app.handle().clone();
             let core_state = app.state::<Arc<Mutex<GuiCore>>>().inner();
             let core = Arc::clone(core_state);
+            let community_state = app.state::<Arc<community::CommunityManager>>().inner();
+            let community_mgr_bg = Arc::clone(community_state);
             std::thread::spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
@@ -1395,6 +1416,13 @@ pub fn run() -> anyhow::Result<()> {
                         ticker.tick().await;
                         let _ = flush_telemetry_once(&core_telemetry).await;
                     }
+                });
+
+                let core_comm = Arc::clone(&core);
+                let mgr_comm = Arc::clone(&community_mgr_bg);
+                let app_comm = app_handle.clone();
+                tokio::spawn(async move {
+                    community::run_community_background_loop(core_comm, mgr_comm, app_comm).await;
                 });
 
                 driver_loop(core, app_handle);

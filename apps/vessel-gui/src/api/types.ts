@@ -441,3 +441,135 @@ export interface UserStatsResponse {
   top_artists: StatArtistItem[];
   recent_tracks: StatRecentItem[];
 }
+
+export interface CommunityUser {
+  id: string;
+  username: string;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  status?: string | null;
+  online: boolean;
+  current_track?: TrackRef | null;
+  current_room_id?: string | null;
+}
+
+export interface FriendItem {
+  user: CommunityUser;
+  since_ms: number;
+}
+
+export interface FriendRequestItem {
+  user: CommunityUser;
+  direction: "incoming" | "outgoing" | string;
+  created_at_ms: number;
+}
+
+export interface ListenerEntry {
+  rank: number;
+  user: CommunityUser;
+  play_count: number;
+  total_played_ms: number;
+}
+
+export interface ListenersLeaderboard {
+  all_time: ListenerEntry[];
+  monthly: ListenerEntry[];
+  my_all_time?: ListenerEntry | null;
+  my_monthly?: ListenerEntry | null;
+}
+
+export interface CommunityUserProfileResponse {
+  user: CommunityUser;
+  created_at_ms: number;
+  bio?: string | null;
+  banner_url?: string | null;
+  friendship_status: "self" | "friends" | "incoming" | "outgoing" | "none" | string;
+  friends_count: number;
+  all_time_rank?: number | null;
+  all_time_plays: number;
+  all_time_played_ms: number;
+  monthly_rank?: number | null;
+  monthly_plays: number;
+  monthly_played_ms: number;
+  stats: UserStatsResponse;
+}
+
+export interface RoomMemberInfo {
+  user: CommunityUser;
+  role: "host" | "guest" | string;
+  joined_at_ms: number;
+}
+
+export interface RoomPlaybackState {
+  track?: TrackRef | null;
+  is_playing: boolean;
+  anchor_pos_ms: number;
+  anchor_server_ts_ms: number;
+  seq: number;
+  queue?: TrackRef[];
+  queue_index?: number | null;
+}
+
+export interface RoomTrackSuggestion {
+  id: string;
+  room_id: string;
+  track: TrackRef;
+  suggested_by: CommunityUser;
+  status: "pending" | "approved" | "rejected" | string;
+  created_at_ms: number;
+}
+
+export interface RoomChatMessage {
+  id: string;
+  room_id: string;
+  user?: CommunityUser | null;
+  kind: "text" | "system" | "suggestion" | string;
+  text: string;
+  suggestion?: RoomTrackSuggestion | null;
+  created_at_ms: number;
+}
+
+export interface RoomSummary {
+  id: string;
+  code: string;
+  title: string;
+  owner: CommunityUser;
+  is_private: boolean;
+  max_members: number;
+  member_count: number;
+  members_preview: CommunityUser[];
+  current_track?: TrackRef | null;
+  created_at_ms: number;
+}
+
+export interface RoomDetail {
+  summary: RoomSummary;
+  members: RoomMemberInfo[];
+  playback: RoomPlaybackState;
+  messages: RoomChatMessage[];
+  suggestions: RoomTrackSuggestion[];
+}
+
+export interface CommunityOverviewResponse {
+  me?: CommunityUser | null;
+  friends: FriendItem[];
+  incoming_requests: FriendRequestItem[];
+  outgoing_requests: FriendRequestItem[];
+  my_room?: RoomDetail | null;
+  public_rooms: RoomSummary[];
+  listeners: ListenersLeaderboard;
+}
+
+export interface CommunityUsersSearchResponse {
+  users: CommunityUser[];
+}
+
+export interface RoomResponse {
+  room: RoomDetail;
+  server_ts_ms: number;
+}
+
+export interface RoomCurrentState {
+  room: RoomDetail | null;
+  clock_offset_ms: number;
+}

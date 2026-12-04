@@ -637,8 +637,13 @@ impl App {
     }
 
     pub fn gui_seek_to(&mut self, position_ms: u64) {
-        self.player.position_ms = position_ms.min(self.player.duration_ms);
-        self.effects.push(AppEffect::Seek(self.player.position_ms));
+        let clamped = if self.player.duration_ms > 0 {
+            position_ms.min(self.player.duration_ms)
+        } else {
+            position_ms
+        };
+        self.player.position_ms = clamped;
+        self.effects.push(AppEffect::Seek(clamped));
     }
 
     pub fn gui_play_next(&mut self, track: TrackRef) {

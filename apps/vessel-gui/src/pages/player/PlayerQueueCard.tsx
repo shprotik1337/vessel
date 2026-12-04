@@ -12,6 +12,7 @@ interface PlayerQueueCardProps {
   dropOverIndex: number | null;
   trackRowActiveStyle?: string;
   lang: string;
+  readOnly?: boolean;
   onClearQueue: () => void;
   onPlayTrack: (index: number) => void;
   onTogglePlayCurrent: () => void;
@@ -29,6 +30,7 @@ export function PlayerQueueCard({
   dropOverIndex,
   trackRowActiveStyle,
   lang,
+  readOnly = false,
   onClearQueue,
   onPlayTrack,
   onTogglePlayCurrent,
@@ -56,17 +58,17 @@ export function PlayerQueueCard({
           <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text, #fff)" }}>
             {lang === "ru" ? "Очередь воспроизведения" : "Playback Queue"}
           </div>
-          <div style={{ fontSize: 12.5, color: "var(--text3, rgba(255,255,255,0.45))", marginTop: 2 }}>
-            {queue.length > 0 ? `${currentIndex + 1 > 0 ? currentIndex + 1 : 1} из ${queue.length}` : (lang === "ru" ? "Пусто" : "Empty")}
+          <div style={{ fontSize: 12.5, color: "var(--text3)", marginTop: 2 }}>
+            {queue.length > 0 ? `${currentIndex + 1 > 0 ? currentIndex + 1 : 1} ${lang === "ru" ? "из" : "of"} ${queue.length}` : (lang === "ru" ? "Пусто" : "Empty")}
           </div>
         </div>
-        {queue.length > 0 && (
+        {queue.length > 0 && !readOnly && (
           <button
             onClick={onClearQueue}
             style={{
               background: "none",
               border: "none",
-              color: "var(--text3, rgba(255,255,255,0.5))",
+              color: "var(--text3)",
               cursor: "pointer",
               padding: 6,
               borderRadius: 6,
@@ -76,8 +78,8 @@ export function PlayerQueueCard({
               fontSize: 13,
               transition: "color 0.12s ease",
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text, #fff)")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text3, rgba(255,255,255,0.5))")}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text)")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text3)")}
             title={lang === "ru" ? "Очистить очередь" : "Clear queue"}
           >
             {TRASH_SVG}
@@ -88,8 +90,8 @@ export function PlayerQueueCard({
       {/* Queue List */}
       <div
         style={{ display: "flex", flexDirection: "column", gap: 2 }}
-        onPointerMove={onPointerMoveContainer}
-        onPointerUp={onPointerUpContainer}
+        onPointerMove={readOnly ? undefined : onPointerMoveContainer}
+        onPointerUp={readOnly ? undefined : onPointerUpContainer}
       >
         {queue.length === 0 ? (
           <div style={{ textAlign: "center", color: "var(--text3)", padding: "30px 0", fontSize: 14 }}>
@@ -98,16 +100,16 @@ export function PlayerQueueCard({
         ) : (
           queue.map((qTrack, idx) => {
             const isCur = idx === currentIndex;
-            const isDragging = dragIndex === idx;
-            const isOver = dropOverIndex === idx && !isDragging;
+            const isDragging = !readOnly && dragIndex === idx;
+            const isOver = !readOnly && dropOverIndex === idx && !isDragging;
             const validArtists = filterValidArtists(qTrack.artists);
             return (
               <div
                 key={`${qTrack.id}-${idx}`}
                 data-player-queue-idx={idx}
                 className="player-qrow"
-                onPointerDown={(e) => onPointerDownRow(e, idx)}
-                onContextMenu={(e) => onContextMenuRow(e, qTrack, idx)}
+                onPointerDown={readOnly ? undefined : (e) => onPointerDownRow(e, idx)}
+                onContextMenu={readOnly ? undefined : (e) => onContextMenuRow(e, qTrack, idx)}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -115,10 +117,10 @@ export function PlayerQueueCard({
                   height: 56,
                   padding: "0 12px",
                   borderRadius: 8,
-                  cursor: dragIndex !== null ? "grabbing" : "grab",
+                  cursor: readOnly ? "default" : dragIndex !== null ? "grabbing" : "grab",
                   userSelect: "none",
                   opacity: isDragging ? 0.35 : 1,
-                  background: isCur ? "rgba(255, 255, 255, 0.14)" : "transparent",
+                  background: isCur ? "color-mix(in srgb, var(--text) 12%, transparent)" : "transparent",
                   border: "1px solid transparent",
                   boxShadow: isOver ? "inset 0 2px 0 0 var(--accent, #6366f1)" : "none",
                   marginBottom: 6,
@@ -126,7 +128,7 @@ export function PlayerQueueCard({
                 }}
                 onMouseEnter={(e) => {
                   if (!isCur && dragIndex === null) {
-                    e.currentTarget.style.background = "rgba(255, 255, 255, 0.06)";
+                    e.currentTarget.style.background = "color-mix(in srgb, var(--text) 6%, transparent)";
                   }
                 }}
                 onMouseLeave={(e) => {
@@ -140,8 +142,8 @@ export function PlayerQueueCard({
                     width: 24,
                     fontSize: 12.5,
                     color: isCur
-                      ? (trackRowActiveStyle === "accent" ? "var(--accent, #6366f1)" : "#ffffff")
-                      : "var(--text3, rgba(255,255,255,0.4))",
+                      ? (trackRowActiveStyle === "accent" ? "var(--accent, #6366f1)" : "var(--text)")
+                      : "var(--text3)",
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
@@ -156,7 +158,7 @@ export function PlayerQueueCard({
                     alt={qTrack.title}
                     size={48}
                     seed={qTrack.id.length}
-                    onPlayClick={() => {
+                    onPlayClick={readOnly ? undefined : () => {
                       if (isCur) {
                         onTogglePlayCurrent();
                       } else {
@@ -172,8 +174,8 @@ export function PlayerQueueCard({
                       fontSize: 15,
                       fontWeight: 600,
                       color: isCur
-                        ? (trackRowActiveStyle === "accent" ? "var(--accent, #3b82f6)" : "#ffffff")
-                        : "#ffffff",
+                        ? (trackRowActiveStyle === "accent" ? "var(--accent, #3b82f6)" : "var(--text)")
+                        : "var(--text)",
                       whiteSpace: "nowrap",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -184,7 +186,7 @@ export function PlayerQueueCard({
                   <div
                     style={{
                       fontSize: 13,
-                      color: "rgba(255, 255, 255, 0.7)",
+                      color: "var(--text2)",
                       whiteSpace: "nowrap",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -196,7 +198,7 @@ export function PlayerQueueCard({
                 <span
                   style={{
                     fontSize: 12,
-                    color: "rgba(255, 255, 255, 0.6)",
+                    color: "var(--text3)",
                     fontVariantNumeric: "tabular-nums",
                     width: 42,
                     textAlign: "right",

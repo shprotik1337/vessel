@@ -4,3 +4,4 @@ export * from "./catalog";
 export * from "./providers";
 export * from "./users";
 export * from "./system";
+export * from "./community";
