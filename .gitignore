@@ -50,6 +50,8 @@ apps/vessel-gui/src-tauri/resources/vpn/amnezia-box.exe
 # Deploy scripts with secrets
 deploy.py
 deploy*.py
+deploy/
+release_notes*.md
 
 # Server standalone repo
 apps/vessel-server/
