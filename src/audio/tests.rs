@@ -528,13 +528,25 @@ fn test_rapid_seeks_scenario() {
     );
 }
 
+fn try_test_audio_engine() -> Option<super::AudioEngine> {
+    match super::AudioEngine::new(None, 80) {
+        Ok(engine) => Some(engine),
+        Err(err) if err.to_string().contains("аудиовыход") => {
+            eprintln!("skipping audio device test on headless host: {err}");
+            None
+        }
+        Err(err) => panic!("unexpected AudioEngine::new error: {err}"),
+    }
+}
+
 #[test]
 fn test_stop_does_not_cancel_buffering_until_eof() {
+    let Some(engine) = try_test_audio_engine() else {
+        return;
+    };
     let total_bytes = 4 * HTTP_CHUNK_BYTES;
     let dummy_data: Vec<u8> = (0..total_bytes).map(|i| (i % 251) as u8).collect();
     let server = MockHttpServer::new(dummy_data);
-
-    let engine = super::AudioEngine::new(None, 80).unwrap();
     let source = crate::model::PlaybackSource {
         url: url::Url::parse(&server.url()).unwrap(),
         headers: BTreeMap::new(),
@@ -725,11 +737,12 @@ fn test_full_offline_playback_after_eof() {
 
 #[test]
 fn test_repeat_play_reuses_existing_session() {
+    let Some(engine) = try_test_audio_engine() else {
+        return;
+    };
     let total_bytes = 4 * HTTP_CHUNK_BYTES;
     let dummy_data: Vec<u8> = (0..total_bytes).map(|i| (i % 251) as u8).collect();
     let server = MockHttpServer::new(dummy_data);
-
-    let engine = super::AudioEngine::new(None, 80).unwrap();
     let source = crate::model::PlaybackSource {
         url: url::Url::parse(&server.url()).unwrap(),
         headers: BTreeMap::new(),
@@ -759,11 +772,12 @@ fn test_repeat_play_reuses_existing_session() {
 
 #[test]
 fn test_stop_keeps_preloader_alive() {
+    let Some(engine) = try_test_audio_engine() else {
+        return;
+    };
     let total_bytes = 4 * HTTP_CHUNK_BYTES;
     let dummy_data: Vec<u8> = (0..total_bytes).map(|i| (i % 251) as u8).collect();
     let server = MockHttpServer::new(dummy_data);
-
-    let engine = super::AudioEngine::new(None, 80).unwrap();
     let source = crate::model::PlaybackSource {
         url: url::Url::parse(&server.url()).unwrap(),
         headers: BTreeMap::new(),
@@ -792,14 +806,15 @@ fn test_stop_keeps_preloader_alive() {
 
 #[test]
 fn test_track_switch_cancels_previous_session() {
+    let Some(engine) = try_test_audio_engine() else {
+        return;
+    };
     let total_bytes = 8 * HTTP_CHUNK_BYTES;
     let dummy_a: Vec<u8> = (0..total_bytes).map(|i| (i % 251) as u8).collect();
     let dummy_b: Vec<u8> = (0..total_bytes).map(|i| ((i + 7) % 251) as u8).collect();
 
     let server_a = MockHttpServer::new(dummy_a);
     let server_b = MockHttpServer::new(dummy_b);
-
-    let engine = super::AudioEngine::new(None, 80).unwrap();
 
     let source_a = crate::model::PlaybackSource {
         url: url::Url::parse(&server_a.url()).unwrap(),
