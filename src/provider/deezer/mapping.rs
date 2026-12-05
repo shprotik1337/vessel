@@ -138,6 +138,8 @@ pub struct ApiCollectionEntry {
     pub artist: Option<ApiArtist>,
     pub cover_xl: Option<String>,
     pub cover_big: Option<String>,
+    pub picture_xl: Option<String>,
+    pub picture_big: Option<String>,
 }
 
 impl ApiCollectionEntry {
@@ -157,6 +159,8 @@ impl ApiCollectionEntry {
         let artwork_url = self
             .cover_xl
             .or(self.cover_big)
+            .or(self.picture_xl)
+            .or(self.picture_big)
             .and_then(|value| Url::parse(&value).ok());
         let subtitle = self
             .artist

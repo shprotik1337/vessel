@@ -5,16 +5,17 @@ import { isLightColor } from "../customization/colorUtils";
 
 export const LIBRARY_AMBIENT_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
   `<svg width="1000" height="1000" viewBox="0 0 1000 1000" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect width="1000" height="1000" fill="#090c1b"/>
-    <circle cx="260" cy="220" r="360" fill="#2546a8" fill-opacity="0.45"/>
-    <circle cx="760" cy="280" r="380" fill="#4f46e5" fill-opacity="0.4"/>
-    <circle cx="500" cy="620" r="340" fill="#1e1b4b" fill-opacity="0.55"/>
+    <rect width="1000" height="1000" fill="#0b1536"/>
+    <circle cx="240" cy="220" r="380" fill="#2563eb" fill-opacity="0.72"/>
+    <circle cx="720" cy="240" r="390" fill="#4f46e5" fill-opacity="0.62"/>
+    <circle cx="480" cy="540" r="360" fill="#1d4ed8" fill-opacity="0.58"/>
   </svg>`
 )}`;
 
 interface PageAmbientBackdropProps {
   url?: string | null;
   fallbackClass?: string;
+  fallbackColors?: [string, string] | null;
   className?: string;
   disableInLight?: boolean;
 }
@@ -23,6 +24,7 @@ interface Layer {
   id: number;
   src: string | null;
   isTheme?: boolean;
+  palette?: [string, string] | null;
 }
 
 const FADE_MS = 380;
@@ -31,6 +33,8 @@ let nextLayerId = 1;
 export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
   url,
   fallbackClass,
+  fallbackColors = null,
+  className,
   disableInLight = false,
 }: PageAmbientBackdropProps) {
   const { config } = useCustomization();
@@ -45,11 +49,14 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
   const effectiveSrc = isTheme
     ? null
     : (url || (!isLightTheme && fallbackClass === "page-ambient-glow-fav" ? LIBRARY_AMBIENT_SVG : null));
+  const paletteKey = !isTheme && !effectiveSrc && fallbackColors
+    ? `${fallbackColors[0]}|${fallbackColors[1]}`
+    : "";
 
   const [layers, setLayers] = useState<Layer[]>(() =>
     isOff
       ? []
-      : [{ id: nextLayerId++, src: effectiveSrc, isTheme }]
+      : [{ id: nextLayerId++, src: effectiveSrc, isTheme, palette: paletteKey ? fallbackColors : null }]
   );
   const [visibleId, setVisibleId] = useState<number | null>(layers[0]?.id ?? null);
   const cleanupTimerRef = useRef<number | null>(null);
@@ -70,7 +77,15 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
     }
 
     const current = layers[layers.length - 1];
-    if (current && current.src === effectiveSrc && current.isTheme === isTheme) {
+    const currentPaletteKey = current?.palette
+      ? `${current.palette[0]}|${current.palette[1]}`
+      : "";
+    if (
+      current &&
+      current.src === effectiveSrc &&
+      current.isTheme === isTheme &&
+      currentPaletteKey === paletteKey
+    ) {
       setVisibleId(current.id);
       return;
     }
@@ -79,6 +94,7 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
       id: nextLayerId++,
       src: effectiveSrc,
       isTheme,
+      palette: paletteKey ? fallbackColors : null,
     };
 
     setLayers((prev) => [...prev.slice(-1), newLayer]);
@@ -93,14 +109,24 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
     return () => {
       if (cleanupTimerRef.current) clearTimeout(cleanupTimerRef.current);
     };
-  }, [effectiveSrc, isOff, isTheme]);
+  }, [effectiveSrc, isOff, isTheme, paletteKey]);
 
   if (!mounted || typeof document === "undefined" || isOff) return null;
   const container = document.getElementById("vessel-glow-root");
   if (!container) return null;
 
+  const isLibraryFallback =
+    !isTheme && !url && !isLightTheme && fallbackClass === "page-ambient-glow-fav";
+  const containerClasses = [
+    "page-ambient-container",
+    isLibraryFallback ? "page-ambient-library" : "",
+    className || "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return createPortal(
-    <div className="page-ambient-container" aria-hidden="true">
+    <div className={containerClasses} aria-hidden="true">
       <div className="page-ambient-mask-area">
         {layers.map((layer) => {
           const isVisible = visibleId === layer.id;
@@ -110,28 +136,46 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
                 key={layer.id}
                 className="page-ambient-layer-theme"
                 style={{
-                  opacity: isVisible ? (isLightTheme ? 0.36 : 0.6) : 0,
+                  opacity: isVisible ? (isLightTheme ? 0.3 : 0.48) : 0,
                   transition: `opacity ${FADE_MS}ms ease-out`,
                 }}
               />
             );
           }
-          if (!layer.src) return null;
-          return (
-            <img
-              key={layer.id}
-              src={layer.src}
-              alt=""
-              draggable={false}
-              decoding="async"
-              className={`page-ambient-layer-img ${isVisible ? "visible" : ""}`}
-              style={{
-                opacity: isVisible ? (isLightTheme ? 0.44 : 0.78) : 0,
-                transition: `opacity ${FADE_MS}ms ease-out`,
-              }}
-            />
-          );
+          if (layer.src) {
+            return (
+              <img
+                key={layer.id}
+                src={layer.src}
+                alt=""
+                draggable={false}
+                decoding="async"
+                className={`page-ambient-layer-img ${isVisible ? "visible" : ""}`}
+                style={{
+                  opacity: isVisible ? (isLightTheme ? 0.34 : 0.6) : 0,
+                  transition: `opacity ${FADE_MS}ms ease-out`,
+                }}
+              />
+            );
+          }
+          if (layer.palette) {
+            const [c1, c2] = layer.palette;
+            return (
+              <div
+                key={layer.id}
+                className="page-ambient-layer-palette"
+                style={{
+                  background: `radial-gradient(ellipse 62% 88% at 64% 24%, rgba(${c1}, ${isLightTheme ? 0.28 : 0.46}) 0%, transparent 72%), radial-gradient(ellipse 54% 76% at 24% 18%, rgba(${c2}, ${isLightTheme ? 0.2 : 0.34}) 0%, transparent 74%)`,
+                  opacity: isVisible ? 1 : 0,
+                  transition: `opacity ${FADE_MS}ms ease-out`,
+                }}
+              />
+            );
+          }
+          return null;
         })}
+        <div className="page-ambient-scrim" />
+        <div className="page-ambient-grain" />
       </div>
     </div>,
     container

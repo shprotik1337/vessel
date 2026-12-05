@@ -173,7 +173,10 @@ export function HomeMixPageView({
         </button>
       </div>
       <div className="page-panel">
-        <PageAmbientBackdrop url={mix.coverUrl || mix.tracks[0]?.artwork_url} />
+        <PageAmbientBackdrop
+          url={mix.coverUrl || mix.tracks[0]?.artwork_url}
+          className="page-ambient-collection"
+        />
         <div className="page-panel-header">
           <div className="hero-ref">
             <div className="hero-ref-cover">

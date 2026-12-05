@@ -73,6 +73,94 @@ pub fn shared_download_client() -> &'static reqwest::Client {
     })
 }
 
+/// HTTP-клиент для проксирования обложек через Vessel Server (ускоренный connect timeout при наличии EU-резерва).
+fn shared_image_proxy_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        let connect_timeout = if crate::config::has_official_server_fallback() {
+            std::time::Duration::from_secs(4)
+        } else {
+            std::time::Duration::from_secs(8)
+        };
+        reqwest::Client::builder()
+            .danger_accept_invalid_certs(true)
+            .connect_timeout(connect_timeout)
+            .timeout(std::time::Duration::from_secs(8))
+            .pool_idle_timeout(std::time::Duration::from_secs(90))
+            .build()
+            .unwrap_or_else(|_| shared_download_client().clone())
+    })
+}
+
+/// Загружает изображение через `/api/v1/image` официального сервера с автоматическим
+/// runtime-failover на резервный PL/EU сервер при сетевом сбое.
+pub async fn fetch_image_via_official_proxy(
+    target_url: &str,
+    server_url: &str,
+    server_token: &str,
+) -> Option<(String, Vec<u8>)> {
+    let primary_base = crate::config::normalize_server_url(server_url);
+    if primary_base.is_empty() {
+        return None;
+    }
+    let encoded_target: String =
+        url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
+    let client = shared_image_proxy_client();
+    let primary_url = format!("{primary_base}/api/v1/image?url={encoded_target}");
+
+    let resp = match client
+        .get(&primary_url)
+        .header("Authorization", format!("Bearer {server_token}"))
+        .send()
+        .await
+    {
+        Ok(resp) => {
+            if !resp.status().is_server_error() {
+                crate::config::mark_official_server_healthy(primary_base);
+            }
+            resp
+        }
+        Err(err) => {
+            if !crate::config::is_official_server_url(primary_base) {
+                return None;
+            }
+            let fallback_base = crate::config::failover_official_server_url(primary_base).await?;
+            if fallback_base.eq_ignore_ascii_case(primary_base) {
+                return None;
+            }
+            crate::dlog!(
+                "[image] proxy failover {} -> {} ({})",
+                primary_base,
+                fallback_base,
+                err
+            );
+            let fallback_url = format!("{fallback_base}/api/v1/image?url={encoded_target}");
+            let resp = client
+                .get(&fallback_url)
+                .header("Authorization", format!("Bearer {server_token}"))
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_server_error() {
+                crate::config::mark_official_server_healthy(fallback_base);
+            }
+            resp
+        }
+    };
+
+    if !resp.status().is_success() {
+        return None;
+    }
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = resp.bytes().await.ok()?.to_vec();
+    Some((content_type, bytes))
+}
+
 /// Скачивает источник воспроизведения в файл: локальный кэш копируется,
 /// HTTP-поток (SoundCloud progressive / Yandex mp3) забирается целиком.
 pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> Result<()> {

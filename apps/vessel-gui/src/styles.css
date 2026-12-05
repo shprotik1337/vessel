@@ -3949,13 +3949,61 @@ button.btn-primary,
   background: transparent !important;
 }
 
-.app-shell.has-wallpaper .sidebar,
-.app-shell.glass-active .sidebar {
+.app-shell.has-wallpaper .sidebar:is(.island-dock, .style-round, .style-floating),
+.app-shell.glass-active .sidebar:is(.island-dock, .style-round, .style-floating) {
   background: var(--sidebar-bg) !important;
   backdrop-filter: blur(var(--glass-blur-val, 16px)) !important;
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 16px)) !important;
   border: none !important;
   border-color: transparent !important;
+}
+
+/* Seamless transparent sidebar (default dock & compact modes) */
+.app-shell .sidebar:not(.island-dock):not(.style-round):not(.style-floating) {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.app-shell .sidebar-slot.auto-hide.revealed > .sidebar:not(.island-dock):not(.style-round):not(.style-floating) {
+  background: color-mix(in srgb, var(--app-bg) 76%, transparent) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  border-radius: 12px !important;
+}
+
+.app-shell .sidebar:not(.island-dock) .nav-item.icon-only {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.15s ease !important;
+}
+
+.app-shell .sidebar:not(.island-dock) .nav-item.icon-only:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent) !important;
+}
+
+.app-shell .sidebar:not(.island-dock) .nav-item.icon-only.active {
+  background: color-mix(in srgb, var(--text) 14%, transparent) !important;
+  color: var(--sidebar-icon-active, var(--text)) !important;
+}
+
+.app-shell .sidebar:not(.island-dock) .nav-item-icon svg {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.28));
+}
+
+[data-theme-mode="light"] .app-shell .sidebar:not(.island-dock) .nav-item-icon svg {
+  filter: none;
+}
+
+.app-shell:not(.no-player) .sidebar.rail-sidebar.style-dock .sidebar-bottom-collapsed {
+  padding-bottom: 2px !important;
+}
+
+.app-shell:not(.no-player) .sidebar.rail-sidebar.style-compact .sidebar-bottom-collapsed {
+  padding-bottom: 10px !important;
 }
 
 .app-shell.has-wallpaper .sidebar .nav-item-icon svg,
@@ -4685,21 +4733,23 @@ body.vessel-block-dragging .section-slot-wrapper {
 .sidebar.dock-left.style-dock {
   margin: 8px 0 8px 8px !important;
   height: calc(100% - 16px) !important;
-  border-radius: 12px !important;
+  border-radius: 0 !important;
   border: none !important;
-  background: var(--sidebar-bg, rgba(70, 70, 70, 0.2)) !important;
-  backdrop-filter: blur(var(--glass-blur-val, 20px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 20px)) !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
 }
 
 .sidebar.dock-right.style-dock {
   margin: 40px 8px 8px 0 !important;
   height: calc(100% - 48px) !important;
-  border-radius: 12px !important;
+  border-radius: 0 !important;
   border: none !important;
-  background: var(--sidebar-bg, rgba(70, 70, 70, 0.2)) !important;
-  backdrop-filter: blur(var(--glass-blur-val, 20px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 20px)) !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
 }
 
 .sidebar.style-round {
@@ -8407,12 +8457,142 @@ body.vessel-block-dragging .section-slot-wrapper {
 
 .page-ambient-mask-area {
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
   width: 100% !important;
-  height: 100% !important;
+  height: min(560px, 66vh) !important;
   overflow: hidden !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.88) 28%,
+    rgba(0, 0, 0, 0.42) 60%,
+    rgba(0, 0, 0, 0.1) 82%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.88) 28%,
+    rgba(0, 0, 0, 0.42) 60%,
+    rgba(0, 0, 0, 0.1) 82%,
+    transparent 100%
+  ) !important;
+}
+
+.page-ambient-container.page-ambient-home .page-ambient-mask-area {
+  height: min(500px, 60vh) !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.9) 26%,
+    rgba(0, 0, 0, 0.36) 58%,
+    rgba(0, 0, 0, 0.08) 80%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.9) 26%,
+    rgba(0, 0, 0, 0.36) 58%,
+    rgba(0, 0, 0, 0.08) 80%,
+    transparent 100%
+  ) !important;
+}
+
+/* Playlists & Albums: sharper, richer backdrop behind the hero header */
+.page-ambient-container.page-ambient-collection .page-ambient-mask-area {
+  height: min(600px, 70vh) !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+}
+
+.page-ambient-container.page-ambient-collection .page-ambient-layer-img {
+  filter: blur(42px) saturate(132%) brightness(0.62) contrast(1.06) !important;
+  transform: scale(1.12) !important;
+}
+
+.page-ambient-container.page-ambient-collection .page-ambient-layer-img.visible {
+  opacity: 0.78 !important;
+}
+
+[data-theme-mode="light"] .page-ambient-container.page-ambient-collection .page-ambient-layer-img {
+  filter: blur(40px) saturate(138%) contrast(0.84) brightness(1.32) !important;
+}
+
+[data-theme-mode="light"] .page-ambient-container.page-ambient-collection .page-ambient-layer-img.visible {
+  opacity: 0.48 !important;
+}
+
+.page-ambient-container.page-ambient-collection .page-ambient-scrim {
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--app-bg) 28%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 10%, transparent) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 10%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 24%, transparent) 54%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+/* Favorites / Downloads / Local / Library: vivid blue top ambient */
+.page-ambient-container.page-ambient-library .page-ambient-mask-area {
+  height: min(600px, 70vh) !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+}
+
+.page-ambient-container.page-ambient-library .page-ambient-layer-img {
+  filter: blur(78px) saturate(118%) brightness(0.56) !important;
+  transform: scale(1.16) !important;
+}
+
+.page-ambient-container.page-ambient-library .page-ambient-layer-img.visible {
+  opacity: 0.64 !important;
+}
+
+.page-ambient-container.page-ambient-library .page-ambient-scrim {
+  background:
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 16%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 34%, transparent) 52%,
+      var(--app-bg) 100%
+    ) !important;
 }
 
 .page-ambient-layer-img {
@@ -8421,8 +8601,8 @@ body.vessel-block-dragging .section-slot-wrapper {
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
-  filter: blur(80px) saturate(145%) brightness(0.68) !important;
-  transform: scale(1.2) !important;
+  filter: blur(96px) saturate(112%) brightness(0.44) contrast(1.06) !important;
+  transform: scale(1.24) !important;
   opacity: 0;
   pointer-events: none !important;
   user-select: none !important;
@@ -8430,19 +8610,79 @@ body.vessel-block-dragging .section-slot-wrapper {
 }
 
 .page-ambient-layer-img.visible {
-  opacity: 0.78;
+  opacity: 0.6;
+}
+
+.page-ambient-layer-palette {
+  position: absolute !important;
+  inset: -40px !important;
+  filter: blur(56px) !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  will-change: opacity !important;
+}
+
+.page-ambient-scrim {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--app-bg) 42%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 16%, transparent) 36%,
+      transparent 72%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 14%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 32%, transparent) 58%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+.page-ambient-container.page-ambient-home .page-ambient-scrim {
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--app-bg) 58%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 32%, transparent) 34%,
+      color-mix(in srgb, var(--app-bg) 8%, transparent) 62%,
+      transparent 84%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 16%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 38%, transparent) 58%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+.page-ambient-grain {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  opacity: 0.032;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 160px 160px;
 }
 
 [data-theme-mode="light"] .page-ambient-layer-img {
-  filter: blur(80px) saturate(155%) contrast(0.72) brightness(1.56) !important;
+  filter: blur(90px) saturate(125%) contrast(0.78) brightness(1.42) !important;
 }
 
 [data-theme-mode="light"] .page-ambient-layer-img.visible {
-  opacity: 0.44;
+  opacity: 0.34;
+}
+
+[data-theme-mode="light"] .page-ambient-grain {
+  opacity: 0.018;
 }
 
 [data-theme-mode="light"] .page-ambient-layer-theme {
-  opacity: 0.36 !important;
+  opacity: 0.3 !important;
 }
 
 .page-ambient-layer-theme {
@@ -8450,8 +8690,8 @@ body.vessel-block-dragging .section-slot-wrapper {
   inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  background: radial-gradient(circle at 45% 25%, var(--accent-glow, rgba(255, 255, 255, 0.15)) 0%, transparent 70%) !important;
-  filter: blur(60px) !important;
+  background: radial-gradient(circle at 58% 24%, var(--accent-glow, rgba(255, 255, 255, 0.14)) 0%, transparent 68%) !important;
+  filter: blur(68px) !important;
   pointer-events: none !important;
   user-select: none !important;
   will-change: opacity !important;
@@ -11965,7 +12205,7 @@ body.vessel-block-dragging .section-slot-wrapper {
   border-radius: 18px;
   overflow: hidden;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--text) 8%, var(--app-bg));
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
   transition:
     transform 0.65s cubic-bezier(0.19, 1, 0.22, 1),
@@ -11997,14 +12237,18 @@ body.vessel-block-dragging .section-slot-wrapper {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
-  color: rgba(255, 255, 255, 0.55);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--text) 16%, var(--app-bg)),
+    color-mix(in srgb, var(--text) 6%, var(--app-bg))
+  );
+  color: var(--text2);
   font-size: 40px;
   font-weight: 800;
 }
 
 .wave-cover-placeholder {
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text) 8%, var(--app-bg));
   cursor: default;
 }
 

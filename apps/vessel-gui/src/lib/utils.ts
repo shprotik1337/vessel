@@ -44,16 +44,9 @@ export function resolveArtworkUrl(url: string | null | undefined): string | unde
   const trimmed = url.trim();
   if (!trimmed) return undefined;
 
-  // Прямая загрузка для российских сервисов (Яндекс Музыка не блокируется в РФ)
-  if (
-    trimmed.includes("avatars.yandex.net") ||
-    trimmed.includes("yandex.ru") ||
-    trimmed.includes("yandex.net")
-  ) {
-    return trimmed;
-  }
-
   // Локальные ассеты, data URI, blob
+  // Внешние обложки (включая avatars.yandex.net — в Украине CDN Яндекса заблокирован)
+  // идут через vessel-img.localhost, который проксирует их через активный сервер с fallback.
   if (
     trimmed.startsWith("data:") ||
     trimmed.startsWith("blob:") ||

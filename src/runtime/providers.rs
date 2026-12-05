@@ -262,17 +262,18 @@ fn apply_provider_routing(
             ));
             continue;
         }
-        let server_url = if server_id == crate::config::OFFICIAL_SERVER_ID {
-            let active = crate::config::active_official_server_url();
-            if !active.is_empty() {
-                active
-            } else {
-                &server.url
-            }
+        let is_official = server_id == crate::config::OFFICIAL_SERVER_ID;
+        let server_url = if is_official {
+            crate::config::resolve_official_server_url(&server.url)
         } else {
-            &server.url
+            server.url.clone()
         };
-        match ServerClient::with_secrets(server_url, &token, Some(secrets.clone())) {
+        let client_res = if is_official {
+            ServerClient::official_with_secrets(&server_url, &token, Some(secrets.clone()))
+        } else {
+            ServerClient::with_secrets(&server_url, &token, Some(secrets.clone()))
+        };
+        match client_res {
             Ok(client) => {
                 crate::dlog!(
                     "[routing] {} -> ServerProvider ({} @ {})",
@@ -346,23 +347,25 @@ fn apply_provider_routing(
             continue;
         }
 
-        let server_url = config
+        let configured_url = config
             .vessel_servers
             .iter()
             .find(|s| s.id == crate::config::OFFICIAL_SERVER_ID)
-            .filter(|s| !s.url.trim().is_empty())
             .map(|s| s.url.as_str())
-            .unwrap_or_else(|| crate::config::active_official_server_url());
+            .unwrap_or("");
+        let server_url = crate::config::resolve_official_server_url(configured_url);
         let token = secrets
             .get_named(&format!("vessel-server:{}", crate::config::OFFICIAL_SERVER_ID))
             .ok()
             .flatten()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| crate::config::OFFICIAL_SERVER_TOKEN.to_string());
-        if token.trim().is_empty() {
+        if server_url.is_empty() || token.trim().is_empty() {
             continue;
         }
-        if let Ok(client) = ServerClient::with_secrets(server_url, &token, Some(secrets.clone())) {
+        if let Ok(client) =
+            ServerClient::official_with_secrets(&server_url, &token, Some(secrets.clone()))
+        {
             crate::dlog!(
                 "[guest-routing] {} -> Guest ServerProvider ({})",
                 kind.label(),

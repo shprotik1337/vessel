@@ -12,8 +12,17 @@ const DEFAULT_SETTINGS: DiscordRpcSettings = {
   custom_artwork_url: "",
   show_small_icon: true,
   show_paused: true,
+  show_room: true,
   show_download_button: true,
 };
+
+function truncatePreview(text: string, maxChars: number): string {
+  const trimmed = text.trim();
+  const chars = Array.from(trimmed);
+  if (chars.length <= maxChars) return trimmed;
+  if (maxChars <= 1) return chars.slice(0, maxChars).join("");
+  return `${chars.slice(0, maxChars - 1).join("").trimEnd()}…`;
+}
 
 const FORMAT_OPTIONS: Array<{
   value: DiscordStatusFormat;
@@ -28,7 +37,7 @@ const FORMAT_OPTIONS: Array<{
 ];
 
 export function DiscordSection() {
-  const { state, lang, showToast } = useApp();
+  const { state, lang, showToast, activeRoom } = useApp();
   const [discordRpc, setDiscordRpc] = useState(false);
   const [settings, setSettings] = useState<DiscordRpcSettings>(DEFAULT_SETTINGS);
   const [customArtInput, setCustomArtInput] = useState("");
@@ -41,7 +50,7 @@ export function DiscordSection() {
     api
       .getDiscordRpcSettings()
       .then((loaded) => {
-        setSettings(loaded);
+        setSettings({ ...DEFAULT_SETTINGS, ...loaded });
         setCustomArtInput(loaded.custom_artwork_url || "");
       })
       .catch(() => {});
@@ -175,44 +184,96 @@ export function DiscordSection() {
   };
 
   const isRu = lang === "ru";
-  const track = state?.now_playing;
+  const myUserId =
+    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const isGuestInRoom = Boolean(
+    activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId,
+  );
+  const localStopped = !state?.now_playing || state?.player?.status === "stopped";
+  const track =
+    !localStopped
+      ? state?.now_playing
+      : isGuestInRoom
+        ? activeRoom?.playback.track
+        : undefined;
+  const isRoomIdle = Boolean(settings.show_room && activeRoom && !track);
+
   const trackTitle = track?.title || "False Direction";
   const trackArtist = track?.artists?.length ? track.artists.join(", ") : "Dayglow";
   const previewProvider = track?.provider || "spotify";
-  const isPaused = state?.player?.status === "paused";
+  const isPaused = !localStopped
+    ? state?.player?.status === "paused"
+    : Boolean(track && isGuestInRoom && !activeRoom?.playback.is_playing);
   const pausedSuffix = isPaused ? (isRu ? " (Пауза)" : " (Paused)") : "";
+
+  const roomMemberCount = activeRoom
+    ? Math.max(1, activeRoom.summary.member_count, activeRoom.members.length)
+    : 0;
+  const roomMaxMembers = activeRoom
+    ? Math.max(roomMemberCount, activeRoom.summary.max_members)
+    : 0;
+  const roomHeading = activeRoom
+    ? activeRoom.summary.is_private
+      ? (isRu ? "В закрытой комнате" : "In a private room")
+      : (() => {
+          const clean = truncatePreview(activeRoom.summary.title, 32);
+          if (!clean) return isRu ? "В комнате" : "In a room";
+          return isRu ? `В комнате «${clean}»` : `In room "${clean}"`;
+        })()
+    : "";
+  const roomLabel = activeRoom
+    ? `${roomHeading} (${roomMemberCount}/${roomMaxMembers})`
+    : "";
 
   let previewListeningTarget = "Vessel";
   let previewDetails = trackTitle;
   let previewState = `${trackArtist}${pausedSuffix}`;
 
-  switch (settings.status_format) {
-    case "title":
-      previewListeningTarget = trackTitle;
-      previewDetails = `${trackTitle}${pausedSuffix}`;
-      previewState = trackArtist;
-      break;
-    case "artist_title":
-      previewListeningTarget = `${trackArtist} — ${trackTitle}`;
-      previewDetails = trackTitle;
-      previewState = `${trackArtist} — ${trackTitle}${pausedSuffix}`;
-      break;
-    case "title_artist":
-      previewListeningTarget = `${trackTitle} — ${trackArtist}`;
-      previewDetails = `${trackTitle} — ${trackArtist}${pausedSuffix}`;
-      previewState = trackArtist;
-      break;
-    case "artist":
-      previewListeningTarget = trackArtist;
-      previewDetails = trackTitle;
-      previewState = `${trackArtist}${pausedSuffix}`;
-      break;
-    case "app":
-    default:
-      previewListeningTarget = "Vessel";
-      previewDetails = trackTitle;
-      previewState = `${trackArtist}${pausedSuffix}`;
-      break;
+  if (isRoomIdle) {
+    previewListeningTarget = "Vessel";
+    previewDetails = roomHeading;
+    previewState = isRu
+      ? `Ожидание трека (${roomMemberCount}/${roomMaxMembers})`
+      : `Waiting for a track (${roomMemberCount}/${roomMaxMembers})`;
+  } else {
+    switch (settings.status_format) {
+      case "title":
+        previewListeningTarget = trackTitle;
+        previewDetails = `${trackTitle}${pausedSuffix}`;
+        previewState = trackArtist;
+        break;
+      case "artist_title":
+        previewListeningTarget = `${trackArtist} — ${trackTitle}`;
+        previewDetails = trackTitle;
+        previewState = `${trackArtist} — ${trackTitle}${pausedSuffix}`;
+        break;
+      case "title_artist":
+        previewListeningTarget = `${trackTitle} — ${trackArtist}`;
+        previewDetails = `${trackTitle} — ${trackArtist}${pausedSuffix}`;
+        previewState = trackArtist;
+        break;
+      case "artist":
+        previewListeningTarget = trackArtist;
+        previewDetails = trackTitle;
+        previewState = `${trackArtist}${pausedSuffix}`;
+        break;
+      case "app":
+      default:
+        previewListeningTarget = "Vessel";
+        previewDetails = trackTitle;
+        previewState = `${trackArtist}${pausedSuffix}`;
+        break;
+    }
+
+    if (settings.show_room && activeRoom) {
+      previewState =
+        settings.status_format === "title_artist"
+          ? roomLabel
+          : `${previewState} · ${roomLabel}`;
+      if (settings.status_format === "artist" || settings.status_format === "artist_title") {
+        previewListeningTarget = previewState;
+      }
+    }
   }
 
   const resolvedTrackArtwork = resolveArtworkUrl(track?.artwork_url);
@@ -293,7 +354,7 @@ export function DiscordSection() {
                       </svg>
                     )}
                   </div>
-                  {settings.show_small_icon && (
+                  {settings.show_small_icon && !isRoomIdle && (
                     <div className="sett-discord-small-badge" title={previewProvider}>
                       <PlatformIcon kind={previewProvider} size={13} />
                     </div>
@@ -303,7 +364,7 @@ export function DiscordSection() {
                 <div className="sett-discord-meta">
                   <div className="sett-discord-track">{previewDetails}</div>
                   <div className="sett-discord-artist">{previewState}</div>
-                  {settings.show_time && !isPaused && (
+                  {settings.show_time && !isPaused && !isRoomIdle && (
                     <div className="sett-discord-bar">
                       <div className="sett-discord-bar-fill" />
                     </div>
@@ -524,6 +585,30 @@ export function DiscordSection() {
               checked={settings.show_paused}
               onChange={(e) =>
                 void persistSettings({ ...settings, show_paused: e.target.checked })
+              }
+            />
+            <span className="sett-slider" />
+          </label>
+        </div>
+
+        {/* Show listening room */}
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {isRu ? "Показывать комнату прослушивания" : "Show listening room"}
+            </div>
+            <div className="sett-row-desc">
+              {isRu
+                ? "Добавлять в статус Discord название публичной комнаты и число участников. Для закрытых комнат название и код скрываются."
+                : "Show your public room name and member count in Discord. Private room names and codes stay hidden."}
+            </div>
+          </div>
+          <label className="sett-switch">
+            <input
+              type="checkbox"
+              checked={settings.show_room}
+              onChange={(e) =>
+                void persistSettings({ ...settings, show_room: e.target.checked })
               }
             />
             <span className="sett-slider" />

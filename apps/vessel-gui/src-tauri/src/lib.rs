@@ -112,6 +112,7 @@ fn state_hash(core: &GuiCore) -> u64 {
     }
     format!("{:?}", core.account_state).hash(&mut hasher);
     core.runtime.guest_providers().hash(&mut hasher);
+    vessel_core::config::active_official_server_index().hash(&mut hasher);
     hasher.finish()
 }
 
@@ -243,8 +244,13 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
                 if token.is_empty() && server.id == vessel_core::config::OFFICIAL_SERVER_ID {
                     token = vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string();
                 }
+                let resolved_url = if server.id == vessel_core::config::OFFICIAL_SERVER_ID {
+                    vessel_core::config::resolve_official_server_url(&server.url)
+                } else {
+                    server.url.trim_end_matches('/').to_string()
+                };
                 Some(ImageProxyConfig {
-                    server_url: server.url.trim_end_matches('/').to_string(),
+                    server_url: resolved_url,
                     token,
                     routed_providers,
                 })
@@ -309,7 +315,11 @@ pub struct ProgressPayload {
 }
 
 /// Р С›РЎРѓР Р…Р С•Р Р†Р Р…Р С•Р в„– РЎвЂ Р С‘Р С”Р В»: Р С–Р С•Р Р…РЎРЏР ВµРЎвЂљ runtime, Р С—Р ВµРЎР‚РЎРѓР С‘РЎРѓРЎвЂљР С‘РЎвЂљ РЎРѓР С•РЎРѓРЎвЂљР С•РЎРЏР Р…Р С‘Р Вµ, РЎв‚¬Р В»РЎвЂРЎвЂљ РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘РЎРЏ.
-fn driver_loop(core: Arc<Mutex<GuiCore>>, app: AppHandle) {
+fn driver_loop(
+    core: Arc<Mutex<GuiCore>>,
+    community: Arc<community::CommunityManager>,
+    app: AppHandle,
+) {
     let discord = discord_rpc::DiscordRpcHandle::default();
     loop {
         let mut core = match core.lock() {
@@ -332,7 +342,7 @@ fn driver_loop(core: Arc<Mutex<GuiCore>>, app: AppHandle) {
             emit_progress(&app, &core);
         }
 
-        let rpc_msg = discord_rpc::RpcMessage {
+        let mut rpc_msg = discord_rpc::RpcMessage {
             client_id: core.config.discord_rpc_client_id.clone(),
             enabled: core.config.discord_rpc,
             settings: core.config.discord_rpc_settings.clone(),
@@ -341,9 +351,26 @@ fn driver_loop(core: Arc<Mutex<GuiCore>>, app: AppHandle) {
             now_playing: core.app.now_playing.clone(),
             position_ms: core.app.player.position_ms,
             duration_ms: core.app.player.duration_ms,
+            room: None,
         };
 
         drop(core);
+
+        let room_rpc = community.current_room_rpc();
+        if room_rpc.is_some()
+            && (rpc_msg.now_playing.is_none() || rpc_msg.status == PlaybackStatus::Stopped)
+        {
+            if let Some((track, status, pos_ms, dur_ms)) =
+                community.current_room_fallback_playback()
+            {
+                rpc_msg.now_playing = Some(track);
+                rpc_msg.status = status;
+                rpc_msg.position_ms = pos_ms;
+                rpc_msg.duration_ms = dur_ms;
+            }
+        }
+        rpc_msg.room = room_rpc;
+
         discord.send_update(rpc_msg);
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -478,8 +505,8 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         }
     }
 
-    // Фоновая проверка доступности серверов (если официальные URL заданы при сборке)
-    if !vessel_core::config::OFFICIAL_SERVER_URL.is_empty() {
+    // Фоновая проверка доступности серверов (RU / резервный PL/EU, если заданы при сборке)
+    if vessel_core::config::has_official_servers() {
         tauri::async_runtime::spawn(async {
             vessel_core::config::resolve_best_official_server_url().await;
         });
@@ -549,6 +576,97 @@ pub fn detect_image_provider_segment(url: &str) -> Option<&'static str> {
     }
 }
 
+fn resolve_official_image_proxy_creds() -> (String, String) {
+    let mut server_url = vessel_core::config::active_official_server_url().to_string();
+    let mut server_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().to_string();
+
+    if server_url.is_empty() || server_token.is_empty() {
+        if let Ok(paths) = vessel_core::config::AppPaths::discover() {
+            if server_url.is_empty() {
+                if let Ok(cfg) = vessel_core::config::AppConfig::load(&paths) {
+                    if let Some(server) = cfg
+                        .vessel_servers
+                        .into_iter()
+                        .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
+                    {
+                        server_url =
+                            vessel_core::config::normalize_server_url(&server.url).to_string();
+                    }
+                }
+            }
+            if server_token.is_empty() {
+                if let Ok(Some(saved)) = vessel_core::secrets::SecretStore::new(paths.secrets_file)
+                    .get_named(&format!(
+                        "vessel-server:{}",
+                        vessel_core::config::OFFICIAL_SERVER_ID
+                    ))
+                {
+                    let trimmed = saved.trim();
+                    if !trimmed.is_empty() {
+                        server_token = trimmed.to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    (server_url, server_token)
+}
+
+async fn fetch_image_via_official_proxy(target_url: &str) -> Option<(String, Vec<u8>)> {
+    let (server_url, server_token) = resolve_official_image_proxy_creds();
+    if server_url.is_empty() {
+        return None;
+    }
+    vessel_core::provider::download::fetch_image_via_official_proxy(
+        target_url,
+        &server_url,
+        &server_token,
+    )
+    .await
+}
+
+async fn fetch_image_direct(target_url: &str) -> Option<(String, Vec<u8>)> {
+    let client = vessel_core::provider::download::shared_download_client();
+    let resp = client
+        .get(target_url)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
+        )
+        .timeout(std::time::Duration::from_secs(6))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = resp.bytes().await.ok()?.to_vec();
+    Some((content_type, bytes))
+}
+
+fn is_image_server_routed(core: &GuiCore, url: &str) -> bool {
+    let Some(segment) = detect_image_provider_segment(url) else {
+        return false;
+    };
+    if core
+        .config
+        .provider_routing
+        .get(segment)
+        .is_some_and(|t| t.starts_with("server:"))
+    {
+        return true;
+    }
+    vessel_core::protocol::kind_from_segment(segment)
+        .is_some_and(|kind| core.runtime.is_guest_provider(kind))
+}
+
 pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Option<(String, Vec<u8>)> {
     let cache = get_image_cache();
     if let Ok(guard) = cache.read() {
@@ -557,158 +675,41 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
         }
     }
 
-    let client = vessel_core::provider::download::shared_download_client();
-
-    let resp_opt = if !is_server_routed {
+    let fetched = if !is_server_routed {
         // Честный локальный режим: скачиваем напрямую с CDN без обращения к серверу Vessel
         vessel_core::dlog!("[image] local direct fetch for {}", target_url);
-        let direct_res = client
-            .get(target_url)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
-            )
-            .timeout(std::time::Duration::from_secs(6))
-            .send()
-            .await
-            .ok();
-
-        if direct_res.as_ref().is_some_and(|r| r.status().is_success()) {
-            direct_res
+        if let Some(direct) = fetch_image_direct(target_url).await {
+            Some(direct)
         } else {
             // Резервный fallback через серверный прокси, если прямой CDN заблокирован провайдером
             vessel_core::dlog!(
                 "[image] direct fetch failed, trying server proxy fallback for {}",
                 target_url
             );
-            let (server_url, server_token) = if !vessel_core::config::active_official_server_url().is_empty()
-                && !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty()
-            {
-                (
-                    vessel_core::config::active_official_server_url().to_string(),
-                    vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string(),
-                )
-            } else if let Ok(paths) = vessel_core::config::AppPaths::discover() {
-                let u = vessel_core::config::AppConfig::load(&paths)
-                    .ok()
-                    .and_then(|c| {
-                        c.vessel_servers
-                            .into_iter()
-                            .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
-                    })
-                    .map(|s| s.url)
-                    .unwrap_or_default();
-                let t = vessel_core::secrets::SecretStore::new(paths.secrets_file)
-                    .get_named(&format!(
-                        "vessel-server:{}",
-                        vessel_core::config::OFFICIAL_SERVER_ID
-                    ))
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default();
-                (u, t)
-            } else {
-                (String::new(), String::new())
-            };
-            if server_url.is_empty() {
-                None
-            } else {
-                let encoded_target: String =
-                    url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
-                let proxy_url = format!("{server_url}/api/v1/image?url={encoded_target}");
-                client
-                    .get(&proxy_url)
-                    .header("Authorization", format!("Bearer {server_token}"))
-                    .timeout(std::time::Duration::from_secs(8))
-                    .send()
-                    .await
-                    .ok()
-            }
+            fetch_image_via_official_proxy(target_url).await
         }
     } else {
-        // Серверный режим: сначала через прокси сервера Vessel
+        // Серверный режим: сначала через прокси активного сервера Vessel (с failover на PL/EU)
         vessel_core::dlog!("[image] server routed proxy fetch for {}", target_url);
-        let (server_url, server_token) = if !vessel_core::config::active_official_server_url().is_empty()
-            && !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty()
-        {
-            (
-                vessel_core::config::active_official_server_url().to_string(),
-                vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string(),
-            )
-        } else if let Ok(paths) = vessel_core::config::AppPaths::discover() {
-            let u = vessel_core::config::AppConfig::load(&paths)
-                .ok()
-                .and_then(|c| {
-                    c.vessel_servers
-                        .into_iter()
-                        .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
-                })
-                .map(|s| s.url)
-                .unwrap_or_default();
-            let t = vessel_core::secrets::SecretStore::new(paths.secrets_file)
-                .get_named(&format!(
-                    "vessel-server:{}",
-                    vessel_core::config::OFFICIAL_SERVER_ID
-                ))
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-            (u, t)
-        } else {
-            (String::new(), String::new())
-        };
-        let proxy_res = if server_url.is_empty() {
-            None
-        } else {
-            let encoded_target: String =
-                url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
-            let proxy_url = format!("{server_url}/api/v1/image?url={encoded_target}");
-            client
-                .get(&proxy_url)
-                .header("Authorization", format!("Bearer {server_token}"))
-                .timeout(std::time::Duration::from_secs(8))
-                .send()
-                .await
-                .ok()
-        };
-
-        if proxy_res.as_ref().is_some_and(|r| r.status().is_success()) {
-            proxy_res
+        if let Some(proxied) = fetch_image_via_official_proxy(target_url).await {
+            Some(proxied)
         } else {
             vessel_core::dlog!(
                 "[image] server proxy failed, fallback to direct fetch for {}",
                 target_url
             );
-            client
-                .get(target_url)
-                .header(
-                    "User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
-                )
-                .timeout(std::time::Duration::from_secs(6))
-                .send()
-                .await
-                .ok()
+            fetch_image_direct(target_url).await
         }
     };
 
-    if let Some(resp) = resp_opt {
-        if resp.status().is_success() {
-            let content_type = resp
-                .headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("image/jpeg")
-                .to_string();
-
-            if let Ok(bytes) = resp.bytes().await {
-                let bytes_vec = bytes.to_vec();
-                if let Ok(mut guard) = cache.write() {
-                    guard.insert(target_url.to_string(), (content_type.clone(), bytes_vec.clone()));
-                }
-                return Some((content_type, bytes_vec));
-            }
+    if let Some((content_type, bytes_vec)) = fetched {
+        if let Ok(mut guard) = cache.write() {
+            guard.insert(
+                target_url.to_string(),
+                (content_type.clone(), bytes_vec.clone()),
+            );
         }
+        return Some((content_type, bytes_vec));
     }
 
     None
@@ -738,21 +739,10 @@ async fn get_artwork_data(
         trimmed.to_string()
     };
 
-    let is_server_routed = {
-        if let Ok(core_guard) = state.lock() {
-            if let Some(segment) = detect_image_provider_segment(&clean_url) {
-                core_guard
-                    .config
-                    .provider_routing
-                    .get(segment)
-                    .is_some_and(|t| t.starts_with("server:"))
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-    };
+    let is_server_routed = state
+        .lock()
+        .map(|core_guard| is_image_server_routed(&core_guard, &clean_url))
+        .unwrap_or(false);
 
     if let Some((mime, bytes)) = fetch_image_bytes(&clean_url, is_server_routed).await {
         use base64::Engine;
@@ -914,21 +904,10 @@ pub fn run() -> anyhow::Result<()> {
                 }
             }
 
-            let is_server_routed = {
-                if let Ok(core_guard) = core_for_img.lock() {
-                    if let Some(segment) = detect_image_provider_segment(&target_url) {
-                        core_guard
-                            .config
-                            .provider_routing
-                            .get(segment)
-                            .is_some_and(|t| t.starts_with("server:"))
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                }
-            };
+            let is_server_routed = core_for_img
+                .lock()
+                .map(|core_guard| is_image_server_routed(&core_guard, &target_url))
+                .unwrap_or(false);
 
             tauri::async_runtime::spawn(async move {
                 if let Some((content_type, bytes_vec)) = fetch_image_bytes(&target_url, is_server_routed).await {
@@ -1425,7 +1404,7 @@ pub fn run() -> anyhow::Result<()> {
                     community::run_community_background_loop(core_comm, mgr_comm, app_comm).await;
                 });
 
-                driver_loop(core, app_handle);
+                driver_loop(core, community_mgr_bg, app_handle);
             });
 
             let show_item =

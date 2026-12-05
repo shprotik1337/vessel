@@ -240,16 +240,23 @@ fn server_view(
         .filter(|(_, target)| **target == prefix)
         .map(|(segment, _)| segment.clone())
         .collect();
+    let display_url = if server.id == vessel_core::config::OFFICIAL_SERVER_ID {
+        vessel_core::config::resolve_official_server_url(&server.url)
+    } else {
+        server.url.clone()
+    };
     VesselServerView {
         id: server.id.clone(),
         name: server.name.clone(),
-        url: server.url.clone(),
+        url: display_url,
         has_token: core
             .runtime
             .get_named_secret(&vessel_secret_name(&server.id))
             .ok()
             .flatten()
-            .is_some_and(|token| !token.is_empty()),
+            .is_some_and(|token| !token.is_empty())
+            || (server.id == vessel_core::config::OFFICIAL_SERVER_ID
+                && !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty()),
         providers: routed,
     }
 }
@@ -264,25 +271,23 @@ fn server_client(
         .iter()
         .find(|s| s.id == server_id)
         .ok_or_else(|| "сервер не найден".to_string())?;
+    let is_official = server_id == vessel_core::config::OFFICIAL_SERVER_ID;
     let mut token = core
         .runtime
         .get_named_secret(&vessel_secret_name(server_id))
         .map_err(|e| e.to_string())?
         .unwrap_or_default();
-    if token.trim().is_empty() && server_id == vessel_core::config::OFFICIAL_SERVER_ID {
+    if token.trim().is_empty() && is_official {
         token = vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string();
     }
-    let server_url = if server_id == vessel_core::config::OFFICIAL_SERVER_ID {
-        if !config_server.url.trim().is_empty() {
-            config_server.url.as_str()
-        } else {
-            vessel_core::config::active_official_server_url()
-        }
+    if is_official {
+        let server_url = vessel_core::config::resolve_official_server_url(&config_server.url);
+        vessel_core::provider::remote::ServerClient::official(&server_url, &token)
+            .map_err(|e| format!("{e:#}"))
     } else {
-        &config_server.url
-    };
-    vessel_core::provider::remote::ServerClient::new(server_url, &token)
-        .map_err(|e| format!("{e:#}"))
+        vessel_core::provider::remote::ServerClient::new(&config_server.url, &token)
+            .map_err(|e| format!("{e:#}"))
+    }
 }
 
 /// Подключённые экземпляры Vessel Server + кто на них маршрутизирован.
@@ -314,6 +319,9 @@ pub async fn vessel_server_probe(
     url: Option<String>,
     token: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    if id.as_deref() == Some(vessel_core::config::OFFICIAL_SERVER_ID) {
+        let _ = vessel_core::config::resolve_best_official_server_url().await;
+    }
     let arc = core.inner().clone();
     let client = {
         let core = arc.lock().unwrap_or_else(|p| p.into_inner());

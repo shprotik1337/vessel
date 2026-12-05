@@ -40,10 +40,42 @@ jobs:
             throw "tauri.conf.json содержит $($tauri.version), ожидалась $env:PACKAGE_VERSION"
           }
 
+      - name: Исключение приватного vessel-server из workspace
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "apps/vessel-server/Cargo.toml")) {
+            $toml = Get-Content "Cargo.toml" -Raw
+            $toml = $toml -replace ',\s*"apps/vessel-server"', ''
+            Set-Content "Cargo.toml" -Value $toml -NoNewline
+            Write-Host "apps/vessel-server отсутствует — исключён из workspace для CI-сборки"
+          }
+
+      - name: Проверка секретов сервера
+        shell: pwsh
+        env:
+          VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
+          VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
+          VESSEL_OFFICIAL_SERVER_TOKEN: ${{ secrets.VESSEL_OFFICIAL_SERVER_TOKEN }}
+        run: |
+          $hasPrimary = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_URL)
+          $hasPl = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_URL_PL)
+          $hasToken = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_TOKEN)
+          Write-Host "VESSEL_OFFICIAL_SERVER_URL set: $hasPrimary"
+          Write-Host "VESSEL_OFFICIAL_SERVER_URL_PL set: $hasPl"
+          Write-Host "VESSEL_OFFICIAL_SERVER_TOKEN set: $hasToken"
+          if (-not $hasPrimary -and -not $hasPl) {
+            throw "Не заданы секреты VESSEL_OFFICIAL_SERVER_URL / VESSEL_OFFICIAL_SERVER_URL_PL"
+          }
+
       - name: Тесты
-        run: cargo test --lib --locked -j 2
-      - name: Тесты vessel-server
-        run: cargo test -p vessel-server --locked -j 2
+        shell: pwsh
+        run: |
+          if (Test-Path "apps/vessel-server/Cargo.toml") {
+            cargo test --lib --locked -j 2
+            cargo test -p vessel-server --locked -j 2
+          } else {
+            cargo test -p vessel-core --lib -j 2
+          }
 
       - name: Зависимости GUI
         working-directory: apps/vessel-gui
@@ -51,14 +83,21 @@ jobs:
 
       - name: Сборка installer
         working-directory: apps/vessel-gui
+        env:
+          VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
+          VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
+          VESSEL_OFFICIAL_SERVER_TOKEN: ${{ secrets.VESSEL_OFFICIAL_SERVER_TOKEN }}
         run: npm run tauri build
 
-      - name: Проверка артефакта
+      - name: Проверка артефактов
         shell: pwsh
         run: |
-          $path = "target/release/bundle/nsis/Vessel_${env:PACKAGE_VERSION}_x64-setup.exe"
-          if (-not (Test-Path $path)) { throw "installer не найден: $path" }
-          "{0:N1} MB" -f ((Get-Item $path).Length / 1MB)
+          $setup = "target/release/bundle/nsis/Vessel_${env:PACKAGE_VERSION}_x64-setup.exe"
+          $exe = "target/release/vessel.exe"
+          if (-not (Test-Path $setup)) { throw "installer не найден: $setup" }
+          if (-not (Test-Path $exe)) { throw "vessel.exe не найден: $exe" }
+          "setup: {0:N1} MB" -f ((Get-Item $setup).Length / 1MB)
+          "exe:   {0:N1} MB" -f ((Get-Item $exe).Length / 1MB)
 
       - name: Публикация в Release
         uses: softprops/action-gh-release@v2
@@ -68,13 +107,14 @@ jobs:
           body: |
             ## Vessel ${{ inputs.version }}
 
-            Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика.
+            Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика (или используй портативный `vessel.exe`).
 
             ### Требования
             - Windows 10/11 x64
             - WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))
           files: |
             target/release/bundle/nsis/Vessel_${{ inputs.version }}_x64-setup.exe
+            target/release/vessel.exe
           draft: false
           prerelease: false
 
@@ -88,25 +128,41 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Проверка наличия vessel-server
+        id: check
+        run: |
+          if [ -f apps/vessel-server/Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "apps/vessel-server находится в приватном репозитории — шаг пропущен"
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.check.outputs.present == 'true'
 
       - uses: Swatinem/rust-cache@v2
+        if: steps.check.outputs.present == 'true'
 
       - name: Системные зависимости
+        if: steps.check.outputs.present == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             pkg-config libasound2-dev libdbus-1-dev libssl-dev
 
       - name: Сборка vessel-server
+        if: steps.check.outputs.present == 'true'
         run: cargo build -p vessel-server --release --locked -j 2
 
       - name: Проверка артефакта
+        if: steps.check.outputs.present == 'true'
         run: |
           test -x target/release/vessel-server
           ls -lh target/release/vessel-server
 
       - name: Публикация в Release
+        if: steps.check.outputs.present == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}

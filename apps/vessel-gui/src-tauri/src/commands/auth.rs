@@ -97,7 +97,7 @@ fn enrich_playlist_metadata(
 
 fn resolve_official_credentials_sync(preferred_url: Option<&str>) -> (String, String) {
     let mut url = preferred_url
-        .map(str::trim)
+        .map(vessel_core::config::normalize_server_url)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or_else(|| vessel_core::config::active_official_server_url().to_string());
@@ -112,8 +112,9 @@ fn resolve_official_credentials_sync(preferred_url: Option<&str>) -> (String, St
                         .iter()
                         .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
                     {
-                        if !server.url.trim().is_empty() {
-                            url = server.url.trim().to_string();
+                        let norm = vessel_core::config::normalize_server_url(&server.url);
+                        if !norm.is_empty() {
+                            url = norm.to_string();
                         }
                     }
                 }
@@ -135,20 +136,20 @@ fn resolve_official_credentials_sync(preferred_url: Option<&str>) -> (String, St
 pub async fn official_client_async() -> Result<ServerClient, String> {
     let best = vessel_core::config::resolve_best_official_server_url().await;
     let (url, token) = resolve_official_credentials_sync(Some(best));
-    ServerClient::new(&url, &token)
+    ServerClient::official(&url, &token)
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 
 pub fn official_client() -> Result<ServerClient, String> {
     let (url, token) = resolve_official_credentials_sync(None);
-    ServerClient::new(&url, &token)
+    ServerClient::official(&url, &token)
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 
 pub async fn official_client_with_secrets(secrets: SecretStore) -> Result<ServerClient, String> {
     let best = vessel_core::config::resolve_best_official_server_url().await;
     let (url, token) = resolve_official_credentials_sync(Some(best));
-    ServerClient::with_secrets(&url, &token, Some(secrets))
+    ServerClient::official_with_secrets(&url, &token, Some(secrets))
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 

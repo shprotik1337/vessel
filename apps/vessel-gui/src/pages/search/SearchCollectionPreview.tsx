@@ -6,6 +6,7 @@ import { t, type Lang } from "../../i18n";
 import type { TrackRef } from "../../api/types";
 import type { PreviewState } from "./searchTypes";
 import { PlaylistCover } from "../../components/PlaylistCover";
+import { PageAmbientBackdrop } from "../../components/PageAmbientBackdrop";
 
 interface SearchCollectionPreviewProps {
   preview: PreviewState;
@@ -66,12 +67,10 @@ export function SearchCollectionPreview({
         </div>
       ) : (
         <div className="page-panel" style={{ border: "none", background: "transparent" }}>
-          {pl.cover_url && (
-            <div
-              className="page-ambient-glow"
-              style={{ backgroundImage: `url("${pl.cover_url}")` }}
-            />
-          )}
+          <PageAmbientBackdrop
+            url={pl.cover_url || pl.tracks[0]?.artwork_url}
+            className="page-ambient-collection"
+          />
           <div className="page-panel-header" style={{ padding: "0 0 24px" }}>
             <div className="hero-ref" style={{ display: "flex", gap: "28px", alignItems: "flex-end" }}>
               <div className="hero-ref-cover" style={{ flexShrink: 0 }}>

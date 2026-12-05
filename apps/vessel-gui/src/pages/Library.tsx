@@ -3,7 +3,6 @@ import { useApp } from "../store";
 import { PlaylistCover } from "../components/PlaylistCover";
 import { ConfirmModal } from "../components/Modal";
 import { CreateOrImportPlaylistModal } from "../components/CreateOrImportPlaylistModal";
-import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { resolveArtworkUrl } from "../lib/utils";
 import { t } from "../i18n";
 import * as api from "../api/commands";
@@ -455,8 +454,6 @@ export function Library() {
 
   return (
     <div className="view library-page">
-      <PageAmbientBackdrop fallbackClass="page-ambient-glow-fav" />
-
       <div className="library-header">
         <h1 className="library-page-title">
           {lang === "ru" ? "Библиотека" : "Library"}

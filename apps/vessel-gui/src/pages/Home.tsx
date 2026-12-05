@@ -1,8 +1,8 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useApp } from "../store";
-import { WaveSection } from "../components/WaveSection";
+import { WaveSection, type WaveAmbientInfo } from "../components/WaveSection";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
-import { trackKey, resolveArtworkUrl } from "../lib/utils";
+import { trackKey } from "../lib/utils";
 import type { MixItem } from "../api/types";
 import {
   RecommendationsBlockContent,
@@ -11,33 +11,25 @@ import {
   ExploreBlockContent,
   HomeMixPageView,
 } from "./home_sections";
-import { getFirstHomeRecArtwork } from "./home_sections/RecommendationsSection";
 
 export function Home() {
   const { state, navigateTo, lang } = useApp();
   const [selectedMix, setSelectedMix] = useState<MixItem | null>(null);
-  const [recArt, setRecArt] = useState<string | null>(() => getFirstHomeRecArtwork());
+  const [waveAmbient, setWaveAmbient] = useState<WaveAmbientInfo | null>(null);
 
-  useEffect(() => {
-    const handler = (e: any) => {
-      if (e.detail && typeof e.detail === "string") {
-        setRecArt(e.detail);
+  const handleWaveAmbientChange = useCallback((info: WaveAmbientInfo) => {
+    setWaveAmbient((prev) => {
+      if (
+        prev &&
+        prev.artworkUrl === info.artworkUrl &&
+        prev.palette[0] === info.palette[0] &&
+        prev.palette[1] === info.palette[1]
+      ) {
+        return prev;
       }
-    };
-    window.addEventListener("vessel:home-recs-loaded", handler);
-    return () => window.removeEventListener("vessel:home-recs-loaded", handler);
+      return info;
+    });
   }, []);
-
-  const homeCover = useMemo(() => {
-    if (recArt) return recArt;
-    const fromRec = getFirstHomeRecArtwork();
-    if (fromRec) return fromRec;
-    const firstFav = state?.library?.[0];
-    if (firstFav?.artwork_url) return resolveArtworkUrl(firstFav.artwork_url);
-    const firstPl = state?.playlists?.[0];
-    if (firstPl?.cover_url) return resolveArtworkUrl(firstPl.cover_url);
-    return null;
-  }, [recArt, state?.library, state?.playlists]);
 
   if (!state) return null;
 
@@ -59,12 +51,17 @@ export function Home() {
 
   return (
     <div className="view home-view-container">
-      <PageAmbientBackdrop url={homeCover} disableInLight />
+      <PageAmbientBackdrop
+        url={waveAmbient?.artworkUrl ?? null}
+        fallbackColors={waveAmbient?.palette ?? null}
+        className="page-ambient-home"
+        disableInLight
+      />
       <div className="home-rows-container">
         {/* 1. Wave Section */}
         <div className="home-row-line">
           <div className="home-block-wrapper" data-block-id="wave" data-width="full">
-            <WaveSection />
+            <WaveSection onAmbientChange={handleWaveAmbientChange} />
           </div>
         </div>
 

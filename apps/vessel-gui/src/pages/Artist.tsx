@@ -744,7 +744,10 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
           </div>
         ) : (
           <div className="page-panel">
-            <PageAmbientBackdrop url={pl.cover_url || pl.tracks[0]?.artwork_url} />
+            <PageAmbientBackdrop
+              url={pl.cover_url || pl.tracks[0]?.artwork_url}
+              className="page-ambient-collection"
+            />
             <div className="page-panel-header">
               <div className="hero-ref">
                 <div className="hero-ref-cover">

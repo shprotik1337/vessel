@@ -152,7 +152,43 @@ function extractPaletteFromImage(
   return null;
 }
 
-export function WaveSection() {
+function clampWaveColor(c: RGB, isLight: boolean): string {
+  let [r, g, b] = c;
+  const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (isLight) {
+    // Avoid painting white fog on light themes when cover art is predominantly white
+    if (luma > 205) {
+      r *= 0.58;
+      g *= 0.6;
+      b *= 0.68;
+    }
+  } else {
+    // Ограничиваем яркость (luma clamp) и сглаживаем кислотную насыщенность на тёмных темах
+    const maxLuma = 142;
+    if (luma > maxLuma && luma > 0) {
+      const scale = maxLuma / luma;
+      r *= scale;
+      g *= scale;
+      b *= scale;
+    }
+    const clampedLuma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    r = lerp(r, clampedLuma, 0.2);
+    g = lerp(g, clampedLuma, 0.2);
+    b = lerp(b, clampedLuma, 0.2);
+  }
+  return `${Math.round(r)},${Math.round(g)},${Math.round(b)}`;
+}
+
+export interface WaveAmbientInfo {
+  artworkUrl: string | null;
+  palette: [string, string];
+}
+
+export function WaveSection({
+  onAmbientChange,
+}: {
+  onAmbientChange?: (info: WaveAmbientInfo) => void;
+} = {}) {
   const {
     state,
     lang,
@@ -265,24 +301,42 @@ export function WaveSection() {
   const activeTrack: TrackRef | null = waveTracks[safeIndex] ?? null;
   const activeTrackKey = activeTrack ? trackKey(activeTrack) : null;
 
+  const onAmbientChangeRef = useRef(onAmbientChange);
+  onAmbientChangeRef.current = onAmbientChange;
+
   // Применяем палитру активного трека и извлекаем цвета из его обложки
   useEffect(() => {
+    const emitAmbient = (artworkUrl: string | null, palette: Palette) => {
+      onAmbientChangeRef.current?.({
+        artworkUrl,
+        palette: [
+          clampWaveColor(palette[0], isLightThemeRef.current),
+          clampWaveColor(palette[1], isLightThemeRef.current),
+        ],
+      });
+    };
+
     if (!activeTrack || !activeTrackKey) {
       targetColor1Ref.current = [...FALLBACK_PALETTES[0][0]];
       targetColor2Ref.current = [...FALLBACK_PALETTES[0][1]];
+      emitAmbient(null, FALLBACK_PALETTES[0]);
       return;
     }
+
+    const resolvedArt = resolveArtworkUrl(activeTrack.artwork_url) ?? null;
 
     const cached = paletteCacheRef.current.get(activeTrackKey);
     if (cached) {
       targetColor1Ref.current = [...cached[0]];
       targetColor2Ref.current = [...cached[1]];
+      emitAmbient(resolvedArt, cached);
       return;
     }
 
     const fallback = fallbackPaletteForKey(activeTrackKey);
     targetColor1Ref.current = [...fallback[0]];
     targetColor2Ref.current = [...fallback[1]];
+    emitAmbient(resolvedArt, fallback);
 
     const corsUrl = corsSafeArtworkUrl(activeTrack.artwork_url);
     if (!corsUrl) return;
@@ -306,6 +360,7 @@ export function WaveSection() {
         paletteCacheRef.current.set(activeTrackKey, extracted);
         targetColor1Ref.current = [...extracted[0]];
         targetColor2Ref.current = [...extracted[1]];
+        emitAmbient(resolvedArt, extracted);
       }
     };
     img.src = corsUrl;
@@ -313,7 +368,7 @@ export function WaveSection() {
     return () => {
       cancelled = true;
     };
-  }, [activeTrack, activeTrackKey]);
+  }, [activeTrack, activeTrackKey, isLightTheme]);
 
   // Заранее извлекаем цвета соседних обложек в дуге, чтобы при переключении фон реагировал мгновенно
   useEffect(() => {

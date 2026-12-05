@@ -65,9 +65,10 @@ fn build_ws_connector() -> Connector {
     Connector::Rustls(Arc::new(tls_config))
 }
 
-async fn connect_vessel_ws(
+async fn dial_vessel_ws(
+    base_url: &str,
     ws_path: &str,
-    client: &ServerClient,
+    auth_token: &str,
     session_token: &str,
     secrets: &SecretStore,
 ) -> Result<
@@ -77,15 +78,15 @@ async fn connect_vessel_ws(
     ),
     String,
 > {
-    let ws_base = client
-        .base_url()
+    let normalized = vessel_core::config::normalize_server_url(base_url);
+    let ws_base = normalized
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1);
     let ws_url = format!("{ws_base}{ws_path}");
     let mut req = ws_url
         .into_client_request()
         .map_err(|e| format!("invalid ws url: {e}"))?;
-    if let Ok(v) = HeaderValue::from_str(&format!("Bearer {}", client.auth_token())) {
+    if let Ok(v) = HeaderValue::from_str(&format!("Bearer {auth_token}")) {
         req.headers_mut().insert("Authorization", v);
     }
     if let Ok(v) = HeaderValue::from_str(session_token) {
@@ -99,14 +100,86 @@ async fn connect_vessel_ws(
             }
         }
     }
-    tokio_tungstenite::connect_async_tls_with_config(
-        req,
-        None,
-        false,
-        Some(build_ws_connector()),
+    let connect_timeout = if vessel_core::config::has_official_server_fallback() {
+        Duration::from_secs(5)
+    } else {
+        Duration::from_secs(10)
+    };
+    match tokio::time::timeout(
+        connect_timeout,
+        tokio_tungstenite::connect_async_tls_with_config(
+            req,
+            None,
+            false,
+            Some(build_ws_connector()),
+        ),
     )
     .await
-    .map_err(|e| format!("{e}"))
+    {
+        Ok(Ok(connected)) => Ok(connected),
+        Ok(Err(e)) => Err(format!("{e}")),
+        Err(_) => Err(format!("ws connect timeout after {}s", connect_timeout.as_secs())),
+    }
+}
+
+async fn connect_vessel_ws(
+    ws_path: &str,
+    client: &ServerClient,
+    session_token: &str,
+    secrets: &SecretStore,
+) -> Result<
+    (
+        WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
+        tokio_tungstenite::tungstenite::handshake::client::Response,
+    ),
+    String,
+> {
+    let primary_base = client.base_url().to_string();
+    match dial_vessel_ws(
+        &primary_base,
+        ws_path,
+        client.auth_token(),
+        session_token,
+        secrets,
+    )
+    .await
+    {
+        Ok(ok) => {
+            if client.is_official() {
+                vessel_core::config::mark_official_server_healthy(&primary_base);
+            }
+            Ok(ok)
+        }
+        Err(first_err) => {
+            if client.is_official() {
+                if let Some(fallback_base) =
+                    vessel_core::config::failover_official_server_url(&primary_base).await
+                {
+                    if !fallback_base.eq_ignore_ascii_case(&primary_base) {
+                        vessel_core::dlog!(
+                            "[community-ws] failover retry: {} -> {} ({})",
+                            primary_base,
+                            fallback_base,
+                            first_err
+                        );
+                        let res = dial_vessel_ws(
+                            fallback_base,
+                            ws_path,
+                            client.auth_token(),
+                            session_token,
+                            secrets,
+                        )
+                        .await;
+                        if res.is_ok() {
+                            vessel_core::config::mark_official_server_healthy(fallback_base);
+                        }
+                        return res;
+                    }
+                }
+            }
+            Err(first_err)
+        }
+    }
 }
 use vessel_core::{
     app::PlaybackStatus,
@@ -170,6 +243,55 @@ impl CommunityManager {
     pub fn current_room(&self) -> Option<RoomDetail> {
         let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         inner.room.clone()
+    }
+
+    pub fn current_room_rpc(&self) -> Option<crate::discord_rpc::RoomRpcInfo> {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let room = inner.room.as_ref()?;
+        let member_count = room
+            .summary
+            .member_count
+            .max(room.members.len() as u32)
+            .max(1);
+        let max_members = room.summary.max_members.max(member_count);
+        Some(crate::discord_rpc::RoomRpcInfo {
+            id: room.summary.id.clone(),
+            title: room.summary.title.clone(),
+            is_private: room.summary.is_private,
+            member_count,
+            max_members,
+        })
+    }
+
+    pub fn current_room_fallback_playback(
+        &self,
+    ) -> Option<(TrackRef, PlaybackStatus, u64, u64)> {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let room = inner.room.as_ref()?;
+        let is_host = inner
+            .my_user_id
+            .as_deref()
+            .is_some_and(|uid| room.summary.owner.id == uid);
+        if is_host {
+            return None;
+        }
+        let track = room.playback.track.clone()?;
+        let duration_ms = track.duration_ms.unwrap_or(0);
+        let mut pos_ms = room.playback.anchor_pos_ms;
+        if room.playback.is_playing && room.playback.anchor_server_ts_ms > 0 {
+            let server_now = now_ms() + inner.clock_offset_ms;
+            let elapsed = (server_now - room.playback.anchor_server_ts_ms).max(0) as u64;
+            pos_ms = pos_ms.saturating_add(elapsed);
+        }
+        if duration_ms > 0 {
+            pos_ms = pos_ms.min(duration_ms);
+        }
+        let status = if room.playback.is_playing {
+            PlaybackStatus::Playing
+        } else {
+            PlaybackStatus::Paused
+        };
+        Some((track, status, pos_ms, duration_ms))
     }
 
     pub fn is_guest_in_room(&self) -> bool {

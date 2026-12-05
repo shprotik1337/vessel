@@ -31,6 +31,32 @@ use crate::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const OFFICIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+
+fn shared_http_client(fast_connect: bool) -> Result<reqwest::Client> {
+    static STANDARD: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    static OFFICIAL_FAST: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let slot = if fast_connect {
+        &OFFICIAL_FAST
+    } else {
+        &STANDARD
+    };
+    if let Some(client) = slot.get() {
+        return Ok(client.clone());
+    }
+    let connect_timeout = if fast_connect {
+        OFFICIAL_CONNECT_TIMEOUT
+    } else {
+        CONNECT_TIMEOUT
+    };
+    let built = reqwest::Client::builder()
+        .user_agent(concat!("vessel/", env!("CARGO_PKG_VERSION")))
+        .danger_accept_invalid_certs(true)
+        .connect_timeout(connect_timeout)
+        .build()
+        .context("не удалось создать HTTP-клиент Vessel Server")?;
+    Ok(slot.get_or_init(|| built).clone())
+}
 
 /// Ошибки клиентского транспорта при работе с серверным Vault.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,11 +95,17 @@ impl std::error::Error for VaultTransportError {}
 pub struct ServerClient {
     base: String,
     token: String,
+    /// `true` для официального Vessel Server: URL читается динамически из
+    /// `active_official_server_url()` и при сетевом сбое автоматически
+    /// переключается на резервный PL/EU сервер.
+    official: bool,
     /// Локальные секреты клиента: из них каждый запрос собирает учётные
     /// данные пользователя (`x-vessel-credentials`) — сервер работает под
     /// аккаунтом клиента, а не под своими.
     secrets: Option<SecretStore>,
     http: reqwest::Client,
+    #[cfg(test)]
+    test_fallback_base: Option<String>,
 }
 
 impl ServerClient {
@@ -81,28 +113,67 @@ impl ServerClient {
         Self::with_secrets(base, token, None)
     }
 
+    /// Клиент официального сервера с динамическим URL и авто-failover на резерв (PL/EU).
+    pub fn official(base: &str, token: &str) -> Result<Self> {
+        Self::official_with_secrets(base, token, None)
+    }
+
+    /// Клиент официального сервера с доступом к локальному SecretStore и авто-failover.
+    pub fn official_with_secrets(
+        base: &str,
+        token: &str,
+        secrets: Option<SecretStore>,
+    ) -> Result<Self> {
+        let resolved = crate::config::resolve_official_server_url(base);
+        Self::build_client(
+            &resolved,
+            token,
+            secrets,
+            crate::config::has_official_servers(),
+        )
+    }
+
     /// Тот же клиент, но с доступом к локальному SecretStore — запросы к
     /// серверу будут нести credentials пользователя (sp_dc/ARL/…).
     pub fn with_secrets(base: &str, token: &str, secrets: Option<SecretStore>) -> Result<Self> {
-        let base = base.trim().trim_end_matches('/').to_string();
+        let official = crate::config::is_official_server_url(base);
+        Self::build_client(base, token, secrets, official)
+    }
+
+    fn build_client(
+        base: &str,
+        token: &str,
+        secrets: Option<SecretStore>,
+        official: bool,
+    ) -> Result<Self> {
+        let base = crate::config::normalize_server_url(base).to_string();
         let probe = Url::parse(&format!("{base}{API_PREFIX}/health"))
             .context("некорректный адрес Vessel Server")?;
         let _ = probe;
-        let http = reqwest::Client::builder()
-            .user_agent(concat!("vessel/", env!("CARGO_PKG_VERSION")))
-            .danger_accept_invalid_certs(true)
-            .connect_timeout(CONNECT_TIMEOUT)
-            .build()
-            .context("не удалось создать HTTP-клиент Vessel Server")?;
+        let fast_connect = official && crate::config::has_official_server_fallback();
+        let http = shared_http_client(fast_connect)?;
         Ok(Self {
             base,
             token: token.trim().to_string(),
+            official,
             secrets,
             http,
+            #[cfg(test)]
+            test_fallback_base: None,
         })
     }
 
+    pub fn is_official(&self) -> bool {
+        self.official
+    }
+
     pub fn base_url(&self) -> &str {
+        if self.official {
+            let active = crate::config::active_official_server_url();
+            if !active.is_empty() {
+                return active;
+            }
+        }
         &self.base
     }
 
@@ -125,38 +196,21 @@ impl ServerClient {
         })
     }
 
-    fn endpoint(&self, path: &str) -> String {
-        format!("{}{API_PREFIX}{path}", self.base)
+    fn endpoint_for(base: &str, path: &str) -> String {
+        format!("{base}{API_PREFIX}{path}")
     }
 
-    async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
-        self.send_with_user(request, None).await
-    }
-
-    async fn send_with_user(
+    fn attach_headers(
         &self,
         mut request: reqwest::RequestBuilder,
         session_token: Option<&str>,
-    ) -> Result<reqwest::Response> {
+    ) -> reqwest::RequestBuilder {
         request = request.header(
             reqwest::header::AUTHORIZATION,
             format!("Bearer {}", self.token),
         );
         let owned_session = if session_token.is_none() {
-            self.secrets
-                .as_ref()
-                .and_then(|s| {
-                    s.get_named("vessel-user-session")
-                        .ok()
-                        .flatten()
-                        .filter(|v| !v.trim().is_empty())
-                        .or_else(|| {
-                            s.get(crate::secrets::SecretKey::SessionToken)
-                                .ok()
-                                .flatten()
-                                .filter(|v| !v.trim().is_empty())
-                        })
-                })
+            self.session_token()
         } else {
             None
         };
@@ -173,11 +227,70 @@ impl ServerClient {
                 }
             }
         }
-        let response = request
-            .send()
+        request
+    }
+
+    async fn resolve_failover_base(&self, failed_base: &str) -> Option<String> {
+        #[cfg(test)]
+        if let Some(ref fallback) = self.test_fallback_base {
+            if !fallback.eq_ignore_ascii_case(failed_base) {
+                return Some(fallback.clone());
+            }
+        }
+        if !self.official {
+            return None;
+        }
+        crate::config::failover_official_server_url(failed_base)
             .await
-            .map_err(|error| anyhow!("Vessel Server недоступен: {error}"))?;
-        Ok(response)
+            .filter(|candidate| !candidate.eq_ignore_ascii_case(failed_base))
+            .map(str::to_string)
+    }
+
+    /// Выполняет HTTP-запрос с динамическим базовым URL и прозрачным повтором
+    /// на резервном официальном сервере (PL/EU) при сетевом/транспортном сбое.
+    /// Возвращает фактический `base_url`, который обработал запрос.
+    async fn execute_with_failover<F>(
+        &self,
+        session_token: Option<&str>,
+        build: F,
+    ) -> Result<(String, reqwest::Response)>
+    where
+        F: Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
+    {
+        let primary_base = self.base_url().to_string();
+        let req = self.attach_headers(build(&self.http, &primary_base), session_token);
+        match req.send().await {
+            Ok(response) => {
+                if self.official && !response.status().is_server_error() {
+                    crate::config::mark_official_server_healthy(&primary_base);
+                }
+                Ok((primary_base, response))
+            }
+            Err(first_error) => {
+                if let Some(fallback_base) = self.resolve_failover_base(&primary_base).await {
+                    crate::dlog!(
+                        "[remote] failover retry: {} -> {} ({})",
+                        primary_base,
+                        fallback_base,
+                        first_error
+                    );
+                    let retry_req =
+                        self.attach_headers(build(&self.http, &fallback_base), session_token);
+                    return match retry_req.send().await {
+                        Ok(response) => {
+                            if self.official && !response.status().is_server_error() {
+                                crate::config::mark_official_server_healthy(&fallback_base);
+                            }
+                            Ok((fallback_base, response))
+                        }
+                        Err(second_error) => Err(anyhow!(
+                            "Vessel Server недоступен ({primary_base}: {first_error}; {fallback_base}: {second_error})"
+                        )),
+                    };
+                }
+                Err(anyhow!("Vessel Server недоступен: {first_error}"))
+            }
+        }
     }
 
     async fn get_json<T: DeserializeOwned>(
@@ -194,11 +307,14 @@ impl ServerClient {
         session_token: Option<&str>,
         query: &[(&str, String)],
     ) -> Result<T> {
-        let request = self.http.get(self.endpoint(path)).timeout(REQUEST_TIMEOUT);
-        let request = query
-            .iter()
-            .fold(request, |acc, (key, value)| acc.query(&[(*key, &**value)]));
-        let response = self.send_with_user(request, session_token).await?;
+        let (_, response) = self
+            .execute_with_failover(session_token, |http, base| {
+                let request = http.get(Self::endpoint_for(base, path)).timeout(REQUEST_TIMEOUT);
+                query
+                    .iter()
+                    .fold(request, |acc, (key, value)| acc.query(&[(*key, &**value)]))
+            })
+            .await?;
         Self::decode(response, path).await
     }
 
@@ -216,14 +332,23 @@ impl ServerClient {
         session_token: Option<&str>,
         body: &B,
     ) -> Result<T> {
-        let response = self
-            .send_with_user(
-                self.http
-                    .post(self.endpoint(path))
+        self.post_user_json_with_timeout(path, session_token, body, REQUEST_TIMEOUT)
+            .await
+    }
+
+    async fn post_user_json_with_timeout<B: serde::Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+        body: &B,
+        timeout: Duration,
+    ) -> Result<T> {
+        let (_, response) = self
+            .execute_with_failover(session_token, |http, base| {
+                http.post(Self::endpoint_for(base, path))
                     .json(body)
-                    .timeout(REQUEST_TIMEOUT),
-                session_token,
-            )
+                    .timeout(timeout)
+            })
             .await?;
         Self::decode(response, path).await
     }
@@ -234,11 +359,17 @@ impl ServerClient {
         session_token: Option<&str>,
         body: Option<&B>,
     ) -> Result<()> {
-        let mut request = self.http.post(self.endpoint(path)).timeout(REQUEST_TIMEOUT);
-        if let Some(b) = body {
-            request = request.json(b);
-        }
-        let response = self.send_with_user(request, session_token).await?;
+        let (_, response) = self
+            .execute_with_failover(session_token, |http, base| {
+                let mut request = http
+                    .post(Self::endpoint_for(base, path))
+                    .timeout(REQUEST_TIMEOUT);
+                if let Some(b) = body {
+                    request = request.json(b);
+                }
+                request
+            })
+            .await?;
         let status = response.status();
         if !status.is_success() {
             let detail = response
@@ -274,15 +405,8 @@ impl ServerClient {
     }
 
     pub async fn info(&self) -> Result<ServerInfo> {
-        // через send(): обязательный Authorization: Bearer
-        let response = self
-            .send(
-                self.http
-                    .get(self.endpoint("/capabilities"))
-                    .timeout(REQUEST_TIMEOUT),
-            )
-            .await?;
-        Self::decode(response, "/capabilities").await
+        // через execute_with_failover(): обязательный Authorization: Bearer + failover
+        self.get_json("/capabilities", &[]).await
     }
 
     pub async fn search(
@@ -438,19 +562,22 @@ impl ServerClient {
             "/providers/{}/playback/resolve",
             kind_segment(track.provider)
         );
-        let response: ResolveSourceResponse = self
-            .post_json(
-                &path,
-                &ResolveSourceRequest {
-                    track: track.clone(),
-                    prefer_relay,
-                    preferred_source,
-                },
-            )
+        let body = ResolveSourceRequest {
+            track: track.clone(),
+            prefer_relay,
+            preferred_source,
+        };
+        let (resolved_base, raw_response) = self
+            .execute_with_failover(None, |http, base| {
+                http.post(Self::endpoint_for(base, &path))
+                    .json(&body)
+                    .timeout(REQUEST_TIMEOUT)
+            })
             .await?;
+        let response: ResolveSourceResponse = Self::decode(raw_response, &path).await?;
         let mut source = response.source;
         if let Some(relay_path) = response.relay_path {
-            let url = Url::parse(&format!("{}{}", self.base, relay_path))
+            let url = Url::parse(&format!("{resolved_base}{relay_path}"))
                 .context("Vessel Server вернул некорректный relay_path")?;
             source.url = url;
             source.headers.insert(
@@ -602,12 +729,11 @@ impl ServerClient {
         &self,
         session_token: &str,
     ) -> Result<crate::protocol::UserCredentialsResponse, VaultTransportError> {
-        let request = self
-            .http
-            .get(self.endpoint("/user/credentials"))
-            .timeout(REQUEST_TIMEOUT);
-        let response = self
-            .send_with_user(request, Some(session_token))
+        let (_, response) = self
+            .execute_with_failover(Some(session_token), |http, base| {
+                http.get(Self::endpoint_for(base, "/user/credentials"))
+                    .timeout(REQUEST_TIMEOUT)
+            })
             .await
             .map_err(|e| VaultTransportError::Network(e.to_string()))?;
 
@@ -643,13 +769,12 @@ impl ServerClient {
         session_token: &str,
         req: &crate::protocol::SaveUserCredentialRequest,
     ) -> Result<crate::protocol::SaveUserCredentialResponse, VaultTransportError> {
-        let request = self
-            .http
-            .put(self.endpoint("/user/credentials"))
-            .json(req)
-            .timeout(REQUEST_TIMEOUT);
-        let response = self
-            .send_with_user(request, Some(session_token))
+        let (_, response) = self
+            .execute_with_failover(Some(session_token), |http, base| {
+                http.put(Self::endpoint_for(base, "/user/credentials"))
+                    .json(req)
+                    .timeout(REQUEST_TIMEOUT)
+            })
             .await
             .map_err(|e| VaultTransportError::Network(e.to_string()))?;
 
@@ -686,12 +811,11 @@ impl ServerClient {
         provider: &str,
     ) -> Result<crate::protocol::DeleteUserCredentialResponse, VaultTransportError> {
         let path = format!("/user/credentials/{provider}");
-        let request = self
-            .http
-            .delete(self.endpoint(&path))
-            .timeout(REQUEST_TIMEOUT);
-        let response = self
-            .send_with_user(request, Some(session_token))
+        let (_, response) = self
+            .execute_with_failover(Some(session_token), |http, base| {
+                http.delete(Self::endpoint_for(base, &path))
+                    .timeout(REQUEST_TIMEOUT)
+            })
             .await
             .map_err(|e| VaultTransportError::Network(e.to_string()))?;
 
@@ -778,64 +902,42 @@ impl ServerClient {
         &self,
         req: &crate::protocol::ServerWaveStartRequest,
     ) -> Result<crate::protocol::ServerWaveChunkResponse> {
-        let response = self
-            .send_with_user(
-                self.http
-                    .post(self.endpoint("/wave/start"))
-                    .json(req)
-                    .timeout(std::time::Duration::from_secs(30)),
-                None,
-            )
-            .await?;
-        Self::decode(response, "/wave/start").await
+        self.post_user_json_with_timeout("/wave/start", None, req, Duration::from_secs(30))
+            .await
     }
 
     pub async fn wave_next(
         &self,
         req: &crate::protocol::ServerWaveNextRequest,
     ) -> Result<crate::protocol::ServerWaveChunkResponse> {
-        let response = self
-            .send_with_user(
-                self.http
-                    .post(self.endpoint("/wave/next"))
-                    .json(req)
-                    .timeout(std::time::Duration::from_secs(25)),
-                None,
-            )
-            .await?;
-        Self::decode(response, "/wave/next").await
+        self.post_user_json_with_timeout("/wave/next", None, req, Duration::from_secs(25))
+            .await
     }
 
     pub async fn home_recommendations(
         &self,
         req: &crate::protocol::ServerHomeRecommendationsRequest,
     ) -> Result<crate::protocol::ServerHomeRecommendationsResponse> {
-        let response = self
-            .send_with_user(
-                self.http
-                    .post(self.endpoint("/recommendations/home"))
-                    .json(req)
-                    .timeout(std::time::Duration::from_secs(30)),
-                None,
-            )
-            .await?;
-        Self::decode(response, "/recommendations/home").await
+        self.post_user_json_with_timeout(
+            "/recommendations/home",
+            None,
+            req,
+            Duration::from_secs(30),
+        )
+        .await
     }
 
     pub async fn explore_recommendations(
         &self,
         req: &crate::protocol::ServerExploreRequest,
     ) -> Result<crate::protocol::ServerExploreResponse> {
-        let response = self
-            .send_with_user(
-                self.http
-                    .post(self.endpoint("/recommendations/explore"))
-                    .json(req)
-                    .timeout(std::time::Duration::from_secs(30)),
-                None,
-            )
-            .await?;
-        Self::decode(response, "/recommendations/explore").await
+        self.post_user_json_with_timeout(
+            "/recommendations/explore",
+            None,
+            req,
+            Duration::from_secs(30),
+        )
+        .await
     }
 
     pub async fn user_taste(&self) -> Result<crate::protocol::UserTasteResponse> {
@@ -882,16 +984,8 @@ impl ServerClient {
         &self,
         req: &crate::protocol::ServerTrackStationRequest,
     ) -> Result<crate::protocol::ServerWaveChunkResponse> {
-        let response = self
-            .send_with_user(
-                self.http
-                    .post(self.endpoint("/wave/station"))
-                    .json(req)
-                    .timeout(std::time::Duration::from_secs(30)),
-                None,
-            )
-            .await?;
-        Self::decode(response, "/wave/station").await
+        self.post_user_json_with_timeout("/wave/station", None, req, Duration::from_secs(30))
+            .await
     }
 
     // --- Community: Friends, Rooms, Chat, Listeners ---
@@ -1212,5 +1306,82 @@ impl MusicProvider for ServerProvider {
         self.client
             .playback_source_with_preferred(track, true, self.preferred_source.clone())
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn failover_retries_playback_resolve_and_rewrites_relay_to_fallback_base() {
+        // Занимаем и сразу освобождаем локальный порт — имитация недоступного primary-сервера (RST/refused).
+        let dead_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead_addr = dead_listener.local_addr().unwrap();
+        drop(dead_listener);
+
+        let fallback_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let fallback_addr = fallback_listener.local_addr().unwrap();
+        let fallback_base = format!("http://{fallback_addr}");
+
+        let response_payload = serde_json::to_string(&ResolveSourceResponse {
+            source: PlaybackSource {
+                url: Url::parse("https://cdn.example.com/audio.mp3").unwrap(),
+                headers: Default::default(),
+                mime_type: Some("audio/mpeg".to_string()),
+                supports_range: true,
+                expires_at_ms: None,
+                capability: crate::model::PlaybackCapability::Full,
+                duration_ms: Some(180_000),
+            },
+            relay_path: Some("/api/v1/s/eu-relay-token".to_string()),
+        })
+        .unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = fallback_listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let http_resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response_payload.len(),
+                    response_payload
+                );
+                let _ = sock.write_all(http_resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        });
+
+        let mut client = ServerClient::new(&format!("http://{dead_addr}"), "test-token").unwrap();
+        client.test_fallback_base = Some(fallback_base.clone());
+
+        let track = TrackRef {
+            provider: ProviderKind::Deezer,
+            id: "123".to_string(),
+            title: "Test".to_string(),
+            artists: vec!["Artist".to_string()],
+            duration_ms: Some(180_000),
+            artwork_url: None,
+            web_url: Url::parse("https://www.deezer.com/track/123").unwrap(),
+            capability: crate::model::PlaybackCapability::Full,
+            genres: Vec::new(),
+            explicit: false,
+            drm: false,
+            isrc: None,
+            origin: crate::model::TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
+        };
+
+        let resolved = client.playback_source(&track, true).await.unwrap();
+        assert_eq!(
+            resolved.url.as_str(),
+            format!("{fallback_base}/api/v1/s/eu-relay-token")
+        );
+        assert_eq!(
+            resolved.headers.get("Authorization").map(String::as_str),
+            Some("Bearer test-token")
+        );
     }
 }

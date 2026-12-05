@@ -29,15 +29,29 @@ jobs:
         with:
           node-version: 20
 
+      - name: Исключение приватного vessel-server из workspace
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "apps/vessel-server/Cargo.toml")) {
+            $toml = Get-Content "Cargo.toml" -Raw
+            $toml = $toml -replace ',\s*"apps/vessel-server"', ''
+            Set-Content "Cargo.toml" -Value $toml -NoNewline
+            Write-Host "apps/vessel-server отсутствует — исключён из workspace для CI-проверки"
+          }
+
       - name: Зависимости GUI
         working-directory: apps/vessel-gui
         run: npm ci
 
       - name: Тесты
-        run: cargo test --lib --locked -j 2
-
-      - name: Tесты vessel-server
-        run: cargo test -p vessel-server --locked -j 2
+        shell: pwsh
+        run: |
+          if (Test-Path "apps/vessel-server/Cargo.toml") {
+            cargo test --lib --locked -j 2
+            cargo test -p vessel-server --locked -j 2
+          } else {
+            cargo test -p vessel-core --lib -j 2
+          }
 
       - name: Сборка GUI
         working-directory: apps/vessel-gui

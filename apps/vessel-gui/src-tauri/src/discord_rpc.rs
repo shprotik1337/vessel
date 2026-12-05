@@ -21,6 +21,15 @@ type IpcStream = std::fs::File;
 #[cfg(unix)]
 type IpcStream = std::os::unix::net::UnixStream;
 
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RoomRpcInfo {
+    pub id: String,
+    pub title: String,
+    pub is_private: bool,
+    pub member_count: u32,
+    pub max_members: u32,
+}
+
 pub struct DiscordRpc {
     client_id: String,
     stream: Option<IpcStream>,
@@ -95,6 +104,18 @@ impl DiscordRpc {
         }
     }
 
+    fn clear_if_active(&mut self) {
+        if self.has_active_presence {
+            if self.ensure_connected() {
+                if let Some(stream) = self.stream.as_mut() {
+                    let _ = send_clear_activity(stream);
+                }
+            }
+            self.has_active_presence = false;
+            self.last_activity_hash = 0;
+        }
+    }
+
     pub fn update(
         &mut self,
         enabled: bool,
@@ -104,24 +125,65 @@ impl DiscordRpc {
         now_playing: Option<&TrackRef>,
         position_ms: u64,
         duration_ms: u64,
+        room: Option<&RoomRpcInfo>,
     ) {
+        if !enabled {
+            self.clear_if_active();
+            return;
+        }
+
+        let active_room = room.filter(|_| settings.show_room);
         let paused_hidden = status == PlaybackStatus::Paused && !settings.show_paused;
-        if !enabled || status == PlaybackStatus::Stopped || paused_hidden || now_playing.is_none() {
-            if self.has_active_presence {
-                if self.ensure_connected() {
-                    if let Some(stream) = self.stream.as_mut() {
-                        let _ = send_clear_activity(stream);
-                    }
+        if paused_hidden {
+            self.clear_if_active();
+            return;
+        }
+
+        let now = Instant::now();
+        use std::hash::{Hash, Hasher};
+
+        if status == PlaybackStatus::Stopped || now_playing.is_none() {
+            let Some(room_info) = active_room else {
+                self.clear_if_active();
+                return;
+            };
+
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            2u8.hash(&mut hasher);
+            settings.hash(&mut hasher);
+            language.hash(&mut hasher);
+            room_info.hash(&mut hasher);
+            let hash = hasher.finish();
+
+            if hash == self.last_activity_hash {
+                return;
+            }
+            if !self.ensure_connected() {
+                return;
+            }
+
+            self.last_activity_hash = hash;
+            self.last_position_ms = 0;
+            self.last_position_at = now;
+
+            let activity = build_room_idle_activity(room_info, settings, language);
+            let res = if let Some(stream) = self.stream.as_mut() {
+                send_activity_json(stream, activity)
+            } else {
+                Ok(())
+            };
+            match res {
+                Ok(()) => self.has_active_presence = true,
+                Err(err) => {
+                    vessel_core::dlog!("[discord-rpc] error sending room activity: {err}");
+                    self.disconnect();
                 }
-                self.has_active_presence = false;
-                self.last_activity_hash = 0;
             }
             return;
         }
 
         let track = now_playing.unwrap();
 
-        let now = Instant::now();
         let track_key = track.provider_key();
         let status_code = match status {
             PlaybackStatus::Playing => 1u8,
@@ -138,11 +200,12 @@ impl DiscordRpc {
         let is_seek = (position_ms as i64 - expected_pos as i64).abs() > 3500;
 
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        use std::hash::{Hash, Hasher};
+        1u8.hash(&mut hasher);
         track_key.hash(&mut hasher);
         status_code.hash(&mut hasher);
         settings.hash(&mut hasher);
         language.hash(&mut hasher);
+        active_room.hash(&mut hasher);
         let hash = hasher.finish();
 
         if hash == self.last_activity_hash && !is_seek {
@@ -157,8 +220,17 @@ impl DiscordRpc {
         self.last_position_ms = position_ms;
         self.last_position_at = now;
 
+        let activity = build_playback_activity(
+            track,
+            settings,
+            language,
+            status,
+            position_ms,
+            duration_ms,
+            active_room,
+        );
         let res = if let Some(stream) = self.stream.as_mut() {
-            send_playback_activity(stream, track, settings, language, status, position_ms, duration_ms)
+            send_activity_json(stream, activity)
         } else {
             Ok(())
         };
@@ -297,15 +369,131 @@ fn to_discord_image_url(raw: &str) -> Option<String> {
     }
 }
 
-fn send_playback_activity(
-    stream: &mut IpcStream,
+fn truncate_chars(text: &str, max_chars: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    if max_chars <= 1 {
+        return trimmed.chars().take(max_chars).collect();
+    }
+    let mut out: String = trimmed.chars().take(max_chars - 1).collect();
+    while out.ends_with(' ') {
+        out.pop();
+    }
+    out.push('…');
+    out
+}
+
+fn format_room_heading(room: &RoomRpcInfo, is_ru: bool) -> String {
+    if room.is_private {
+        if is_ru {
+            "В закрытой комнате".to_string()
+        } else {
+            "In a private room".to_string()
+        }
+    } else {
+        let clean_title = truncate_chars(&room.title, 32);
+        if clean_title.is_empty() {
+            if is_ru {
+                "В комнате".to_string()
+            } else {
+                "In a room".to_string()
+            }
+        } else if is_ru {
+            format!("В комнате «{clean_title}»")
+        } else {
+            format!("In room \"{clean_title}\"")
+        }
+    }
+}
+
+fn format_room_label(room: &RoomRpcInfo, is_ru: bool) -> String {
+    let heading = format_room_heading(room, is_ru);
+    format!("{heading} ({}/{})", room.member_count, room.max_members)
+}
+
+fn append_room_to_state(base: &str, room_label: &str) -> String {
+    let sep = " · ";
+    let room_len = room_label.chars().count();
+    let sep_len = sep.chars().count();
+    let budget = 128usize.saturating_sub(room_len + sep_len);
+    if budget < 4 {
+        return truncate_chars(room_label, 128);
+    }
+    let trimmed_base = truncate_chars(base, budget);
+    if trimmed_base.is_empty() {
+        room_label.to_string()
+    } else {
+        format!("{trimmed_base}{sep}{room_label}")
+    }
+}
+
+fn send_activity_json(stream: &mut IpcStream, activity: serde_json::Value) -> std::io::Result<()> {
+    let payload = json!({
+        "cmd": "SET_ACTIVITY",
+        "args": {
+            "pid": std::process::id(),
+            "activity": activity
+        },
+        "nonce": Uuid::new_v4().to_string()
+    })
+    .to_string();
+
+    write_frame(stream, 1, payload.as_bytes())?;
+    let _ = read_frame(stream);
+    Ok(())
+}
+
+fn build_room_idle_activity(
+    room: &RoomRpcInfo,
+    settings: &DiscordRpcSettings,
+    language: &str,
+) -> serde_json::Value {
+    let is_ru = language != "en";
+    let details_raw = format_room_heading(room, is_ru);
+    let state_raw = if is_ru {
+        format!("Ожидание трека ({}/{})", room.member_count, room.max_members)
+    } else {
+        format!("Waiting for a track ({}/{})", room.member_count, room.max_members)
+    };
+
+    let mut activity = json!({
+        "type": 2, // Listening
+        "name": "Vessel",
+        "status_display_type": 0u8,
+        "details": sanitize_discord_text(&details_raw, 128).unwrap_or_else(|| "Vessel".to_string()),
+        "state": sanitize_discord_text(&state_raw, 128).unwrap_or_else(|| "Vessel".to_string()),
+    });
+
+    if settings.show_artwork {
+        if let Some(img) = to_discord_image_url(&settings.custom_artwork_url) {
+            activity["assets"] = json!({ "large_image": img });
+        }
+    }
+
+    if settings.show_download_button {
+        let label = if is_ru { "Скачать Vessel" } else { "Download Vessel" };
+        activity["buttons"] = json!([
+            {
+                "label": label,
+                "url": VESSEL_RELEASES_URL
+            }
+        ]);
+    }
+
+    activity
+}
+
+fn build_playback_activity(
     track: &TrackRef,
     settings: &DiscordRpcSettings,
     language: &str,
     status: PlaybackStatus,
     position_ms: u64,
     duration_ms: u64,
-) -> std::io::Result<()> {
+    room: Option<&RoomRpcInfo>,
+) -> serde_json::Value {
     let (platform_name, platform_icon) = match track.provider {
         ProviderKind::Spotify => (
             "Spotify",
@@ -350,7 +538,7 @@ fn send_playback_activity(
         artists_raw.trim()
     };
 
-    let (activity_name, status_display_type, details_raw, state_raw) = match settings.status_format {
+    let (activity_name, status_display_type, details_raw, mut state_raw) = match settings.status_format {
         DiscordStatusFormat::Title => (
             title.to_string(),
             2u8, // DETAILS -> "Слушает <Название трека>"
@@ -388,6 +576,15 @@ fn send_playback_activity(
             format!("{artists}{paused_suffix}"),
         ),
     };
+
+    if let Some(room_info) = room {
+        let room_label = format_room_label(room_info, is_ru);
+        state_raw = if settings.status_format == DiscordStatusFormat::TitleArtist {
+            room_label
+        } else {
+            append_room_to_state(&state_raw, &room_label)
+        };
+    }
 
     let mut activity = json!({
         "type": 2, // Listening
@@ -448,19 +645,7 @@ fn send_playback_activity(
         ]);
     }
 
-    let payload = json!({
-        "cmd": "SET_ACTIVITY",
-        "args": {
-            "pid": std::process::id(),
-            "activity": activity
-        },
-        "nonce": Uuid::new_v4().to_string()
-    })
-    .to_string();
-
-    write_frame(stream, 1, payload.as_bytes())?;
-    let _ = read_frame(stream);
-    Ok(())
+    activity
 }
 
 pub struct RpcMessage {
@@ -472,6 +657,7 @@ pub struct RpcMessage {
     pub now_playing: Option<TrackRef>,
     pub position_ms: u64,
     pub duration_ms: u64,
+    pub room: Option<RoomRpcInfo>,
 }
 
 #[derive(Clone)]
@@ -506,6 +692,7 @@ impl DiscordRpcHandle {
                         latest.now_playing.as_ref(),
                         latest.position_ms,
                         latest.duration_ms,
+                        latest.room.as_ref(),
                     );
                 }
                 rpc.disconnect();
@@ -517,5 +704,123 @@ impl DiscordRpcHandle {
 
     pub fn send_update(&self, msg: RpcMessage) {
         let _ = self.tx.try_send(msg);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_track(title: &str, artist: &str) -> TrackRef {
+        serde_json::from_value(json!({
+            "provider": "spotify",
+            "id": "track-1",
+            "title": title,
+            "artists": [artist],
+            "duration_ms": 180_000,
+            "artwork_url": null,
+            "web_url": "https://open.spotify.com/track/1"
+        }))
+        .expect("valid TrackRef json")
+    }
+
+    #[test]
+    fn playback_activity_includes_public_room_and_track() {
+        let track = sample_track("Бременские Музыканты", "ima");
+        let room = RoomRpcInfo {
+            id: "room-1".to_string(),
+            title: "asf".to_string(),
+            is_private: false,
+            member_count: 2,
+            max_members: 5,
+        };
+        let settings = DiscordRpcSettings::default();
+        let activity = build_playback_activity(
+            &track,
+            &settings,
+            "ru",
+            PlaybackStatus::Playing,
+            10_000,
+            180_000,
+            Some(&room),
+        );
+        assert_eq!(activity["details"], "Бременские Музыканты");
+        assert_eq!(activity["state"], "ima · В комнате «asf» (2/5)");
+    }
+
+    #[test]
+    fn playback_activity_hides_private_room_title() {
+        let track = sample_track("Track", "Artist");
+        let room = RoomRpcInfo {
+            id: "room-2".to_string(),
+            title: "SecretParty".to_string(),
+            is_private: true,
+            member_count: 3,
+            max_members: 4,
+        };
+        let settings = DiscordRpcSettings::default();
+        let activity = build_playback_activity(
+            &track,
+            &settings,
+            "ru",
+            PlaybackStatus::Playing,
+            0,
+            180_000,
+            Some(&room),
+        );
+        let state = activity["state"].as_str().unwrap();
+        assert!(!state.contains("SecretParty"));
+        assert_eq!(state, "Artist · В закрытой комнате (3/4)");
+    }
+
+    #[test]
+    fn title_artist_format_uses_room_label_directly_in_state() {
+        let track = sample_track("Track", "Artist");
+        let room = RoomRpcInfo {
+            id: "room-3".to_string(),
+            title: "Chill".to_string(),
+            is_private: false,
+            member_count: 2,
+            max_members: 2,
+        };
+        let settings = DiscordRpcSettings {
+            status_format: DiscordStatusFormat::TitleArtist,
+            ..DiscordRpcSettings::default()
+        };
+        let activity = build_playback_activity(
+            &track,
+            &settings,
+            "en",
+            PlaybackStatus::Playing,
+            0,
+            180_000,
+            Some(&room),
+        );
+        assert_eq!(activity["details"], "Track — Artist");
+        assert_eq!(activity["state"], "In room \"Chill\" (2/2)");
+    }
+
+    #[test]
+    fn long_artist_keeps_room_member_count_intact() {
+        let long_artist = "A".repeat(120);
+        let room_label = "В комнате «Вечерний чилл» (4/5)";
+        let combined = append_room_to_state(&long_artist, room_label);
+        assert!(combined.chars().count() <= 128);
+        assert!(combined.ends_with(room_label));
+    }
+
+    #[test]
+    fn room_idle_activity_shows_waiting_state() {
+        let room = RoomRpcInfo {
+            id: "room-4".to_string(),
+            title: "Lounge".to_string(),
+            is_private: false,
+            member_count: 1,
+            max_members: 5,
+        };
+        let settings = DiscordRpcSettings::default();
+        let activity = build_room_idle_activity(&room, &settings, "ru");
+        assert_eq!(activity["details"], "В комнате «Lounge»");
+        assert_eq!(activity["state"], "Ожидание трека (1/5)");
     }
 }

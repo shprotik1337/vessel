@@ -363,7 +363,10 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
         </button>
       </div>
       <div className="page-panel">
-        <PageAmbientBackdrop url={playlist.cover_url || playlist.tracks[0]?.artwork_url} />
+        <PageAmbientBackdrop
+          url={playlist.cover_url || playlist.tracks[0]?.artwork_url}
+          className="page-ambient-collection"
+        />
         <div className="page-panel-header">
           <div className="hero-ref">
             <div className="hero-ref-cover">

@@ -112,6 +112,7 @@ export interface DiscordRpcSettings {
   custom_artwork_url: string;
   show_small_icon: boolean;
   show_paused: boolean;
+  show_room: boolean;
   show_download_button: boolean;
 }
 
