@@ -158,7 +158,7 @@ export interface CustomizationContextType {
   setThemeMode: (mode: "system" | "light" | "dark") => void;
   applyPreset: (preset: ThemePreset) => void;
   userPresets: (ThemePreset | null)[];
-  saveToUserSlot: (slotIndex: number, customName?: string) => void;
+  saveToUserSlot: (slotIndex: number, customName?: string, themeOverride?: Partial<ThemeColors>) => void;
   loadFromUserSlot: (slotIndex: number) => void;
   deleteUserSlot: (slotIndex: number) => void;
   resetToDefaults: () => void;

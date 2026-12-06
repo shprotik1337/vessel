@@ -7,10 +7,12 @@ import { ScrollableCardRow } from "./HomeHelpers";
 
 let cachedPersonalMixes: MixItem[] | null = null;
 let cachedRecProvidersKey: string | null = null;
+let cachedMixesAccountKey: string | null = null;
 
 export function clearPersonalMixesCache() {
   cachedPersonalMixes = null;
   cachedRecProvidersKey = null;
+  cachedMixesAccountKey = null;
 }
 
 export function MixesBlockContent({
@@ -21,9 +23,17 @@ export function MixesBlockContent({
   onOpenMix: (mix: MixItem) => void;
 }) {
   const { state, playTracks, showToast, setActiveMixContext } = useApp();
-  const [mixes, setMixes] = useState<MixItem[]>(() => cachedPersonalMixes || []);
+  const accountKey =
+    state?.account_state?.kind === "authenticated"
+      ? state.account_state.user_id
+      : state?.account_state?.kind || "guest";
+  const [mixes, setMixes] = useState<MixItem[]>(() =>
+    cachedMixesAccountKey === accountKey && cachedPersonalMixes ? cachedPersonalMixes : []
+  );
   const [recProviders, setRecProviders] = useState<string | null>(() => cachedRecProvidersKey);
-  const [loadingMixes, setLoadingMixes] = useState(() => !cachedPersonalMixes || cachedPersonalMixes.length === 0);
+  const [loadingMixes, setLoadingMixes] = useState(
+    () => cachedMixesAccountKey !== accountKey || !cachedPersonalMixes || cachedPersonalMixes.length === 0
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +56,7 @@ export function MixesBlockContent({
     const onAccountChanged = () => {
       cachedPersonalMixes = null;
       cachedRecProvidersKey = null;
+      cachedMixesAccountKey = null;
       setMixes([]);
       setLoadingMixes(false);
     };
@@ -63,10 +74,12 @@ export function MixesBlockContent({
     if (recProviders === null) return;
     let cancelled = false;
     const providersChanged = cachedRecProvidersKey !== null && cachedRecProvidersKey !== recProviders;
-    if (providersChanged) {
+    const accountChanged = cachedMixesAccountKey !== null && cachedMixesAccountKey !== accountKey;
+    if (providersChanged || accountChanged) {
       cachedPersonalMixes = null;
+      cachedMixesAccountKey = null;
     }
-    if (cachedPersonalMixes && cachedPersonalMixes.length > 0 && !providersChanged) {
+    if (cachedPersonalMixes && cachedPersonalMixes.length > 0 && !providersChanged && !accountChanged) {
       setMixes(cachedPersonalMixes);
       setLoadingMixes(false);
       return;
@@ -90,6 +103,7 @@ export function MixesBlockContent({
         if (!cancelled) {
           cachedPersonalMixes = res;
           cachedRecProvidersKey = recProviders;
+          cachedMixesAccountKey = accountKey;
           setMixes(res);
           setLoadingMixes(false);
         }
@@ -104,7 +118,7 @@ export function MixesBlockContent({
     return () => {
       cancelled = true;
     };
-  }, [state?.library?.length, state?.playlists?.length, recProviders]);
+  }, [state?.library?.length, state?.playlists?.length, recProviders, accountKey]);
 
   const handlePlayMix = (mix: MixItem) => {
     if (mix.tracks.length === 0) {

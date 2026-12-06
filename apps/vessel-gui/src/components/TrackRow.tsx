@@ -62,8 +62,18 @@ function TrackRowComponent({
         setPlPicker(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPlPicker(false);
+      }
+    };
     window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey, true);
+    };
   }, [plPicker]);
 
   const closeAll = () => {
@@ -243,10 +253,18 @@ function TrackRowComponent({
       />
 
       {plPicker && createPortal(
-        <div className="ov show" onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          className="ov show"
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setPlPicker(false);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <div
             ref={pickerRef}
             className="playlist-picker-card"
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="playlist-picker-head">

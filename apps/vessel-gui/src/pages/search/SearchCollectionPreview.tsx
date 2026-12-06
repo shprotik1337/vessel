@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TrackRow } from "../../components/TrackRow";
 import { VirtualTrackList } from "../../components/VirtualTrackList";
 import { trackKey, formatDuration } from "../../lib/utils";
@@ -35,6 +35,20 @@ export function SearchCollectionPreview({
   const [sort, setSort] = useState<"custom" | "title" | "artist">("custom");
   const [dir, setDir] = useState<"asc" | "desc">("asc");
   const [sortOpen, setSortOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    const close = () => setSortOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [sortOpen]);
+
+  const isPreviewAlbum = Boolean(
+    pl?.is_album ||
+      pl?.source_url?.includes("/album/") ||
+      pl?.source_url?.includes("spotify:album:") ||
+      pl?.source_url?.includes("browse/MPRE"),
+  );
 
   const totalMs = (pl?.tracks || []).reduce((acc, t) => acc + (t.duration_ms || 0), 0);
 
@@ -78,7 +92,7 @@ export function SearchCollectionPreview({
               </div>
               <div className="hero-ref-info" style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0, flex: 1 }}>
                 <div className="hero-ref-subtitle" style={{ fontSize: "14px", fontWeight: 600, color: "var(--text3)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                  {pl.is_album || pl.source_url?.includes("album") || preview.provider ? (lang === "ru" ? "Альбом" : "Album") : t(lang, "playlist.title")}
+                  {isPreviewAlbum ? (lang === "ru" ? "Альбом" : "Album") : t(lang, "playlist.title")}
                 </div>
                 <div className="hero-ref-title" style={{ fontSize: "36px", fontWeight: 800, color: "var(--text)", lineHeight: 1.15, wordBreak: "break-word" }}>
                   {pl.title}
@@ -98,11 +112,15 @@ export function SearchCollectionPreview({
                       <span>{t(lang, "playlist.play")}</span>
                     </button>
                   )}
-                  {pl.tracks.length > 0 && !(pl.is_album || pl.source_url?.includes("album")) && (
+                  {pl.tracks.length > 0 && !isPreviewAlbum && (
                     <button
                       className="btn-pill"
                       onClick={() => {
-                        const arr = [...visibleTracks].sort(() => Math.random() - 0.5);
+                        const arr = [...visibleTracks];
+                        for (let i = arr.length - 1; i > 0; i--) {
+                          const j = Math.floor(Math.random() * (i + 1));
+                          [arr[i], arr[j]] = [arr[j], arr[i]];
+                        }
                         void onPlayTracks(arr, 0);
                       }}
                     >
@@ -113,10 +131,10 @@ export function SearchCollectionPreview({
                   <button
                     className="btn-pill"
                     onClick={() => void onAddToLibrary(pl.source_url || "")}
-                    disabled={adding === pl.source_url}
+                    disabled={!pl.source_url || Boolean(adding && adding === pl.source_url)}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    <span>{adding === pl.source_url ? (lang === "ru" ? "Добавление…" : "Adding…") : (lang === "ru" ? "Добавить в медиатеку" : "Add to Library")}</span>
+                    <span>{Boolean(adding && pl.source_url && adding === pl.source_url) ? (lang === "ru" ? "Добавление…" : "Adding…") : (lang === "ru" ? "Добавить в медиатеку" : "Add to Library")}</span>
                   </button>
                   <div className="sort-dropdown-wrap" onClick={(e) => e.stopPropagation()}>
                     <button

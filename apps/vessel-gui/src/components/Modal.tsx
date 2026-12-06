@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import * as api from "../api/commands";
@@ -31,21 +31,42 @@ export function TextInputModal({
   onSubmit: (value: string) => void | Promise<void>;
 }) {
   const [value, setValue] = useState(initial);
+  const [submitting, setSubmitting] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onCloseRef.current();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  const handleSubmit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit(value);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return createPortal(
-    <div className="ov show" onMouseDown={stop}>
-      <div className="ov-card" style={{ width: 440, height: "auto", padding: 24, gap: 14 }} onClick={stop}>
-        <div className="sett-title" style={{ fontSize: 18 }}>{title}</div>
-        {hint && <div className="set-desc">{hint}</div>}
+    <div
+      className="ov vessel-dialog-ov show"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
+    >
+      <div className="ov-card vessel-dialog-card" style={{ width: 440 }} onMouseDown={stop} onClick={stop}>
+        <div className="vessel-dialog-title">{title}</div>
+        {hint && <div className="vessel-dialog-desc">{hint}</div>}
         <div className="input-row">
           <input
             type="text"
@@ -53,16 +74,16 @@ export function TextInputModal({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void onSubmit(value);
+              if (e.key === "Enter") void handleSubmit();
             }}
             autoFocus
           />
         </div>
-        <div className="btns" style={{ justifyContent: "flex-end" }}>
-          <button className="btn btn-outline" onClick={onClose}>
+        <div className="btns" style={{ justifyContent: "flex-end", marginTop: 2 }}>
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={submitting}>
             {t(lang, "common.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={() => void onSubmit(value)}>
+          <button type="button" className="btn btn-primary" onClick={() => void handleSubmit()} disabled={submitting}>
             {confirmText}
           </button>
         </div>
@@ -85,29 +106,51 @@ export function ConfirmModal({
   confirmText: string;
   onConfirm: () => void | Promise<void>;
 }) {
+  const [submitting, setSubmitting] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onCloseRef.current();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  const handleConfirm = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onConfirm();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return createPortal(
-    <div className="ov show" onMouseDown={stop}>
-      <div className="ov-card" style={{ width: 420, height: "auto", padding: 24, gap: 16 }} onClick={stop}>
-        <div className="sett-title" style={{ fontSize: 18 }}>{title}</div>
-        {text && <div className="set-desc">{text}</div>}
+    <div
+      className="ov vessel-dialog-ov show"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
+    >
+      <div className="ov-card vessel-dialog-card" style={{ width: 420 }} onMouseDown={stop} onClick={stop}>
+        <div className="vessel-dialog-title">{title}</div>
+        {text && <div className="vessel-dialog-desc">{text}</div>}
         <div className="btns" style={{ justifyContent: "flex-end", marginTop: 4 }}>
-          <button className="btn btn-outline" onClick={onClose}>
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={submitting}>
             {t(lang, "common.cancel")}
           </button>
           <button
+            type="button"
             className="btn btn-danger"
-            onClick={() => {
-              void onConfirm();
-            }}
+            disabled={submitting}
+            onClick={() => void handleConfirm()}
           >
             {confirmText}
           </button>
@@ -167,10 +210,16 @@ export function PathModal({
   };
 
   return createPortal(
-    <div className="ov show" onMouseDown={stop}>
-      <div className="ov-card" style={{ width: 480, height: "auto", padding: 24, gap: 14 }} onClick={stop}>
-        <div className="sett-title" style={{ fontSize: 18 }}>{title}</div>
-        {hint && <div className="set-desc">{hint}</div>}
+    <div
+      className="ov vessel-dialog-ov show"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget && !browsing) onClose();
+      }}
+    >
+      <div className="ov-card vessel-dialog-card" style={{ width: 480 }} onMouseDown={stop} onClick={stop}>
+        <div className="vessel-dialog-title">{title}</div>
+        {hint && <div className="vessel-dialog-desc">{hint}</div>}
         <div className="input-row">
           <input
             type="text"
@@ -182,15 +231,15 @@ export function PathModal({
             }}
             style={{ minWidth: 0, flex: 1 }}
           />
-          <button className="btn btn-outline btn-sm" onClick={browse} disabled={browsing}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={browse} disabled={browsing}>
             {browsing ? "…" : t(lang, "common.browse")}
           </button>
         </div>
-        <div className="btns" style={{ justifyContent: "flex-end" }}>
-          <button className="btn btn-outline" onClick={onClose}>
+        <div className="btns" style={{ justifyContent: "flex-end", marginTop: 2 }}>
+          <button type="button" className="btn btn-outline" onClick={onClose}>
             {t(lang, "common.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={() => void onSubmit(value)}>
+          <button type="button" className="btn btn-primary" onClick={() => void onSubmit(value)}>
             {confirmText}
           </button>
         </div>

@@ -18,13 +18,16 @@ pub(super) struct AudioChunk {
     pub(super) end: bool,
 }
 
+pub(super) type StampedAudioEvent = (u64, AudioEvent);
+pub(super) const GLOBAL_EVENT_GEN: u64 = u64::MAX;
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_stream(
     device: &Device,
     config: &StreamConfig,
     format: SampleFormat,
     chunks: Receiver<AudioChunk>,
-    events: Sender<AudioEvent>,
+    events: Sender<StampedAudioEvent>,
     generation: Arc<AtomicU64>,
     paused: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
@@ -81,7 +84,7 @@ fn sobrat_stream_dlya_tipa<T>(
     device: &Device,
     config: &StreamConfig,
     chunks: Receiver<AudioChunk>,
-    events: Sender<AudioEvent>,
+    events: Sender<StampedAudioEvent>,
     generation: Arc<AtomicU64>,
     paused: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
@@ -133,6 +136,9 @@ where
                 source_sample_frac = 0.0;
                 chunk_generation = active_generation;
                 audible = false;
+                rms_sum = 0.0;
+                sample_count = 0;
+                current_gain = 1.0;
             }
             if paused.load(Ordering::Acquire) {
                 output.fill(T::from_sample(0.0));
@@ -209,7 +215,7 @@ where
                         match chunks.try_recv() {
                             Ok(chunk) if chunk.generation != active_generation => continue,
                             Ok(chunk) if chunk.end => {
-                                let _ = events.send(AudioEvent::Ended);
+                                let _ = events.send((active_generation, AudioEvent::Ended));
                                 audible = false;
                                 has_prev_frame = false;
                                 frame_pos = 0.0;
@@ -222,7 +228,7 @@ where
                             Err(TryRecvError::Empty) => {
                                 if audible {
                                     audible = false;
-                                    let _ = events.send(AudioEvent::Buffering);
+                                    let _ = events.send((active_generation, AudioEvent::Buffering));
                                 }
                                 break;
                             }
@@ -308,7 +314,7 @@ where
                 *target = T::from_sample((value * vol_mul).clamp(-1.0, 1.0));
                 if !audible {
                     audible = true;
-                    let _ = events.send(AudioEvent::Playing);
+                    let _ = events.send((active_generation, AudioEvent::Playing));
                 }
                 out_ch = (out_ch + 1) % channels;
             }
@@ -319,7 +325,7 @@ where
                 });
         },
         move |error| {
-            let _ = error_events.send(AudioEvent::OutputFailed(error.to_string()));
+            let _ = error_events.send((GLOBAL_EVENT_GEN, AudioEvent::OutputFailed(error.to_string())));
         },
         None,
     )?;

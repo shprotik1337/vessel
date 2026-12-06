@@ -322,7 +322,14 @@ fn read_frame(stream: &mut IpcStream) -> std::io::Result<(u32, Vec<u8>)> {
     let mut header = [0u8; 8];
     stream.read_exact(&mut header)?;
     let opcode = u32::from_le_bytes(header[0..4].try_into().unwrap());
+    const MAX_IPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
     let length = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
+    if length > MAX_IPC_FRAME_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("Discord IPC frame too large: {length} bytes"),
+        ));
+    }
 
     let mut body = vec![0u8; length];
     stream.read_exact(&mut body)?;

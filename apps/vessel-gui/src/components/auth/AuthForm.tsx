@@ -65,6 +65,9 @@ export const AuthForm: React.FC<AuthFormProps> = ({
       topoRef.current?.triggerPulse(1, 0.9);
       onSuccess(hasLocalData, isRegister);
     },
+    onError: (msg) => {
+      showToast(msg, true);
+    },
   });
 
   const handleTabSwitch = (newMode: "login" | "register") => {
@@ -100,10 +103,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({
       return;
     }
 
-    const ok = await handleSubmit();
-    if (!ok) {
-      showToast("Неверное имя пользователя или пароль", true);
-    }
+    await handleSubmit();
   };
 
   const onSubmitRegister = async (e: React.FormEvent) => {
@@ -128,10 +128,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({
       return;
     }
 
-    const ok = await handleSubmit();
-    if (!ok) {
-      showToast("Ошибка регистрации. Попробуйте другой юзернейм", true);
-    }
+    await handleSubmit();
   };
 
   return (

@@ -612,6 +612,7 @@ class KawarpEngine {
   }
 
   public dispose() {
+    this.loadSequenceId += 1;
     this.stop();
     const gl = this.gl;
     gl.deleteProgram(this.blurProgram);

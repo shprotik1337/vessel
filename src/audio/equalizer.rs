@@ -57,14 +57,14 @@ pub fn compute_biquad_coeffs(
     gain_db: f32,
     q: f32,
 ) -> BiquadCoeffs {
-    if gain_db.abs() < 0.01 {
+    if !gain_db.is_finite() || gain_db.abs() < 0.01 || !sample_rate.is_finite() || sample_rate <= 220.0 {
         return BiquadCoeffs::default();
     }
 
     let clamped_gain = gain_db.clamp(-12.0, 12.0);
     let a = 10.0f32.powf(clamped_gain / 40.0);
     let nyquist = sample_rate * 0.5;
-    let clamped_freq = freq.clamp(10.0, nyquist - 100.0);
+    let clamped_freq = freq.clamp(10.0, (nyquist - 100.0).max(10.0));
     let w0 = 2.0 * std::f32::consts::PI * clamped_freq / sample_rate;
     let cos_w0 = w0.cos();
     let sin_w0 = w0.sin();
@@ -157,13 +157,20 @@ impl SharedEqualizer {
     }
 
     pub fn set_params(&self, enabled: bool, gains: &[f32]) {
-        let is_any_gain = gains.iter().any(|g| g.abs() > 0.01);
-        self.enabled.store(enabled && is_any_gain, Ordering::Release);
-
+        let mut is_any_gain = false;
         for (i, slot) in self.gains.iter().enumerate() {
-            let gain = gains.get(i).copied().unwrap_or(0.0).clamp(-12.0, 12.0);
+            let raw = gains.get(i).copied().unwrap_or(0.0);
+            let gain = if raw.is_finite() {
+                raw.clamp(-12.0, 12.0)
+            } else {
+                0.0
+            };
+            if gain.abs() > 0.01 {
+                is_any_gain = true;
+            }
             slot.store(gain.to_bits(), Ordering::Release);
         }
+        self.enabled.store(enabled && is_any_gain, Ordering::Release);
     }
 
     pub fn get_params(&self) -> (bool, Vec<f32>) {

@@ -70,7 +70,7 @@ async fn dial_vessel_ws(
     ws_path: &str,
     auth_token: &str,
     session_token: &str,
-    secrets: &SecretStore,
+    _secrets: &SecretStore,
 ) -> Result<
     (
         WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
@@ -91,14 +91,6 @@ async fn dial_vessel_ws(
     }
     if let Ok(v) = HeaderValue::from_str(session_token) {
         req.headers_mut().insert(USER_SESSION_HEADER, v);
-    }
-    let creds = vessel_core::runtime::providers::collect_credentials(secrets);
-    if !creds.is_empty() {
-        if let Ok(encoded) = creds.encode() {
-            if let Ok(v) = HeaderValue::from_str(&encoded) {
-                req.headers_mut().insert(CREDENTIALS_HEADER, v);
-            }
-        }
     }
     let connect_timeout = if vessel_core::config::has_official_server_fallback() {
         Duration::from_secs(5)
@@ -185,7 +177,7 @@ use vessel_core::{
     app::PlaybackStatus,
     model::{ProviderKind, TrackRef},
     protocol::{
-        CREDENTIALS_HEADER, RoomDetail, RoomHostSyncRequest, RoomPlaybackState, RoomWsClientMsg,
+        RoomDetail, RoomHostSyncRequest, RoomPlaybackState, RoomWsClientMsg,
         RoomWsServerMsg, USER_SESSION_HEADER,
     },
     provider::remote::ServerClient,

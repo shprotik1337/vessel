@@ -78,7 +78,7 @@ export function PlayerSection() {
           <div className="sett-pill-switch full">
             <button
               type="button"
-              className={`sett-pill-opt ${config.player?.style === "floating" || !config.player?.style ? "active" : ""}`}
+              className={`sett-pill-opt ${config.player?.style === "floating" ? "active" : ""}`}
               onClick={() => setPlayerStyle("floating")}
             >
               <IconSparkles size={14} />
@@ -94,7 +94,7 @@ export function PlayerSection() {
             </button>
             <button
               type="button"
-              className={`sett-pill-opt ${config.player?.style === "progress_fill" ? "active" : ""}`}
+              className={`sett-pill-opt ${config.player?.style === "progress_fill" || !config.player?.style ? "active" : ""}`}
               onClick={() => setPlayerStyle("progress_fill")}
             >
               <IconWaveStream size={14} />

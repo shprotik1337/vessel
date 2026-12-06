@@ -100,62 +100,59 @@ export const BraccatoLyricsView: React.FC<BraccatoLyricsViewProps> = ({
     }, 6000);
   }, [returnToFollowingMode]);
 
-  const setElement = useCallback(
-    (el: any) => {
-      elementRef.current = el;
-      if (!el) return;
+  // В React 18 cleanup из ref-коллбэка игнорируется — навешиваем и снимаем слушатели в useEffect
+  useEffect(() => {
+    const el = elementRef.current;
+    if (!el) return;
 
-      el.theme = braccatoVesselThemeCss;
-      el.lyrics = effectiveLyrics;
-      el.tickOptions = { playbackRate: playbackRateRef.current, lyricOffset: 0 };
-      el.currentTime = curSecondsRef.current;
-      el.playing = isPlayingRef.current;
+    el.theme = braccatoVesselThemeCss;
+    el.lyrics = effectiveLyrics;
+    el.tickOptions = { playbackRate: playbackRateRef.current, lyricOffset: 0 };
+    el.currentTime = curSecondsRef.current;
+    el.playing = isPlayingRef.current;
 
-      const handleBraccatoLineClick = (e: Event) => {
-        returnToFollowingMode();
+    const handleBraccatoLineClick = (e: Event) => {
+      returnToFollowingMode();
 
-        const detail = (e as CustomEvent).detail as
-          | { timeS?: number; time?: number }
-          | undefined;
-        const timeS =
-          detail?.timeS !== undefined
-            ? detail.timeS
-            : detail?.time !== undefined
-            ? detail.time > 1000
-              ? detail.time / 1000
-              : detail.time
-            : null;
+      const detail = (e as CustomEvent).detail as
+        | { timeS?: number; time?: number }
+        | undefined;
+      const timeS =
+        detail?.timeS !== undefined
+          ? detail.timeS
+          : detail?.time !== undefined
+          ? detail.time > 1000
+            ? detail.time / 1000
+            : detail.time
+          : null;
 
-        if (timeS !== null && timeS !== undefined) {
-          onSeekRef.current(timeS);
-        }
-      };
+      if (timeS !== null && timeS !== undefined) {
+        onSeekRef.current(timeS);
+      }
+    };
 
-      const onWheel = () => {
-        handleUserScroll();
-      };
+    const onWheel = () => {
+      handleUserScroll();
+    };
 
-      const onTouchMove = () => {
-        handleUserScroll();
-      };
+    const onTouchMove = () => {
+      handleUserScroll();
+    };
 
-      el.addEventListener("braccato:line-click", handleBraccatoLineClick);
-      el.addEventListener("wheel", onWheel, { passive: true, capture: true });
-      el.addEventListener("touchmove", onTouchMove, { passive: true, capture: true });
+    el.addEventListener("braccato:line-click", handleBraccatoLineClick);
+    el.addEventListener("wheel", onWheel, { passive: true, capture: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true, capture: true });
 
-      return () => {
-        el.removeEventListener("braccato:line-click", handleBraccatoLineClick);
-        el.removeEventListener("wheel", onWheel, { capture: true });
-        el.removeEventListener("touchmove", onTouchMove, { capture: true });
-        if (freeScrollTimerRef.current) {
-          clearTimeout(freeScrollTimerRef.current);
-          freeScrollTimerRef.current = null;
-        }
-        elementRef.current = null;
-      };
-    },
-    [effectiveLyrics, handleUserScroll, returnToFollowingMode]
-  );
+    return () => {
+      el.removeEventListener("braccato:line-click", handleBraccatoLineClick);
+      el.removeEventListener("wheel", onWheel, { capture: true });
+      el.removeEventListener("touchmove", onTouchMove, { capture: true });
+      if (freeScrollTimerRef.current) {
+        clearTimeout(freeScrollTimerRef.current);
+        freeScrollTimerRef.current = null;
+      }
+    };
+  }, [handleUserScroll, returnToFollowingMode]);
 
   // Update clock position & speed rate on the Braccato element
   useEffect(() => {
@@ -176,7 +173,7 @@ export const BraccatoLyricsView: React.FC<BraccatoLyricsViewProps> = ({
   }, [effectiveLyrics]);
 
   return React.createElement(BRACCATO_TAG, {
-    ref: setElement,
+    ref: elementRef,
     "data-lyrics-sync": syncMode,
     "data-lyrics-style": textStyle,
     "data-lyrics-anim": animation,

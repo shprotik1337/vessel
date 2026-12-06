@@ -516,10 +516,6 @@ export function BottomPlayer() {
           : isProgressFill
           ? "style-progress-fill floating-island"
           : "full-dock"
-      } ${config.player?.hideDetails ? "hide-details" : ""} ${
-        config.player?.miniPlayerShape === "capsule" ? "shape-capsule" : ""
-      } ${
-        config.player?.miniPlayerPreset ? `preset-${config.player.miniPlayerPreset}` : ""
       } bg-theme`}
       style={
         isVertical
@@ -531,9 +527,6 @@ export function BottomPlayer() {
               height: `${effectiveHeight}px`,
               minHeight: `${effectiveHeight}px`,
               maxHeight: `${effectiveHeight}px`,
-              width: config.player?.widthPercent && config.player.widthPercent < 100
-                ? `${config.player.widthPercent}%`
-                : undefined,
             }
       }
     >

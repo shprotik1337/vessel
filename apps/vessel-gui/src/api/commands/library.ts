@@ -31,6 +31,10 @@ export async function renamePlaylist(id: string, title: string): Promise<void> {
   return invoke("rename_playlist", { id, title });
 }
 
+export async function setPlaylistDescription(id: string, description: string): Promise<void> {
+  return invoke("set_playlist_description", { id, description });
+}
+
 export async function deletePlaylist(id: string): Promise<void> {
   return invoke("delete_playlist", { id });
 }

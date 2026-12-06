@@ -9,34 +9,47 @@ import type {
 } from "./types";
 import { DEFAULT_CUSTOMIZATION } from "./defaults";
 
+export function hasLegacyCustomizationFields(raw: any): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  return (
+    raw.player?.miniPlayerShape === "capsule" ||
+    (raw.player?.miniPlayerPreset && raw.player.miniPlayerPreset !== "default") ||
+    raw.player?.hideDetails === true ||
+    (typeof raw.player?.widthPercent === "number" && raw.player.widthPercent !== 100) ||
+    (raw.player?.queuePosition && raw.player.queuePosition !== "right") ||
+    raw.player?.fullscreenFollowTrack === false ||
+    (raw.player?.fullscreenLyricsPosition && raw.player.fullscreenLyricsPosition !== "right") ||
+    raw.sidebar?.style === "floating" ||
+    (raw.sidebar?.variant && raw.sidebar.variant !== "compact") ||
+    (raw.borderRadius && raw.borderRadius !== "medium")
+  );
+}
+
 export function sanitizeConfig(raw: any): CustomizationConfig {
   if (!raw || typeof raw !== "object") {
     return JSON.parse(JSON.stringify(DEFAULT_CUSTOMIZATION));
   }
 
-  const validRadii: BorderRadiusPreset[] = ["sharp", "small", "medium", "round"];
-  const borderRadius: BorderRadiusPreset = validRadii.includes(raw.borderRadius)
-    ? raw.borderRadius
-    : "medium";
+  // Удалённые опции кастомизации принудительно мигрируем к актуальным дефолтам,
+  // чтобы старые конфиги не ломали UI (в т.ч. бывший плеер-пилюля miniPlayerShape: "capsule").
+  const borderRadius: BorderRadiusPreset = "medium";
 
   const validPositions = ["left", "right", "top", "bottom"] as const;
   const sidebarPos = validPositions.includes(raw.sidebar?.position)
     ? raw.sidebar.position
     : "left";
-  const validSidebarStyles: ComponentStyle[] = ["dock", "compact", "round", "floating", "island"];
-  const sidebarStyle: ComponentStyle = validSidebarStyles.includes(raw.sidebar?.style)
-    ? raw.sidebar.style
+  const rawSidebarStyle = raw.sidebar?.style === "floating" ? "island" : raw.sidebar?.style;
+  const validSidebarStyles: ComponentStyle[] = ["dock", "compact", "round", "island"];
+  const sidebarStyle: ComponentStyle = validSidebarStyles.includes(rawSidebarStyle)
+    ? rawSidebarStyle
     : "dock";
   const sidebarAutoHide = Boolean(raw.sidebar?.autoHide);
   const sidebarWidth =
     typeof raw.sidebar?.width === "number" && !isNaN(raw.sidebar.width)
-      ? Math.max(160, Math.min(360, raw.sidebar.width))
+      ? Math.max(58, Math.min(360, raw.sidebar.width))
       : 68;
-  const sidebarHeight =
-    typeof raw.sidebar?.height === "number" && !isNaN(raw.sidebar.height)
-      ? Math.max(50, Math.min(130, raw.sidebar.height))
-      : 58;
-  const sidebarCollapsed = Boolean(raw.sidebar?.collapsed);
+  const sidebarHeight = 58;
+  const sidebarCollapsed = false;
   const horizontalNavButtons = Array.isArray(raw.sidebar?.horizontalNavButtons)
     ? raw.sidebar.horizontalNavButtons.filter((b: any) => typeof b === "string")
     : ["player", "home", "wave", "search", "favorites", "playlists", "recent", "queue"];
@@ -50,49 +63,20 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
     ? raw.player.style
     : "progress_fill";
   const playerHeight =
-    typeof raw.player?.height === "number" && !isNaN(raw.player.height) && raw.player.height >= 58 && raw.player.height <= 90
+    typeof raw.player?.height === "number" && !isNaN(raw.player.height) && raw.player.height >= 58 && raw.player.height <= 120
       ? raw.player.height
       : 68;
-  const playerWidthPercent =
-    typeof raw.player?.widthPercent === "number" && !isNaN(raw.player.widthPercent)
-      ? Math.max(50, Math.min(100, raw.player.widthPercent))
-      : 100;
-  const playerLargeIcons = Boolean(raw.player?.largeIcons);
-  const playerHideDetails = Boolean(raw.player?.hideDetails);
-
-  const validQueuePositions = ["right", "left", "bottom"] as const;
-  const queuePosition = validQueuePositions.includes(raw.player?.queuePosition)
-    ? raw.player.queuePosition
-    : "right";
-
-  const validMiniPlayerPresets = ["default", "compact", "minimal", "expanded"] as const;
-  const miniPlayerPreset = validMiniPlayerPresets.includes(raw.player?.miniPlayerPreset)
-    ? raw.player.miniPlayerPreset
-    : "default";
-
+  const playerWidthPercent = 100;
+  const playerLargeIcons = false;
+  const playerHideDetails = false;
+  const queuePosition = "right" as const;
+  const miniPlayerPreset = "default" as const;
   const showMiniPlayer = true;
-  const fullscreenFollowTrack = raw.player?.fullscreenFollowTrack !== false;
-
-  const validFsLyricsPositions = ["right", "left"] as const;
-  const fullscreenLyricsPosition = validFsLyricsPositions.includes(raw.player?.fullscreenLyricsPosition)
-    ? raw.player.fullscreenLyricsPosition
-    : "right";
-
-  const validLyricsProviders = ["Vessel", "Musixmatch", "Cadence", "LRCLIB"] as const;
-  const defaultLyricsProvider = validLyricsProviders.includes(raw.player?.defaultLyricsProvider)
-    ? raw.player.defaultLyricsProvider
-    : "Vessel";
-
-  const validMiniPlayerBgs = ["solid", "theme", "artwork", "dominant", "dense_glass"] as const;
-  const rawMiniPlayerBg = raw.player?.miniPlayerBg;
-  const miniPlayerBg = (rawMiniPlayerBg === "blur" || !rawMiniPlayerBg || !validMiniPlayerBgs.includes(rawMiniPlayerBg))
-    ? "theme"
-    : rawMiniPlayerBg;
-
-  const validMiniPlayerShapes = ["default", "capsule"] as const;
-  const miniPlayerShape = validMiniPlayerShapes.includes(raw.player?.miniPlayerShape)
-    ? raw.player.miniPlayerShape
-    : "default";
+  const fullscreenFollowTrack = true;
+  const fullscreenLyricsPosition = "right" as const;
+  const defaultLyricsProvider = "Vessel" as const;
+  const miniPlayerBg = "theme" as const;
+  const miniPlayerShape = "default" as const;
 
   const defaultOrder = ["wave", "recommendations", "mixes", "explore", "library"];
   let blockOrder: string[] = [];
@@ -139,8 +123,8 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
     if (typeof raw.home.gridColumns.library === "number") gridColumns.library = raw.home.gridColumns.library;
   }
 
-  const sidebarTopVariant = raw.sidebar?.topVariant === "compact" ? "compact" : "full";
-  const sidebarVariant = raw.sidebar?.variant === "compact" ? "compact" : "standard";
+  const sidebarTopVariant = "compact" as const;
+  const sidebarVariant = "compact" as const;
 
   const defaultCanvasPositions: Record<string, BlockCanvasPos> = {
     header: { x: 0, y: 0, w: "100%", widthPreset: "full", offsetX: 0 },

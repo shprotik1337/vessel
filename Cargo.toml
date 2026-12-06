@@ -16,21 +16,14 @@ base64 = "0.22"
 cpal = "0.18"
 crossbeam-channel = "0.5"
 directories = "6"
-ed25519-dalek = { version = "2", features = ["rand_core"] }
 futures-util = "0.3"
-flate2 = "1"
 hex = "0.4"
 keyring = "4"
-rand_core = { version = "0.6", features = ["getrandom"] }
-getrandom = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "cookies", "json", "query", "rustls", "socks"] }
-resvg = { version = "0.47", default-features = false }
 rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
 sha1 = "0.10"
-brotli = "7"
 rustypipe-botguard = "0.1.2"
 hmac = "0.12"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "net", "io-util", "process", "fs"] }
@@ -39,17 +32,12 @@ symphonia = { version = "0.6", default-features = false, features = ["aac", "fla
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 yandex-music = "0.4.8"
-zeroize = "1"
 blowfish = "0.9"
 cbc = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 md5 = "0.7"
 aes = "0.8"
 open = "5"
-vergen = "=9.0.6"
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

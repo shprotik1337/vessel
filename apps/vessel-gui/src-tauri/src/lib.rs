@@ -106,6 +106,20 @@ fn state_hash(core: &GuiCore) -> u64 {
         .hash(&mut hasher);
     app.library.len().hash(&mut hasher);
     app.playlists.len().hash(&mut hasher);
+    for pl in &app.playlists {
+        pl.id.hash(&mut hasher);
+        pl.title.hash(&mut hasher);
+        pl.description.hash(&mut hasher);
+        pl.cover_url.as_ref().map(|u| u.as_str()).hash(&mut hasher);
+        pl.is_album.hash(&mut hasher);
+        pl.tracks.len().hash(&mut hasher);
+    }
+    app.status_message.hash(&mut hasher);
+    app.soundcloud_enabled.hash(&mut hasher);
+    app.yandex_enabled.hash(&mut hasher);
+    app.deezer_enabled.hash(&mut hasher);
+    app.spotify_enabled.hash(&mut hasher);
+    app.youtube_music_enabled.hash(&mut hasher);
     app.queue.len().hash(&mut hasher);
     for track in app.queue.iter() {
         track.provider_key().hash(&mut hasher);
@@ -391,28 +405,45 @@ fn drive_runtime(core: &mut GuiCore) {
     }
 }
 
+fn persist_worker_tx() -> &'static std::sync::mpsc::Sender<Box<dyn FnOnce() + Send + 'static>> {
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send + 'static>>> =
+        std::sync::OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send + 'static>>();
+        let _ = std::thread::Builder::new()
+            .name("vessel-persist".to_string())
+            .spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    job();
+                }
+            });
+        tx
+    })
+}
+
 fn persist(core: &mut GuiCore) {
+    let tx = persist_worker_tx();
     if core.app.queue_dirty {
         let storage = core.storage.clone();
         let snapshot = core.app.queue_snapshot();
         core.app.queue_dirty = false;
-        std::thread::spawn(move || {
+        let _ = tx.send(Box::new(move || {
             if let Err(error) = storage.save_queue(&snapshot) {
                 vessel_core::dlog!("[vessel] save_queue: {error}");
             }
-        });
+        }));
     }
     if core.app.playlists_dirty {
         let storage = core.storage.clone();
         let playlists = core.app.playlists.clone();
         core.app.playlists_dirty = false;
-        std::thread::spawn(move || {
+        let _ = tx.send(Box::new(move || {
             for playlist in &playlists {
                 if let Err(error) = storage.save_playlist(playlist) {
                     vessel_core::dlog!("[vessel] save_playlist: {error}");
                 }
             }
-        });
+        }));
     }
     if core.app.config_dirty {
         let mut config = core.config.clone();
@@ -429,21 +460,21 @@ fn persist(core: &mut GuiCore) {
         let paths = core.paths.clone();
         core.config = config.clone();
         core.app.config_dirty = false;
-        std::thread::spawn(move || {
+        let _ = tx.send(Box::new(move || {
             if let Err(error) = config.save(&paths) {
                 vessel_core::dlog!("[vessel] save config: {error:#}");
             }
-        });
+        }));
     }
     if core.app.user_dirty {
         core.users.active_user_mut().profile.touch();
         let user = core.users.active_user().clone();
         core.app.user_dirty = false;
-        std::thread::spawn(move || {
+        let _ = tx.send(Box::new(move || {
             if let Err(error) = user.save_profile() {
                 vessel_core::dlog!("[vessel] save profile: {error}");
             }
-        });
+        }));
     }
 }
 
@@ -477,7 +508,7 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         config.history_limit,
         Some(paths.database_file.clone()),
     )?;
-    // Р С’Р Р†РЎвЂљР С•-Р Р†РЎвЂ¦Р С•Р Т‘ Р С‘Р В»Р С‘ Р Р†РЎвЂ№Р В±Р С•РЎР‚ Р С—Р С•Р В»РЎРЉР В·Р С•Р Р†Р В°РЎвЂљР ВµР В»РЎРЏ Р С—РЎР‚Р С‘ РЎРѓРЎвЂљР В°РЎР‚РЎвЂљР Вµ
+    // Авто-вход или выбор пользователя при старте
     if let Some(auto) = config.auto_login_user.clone() {
         if users.user_exists(&auto) {
             users.switch_user(&auto)?;
@@ -490,7 +521,7 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
     let mut runtime = Runtime::new(&config, &secrets, storage.clone());
     match runtime.credential_state() {
         Ok(credentials) => app.set_credentials(credentials),
-        Err(error) => app.status_message = format!("Р СњР Вµ РЎС“Р Т‘Р В°Р В»Р С•РЎРѓРЎРЉ Р С—РЎР‚Р С•Р Р†Р ВµРЎР‚Р С‘РЎвЂљРЎРЉ Р С”Р В»РЎР‹РЎвЂЎР С‘: {error}"),
+        Err(error) => app.status_message = format!("Не удалось проверить ключи: {error}"),
     }
     if let Some(notice) = runtime.take_notices().into_iter().last() {
         app.status_message = notice;
@@ -703,11 +734,22 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
     };
 
     if let Some((content_type, bytes_vec)) = fetched {
-        if let Ok(mut guard) = cache.write() {
-            guard.insert(
-                target_url.to_string(),
-                (content_type.clone(), bytes_vec.clone()),
-            );
+        const MAX_CACHED_IMAGES: usize = 256;
+        const MAX_IMAGE_ENTRY_BYTES: usize = 5 * 1024 * 1024;
+        if bytes_vec.len() <= MAX_IMAGE_ENTRY_BYTES {
+            if let Ok(mut guard) = cache.write() {
+                if guard.len() >= MAX_CACHED_IMAGES {
+                    let remove_count = guard.len() / 2;
+                    let keys: Vec<String> = guard.keys().take(remove_count).cloned().collect();
+                    for k in keys {
+                        guard.remove(&k);
+                    }
+                }
+                guard.insert(
+                    target_url.to_string(),
+                    (content_type.clone(), bytes_vec.clone()),
+                );
+            }
         }
         return Some((content_type, bytes_vec));
     }
@@ -911,18 +953,22 @@ pub fn run() -> anyhow::Result<()> {
 
             tauri::async_runtime::spawn(async move {
                 if let Some((content_type, bytes_vec)) = fetch_image_bytes(&target_url, is_server_routed).await {
-                    let response = tauri::http::Response::builder()
+                    let safe_ct = tauri::http::HeaderValue::from_str(content_type.trim())
+                        .ok()
+                        .unwrap_or_else(|| tauri::http::HeaderValue::from_static("image/jpeg"));
+                    if let Ok(response) = tauri::http::Response::builder()
                         .status(200)
-                        .header("Content-Type", content_type)
+                        .header("Content-Type", safe_ct)
                         .header("Content-Length", bytes_vec.len().to_string())
                         .header("Access-Control-Allow-Origin", "*")
                         .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
                         .header("Access-Control-Allow-Headers", "*")
                         .header("Cache-Control", "public, max-age=2592000, immutable")
                         .body(bytes_vec)
-                        .unwrap();
-                    responder.respond(response);
-                    return;
+                    {
+                        responder.respond(response);
+                        return;
+                    }
                 }
 
                 let response = tauri::http::Response::builder()
@@ -978,6 +1024,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::save_imported_playlist,
             commands::create_playlist,
             commands::rename_playlist,
+            commands::set_playlist_description,
             commands::delete_playlist,
             commands::add_to_playlist,
             commands::remove_from_playlist,
@@ -1143,10 +1190,11 @@ pub fn run() -> anyhow::Result<()> {
             commands::community_user_profile,
         ])
         .on_window_event(|window, event| {
-            vessel_core::dlog!("[window_event] {:?} on {:?}", event, window.label());
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .setup(|app| {
@@ -1259,7 +1307,6 @@ pub fn run() -> anyhow::Result<()> {
                                                     s.contains("/album/")
                                                         || s.contains("spotify:album:")
                                                         || s.contains("browse/mpre")
-                                                        || s.contains("album")
                                                 })
                                                 .unwrap_or(false);
 
@@ -1298,8 +1345,21 @@ pub fn run() -> anyhow::Result<()> {
                                         core.app.playlists = pl.playlists;
                                     }
                                     if let Some(artists) = cloud_artists {
+                                        let pending_del = core
+                                            .storage
+                                            .list_pending_artist_deletions(&session_resp.user.id)
+                                            .unwrap_or_default();
                                         for a in artists.artists {
-                                            let _ = core.storage.follow_artist(&a);
+                                            let prov_str = a.provider.as_str();
+                                            let is_deleted = pending_del.iter().any(|(p, id)| {
+                                                (p == prov_str
+                                                    || p == &format!("{:?}", a.provider)
+                                                        .to_lowercase())
+                                                    && id == &a.id
+                                            });
+                                            if !is_deleted {
+                                                let _ = core.storage.follow_artist(&a);
+                                            }
                                         }
                                     }
                                     core.paths.secrets_file.clone()

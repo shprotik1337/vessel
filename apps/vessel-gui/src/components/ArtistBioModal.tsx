@@ -68,12 +68,17 @@ function renderDomNode(node: any, key: string | number, onArtistClick?: (name: s
         );
       }
 
+      const isSafeHttp = typeof href === "string" && /^https?:\/\//i.test(href.trim());
+      if (!isSafeHttp) {
+        return <span key={key}>{children}</span>;
+      }
+
       return (
         <a
           key={key}
-          href={href}
+          href={href.trim()}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           style={{
             color: "var(--accent)",
             textDecoration: "underline",
@@ -152,7 +157,9 @@ export function ArtistBioModal({
   return createPortal(
     <div
       className="ov show"
-      onMouseDown={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       style={{
         zIndex: 1000,
         display: "flex",
@@ -164,6 +171,7 @@ export function ArtistBioModal({
     >
       <div
         className="ov-card"
+        onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "600px",
@@ -301,12 +309,14 @@ export function ArtistBioModal({
                 {lang === "ru" ? "Ссылки и социальные сети" : "Social Links"}
               </h4>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                {socialLinks.map((link, idx) => (
+                {socialLinks
+                  .filter((link) => typeof link.url === "string" && /^https?:\/\//i.test(link.url.trim()))
+                  .map((link, idx) => (
                   <a
                     key={idx}
-                    href={link.url}
+                    href={link.url.trim()}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     style={{
                       display: "inline-flex",
                       alignItems: "center",

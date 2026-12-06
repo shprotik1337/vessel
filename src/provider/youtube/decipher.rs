@@ -142,15 +142,13 @@ pub async fn deciphered_url(
     // Отладка: видно, решился ли n-челлендж (должен отличаться от входа).
     if let Some(n) = &n {
         let solved = lookup(&responses, n);
-        println!(
-            "[decipher] n: in={} out={:?}",
-            &n[..n.len().min(24)],
-            solved.as_ref().map(|s| &s[..s.len().min(24)])
-        );
+        let n_preview: String = n.chars().take(24).collect();
+        let solved_preview: Option<String> = solved.as_ref().map(|s| s.chars().take(24).collect());
+        crate::dlog!("[decipher] n: in={n_preview} out={solved_preview:?}");
         if let Some(new) = solved {
             url = replace_query_value(&url, "n", n, &new);
         } else {
-            println!("[decipher] WARNING: n-challenge solve failed! n was NOT transformed!");
+            crate::dlog!("[decipher] WARNING: n-challenge solve failed! n was NOT transformed!");
         }
     }
 
@@ -200,10 +198,8 @@ fn parse_responses(stdout: &str) -> Result<Value> {
         .find(|l| l.trim_start().starts_with('['))
         .unwrap_or_else(|| stdout.trim());
     serde_json::from_str(line).with_context(|| {
-        format!(
-            "solver output parse; got: {}",
-            &stdout[..stdout.len().min(160)]
-        )
+        let preview: String = stdout.chars().take(160).collect();
+        format!("solver output parse; got: {preview}")
     })
 }
 
@@ -267,16 +263,18 @@ fn pct_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         match b[i] {
-            b'%' if i + 2 < b.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                Ok(h) => {
+            b'%' if i + 2 < b.len() => {
+                let hex_ok = std::str::from_utf8(&b[i + 1..i + 3])
+                    .ok()
+                    .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+                if let Some(h) = hex_ok {
                     out.push(h);
                     i += 3;
-                }
-                Err(_) => {
+                } else {
                     out.push(b'%');
                     i += 1;
                 }
-            },
+            }
             b'+' => {
                 out.push(b' ');
                 i += 1;

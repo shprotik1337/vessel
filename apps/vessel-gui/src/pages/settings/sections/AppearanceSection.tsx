@@ -113,16 +113,20 @@ export function AppearanceSection({
   const handleSaveCustomTheme = () => {
     const emptySlot = userPresets.findIndex((p) => p === null);
     const slotIdx = emptySlot !== -1 ? emptySlot : 0;
-    updateThemeDirectly({
-      themeMode: "custom",
+    const themePatch = {
+      themeMode: "custom" as const,
       accentColor: customColors.accentColor,
       appBgColor: customColors.appBgColor,
       sidebarBgColor: customColors.sidebarBgColor,
       playerBgColor: customColors.playerBgColor,
       cardBgColor: customColors.cardBgColor,
       textColor: customColors.textColor,
-    });
-    saveToUserSlot(slotIdx, customThemeName.trim() || (lang === "ru" ? "Своя тема" : "Custom Theme"));
+    };
+    saveToUserSlot(
+      slotIdx,
+      customThemeName.trim() || (lang === "ru" ? "Своя тема" : "Custom Theme"),
+      themePatch,
+    );
     setCustomEditorOpen(false);
     showToast(
       lang === "ru"
@@ -135,8 +139,8 @@ export function AppearanceSection({
     try {
       const filePath = await api.pickFile(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
       if (!filePath) return;
-      const dataUrl = await api.loadImageAsDataUrl(filePath);
-      setWallpaperData(dataUrl);
+      const savedUrl = await api.saveCustomWallpaper(filePath);
+      setWallpaperData(savedUrl);
       showToast(lang === "ru" ? "Фон приложения установлен!" : "Wallpaper set!");
     } catch (err) {
       showToast(String(err), true);
@@ -147,8 +151,8 @@ export function AppearanceSection({
     try {
       const filePath = await api.pickFile(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
       if (!filePath) return;
-      const dataUrl = await api.loadImageAsDataUrl(filePath);
-      setCustomTrackArt(dataUrl);
+      const savedUrl = await api.saveCustomWallpaper(filePath);
+      setCustomTrackArt(savedUrl);
       showToast(lang === "ru" ? "Обложка трека установлена!" : "Track artwork set!");
     } catch (err) {
       showToast(String(err), true);

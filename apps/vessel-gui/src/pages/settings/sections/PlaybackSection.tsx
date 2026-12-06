@@ -51,6 +51,7 @@ export function PlaybackSection() {
   const toggleAutoSimilar = (val: boolean) => {
     setAutoSimilar(val);
     localStorage.setItem("vessel_auto_similar", String(val));
+    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
   };
 
   const handleSetRestoreQueue = (val: boolean) => {
@@ -61,12 +62,14 @@ export function PlaybackSection() {
   const toggleAutoplayLast = (val: boolean) => {
     setAutoplayLast(val);
     localStorage.setItem("vessel_autoplay_last", String(val));
+    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
   };
 
   const toggleAudioAgc = (val: boolean) => {
     setAudioAgc(val);
     localStorage.setItem("vessel_audio_agc", String(val));
     void api.setAudioAgc(val);
+    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
     showToast(
       val
         ? (lang === "ru" ? "Нормализация AGC активна" : "AGC normalization active")
@@ -78,6 +81,7 @@ export function PlaybackSection() {
     setCrossfadeEnabled(val);
     localStorage.setItem("vessel_crossfade_enabled", String(val));
     void api.setCrossfade(val ? crossfadeSec * 1000 : 0);
+    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
     showToast(
       val
         ? (lang === "ru" ? `Кроссфейд включён (${crossfadeSec} сек)` : `Crossfade enabled (${crossfadeSec}s)`)
@@ -91,6 +95,7 @@ export function PlaybackSection() {
     if (crossfadeEnabled) {
       void api.setCrossfade(sec * 1000);
     }
+    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
   };
 
   const toggleAutoCache = (val: boolean) => {

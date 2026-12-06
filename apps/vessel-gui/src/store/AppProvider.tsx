@@ -57,6 +57,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const lastErrorRef = useRef<string | null>(null);
   const lastNoticeRef = useRef<string | null>(null);
+  const cloudSettingsVersionRef = useRef<number>(0);
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const isAuthenticatedRef = useRef<boolean>(false);
+  isAuthenticatedRef.current = state?.account_state?.kind === "authenticated";
 
   const { toast, toastError, toastAction, showToast, dismissToast } = useToastState();
 
@@ -113,32 +117,89 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const buildLocalSettingsSnapshot = useCallback((): api.SyncedUserSettings => {
+    const customRaw = localStorage.getItem("vessel_customization_v2");
+    let customParsed: any = null;
+    if (customRaw) {
+      try { customParsed = JSON.parse(customRaw); } catch {}
+    }
+    const presetsRaw = localStorage.getItem("vessel_customization_user_presets_v2");
+    let presetsParsed: any = null;
+    if (presetsRaw) {
+      try { presetsParsed = JSON.parse(presetsRaw); } catch {}
+    }
+    const rawCrossfade = Number(localStorage.getItem("vessel_crossfade_sec") || 5);
+    const crossfadeSec = Number.isFinite(rawCrossfade) ? Math.max(0, Math.round(rawCrossfade)) : 5;
+    return {
+      schema_version: 2,
+      customization: customParsed,
+      user_presets: presetsParsed,
+      font: localStorage.getItem("vessel_font") || undefined,
+      auto_similar: localStorage.getItem("vessel_auto_similar") !== "false",
+      audio_agc: localStorage.getItem("vessel_audio_agc") === "true",
+      autoplay_last: localStorage.getItem("vessel_autoplay_last") === "true",
+      crossfade_enabled: localStorage.getItem("vessel_crossfade_enabled") === "true",
+      crossfade_sec: crossfadeSec,
+    };
+  }, []);
+
+  const pushCloudSettings = useCallback(async () => {
+    if (!isAuthenticatedRef.current) return;
+    const settings = buildLocalSettingsSnapshot();
+    try {
+      const saved = await api.authSaveUserSettings({
+        settings,
+        expected_version: cloudSettingsVersionRef.current,
+      });
+      if (saved && typeof saved.version === "number") {
+        cloudSettingsVersionRef.current = saved.version;
+      }
+    } catch {
+      // При конфликте версий подтягиваем актуальную версию сервера и повторяем запись один раз
+      try {
+        const latest = await api.authGetUserSettings();
+        cloudSettingsVersionRef.current = latest.version ?? cloudSettingsVersionRef.current;
+        const retried = await api.authSaveUserSettings({
+          settings,
+          expected_version: cloudSettingsVersionRef.current,
+        });
+        if (retried && typeof retried.version === "number") {
+          cloudSettingsVersionRef.current = retried.version;
+        }
+      } catch (retryErr) {
+        console.warn("[vessel] cloud settings save skipped:", retryErr);
+      }
+    }
+  }, [buildLocalSettingsSnapshot]);
+
+  useEffect(() => {
+    const onDirty = () => {
+      if (!isAuthenticatedRef.current) return;
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+      }
+      cloudSaveTimerRef.current = window.setTimeout(() => {
+        cloudSaveTimerRef.current = null;
+        void pushCloudSettings();
+      }, 1200);
+    };
+    window.addEventListener("vessel:settings-dirty", onDirty);
+    return () => {
+      window.removeEventListener("vessel:settings-dirty", onDirty);
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+        cloudSaveTimerRef.current = null;
+      }
+    };
+  }, [pushCloudSettings]);
+
   const syncCloudSettings = useCallback(async () => {
     try {
-      const customRaw = localStorage.getItem("vessel_customization_v2");
-      let customParsed = null;
-      if (customRaw) {
-        try { customParsed = JSON.parse(customRaw); } catch {}
-      }
-      const presetsRaw = localStorage.getItem("vessel_customization_user_presets_v2");
-      let presetsParsed = null;
-      if (presetsRaw) {
-        try { presetsParsed = JSON.parse(presetsRaw); } catch {}
-      }
-
-      const local: api.SyncedUserSettings = {
-        schema_version: 1,
-        customization: customParsed,
-        user_presets: presetsParsed,
-        font: localStorage.getItem("vessel_font") || undefined,
-        auto_similar: localStorage.getItem("vessel_auto_similar") !== "false",
-        audio_agc: localStorage.getItem("vessel_audio_agc") === "true",
-        autoplay_last: localStorage.getItem("vessel_autoplay_last") === "true",
-        crossfade_enabled: localStorage.getItem("vessel_crossfade_enabled") === "true",
-        crossfade_sec: Number(localStorage.getItem("vessel_crossfade_sec") || 5),
-      };
-
+      const local = buildLocalSettingsSnapshot();
       const resp = await api.authSyncSettings(local);
+      if (resp && typeof resp.version === "number") {
+        cloudSettingsVersionRef.current = resp.version;
+      }
       if (resp && resp.settings) {
         window.dispatchEvent(
           new CustomEvent("vessel:cloud-settings-synced", { detail: resp.settings })
@@ -155,6 +216,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         if (typeof resp.settings.crossfade_enabled === "boolean") {
           localStorage.setItem("vessel_crossfade_enabled", String(resp.settings.crossfade_enabled));
+          if (!resp.settings.crossfade_enabled) {
+            void api.setCrossfade(0);
+          }
         }
         if (typeof resp.settings.crossfade_sec === "number") {
           localStorage.setItem("vessel_crossfade_sec", String(resp.settings.crossfade_sec));
@@ -166,7 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn("[vessel] settings sync warning:", e);
     }
-  }, []);
+  }, [buildLocalSettingsSnapshot]);
 
   const refresh = useCallback(async () => {
     try {
@@ -240,8 +304,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsWaveActive(false);
     setActiveMixContext(null);
     setExternalPlaylist(null);
+    setActiveRoom(null);
     setHasEverPlayed(false);
+    hasTriggeredAutoplayRef.current = false;
     lastAutoCachedTrackKeyRef.current = null;
+    cloudSettingsVersionRef.current = 0;
+    listenAccumulatorRef.current = {
+      key: null,
+      accumulatedMs: 0,
+      reported: false,
+      lastTick: null,
+    };
     try {
       localStorage.removeItem("vessel_wave_cache_v1");
       localStorage.removeItem("vessel_home_recs_v1");

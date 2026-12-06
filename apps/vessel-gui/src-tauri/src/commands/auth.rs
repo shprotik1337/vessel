@@ -180,8 +180,17 @@ pub async fn auth_register(
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
-        let was_authenticated = matches!(core.account_state, AccountState::Authenticated { .. });
-        if was_authenticated {
+        let prev_user_id = match &core.account_state {
+            AccountState::Authenticated { user_id, .. } if user_id != &resp.user.id => {
+                Some(user_id.clone())
+            }
+            _ => None,
+        };
+        if let Some(old_uid) = prev_user_id {
+            let secrets = SecretStore::new(core.paths.secrets_file.clone());
+            vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
+            clear_session_data(&mut core);
+        } else if matches!(core.account_state, AccountState::Authenticated { .. }) {
             clear_session_data(&mut core);
         }
 
@@ -241,8 +250,17 @@ pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<Au
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
-        let was_authenticated = matches!(core.account_state, AccountState::Authenticated { .. });
-        if was_authenticated {
+        let prev_user_id = match &core.account_state {
+            AccountState::Authenticated { user_id, .. } if user_id != &resp.user.id => {
+                Some(user_id.clone())
+            }
+            _ => None,
+        };
+        if let Some(old_uid) = prev_user_id {
+            let secrets = SecretStore::new(core.paths.secrets_file.clone());
+            vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
+            clear_session_data(&mut core);
+        } else if matches!(core.account_state, AccountState::Authenticated { .. }) {
             clear_session_data(&mut core);
         }
 

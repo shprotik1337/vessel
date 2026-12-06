@@ -12,6 +12,8 @@ pub async fn reset_settings(core: CoreState<'_>) -> Result<(), String> {
     core.config.global_hotkeys_enabled = false;
     core.config.auto_fallback = defaults.auto_fallback;
     core.config.auto_cache = defaults.auto_cache;
+    core.config.customization = None;
+    core.config.user_presets = None;
     core.runtime.set_auto_fallback(defaults.auto_fallback);
     core.runtime.set_auto_cache(defaults.auto_cache);
     core.app.player.volume_percent = defaults.volume_percent;
@@ -27,12 +29,16 @@ pub async fn reset_settings(core: CoreState<'_>) -> Result<(), String> {
 pub async fn reset_data(core: CoreState<'_>) -> Result<(), String> {
     let mut core = lock(&core);
     core.storage.clear_all().map_err(|e| e.to_string())?;
+    core.app.control_stop();
     core.app.gui_clear_history();
     core.app.queue.clear();
+    core.app.unshuffled_queue = None;
     core.app.queue_index = None;
     core.app.now_playing = None;
     core.app.library.clear();
     core.app.playlists.clear();
+    core.config.customization = None;
+    core.config.user_presets = None;
     core.app.queue_dirty = true;
     core.app.playlists_dirty = true;
     core.app.config_dirty = true;
@@ -185,8 +191,12 @@ pub async fn open_path(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
+    let parsed = url::Url::parse(url.trim()).map_err(|_| "Некорректный URL".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Разрешены только http/https ссылки".to_string());
+    }
     app.opener()
-        .open_url(url, None::<String>)
+        .open_url(parsed.as_str().to_string(), None::<String>)
         .map_err(|e| e.to_string())
 }
 
@@ -464,28 +474,41 @@ pub fn vessel_route_set(
     Ok(())
 }
 
+const MAX_LOCAL_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+
+fn allowed_image_ext_and_mime(path: &str) -> Result<(&'static str, &'static str), String> {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "png" => Ok(("png", "image/png")),
+        "jpg" | "jpeg" => Ok(("jpg", "image/jpeg")),
+        "webp" => Ok(("webp", "image/webp")),
+        "gif" => Ok(("gif", "image/gif")),
+        "bmp" => Ok(("bmp", "image/bmp")),
+        _ => Err("Неподдерживаемый формат изображения (разрешены PNG, JPG, WEBP, GIF, BMP)".to_string()),
+    }
+}
+
 /// Прочитать изображение с диска и вернуть data URL base64
 #[tauri::command]
 pub async fn load_image_as_data_url(path: String) -> Result<String, String> {
     use base64::Engine;
+    let (_, mime) = allowed_image_ext_and_mime(&path)?;
+    let meta = tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| format!("Не удалось прочитать файл изображения: {e}"))?;
+    if !meta.is_file() {
+        return Err("Указанный путь не является файлом".to_string());
+    }
+    if meta.len() > MAX_LOCAL_IMAGE_BYTES {
+        return Err("Файл изображения слишком большой (максимум 20 МБ)".to_string());
+    }
     let bytes = tokio::fs::read(&path)
         .await
         .map_err(|e| format!("Не удалось прочитать файл изображения: {e}"))?;
-
-    let path_lower = path.to_lowercase();
-    let mime = if path_lower.ends_with(".png") {
-        "image/png"
-    } else if path_lower.ends_with(".webp") {
-        "image/webp"
-    } else if path_lower.ends_with(".gif") {
-        "image/gif"
-    } else if path_lower.ends_with(".svg") {
-        "image/svg+xml"
-    } else if path_lower.ends_with(".bmp") {
-        "image/bmp"
-    } else {
-        "image/jpeg"
-    };
 
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(format!("data:{mime};base64,{b64}"))
@@ -497,6 +520,16 @@ pub async fn save_custom_wallpaper(
     core: CoreState<'_>,
     source_path: String,
 ) -> Result<String, String> {
+    let (ext, _) = allowed_image_ext_and_mime(&source_path)?;
+    let meta = tokio::fs::metadata(&source_path)
+        .await
+        .map_err(|e| format!("Не удалось прочитать файл обоев: {e}"))?;
+    if !meta.is_file() {
+        return Err("Указанный путь не является файлом".to_string());
+    }
+    if meta.len() > MAX_LOCAL_IMAGE_BYTES {
+        return Err("Файл обоев слишком большой (максимум 20 МБ)".to_string());
+    }
     let wallpapers_dir = {
         let core = lock(&core);
         core.paths.data_dir.join("wallpapers")
@@ -504,11 +537,6 @@ pub async fn save_custom_wallpaper(
     tokio::fs::create_dir_all(&wallpapers_dir)
         .await
         .map_err(|e| format!("Не удалось создать директорию для обоев: {e}"))?;
-
-    let ext = std::path::Path::new(&source_path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("jpg");
 
     let file_stem = format!(
         "wallpaper_{}.{}",

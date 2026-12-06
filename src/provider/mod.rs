@@ -224,7 +224,6 @@ impl ProviderRegistry {
         if url_lower.contains("/album/")
             || url_lower.contains("spotify:album:")
             || url_lower.contains("browse/mpre")
-            || url_lower.contains("album")
         {
             playlist.is_album = true;
         }

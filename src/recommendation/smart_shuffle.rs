@@ -28,6 +28,7 @@ pub async fn apply_smart_shuffle(
         });
     }
 
+    let current_index = current_index.min(current_queue.len() - 1);
     let current_track = current_queue.get(current_index).cloned();
     let unplayed = if current_index + 1 < current_queue.len() {
         current_queue[current_index + 1..].to_vec()

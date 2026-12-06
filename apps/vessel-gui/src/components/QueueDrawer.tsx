@@ -305,6 +305,17 @@ export function QueueDrawer() {
     }
   }, [isQueueOpen, isRendered, isClosing]);
 
+  useEffect(() => {
+    if (!isClosing) return;
+    const id = window.setTimeout(() => {
+      setIsRendered(false);
+      setIsClosing(false);
+    }, 450);
+    return () => window.clearTimeout(id);
+  }, [isClosing]);
+
+  const suppressNextClickRef = useRef(false);
+
   const handleAnimationEnd = (e: React.AnimationEvent) => {
     if (e.target === drawerRef.current && isClosing) {
       setIsRendered(false);
@@ -349,7 +360,14 @@ export function QueueDrawer() {
   };
 
   const handlePointerUp = async () => {
-    if (dragStartRef.current?.isDragging && dragIndex !== null && dropOverIndex !== null && dragIndex !== dropOverIndex) {
+    const wasDragging = Boolean(dragStartRef.current?.isDragging);
+    if (wasDragging) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
+    }
+    if (wasDragging && dragIndex !== null && dropOverIndex !== null && dragIndex !== dropOverIndex) {
       const fromIdx = dragIndex;
       const toIdx = dropOverIndex;
       setDragIndex(null);
@@ -584,7 +602,10 @@ export function QueueDrawer() {
                       onClick={(e) => {
                         const target = e.target as HTMLElement | null;
                         if (target?.closest("button, a, .qx, .queue-track-remove-btn, .queue-track-more-btn, .art")) return;
-                        if (dragStartRef.current?.isDragging) return;
+                        if (suppressNextClickRef.current || dragStartRef.current?.isDragging) {
+                          suppressNextClickRef.current = false;
+                          return;
+                        }
                         if (isCurrent) {
                           void api.togglePlayback();
                         } else {

@@ -10,7 +10,13 @@ export function useSearchRecommendations(
   query: string,
   state: FullState | null
 ) {
-  const [recs, setRecs] = useState<TrackRef[]>(cachedSearchRecs ?? []);
+  const accountKey =
+    state?.account_state?.kind === "authenticated"
+      ? state.account_state.user_id
+      : state?.account_state?.kind || "guest";
+  const [recs, setRecs] = useState<TrackRef[]>(() =>
+    cachedSearchRecsKey.startsWith(`${accountKey}:`) && cachedSearchRecs ? cachedSearchRecs : []
+  );
   const [recsLoading, setRecsLoading] = useState(false);
   const [recRefreshKey, setRecRefreshKey] = useState(0);
 
@@ -38,7 +44,7 @@ export function useSearchRecommendations(
     if (query.trim()) {
       return;
     }
-    const currentKey = `${state?.library?.length ?? 0}:${state?.playlists?.length ?? 0}:${recRefreshKey}`;
+    const currentKey = `${accountKey}:${state?.library?.length ?? 0}:${state?.playlists?.length ?? 0}:${recRefreshKey}`;
     if (cachedSearchRecs && cachedSearchRecs.length > 0 && cachedSearchRecsKey === currentKey) {
       setRecs(cachedSearchRecs);
       return;
@@ -130,7 +136,7 @@ export function useSearchRecommendations(
     return () => {
       cancelled = true;
     };
-  }, [query, state?.library?.length, state?.playlists?.length, recRefreshKey]);
+  }, [query, accountKey, state?.library?.length, state?.playlists?.length, recRefreshKey]);
 
   return { recs, recsLoading };
 }

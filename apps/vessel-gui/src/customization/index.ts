@@ -5,6 +5,3 @@ export * from "./defaults";
 export * from "./configSanitizer";
 export * from "./cssVariables";
 export * from "./CustomizationContext";
-export * from "./ThemeSettingsModal";
-export * from "./CustomizationTab";
-export * from "./PresetCard";

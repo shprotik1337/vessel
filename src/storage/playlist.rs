@@ -11,19 +11,22 @@ pub struct PlaylistRepository;
 impl PlaylistRepository {
     pub fn save(connection: &mut Connection, playlist: &Playlist) -> Result<()> {
         let transaction = connection.transaction()?;
-        // Помним, когда трек добавляли: пересохранение не должно обнулять даты
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as i64)
+            .unwrap_or_default();
+        // Помним, когда трек добавляли: пересохранение не должно обнулять даты (NULL-safe для старых БД)
         let existing_dates: HashMap<String, i64> = transaction
             .prepare(
                 "SELECT provider_key, added_at_ms FROM playlist_tracks WHERE playlist_id = ?1",
             )?
             .query_map([playlist.id.to_string()], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<i64>>(1)?.unwrap_or(now_ms),
+                ))
             })?
             .collect::<Result<HashMap<_, _>, _>>()?;
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_millis() as i64)
-            .unwrap_or_default();
         transaction.execute(
             "
             INSERT INTO playlists(id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name)
@@ -53,11 +56,14 @@ impl PlaylistRepository {
             "DELETE FROM playlist_tracks WHERE playlist_id = ?1",
             [playlist.id.to_string()],
         )?;
-        for (position, track) in playlist.tracks.iter().enumerate() {
-            let added_at_ms = existing_dates
-                .get(&track.provider_key())
-                .copied()
-                .unwrap_or(now_ms);
+        let mut seen_keys = std::collections::HashSet::with_capacity(playlist.tracks.len());
+        let mut pos_idx: i64 = 0;
+        for track in &playlist.tracks {
+            let pkey = track.provider_key();
+            if !seen_keys.insert(pkey.clone()) {
+                continue;
+            }
+            let added_at_ms = existing_dates.get(&pkey).copied().unwrap_or(now_ms);
             transaction.execute(
                 "
                 INSERT INTO playlist_tracks(playlist_id, position, provider_key, track_json, added_at_ms)
@@ -65,12 +71,13 @@ impl PlaylistRepository {
                 ",
                 params![
                     playlist.id.to_string(),
-                    position as i64,
-                    track.provider_key(),
+                    pos_idx,
+                    pkey,
                     encode_track(track)?,
                     added_at_ms,
                 ],
             )?;
+            pos_idx += 1;
         }
         transaction.commit()?;
         Ok(())
@@ -95,7 +102,10 @@ impl PlaylistRepository {
             "SELECT track_json, added_at_ms FROM playlist_tracks WHERE playlist_id = ?1",
         )?;
         let rows = statement.query_map([id.to_string()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<i64>>(1)?.unwrap_or(0),
+            ))
         })?;
         let mut times = Vec::new();
         for row in rows {

@@ -1,6 +1,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --bg:#0B0B0C;--panel:#141416;--panel2:#0F0F11;--elev:#1C1C1F;--elev2:#17171A;
+  --app-bg:#000000;--card-bg:#000000;--sidebar-bg:#000000;--player-bg:#000000;
+  --bg:#000000;--panel:#0A0A0B;--panel2:#070708;--elev:#161618;--elev2:#121214;
   --hover:#232428;--track:#26262A;--track2:#2E2F33;--track3:#2A2B2E;
   --border:#292A2D;--border2:#3A3B3F;--border3:#4A4B50;
   --text:#F4F4F5;--text2:#9A9BA1;--text3:#62636A;--disabled:#3C3D42;
@@ -12,8 +13,8 @@
   --sidebar-width: 58px;
   --player-height: 68px;
   --player-bottom-offset: 8px;
-  --safe-area-bottom-gap: 24px;
-  --safe-area-bottom: calc(var(--player-height, 68px) + var(--player-bottom-offset, 8px) + var(--safe-area-bottom-gap, 24px));
+  --safe-area-bottom-gap: 104px;
+  --safe-area-bottom: max(180px, calc(var(--player-height, 68px) + var(--player-bottom-offset, 8px) + var(--safe-area-bottom-gap, 104px)));
 }
 html,body{height:100%;user-select:none;-webkit-user-select:none}
 input,textarea,[contenteditable="true"]{user-select:text;-webkit-user-select:text}
@@ -5921,7 +5922,7 @@ body.vessel-block-dragging .section-slot-wrapper {
   min-height: 100%;
   width: 100%;
   padding-top: 0;
-  padding-bottom: calc(var(--safe-area-bottom, 76px) - 8px);
+  padding-bottom: var(--safe-area-bottom, 180px);
   margin-top: -2px;
   overflow-x: clip;
 }
@@ -8705,7 +8706,10 @@ body.vessel-block-dragging .section-slot-wrapper {
 /* Hide global player backdrop when page-specific glow is active */
 .app-shell.view-artist .app-ambient-backdrop-top,
 .app-shell.view-playlist .app-ambient-backdrop-top,
+.app-shell.view-playlists .app-ambient-backdrop-top,
 .app-shell.view-favorites .app-ambient-backdrop-top,
+.app-shell.view-downloads .app-ambient-backdrop-top,
+.app-shell.view-local .app-ambient-backdrop-top,
 .app-shell.view-recent .app-ambient-backdrop-top {
   display: none !important;
 }
@@ -9243,10 +9247,7 @@ body.vessel-block-dragging .section-slot-wrapper {
   overflow: hidden;
 }
 
-/* Player Shapes & Presets */
-.player.shape-capsule {
-  border-radius: 9999px !important;
-}
+/* Player Controls */
 
 .player .pl-controls {
   display: flex !important;
@@ -10690,6 +10691,7 @@ body.vessel-block-dragging .section-slot-wrapper {
 }
 
 .library-card-cover-wrap {
+  position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
   border-radius: 12px;
@@ -10697,6 +10699,209 @@ body.vessel-block-dragging .section-slot-wrapper {
   background: var(--card-bg);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
   border: none;
+}
+
+.library-card-more-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--card-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+  z-index: 2;
+}
+
+.library-grid-card:hover .library-card-more-btn,
+.library-grid-card:focus-within .library-card-more-btn,
+.library-card-more-btn:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.library-card-more-btn:hover {
+  background: var(--sett-surface-hover, var(--elev));
+}
+
+.collection-ctx-menu {
+  width: 228px;
+  border: none;
+  background: var(--card-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72), 0 2px 8px rgba(0, 0, 0, 0.36);
+}
+
+[data-theme-mode="light"] .collection-ctx-menu {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.collection-ctx-menu .mini-ctx-sep {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.ov.vessel-dialog-ov {
+  background: var(--sett-backdrop, rgba(0, 0, 0, 0.68));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ov-card.vessel-dialog-card {
+  height: auto;
+  padding: 22px;
+  gap: 14px;
+  background: color-mix(in srgb, var(--card-bg) 82%, var(--app-bg));
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.76), 0 4px 14px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  color: var(--text);
+  animation: miniCtxIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme-mode="light"] .ov-card.vessel-dialog-card {
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.vessel-dialog-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.vessel-dialog-desc {
+  font-size: 13px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+
+.ov-card.vessel-dialog-card .input-row input {
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  border: none;
+  outline: none;
+  box-shadow: none;
+  border-radius: 10px;
+  height: 38px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--text);
+  transition: background-color 0.14s ease;
+}
+
+.ov-card.vessel-dialog-card .input-row input::placeholder {
+  color: var(--text3);
+}
+
+.ov-card.vessel-dialog-card .input-row input:focus {
+  background: var(--sett-surface-hover, color-mix(in srgb, var(--text) 12%, transparent));
+  border: none;
+  outline: none;
+}
+
+.ov-card.vessel-dialog-card .btn {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  border-radius: 10px;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+}
+
+.ov-card.vessel-dialog-card .btn:hover {
+  filter: none;
+}
+
+.ov-card.vessel-dialog-card .btn:active:not(:disabled) {
+  filter: none;
+  transform: scale(0.98);
+}
+
+.ov-card.vessel-dialog-card .btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-outline,
+.ov-card.vessel-dialog-card .btn.btn-ghost {
+  border: none;
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  color: var(--text);
+}
+
+.ov-card.vessel-dialog-card .btn.btn-outline:hover:not(:disabled),
+.ov-card.vessel-dialog-card .btn.btn-ghost:hover:not(:disabled) {
+  border: none;
+  background: var(--sett-surface-hover, color-mix(in srgb, var(--text) 12%, transparent));
+  color: var(--text);
+}
+
+.ov-card.vessel-dialog-card .btn.btn-primary {
+  border: none;
+  background: var(--accent, var(--text));
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.ov-card.vessel-dialog-card .btn.btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-danger {
+  border: none;
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+  color: var(--red);
+  font-weight: 600;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-danger:hover:not(:disabled) {
+  border: none;
+  background: color-mix(in srgb, var(--red) 24%, transparent);
+  color: var(--red);
+}
+
+.ov-card.vessel-dialog-card .btn.btn-sm {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.cover-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.cover-picker-preview {
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.cover-picker-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
 }
 
 .library-card-cover-wrap img {
@@ -10830,19 +11035,19 @@ body.vessel-block-dragging .section-slot-wrapper {
   height: 32px;
   border-radius: 8px;
   background: transparent;
-  border: 1px solid transparent;
+  border: none;
   color: var(--text3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .library-row-delete-btn:hover {
-  background: var(--card-bg);
-  border-color: var(--border);
+  background: var(--sett-surface-hover, var(--elev));
+  border: none;
   color: var(--text);
 }
 

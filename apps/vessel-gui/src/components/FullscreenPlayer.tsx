@@ -14,6 +14,49 @@ import {
 export type VisualMode = "full" | "balanced";
 
 export function FullscreenPlayer() {
+  const { fullscreenOpen } = useApp();
+  const [isRendered, setIsRendered] = useState(fullscreenOpen);
+  const [isClosing, setIsClosing] = useState(false);
+
+  useEffect(() => {
+    if (fullscreenOpen) {
+      setIsRendered(true);
+      setIsClosing(false);
+    } else if (isRendered && !isClosing) {
+      setIsClosing(true);
+    }
+  }, [fullscreenOpen, isRendered, isClosing]);
+
+  // Fallback-таймер на случай prefers-reduced-motion / отключённой CSS-анимации
+  useEffect(() => {
+    if (!isClosing) return;
+    const id = window.setTimeout(() => {
+      setIsRendered(false);
+      setIsClosing(false);
+    }, 450);
+    return () => window.clearTimeout(id);
+  }, [isClosing]);
+
+  if (!isRendered) return null;
+
+  return (
+    <FullscreenPlayerInner
+      isClosing={isClosing}
+      onCloseAnimationDone={() => {
+        setIsRendered(false);
+        setIsClosing(false);
+      }}
+    />
+  );
+}
+
+function FullscreenPlayerInner({
+  isClosing,
+  onCloseAnimationDone,
+}: {
+  isClosing: boolean;
+  onCloseAnimationDone: () => void;
+}) {
   const {
     state,
     refresh,
@@ -30,23 +73,11 @@ export function FullscreenPlayer() {
   const progress = usePlaybackProgress();
   const { config } = useCustomization();
 
-  const [isRendered, setIsRendered] = useState(fullscreenOpen);
-  const [isClosing, setIsClosing] = useState(false);
   const overlayRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (fullscreenOpen) {
-      setIsRendered(true);
-      setIsClosing(false);
-    } else if (isRendered && !isClosing) {
-      setIsClosing(true);
-    }
-  }, [fullscreenOpen, isRendered, isClosing]);
 
   const handleAnimationEnd = (e: React.AnimationEvent) => {
     if (e.target === overlayRef.current && isClosing) {
-      setIsRendered(false);
-      setIsClosing(false);
+      onCloseAnimationDone();
     }
   };
 
@@ -107,9 +138,19 @@ export function FullscreenPlayer() {
       if (e.key === "Escape") {
         e.preventDefault();
         setFullscreenOpen(false);
-      } else if (e.key === " " && (e.target as HTMLElement)?.tagName !== "INPUT") {
-        e.preventDefault();
-        if (!guestLocked) void handleToggle();
+      } else if (e.key === " ") {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (
+          tag !== "INPUT" &&
+          tag !== "TEXTAREA" &&
+          tag !== "SELECT" &&
+          tag !== "BUTTON" &&
+          !target?.isContentEditable
+        ) {
+          e.preventDefault();
+          if (!guestLocked) void handleToggle();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -167,7 +208,7 @@ export function FullscreenPlayer() {
     navigateTo("artist", { artist, provider: provider || track?.provider });
   };
 
-  if (!isRendered || !track || !player) return null;
+  if (!track || !player) return null;
 
   const renderControls = () => (
     <FullscreenControls

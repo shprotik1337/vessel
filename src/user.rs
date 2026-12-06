@@ -258,10 +258,17 @@ impl UserManager {
 
     /// Находит папку пользователя по имени (display_name) или по имени папки.
     fn resolve_user_dir(&self, name: &str) -> Result<PathBuf> {
-        // 1. папка по имени пользователя напрямую (например "default")
-        let direct = self.users_dir.join(name);
-        if direct.join("profile.json").exists() {
-            return Ok(direct);
+        let is_single_safe_segment = !name.is_empty()
+            && !name.contains(['/', '\\', '\0'])
+            && name != "."
+            && name != ".."
+            && !std::path::Path::new(name).is_absolute();
+        // 1. папка по имени пользователя напрямую (например "default") — только внутри users_dir
+        if is_single_safe_segment {
+            let direct = self.users_dir.join(name);
+            if direct.join("profile.json").exists() {
+                return Ok(direct);
+            }
         }
         // 2. папка по safe-имени (например display_name "Default User" > "Default_User")
         let safe = self.users_dir.join(safe_folder_name(name));

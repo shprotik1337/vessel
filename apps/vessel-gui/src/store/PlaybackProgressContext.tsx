@@ -30,14 +30,22 @@ export function PlaybackProgressProvider({ children }: { children: ReactNode }) 
   });
 
   useEffect(() => {
+    let cancelled = false;
     let unlistenFn: (() => void) | null = null;
     void listen<ProgressPayload>("progress", (event) => {
-      setProgress(event.payload);
+      if (!cancelled) {
+        setProgress(event.payload);
+      }
     }).then((unlisten) => {
-      unlistenFn = unlisten;
+      if (cancelled) {
+        unlisten();
+      } else {
+        unlistenFn = unlisten;
+      }
     });
 
     return () => {
+      cancelled = true;
       if (unlistenFn) unlistenFn();
     };
   }, []);

@@ -224,6 +224,9 @@ fn apply_provider_routing(
 ) {
     let mut server_routed: Vec<ProviderKind> = Vec::new();
     for (segment, target) in &config.provider_routing {
+        if segment == "lyrics" {
+            continue;
+        }
         let Some(kind) = kind_from_segment(segment) else {
             notices.push(format!(
                 "Маршрут «{segment}»: неизвестный провайдер — игнорируем"

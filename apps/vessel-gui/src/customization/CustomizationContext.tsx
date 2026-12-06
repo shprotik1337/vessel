@@ -13,7 +13,13 @@ import type {
 } from "./types";
 import { DEFAULT_CUSTOMIZATION, STORAGE_KEY, USER_PRESETS_KEY } from "./defaults";
 import { DARK_THEME_PRESET, LIGHT_THEME_PRESET } from "./builtinThemes";
-import { sanitizeConfig } from "./configSanitizer";
+import { sanitizeConfig, hasLegacyCustomizationFields } from "./configSanitizer";
+
+function notifySettingsDirty() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
+  }
+}
 import { applyThemeVariables } from "./cssVariables";
 import * as api from "../api/commands";
 import { resolveFontFamily } from "../lib/utils";
@@ -122,12 +128,17 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.getCustomization().then((rustConfig) => {
       if (rustConfig) {
+        const hadLegacy = hasLegacyCustomizationFields(rustConfig);
         const sanitized = sanitizeConfig(rustConfig);
         setSavedConfig(sanitized);
         setDraftConfig(sanitized);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
         } catch {}
+        if (hadLegacy) {
+          void api.saveCustomization(sanitized).catch(() => {});
+          notifySettingsDirty();
+        }
       }
     }).catch(() => {});
 
@@ -148,7 +159,9 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       const customEvent = event as CustomEvent<any>;
       const remote = customEvent.detail;
       if (!remote) return;
+      let migratedRemote = false;
       if (remote.customization) {
+        migratedRemote = hasLegacyCustomizationFields(remote.customization);
         const sanitized = sanitizeConfig(remote.customization);
         setSavedConfig(sanitized);
         setDraftConfig(sanitized);
@@ -166,6 +179,11 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       if (remote.font) {
         localStorage.setItem("vessel_font", remote.font);
         document.body.style.fontFamily = resolveFontFamily(remote.font);
+      }
+      if (migratedRemote) {
+        // Сразу перезаписываем очищенную кастомизацию в облако, чтобы старые поля
+        // (например, miniPlayerShape: "capsule") больше не возвращались после рестарта.
+        notifySettingsDirty();
       }
     };
     window.addEventListener("vessel:cloud-settings-synced", handleRemoteSettings);
@@ -205,6 +223,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
         const next = sanitizeConfig(updater(prev));
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
         void api.saveCustomization(next, userPresets).catch(() => {});
+        notifySettingsDirty();
         return next;
       });
       setDraftConfig((prev) => sanitizeConfig(updater(prev)));
@@ -859,34 +878,53 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const saveToUserSlot = (slotIndex: number, customName?: string) => {
+  const saveToUserSlot = (
+    slotIndex: number,
+    customName?: string,
+    themeOverride?: Partial<ThemeColors>,
+  ) => {
     if (slotIndex < 0 || slotIndex >= 3) return;
     const slotName = customName?.trim() || `Пользовательский пресет ${slotIndex + 1}`;
+    const mergedTheme: ThemeColors = themeOverride
+      ? { ...activeConfig.theme, ...themeOverride }
+      : activeConfig.theme;
+    const nextConfig = themeOverride
+      ? sanitizeConfig({ ...savedConfig, theme: mergedTheme })
+      : savedConfig;
+
     const newPreset: ThemePreset = {
       id: `user_slot_${slotIndex + 1}`,
       name: slotName,
       desc: `Сохранено ${new Date().toLocaleDateString()}`,
-      accentColor: activeConfig.theme.accentColor,
-      appBgColor: activeConfig.theme.appBgColor,
-      sidebarBgColor: activeConfig.theme.sidebarBgColor,
-      playerBgColor: activeConfig.theme.playerBgColor,
-      cardBgColor: activeConfig.theme.cardBgColor,
-      textColor: activeConfig.theme.textColor,
-      glassMode: activeConfig.theme.glassMode,
-      glassOpacity: activeConfig.theme.glassOpacity,
-      wallpaperData: activeConfig.theme.wallpaperData,
-      wallpaperBlur: activeConfig.theme.wallpaperBlur,
-      wallpaperDim: activeConfig.theme.wallpaperDim,
-      borderRadius: activeConfig.borderRadius,
+      accentColor: mergedTheme.accentColor,
+      appBgColor: mergedTheme.appBgColor,
+      sidebarBgColor: mergedTheme.sidebarBgColor,
+      playerBgColor: mergedTheme.playerBgColor,
+      cardBgColor: mergedTheme.cardBgColor,
+      textColor: mergedTheme.textColor,
+      glassMode: mergedTheme.glassMode,
+      glassOpacity: mergedTheme.glassOpacity,
+      wallpaperData: mergedTheme.wallpaperData,
+      wallpaperBlur: mergedTheme.wallpaperBlur,
+      wallpaperDim: mergedTheme.wallpaperDim,
+      borderRadius: nextConfig.borderRadius,
     };
 
     const nextPresets = [...userPresets];
     nextPresets[slotIndex] = newPreset;
+    if (themeOverride) {
+      setSavedConfig(nextConfig);
+      setDraftConfig(nextConfig);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextConfig));
+      } catch {}
+    }
     setUserPresets(nextPresets);
     try {
       localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(nextPresets));
     } catch {}
-    void api.saveCustomization(savedConfig, nextPresets).catch(() => {});
+    void api.saveCustomization(nextConfig, nextPresets).catch(() => {});
+    notifySettingsDirty();
   };
 
   const deleteUserSlot = (slotIndex: number) => {
@@ -898,6 +936,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(nextPresets));
     } catch {}
     void api.saveCustomization(savedConfig, nextPresets).catch(() => {});
+    notifySettingsDirty();
   };
 
   const loadFromUserSlot = (slotIndex: number) => {
@@ -933,11 +972,17 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   };
 
   const resetToDefaults = () => {
-    const def = JSON.parse(JSON.stringify(DEFAULT_CUSTOMIZATION));
+    const def = sanitizeConfig(DEFAULT_CUSTOMIZATION);
     setDraftConfig(def);
     setSavedConfig(def);
     setIsEditMode(false);
-    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem("vessel_customization_v1");
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
+    } catch {}
+    void api.saveCustomization(def, userPresets).catch(() => {});
+    notifySettingsDirty();
   };
 
   const customTrackArt = activeConfig.theme?.customTrackArt ?? null;

@@ -75,8 +75,7 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   root.style.setProperty("--radius-card", r.card);
   root.style.setProperty("--radius-panel", r.panel);
   root.style.setProperty("--radius-btn", r.btn);
-  const playerRadius = player.miniPlayerShape === "capsule" ? "9999px" : "16px";
-  root.style.setProperty("--radius-player", playerRadius);
+  root.style.setProperty("--radius-player", "16px");
   const isCompactRail = sidebar.variant === "compact";
   const effectiveSidebarWidth = isCompactRail ? 58 : (sidebar.width || 232);
   root.style.setProperty("--sidebar-width", `${effectiveSidebarWidth}px`);
@@ -84,14 +83,20 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   const isPlayerEnabled = true;
   const isProgressFill = player.style === "progress_fill";
   const playerHeight = isPlayerEnabled ? (isProgressFill ? 66 : 68) : 0;
-  const safeAreaBottom = isPlayerEnabled ? Math.max(140, playerHeight + 60) : 24;
+  const safeAreaBottom = isPlayerEnabled ? Math.max(180, playerHeight + 112) : 24;
   root.style.setProperty("--player-height", `${playerHeight}px`);
   root.style.setProperty("--safe-area-bottom", `${safeAreaBottom}px`);
   root.style.setProperty("--player-width", `${player.widthPercent || 100}%`);
 
   const isGlass = Boolean(theme.glassMode);
+  const glassForceVal =
+    typeof theme.glassForce === "number" && !isNaN(theme.glassForce)
+      ? Math.max(0, Math.min(1, theme.glassForce / 100))
+      : 0.25;
   const winOpacity = typeof theme.windowOpacity === "number" ? theme.windowOpacity : Math.round((theme.glassOpacity ?? 0.35) * 100);
-  const alpha = isGlass ? Math.max(0.08, Math.min(1, winOpacity / 100)) : 1;
+  const baseAlpha = isGlass ? Math.max(0.08, Math.min(1, winOpacity / 100)) : 1;
+  // Сила стекла (glassForce) усиливает матовость и размытие поверхностей при активном glassMode
+  const alpha = isGlass ? Math.max(0.08, Math.min(0.92, baseAlpha * (0.75 + glassForceVal * 0.55))) : 1;
   const surfaceAlpha = isLight ? (isGlass ? Math.max(0.55, alpha) : 1) : alpha;
 
   // Серый матовый glass-стиль: нейтрально-тёмный #000..#1c не даёт «чёрной дыры»,
@@ -99,14 +104,14 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   const useNeutralDarkSidebarGlass = !isLight && isGlass && isNeutralDarkHex(theme.sidebarBgColor);
   const useNeutralDarkPlayerGlass = !isLight && isGlass && isNeutralDarkHex(theme.playerBgColor);
   const darkGlassBase = "#464646";
-  const darkSidebarAlpha = Math.max(0.18, Math.min(0.55, alpha * 0.62));
-  const darkPlayerAlpha = Math.max(0.20, Math.min(0.62, alpha * 0.68));
+  const darkSidebarAlpha = Math.max(0.14, Math.min(0.62, alpha * 0.62));
+  const darkPlayerAlpha = Math.max(0.16, Math.min(0.68, alpha * 0.68));
 
   const sidebarGlassColor = useNeutralDarkSidebarGlass
     ? hexToRgba(darkGlassBase, darkSidebarAlpha)
     : hexToRgba(theme.sidebarBgColor, surfaceAlpha);
   const sidebarPanel2Color = useNeutralDarkSidebarGlass
-    ? hexToRgba(darkGlassBase, Math.max(0.14, darkSidebarAlpha * 0.85))
+    ? hexToRgba(darkGlassBase, Math.max(0.12, darkSidebarAlpha * 0.85))
     : hexToRgba(theme.sidebarBgColor, Math.max(0.08, surfaceAlpha * 0.85));
   const playerGlassColor = useNeutralDarkPlayerGlass
     ? hexToRgba(darkGlassBase, darkPlayerAlpha)
@@ -121,8 +126,8 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
     ? hexToRgba(darkGlassBase, playerBlurAlpha)
     : hexToRgba(theme.playerBgColor, playerBlurAlpha);
 
-  const blurPx = isGlass ? (typeof theme.backdropBlur === "number" ? theme.backdropBlur : (theme.wallpaperBlur || 16)) : 0;
-  const glassForceVal = typeof theme.glassForce === "number" ? theme.glassForce / 100 : 0.05;
+  const baseBlurPx = typeof theme.backdropBlur === "number" ? theme.backdropBlur : (theme.wallpaperBlur || 16);
+  const blurPx = isGlass ? Math.round(Math.max(4, Math.min(48, baseBlurPx * (0.65 + glassForceVal * 0.85)))) : 0;
 
   root.style.setProperty("--glass-blur", `${blurPx}px`);
   root.style.setProperty("--glass-blur-val", `${blurPx}px`);

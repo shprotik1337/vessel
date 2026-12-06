@@ -14,7 +14,7 @@ pub struct TrackTime {
 fn frontend_track_key(track: &TrackRef) -> String {
     use vessel_core::model::ProviderKind;
     let provider = match track.provider {
-        ProviderKind::SoundCloud => "sound_cloud",
+        ProviderKind::SoundCloud => "soundcloud",
         ProviderKind::YandexMusic => "yandex_music",
         ProviderKind::Deezer => "deezer",
         ProviderKind::Spotify => "spotify",
@@ -141,7 +141,6 @@ pub async fn save_imported_playlist(core: CoreState<'_>, playlist: Playlist) -> 
     if url_lower.contains("/album/")
         || url_lower.contains("spotify:album:")
         || url_lower.contains("browse/mpre")
-        || url_lower.contains("album")
     {
         playlist.is_album = true;
     }
@@ -235,7 +234,6 @@ pub async fn import_playlist_url(core: CoreState<'_>, url: String) -> Result<Pla
         url_lower.contains("/album/")
             || url_lower.contains("spotify:album:")
             || url_lower.contains("browse/mpre")
-            || url_lower.contains("album")
     };
     let kind_label = if is_album {
         "альбом"
@@ -280,7 +278,6 @@ pub async fn import_playlist_url(core: CoreState<'_>, url: String) -> Result<Pla
     if url_lower.contains("/album/")
         || url_lower.contains("spotify:album:")
         || url_lower.contains("browse/mpre")
-        || url_lower.contains("album")
     {
         playlist.is_album = true;
     }
@@ -297,8 +294,12 @@ pub async fn import_playlist_url(core: CoreState<'_>, url: String) -> Result<Pla
 
 #[tauri::command]
 pub async fn create_playlist(core: CoreState<'_>, title: String) -> Result<Playlist, String> {
+    let trimmed = title.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Название плейлиста не может быть пустым".to_string());
+    }
     let mut core = lock(&core);
-    let id = core.app.gui_create_playlist(title);
+    let id = core.app.gui_create_playlist(trimmed);
     let playlist = core
         .app
         .playlists
@@ -306,6 +307,9 @@ pub async fn create_playlist(core: CoreState<'_>, title: String) -> Result<Playl
         .find(|p| p.id == id)
         .cloned()
         .ok_or_else(|| "плейлист не создался".to_string())?;
+    core.storage
+        .save_playlist(&playlist)
+        .map_err(|e| e.to_string())?;
     persist_playlist_order(&mut core);
     sync_playlist_if_authenticated(&core, playlist.id);
     Ok(playlist)
@@ -313,9 +317,51 @@ pub async fn create_playlist(core: CoreState<'_>, title: String) -> Result<Playl
 
 #[tauri::command]
 pub async fn rename_playlist(core: CoreState<'_>, id: String, title: String) -> Result<(), String> {
+    let trimmed = title.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Название плейлиста не может быть пустым".to_string());
+    }
     let mut core = lock(&core);
     let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
-    core.app.gui_rename_playlist(id, title);
+    if core
+        .app
+        .playlists
+        .iter()
+        .find(|p| p.id == id)
+        .is_some_and(|p| p.is_album)
+    {
+        return Err("Альбом нельзя переименовать".to_string());
+    }
+    core.app.gui_rename_playlist(id, trimmed);
+    if let Some(pl) = core.app.playlists.iter().find(|p| p.id == id).cloned() {
+        core.storage.save_playlist(&pl).map_err(|e| e.to_string())?;
+    }
+    sync_playlist_if_authenticated(&core, id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_playlist_description(
+    core: CoreState<'_>,
+    id: String,
+    description: String,
+) -> Result<(), String> {
+    let trimmed = description.trim().chars().take(300).collect::<String>();
+    let mut core = lock(&core);
+    let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    if core
+        .app
+        .playlists
+        .iter()
+        .find(|p| p.id == id)
+        .is_some_and(|p| p.is_album)
+    {
+        return Err("Описание альбома нельзя изменить".to_string());
+    }
+    core.app.gui_set_playlist_description(id, trimmed);
+    if let Some(pl) = core.app.playlists.iter().find(|p| p.id == id).cloned() {
+        core.storage.save_playlist(&pl).map_err(|e| e.to_string())?;
+    }
     sync_playlist_if_authenticated(&core, id);
     Ok(())
 }
@@ -414,13 +460,38 @@ pub async fn set_playlist_cover(
 ) -> Result<(), String> {
     let mut core = lock(&core);
     let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    if core
+        .app
+        .playlists
+        .iter()
+        .find(|p| p.id == id)
+        .is_some_and(|p| p.is_album)
+    {
+        return Err("Обложку альбома нельзя изменить".to_string());
+    }
     let parsed_cover = match cover_url {
         Some(value) if !value.trim().is_empty() => {
-            Some(url::Url::parse(value.trim()).map_err(|e| e.to_string())?)
+            let trimmed = value.trim();
+            if trimmed.len() > 1_500_000 {
+                return Err("Изображение обложки слишком большое (макс. 1.5 МБ)".to_string());
+            }
+            let parsed = url::Url::parse(trimmed).map_err(|e| e.to_string())?;
+            let valid_scheme = match parsed.scheme() {
+                "http" | "https" => true,
+                "data" => trimmed.starts_with("data:image/"),
+                _ => false,
+            };
+            if !valid_scheme {
+                return Err("Допустимы только ссылки http(s):// или изображения data:image/".to_string());
+            }
+            Some(parsed)
         }
         _ => None,
     };
     core.app.gui_set_playlist_cover(id, parsed_cover);
+    if let Some(pl) = core.app.playlists.iter().find(|p| p.id == id).cloned() {
+        core.storage.save_playlist(&pl).map_err(|e| e.to_string())?;
+    }
     sync_playlist_if_authenticated(&core, id);
     Ok(())
 }

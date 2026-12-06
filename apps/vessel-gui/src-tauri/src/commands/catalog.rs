@@ -676,12 +676,15 @@ pub async fn apply_smart_shuffle(
     if community.is_guest_in_room() {
         return Err("В комнате воспроизведением управляет создатель".to_string());
     }
-    let (registry, storage, rec_config) = {
+    let (registry, storage, rec_config, start_playback_gen, start_queue_keys) = {
         let core = lock(&core);
+        let keys: Vec<String> = core.app.queue.iter().map(TrackRef::provider_key).collect();
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
             core.config.recommendation_providers.clone(),
+            core.app.playback_generation,
+            keys,
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
@@ -696,24 +699,35 @@ pub async fn apply_smart_shuffle(
     .await
     .map_err(|e| e.to_string())?;
 
-    // Синхронизируем очередь в core.app (без изменения состояния обычного shuffle)
+    // Синхронизируем очередь в core.app ТОЛЬКО если за время сетевого запроса
+    // пользователь не успел запустить другой трек/плейлист.
     {
         let mut core = lock(&core);
-        if core.app.unshuffled_queue.is_none() && !core.app.queue.is_empty() {
-            core.app.unshuffled_queue = Some(core.app.queue.clone());
-        }
-        let now_key = core.app.now_playing.as_ref().map(|t| t.provider_key());
-        if let Some(now_key) = now_key {
-            if let Some(pos) = res
-                .interleaved_queue
-                .iter()
-                .position(|t| t.provider_key() == now_key)
-            {
-                core.app.queue_index = Some(pos);
+        let cur_keys: Vec<String> = core.app.queue.iter().map(TrackRef::provider_key).collect();
+        if core.app.playback_generation == start_playback_gen && cur_keys == start_queue_keys {
+            if core.app.unshuffled_queue.is_none() && !core.app.queue.is_empty() {
+                core.app.unshuffled_queue = Some(core.app.queue.clone());
             }
+            let now_key = core.app.now_playing.as_ref().map(|t| t.provider_key());
+            if let Some(now_key) = now_key {
+                if let Some(pos) = res
+                    .interleaved_queue
+                    .iter()
+                    .position(|t| t.provider_key() == now_key)
+                {
+                    core.app.queue_index = Some(pos);
+                } else if res.interleaved_queue.is_empty() {
+                    core.app.queue_index = None;
+                } else {
+                    core.app.queue_index = core
+                        .app
+                        .queue_index
+                        .map(|i| i.min(res.interleaved_queue.len() - 1));
+                }
+            }
+            core.app.queue = res.interleaved_queue.clone();
+            core.app.queue_dirty = true;
         }
-        core.app.queue = res.interleaved_queue.clone();
-        core.app.queue_dirty = true;
     }
 
     Ok(res)

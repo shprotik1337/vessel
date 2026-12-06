@@ -41,8 +41,8 @@ pub struct AudioEngine {
     source: Arc<Mutex<Option<PlaybackSource>>>,
     active_session: Arc<Mutex<Option<PreloadSession>>>,
     chunks: Sender<AudioChunk>,
-    events: Receiver<AudioEvent>,
-    event_tx: Sender<AudioEvent>,
+    events: Receiver<super::output::StampedAudioEvent>,
+    event_tx: Sender<super::output::StampedAudioEvent>,
     generation: Arc<AtomicU64>,
     paused: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
@@ -225,9 +225,10 @@ impl AudioEngine {
                 }
             }
 
-            // Для сетевого источника создаем общий буфер и запускаем фоновый Full Track Preloader
+            // Для сетевого источника создаем общий буфер без блокирующего HTTP-запроса
+            // под GuiCore mutex и запускаем фоновый Full Track Preloader
             if source.url.scheme() != "file" && !super::media::is_hls(&source) {
-                match SharedTrackBuffer::new(
+                match SharedTrackBuffer::new_deferred(
                     source.url.as_str(),
                     &source.headers,
                     source.supports_range,
@@ -254,7 +255,7 @@ impl AudioEngine {
             }
         };
 
-        self.start_decoder(source, 0, shared_buffer);
+        self.start_decoder(source, 0, shared_buffer, false);
     }
 
     pub fn seek_to(&self, position_ms: u64) -> Result<()> {
@@ -280,18 +281,21 @@ impl AudioEngine {
             }
         }
 
-        self.start_decoder(source, position_ms, shared_buffer);
+        let preserve_pause = self.paused.load(Ordering::Acquire);
+        self.start_decoder(source, position_ms, shared_buffer, preserve_pause);
         Ok(())
     }
 
     pub fn pause(&self) {
         self.paused.store(true, Ordering::Release);
-        let _ = self.event_tx.send(AudioEvent::Paused);
+        let event_gen = self.generation.load(Ordering::Acquire);
+        let _ = self.event_tx.send((event_gen, AudioEvent::Paused));
     }
 
     pub fn resume(&self) {
         self.paused.store(false, Ordering::Release);
-        let _ = self.event_tx.send(AudioEvent::Playing);
+        let event_gen = self.generation.load(Ordering::Acquire);
+        let _ = self.event_tx.send((event_gen, AudioEvent::Playing));
     }
 
     pub fn toggle_pause(&self) {
@@ -302,13 +306,18 @@ impl AudioEngine {
         }
     }
 
+    fn drain_stale_events(&self) {
+        while self.events.try_recv().is_ok() {}
+    }
+
     pub fn stop(&self) {
-        self.generation.fetch_add(1, Ordering::AcqRel);
+        let event_gen = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         self.played_samples.store(0, Ordering::Release);
         self.buffered_samples.store(0, Ordering::Release);
         self.paused.store(false, Ordering::Release);
+        self.drain_stale_events();
         // Важно: Stop НЕ отменяет буферизацию текущего трека — фоновая загрузка продолжается до конца!
-        let _ = self.event_tx.send(AudioEvent::Stopped);
+        let _ = self.event_tx.send((event_gen, AudioEvent::Stopped));
     }
 
     pub fn reset(&self) {
@@ -317,6 +326,7 @@ impl AudioEngine {
         self.buffered_samples.store(0, Ordering::Release);
         self.duration_ms.store(0, Ordering::Release);
         self.paused.store(false, Ordering::Release);
+        self.drain_stale_events();
         if let Ok(mut current) = self.source.lock() {
             *current = None;
         }
@@ -348,7 +358,13 @@ impl AudioEngine {
     }
 
     pub fn try_event(&self) -> Option<AudioEvent> {
-        self.events.try_recv().ok()
+        let active_gen = self.generation.load(Ordering::Acquire);
+        while let Ok((event_gen, event)) = self.events.try_recv() {
+            if event_gen == active_gen || event_gen == super::output::GLOBAL_EVENT_GEN {
+                return Some(event);
+            }
+        }
+        None
     }
 
     #[cfg(test)]
@@ -364,6 +380,7 @@ impl AudioEngine {
         source: PlaybackSource,
         position_ms: u64,
         shared_buffer: Option<Arc<SharedTrackBuffer>>,
+        preserve_pause: bool,
     ) {
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         self.played_samples.store(
@@ -374,7 +391,8 @@ impl AudioEngine {
             Ordering::Release,
         );
         self.buffered_samples.store(0, Ordering::Release);
-        self.paused.store(false, Ordering::Release);
+        self.paused.store(preserve_pause, Ordering::Release);
+        self.drain_stale_events();
         let chunks = self.chunks.clone();
         let events = self.event_tx.clone();
         let current_generation = Arc::clone(&self.generation);
@@ -382,7 +400,9 @@ impl AudioEngine {
         let duration_ms = Arc::clone(&self.duration_ms);
         let output_rate = self.output_rate;
         let output_channels = self.output_channels;
-        let _ = events.send(AudioEvent::Buffering);
+        if !preserve_pause {
+            let _ = events.send((generation, AudioEvent::Buffering));
+        }
 
         let is_file_source = source.url.scheme() == "file";
         thread::spawn(move || {
@@ -416,7 +436,7 @@ impl AudioEngine {
                     } else {
                         error.to_string()
                     };
-                    let _ = events.send(AudioEvent::Failed(err_msg));
+                    let _ = events.send((generation, AudioEvent::Failed(err_msg)));
                 }
             }
         });

@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, memo } from "react";
 import { createPortal } from "react-dom";
 import { useCustomization } from "../customization/CustomizationContext";
 import { isLightColor } from "../customization/colorUtils";
+import { resolveArtworkUrl } from "../lib/utils";
 
 export const LIBRARY_AMBIENT_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
   `<svg width="1000" height="1000" viewBox="0 0 1000 1000" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -143,10 +144,11 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
             );
           }
           if (layer.src) {
+            const safeSrc = resolveArtworkUrl(layer.src) ?? layer.src;
             return (
               <img
                 key={layer.id}
-                src={layer.src}
+                src={safeSrc}
                 alt=""
                 draggable={false}
                 decoding="async"

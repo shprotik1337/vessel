@@ -178,6 +178,8 @@ export function RecommendationsBlockContent({
     }
   }
 
+  const hasTaste = tasteTracks.length > 0;
+
   useEffect(() => {
     if (providers === null) return;
     let cancelled = false;
@@ -273,7 +275,7 @@ export function RecommendationsBlockContent({
     return () => {
       cancelled = true;
     };
-  }, [providers, accountKey]);
+  }, [providers, accountKey, hasTaste]);
 
   const handlePlayTrack = (_track: TrackRef, index: number) => {
     if (trackKey(_track) === nowKey) {

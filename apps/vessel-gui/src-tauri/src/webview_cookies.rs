@@ -160,7 +160,13 @@ pub fn collect_soundcloud_auth(app: &AppHandle) -> anyhow::Result<(String, Optio
                     continue;
                 }
                 if name == "oauth_token" || name == "vessel_sc_oauth_token" {
-                    let clean = val
+                    let safe_val = val.replace('+', "%2B");
+                    let decoded = url::form_urlencoded::parse(format!("v={safe_val}").as_bytes())
+                        .find(|(k, _)| k == "v")
+                        .map(|(_, v)| v.into_owned())
+                        .unwrap_or_else(|| val.to_string());
+                    let clean = decoded
+                        .trim()
                         .trim_start_matches("OAuth ")
                         .trim_start_matches("oauth ")
                         .trim();

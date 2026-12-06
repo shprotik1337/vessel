@@ -183,6 +183,7 @@ export function ExploreBlockContent({
 
     return () => {
       cancelled = true;
+      inFlightRef.current = false;
     };
   }, [providers, accountKey]);
 
@@ -218,17 +219,37 @@ export function ExploreBlockContent({
     }
   };
 
+  const makeExternalAlbumPlaylist = (alb: any, tracks: any[], coverUrl: string | null, sourceUrl: string | null) => {
+    const now = Date.now();
+    const isUuid = typeof alb.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(alb.id);
+    const id = isUuid
+      ? alb.id
+      : (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : "00000000-0000-4000-8000-000000000000");
+    return {
+      id,
+      title: alb.title || "",
+      description: "",
+      tracks,
+      created_at_ms: now,
+      updated_at_ms: now,
+      cover_url: coverUrl,
+      source_url: sourceUrl,
+      is_album: true,
+      artist_name: alb.artist || alb.artist_name || tracks[0]?.artists?.[0] || null,
+    };
+  };
+
   const handleOpenRealAlbum = async (alb: any) => {
     try {
       if (alb.tracks && alb.tracks.length > 0) {
-        const pl: any = {
-          id: alb.id || `external-album-${Date.now()}`,
-          title: alb.title,
-          tracks: alb.tracks,
-          created_at_ms: Date.now(),
-          cover_url: alb.cover_url || alb.artwork_url || alb.coverUrl || null,
-          source_url: alb.web_url || null,
-        };
+        const pl: any = makeExternalAlbumPlaylist(
+          alb,
+          alb.tracks,
+          alb.cover_url || alb.artwork_url || alb.coverUrl || null,
+          alb.web_url || null,
+        );
         setExternalPlaylist(pl);
         navigateTo("playlist", { playlistId: "external" });
         return;
@@ -245,7 +266,11 @@ export function ExploreBlockContent({
           } catch {}
         }
         if (pl) {
-          setExternalPlaylist(pl);
+          setExternalPlaylist({
+            ...pl,
+            is_album: true,
+            artist_name: pl.artist_name || alb.artist || pl.tracks?.[0]?.artists?.[0] || null,
+          });
           navigateTo("playlist", { playlistId: "external" });
           return;
         }
@@ -257,14 +282,12 @@ export function ExploreBlockContent({
           alb.provider ? t.provider === alb.provider : true
         );
         if (tracks.length > 0) {
-          const pl: any = {
-            id: alb.id || `external-album-${Date.now()}`,
-            title: alb.title,
-            tracks: tracks.slice(0, 30),
-            created_at_ms: Date.now(),
-            cover_url: alb.cover_url || alb.artwork_url || alb.coverUrl || tracks[0]?.artwork_url || null,
-            source_url: alb.web_url || null,
-          };
+          const pl: any = makeExternalAlbumPlaylist(
+            alb,
+            tracks.slice(0, 30),
+            alb.cover_url || alb.artwork_url || alb.coverUrl || tracks[0]?.artwork_url || null,
+            alb.web_url || null,
+          );
           setExternalPlaylist(pl);
           navigateTo("playlist", { playlistId: "external" });
           return;
@@ -272,14 +295,12 @@ export function ExploreBlockContent({
       } catch {}
 
       if (alb.track) {
-        const pl: any = {
-          id: `external-album-${Date.now()}`,
-          title: alb.title,
-          tracks: [alb.track],
-          created_at_ms: Date.now(),
-          cover_url: alb.cover_url || alb.artwork_url || alb.coverUrl || null,
-          source_url: null,
-        };
+        const pl: any = makeExternalAlbumPlaylist(
+          alb,
+          [alb.track],
+          alb.cover_url || alb.artwork_url || alb.coverUrl || null,
+          null,
+        );
         setExternalPlaylist(pl);
         navigateTo("playlist", { playlistId: "external" });
         return;

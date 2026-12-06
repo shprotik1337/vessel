@@ -25,9 +25,11 @@ export function useSearchExecution(
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const debounce = useRef<number | undefined>(undefined);
+  const searchSeqRef = useRef<number>(0);
 
   useEffect(() => {
     if (debounce.current) window.clearTimeout(debounce.current);
+    const seq = ++searchSeqRef.current;
     const q = query.trim();
     if (!q) {
       setResults([]);
@@ -54,6 +56,7 @@ export function useSearchExecution(
             api.searchCollections(q, "albums", provider).catch(() => []),
             api.searchCollections(q, "artists", provider).catch(() => []),
           ]);
+          if (searchSeqRef.current !== seq) return;
           const mixed = mixSearchTracks(outcome.tracks);
           setAllTracks(mixed);
           setAllPlaylists(filterCollectionsByProvider(foundPlaylists, provider));
@@ -73,6 +76,7 @@ export function useSearchExecution(
           }
         } else if (category === "tracks") {
           const outcome = await api.search(q, provider);
+          if (searchSeqRef.current !== seq) return;
           const mixed = mixSearchTracks(outcome.tracks);
           setResults(mixed);
           setCollections([]);
@@ -97,12 +101,14 @@ export function useSearchExecution(
               ? "albums"
               : "artists";
           const found = await api.searchCollections(q, kind, provider);
+          if (searchSeqRef.current !== seq) return;
           const filtered = filterCollectionsByProvider(found, provider);
           setCollections(filtered);
           setResults([]);
           setMessage(filtered.length === 0 ? t(lang, "search.noResults") : null);
         }
       } catch (err) {
+        if (searchSeqRef.current !== seq) return;
         setError(String(err));
         setResults([]);
         setCollections([]);
@@ -111,11 +117,14 @@ export function useSearchExecution(
         setAllPlaylists([]);
         setAllAlbums([]);
       } finally {
-        setLoading(false);
+        if (searchSeqRef.current === seq) {
+          setLoading(false);
+        }
       }
     }, 300);
 
     return () => {
+      searchSeqRef.current += 1;
       if (debounce.current) window.clearTimeout(debounce.current);
     };
   }, [query, provider, category, lang]);

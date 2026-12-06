@@ -6,6 +6,7 @@ import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { PlaylistCover } from "../components/PlaylistCover";
 import { TextInputModal, ConfirmModal } from "../components/Modal";
+import { PlaylistCoverModal } from "../components/PlaylistCoverModal";
 import { trackKey, formatDuration, artistLabel } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
@@ -37,6 +38,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [addedTimes, setAddedTimes] = useState<Map<string, number>>(new Map());
   const [renameOpen, setRenameOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [savingPlaylist, setSavingPlaylist] = useState(false);
@@ -226,8 +228,12 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   };
 
   const rename = async (title: string) => {
+    if (isAlbum) return;
     const name = title.trim();
-    if (!name || name === playlist.title) return;
+    if (!name || name === playlist.title) {
+      setRenameOpen(false);
+      return;
+    }
     try {
       await api.renamePlaylist(playlist.id, name);
       await refresh();
@@ -238,12 +244,35 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     }
   };
 
-  const changeCover = async (value: string) => {
+  const changeDescription = async (desc: string) => {
+    if (isAlbum) return;
+    const trimmed = desc.trim();
     try {
-      await api.setPlaylistCover(playlist.id, value.trim() || null);
+      await api.setPlaylistDescription(playlist.id, trimmed);
+      await refresh();
+      setDescOpen(false);
+      showToast(
+        trimmed
+          ? lang === "ru"
+            ? "Описание обновлено"
+            : "Description updated"
+          : lang === "ru"
+            ? "Описание очищено"
+            : "Description cleared",
+      );
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const changeCover = async (value: string | null) => {
+    if (isAlbum) return;
+    try {
+      const normalized = value?.trim() || null;
+      await api.setPlaylistCover(playlist.id, normalized);
       await refresh();
       setCoverOpen(false);
-      showToast(value.trim() ? t(lang, "playlist.coverUpdated") : t(lang, "playlist.coverReset"));
+      showToast(normalized ? t(lang, "playlist.coverUpdated") : t(lang, "playlist.coverReset"));
     } catch (error) {
       showToast(String(error), true);
     }
@@ -271,7 +300,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   };
 
   const onRowMouseDown = (e: React.MouseEvent, i: number) => {
-    if (sort !== "custom") return;
+    if (isAlbum || sort !== "custom") return;
     if (e.button !== 0) return;
     dragRef.current = { from: i };
     setDragOver(i);
@@ -295,8 +324,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     playlist.source_url?.includes("/album/") ||
     playlist.source_url?.includes("spotify:album:") ||
     playlist.source_url?.includes("browse/MPRE") ||
-    playlist.source_url?.includes("album") ||
-    externalPlaylist?.is_album
+    (isExternal && externalPlaylist?.is_album)
   );
 
   const handleSaveToLibrary = async () => {
@@ -511,19 +539,29 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                       </svg>
                     </button>
                     {menuOpen && (
-                      <div className="sort-dropdown-menu" style={{ minWidth: 170 }}>
-                        <div
-                          className="sort-dropdown-item"
-                          onClick={() => { setMenuOpen(false); setRenameOpen(true); }}
-                        >
-                          {t(lang, "playlist.rename")}
-                        </div>
-                        <div
-                          className="sort-dropdown-item"
-                          onClick={() => { setMenuOpen(false); setCoverOpen(true); }}
-                        >
-                          {t(lang, "playlist.cover")}
-                        </div>
+                      <div className="sort-dropdown-menu" style={{ minWidth: 190 }}>
+                        {!isAlbum && (
+                          <>
+                            <div
+                              className="sort-dropdown-item"
+                              onClick={() => { setMenuOpen(false); setRenameOpen(true); }}
+                            >
+                              {t(lang, "playlist.rename")}
+                            </div>
+                            <div
+                              className="sort-dropdown-item"
+                              onClick={() => { setMenuOpen(false); setDescOpen(true); }}
+                            >
+                              {lang === "ru" ? "Изменить описание" : "Edit description"}
+                            </div>
+                            <div
+                              className="sort-dropdown-item"
+                              onClick={() => { setMenuOpen(false); setCoverOpen(true); }}
+                            >
+                              {t(lang, "playlist.cover")}
+                            </div>
+                          </>
+                        )}
                         <div
                           className="sort-dropdown-item"
                           onClick={handleToggleTasteExclusion}
@@ -537,7 +575,9 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                           style={{ color: "var(--red)" }}
                           onClick={() => { setMenuOpen(false); setDeleteOpen(true); }}
                         >
-                          {t(lang, "playlist.delete")}
+                          {isAlbum
+                            ? (lang === "ru" ? "Удалить из библиотеки" : "Remove from library")
+                            : t(lang, "playlist.delete")}
                         </div>
                       </div>
                     )}
@@ -557,35 +597,41 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
             <VirtualTrackList
               items={visible}
               onMouseUp={onRowMouseUp}
-              onMouseLeave={() => setDragOver(null)}
-              renderItem={(track, i) => (
-                <div
-                  key={trackKey(track) + i}
-                  onMouseDown={(e) => onRowMouseDown(e, i)}
-                  onMouseEnter={() => onRowMouseEnter(i)}
-                  style={{
-                    ...(sort === "custom" && isSaved ? { cursor: "grab", userSelect: "none" } : {}),
-                    ...(dragOver === i && dragRef.current
-                      ? { boxShadow: "inset 0 2px 0 0 var(--text)" }
-                      : {}),
-                  }}
-                >
-                  <TrackRow
-                    track={track}
-                    index={i}
-                    nowKey={nowKey}
-                    onPlay={playOne}
-                    onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
-                    onRemove={isSaved ? () => removeAt(playlist.tracks.findIndex((t) => trackKey(t) === trackKey(track))) : undefined}
-                  />
-                </div>
-              )}
+              onMouseLeave={() => {
+                dragRef.current = null;
+                setDragOver(null);
+              }}
+              renderItem={(track, i) => {
+                const origIdx = sort === "custom" ? i : playlist.tracks.indexOf(track);
+                return (
+                  <div
+                    key={trackKey(track) + i}
+                    onMouseDown={(e) => onRowMouseDown(e, i)}
+                    onMouseEnter={() => onRowMouseEnter(i)}
+                    style={{
+                      ...(sort === "custom" && isSaved && !isAlbum ? { cursor: "grab", userSelect: "none" } : {}),
+                      ...(dragOver === i && dragRef.current
+                        ? { boxShadow: "inset 0 2px 0 0 var(--text)" }
+                        : {}),
+                    }}
+                  >
+                    <TrackRow
+                      track={track}
+                      index={i}
+                      nowKey={nowKey}
+                      onPlay={playOne}
+                      onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
+                      onRemove={isSaved && !isAlbum && origIdx >= 0 ? () => removeAt(origIdx) : undefined}
+                    />
+                  </div>
+                );
+              }}
             />
           )}
         </div>
       </div>
 
-      {renameOpen && (
+      {renameOpen && !isAlbum && (
         <TextInputModal
           lang={lang}
           title={t(lang, "playlist.renamePrompt")}
@@ -596,14 +642,26 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
         />
       )}
 
-      {coverOpen && (
+      {descOpen && !isAlbum && (
         <TextInputModal
           lang={lang}
-          title={t(lang, "playlist.coverPrompt")}
-          initial={playlist.cover_url ?? ""}
-          placeholder="https://…"
+          title={lang === "ru" ? "Описание плейлиста" : "Playlist description"}
+          hint={lang === "ru" ? "Оставьте пустым, чтобы убрать описание" : "Leave empty to clear description"}
+          placeholder={lang === "ru" ? "Например: вечерний чилл…" : "E.g. late night chill…"}
+          initial={playlist.description ?? ""}
           confirmText={t(lang, "common.save")}
-          onSubmit={changeCover}
+          onSubmit={changeDescription}
+          onClose={() => setDescOpen(false)}
+        />
+      )}
+
+      {coverOpen && !isAlbum && (
+        <PlaylistCoverModal
+          lang={lang}
+          playlistTitle={playlist.title}
+          tracks={playlist.tracks}
+          initialUrl={playlist.cover_url}
+          onSave={changeCover}
           onClose={() => setCoverOpen(false)}
         />
       )}
@@ -611,7 +669,24 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
       {deleteOpen && (
         <ConfirmModal
           lang={lang}
-          title={t(lang, "playlist.deleteConfirm").replace("{title}", playlist.title)}
+          title={
+            isAlbum
+              ? lang === "ru"
+                ? "Удалить альбом?"
+                : "Remove album?"
+              : lang === "ru"
+                ? "Удалить плейлист?"
+                : "Delete playlist?"
+          }
+          text={
+            isAlbum
+              ? lang === "ru"
+                ? `Удалить альбом «${playlist.title}» из библиотеки?`
+                : `Remove album "${playlist.title}" from library?`
+              : lang === "ru"
+                ? `Удалить плейлист «${playlist.title}»?`
+                : `Delete playlist "${playlist.title}"?`
+          }
           confirmText={t(lang, "common.delete")}
           onConfirm={deletePl}
           onClose={() => setDeleteOpen(false)}

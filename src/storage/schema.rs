@@ -151,9 +151,9 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
         connection.execute("ALTER TABLE playlists ADD COLUMN artist_name TEXT", [])?;
     }
 
-    // Автоматически размечаем уже импортированные альбомы для всех провайдеров
+    // Автоматически размечаем уже импортированные альбомы для всех провайдеров (строгие шаблоны)
     let _ = connection.execute(
-        "UPDATE playlists SET is_album = 1 WHERE is_album = 0 AND (source_url LIKE '%/album/%' OR source_url LIKE '%spotify:album:%' OR source_url LIKE '%browse/MPRE%' OR source_url LIKE '%album%')",
+        "UPDATE playlists SET is_album = 1 WHERE is_album = 0 AND (source_url LIKE '%/album/%' OR source_url LIKE '%spotify:album:%' OR source_url LIKE '%browse/MPRE%')",
         [],
     );
 

@@ -19,9 +19,12 @@ export function Recent() {
     const seen = new Map<string, (typeof history)[number]>();
     for (const entry of history) {
       const key = trackKey(entry.track);
-      seen.set(key, entry);
+      const existing = seen.get(key);
+      if (!existing || entry.played_at_ms > existing.played_at_ms) {
+        seen.set(key, entry);
+      }
     }
-    return Array.from(seen.values());
+    return Array.from(seen.values()).sort((a, b) => b.played_at_ms - a.played_at_ms);
   })();
 
   const playOne = (track: TrackRef) => {

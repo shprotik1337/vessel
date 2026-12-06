@@ -128,7 +128,7 @@ pub fn cache_stem(track: &TrackRef) -> String {
 pub fn cached_track_path(track: &TrackRef) -> Option<PathBuf> {
     let dir = track_cache_dir();
     let stem = cache_stem(track);
-    for ext in ["mp3", "m4a", "mp4", "aac", "flac", "ogg", "wav"] {
+    for ext in ["mp3", "m4a", "mp4", "aac", "flac", "ogg", "opus", "wav"] {
         let path = dir.join(format!("{stem}.{ext}"));
         if path.is_file() {
             if let Ok(meta) = std::fs::metadata(&path) {

@@ -49,11 +49,12 @@ export function useAccountState({
       setView("home");
       const fresh = await api.getState();
       setState(fresh);
+      await refresh();
       triggerAutoplayLast(fresh);
     } catch (e: any) {
       showToast(String(e), true);
     }
-  }, [showToast, resetSessionCaches, triggerAutoplayLast, setView, setState]);
+  }, [showToast, resetSessionCaches, refresh, triggerAutoplayLast, setView, setState]);
 
   return {
     isAuthModalOpen,

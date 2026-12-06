@@ -263,7 +263,16 @@ pub async fn reorder_queue(
     if let Some(now_key) = now_key {
         if let Some(pos) = tracks.iter().position(|t| t.provider_key() == now_key) {
             core.app.queue_index = Some(pos);
+        } else if tracks.is_empty() {
+            core.app.queue_index = None;
+        } else {
+            core.app.queue_index = core.app.queue_index.map(|i| i.min(tracks.len() - 1));
         }
+    } else if tracks.is_empty() {
+        core.app.queue_index = None;
+    }
+    if core.app.unshuffled_queue.is_some() {
+        core.app.unshuffled_queue = Some(tracks.clone());
     }
     core.app.queue = tracks;
     core.app.queue_dirty = true;

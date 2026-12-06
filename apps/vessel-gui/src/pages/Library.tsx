@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { useApp } from "../store";
 import { PlaylistCover } from "../components/PlaylistCover";
-import { ConfirmModal } from "../components/Modal";
+import { ConfirmModal, TextInputModal } from "../components/Modal";
+import { PlaylistCoverModal } from "../components/PlaylistCoverModal";
+import {
+  CollectionContextMenu,
+  type CollectionMenuTarget,
+} from "../components/CollectionContextMenu";
 import { CreateOrImportPlaylistModal } from "../components/CreateOrImportPlaylistModal";
 import { resolveArtworkUrl } from "../lib/utils";
 import { t } from "../i18n";
@@ -11,8 +17,17 @@ import type { FollowedArtist, Playlist } from "../api/types";
 type LibraryTab = "all" | "playlists" | "albums" | "artists";
 type ViewMode = "grid" | "list";
 
+const MORE_DOTS_SVG = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <circle cx="5" cy="12" r="2" />
+    <circle cx="12" cy="12" r="2" />
+    <circle cx="19" cy="12" r="2" />
+  </svg>
+);
+
 export function Library() {
-  const { state, navigateTo, showToast, refresh, lang } = useApp();
+  const { state, navigateTo, showToast, refresh, playTracks, smartShuffle, cacheProgress, lang } =
+    useApp();
   const [activeTab, setActiveTab] = useState<LibraryTab>("all");
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
@@ -26,8 +41,17 @@ export function Library() {
   const [loadingArtists, setLoadingArtists] = useState(false);
   const [downloadedCount, setDownloadedCount] = useState<number>(0);
   const [localCount, setLocalCount] = useState<number>(0);
+  const [excludedPlaylists, setExcludedPlaylists] = useState<string[]>([]);
   const [createOrImportOpen, setCreateOrImportOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<CollectionMenuTarget | null>(null);
+  const [renameTarget, setRenameTarget] = useState<Playlist | null>(null);
+  const [descTarget, setDescTarget] = useState<Playlist | null>(null);
+  const [coverTarget, setCoverTarget] = useState<Playlist | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    title: string;
+    isAlbum: boolean;
+  } | null>(null);
 
   const selectViewMode = (next: ViewMode) => {
     setViewMode(next);
@@ -35,6 +59,13 @@ export function Library() {
       localStorage.setItem("vessel_library_view_mode", next);
     } catch {}
   };
+
+  const accountKey =
+    state?.account_state?.kind === "authenticated"
+      ? state.account_state.user_id
+      : state?.account_state?.kind ?? "guest";
+  const playlistsCount = state?.playlists.length ?? 0;
+  const libraryCount = state?.library.length ?? 0;
 
   useEffect(() => {
     let active = true;
@@ -65,16 +96,203 @@ export function Library() {
       })
       .catch(() => {});
 
+    void api
+      .getExcludedRecommendationPlaylists()
+      .then((ids) => {
+        if (active) setExcludedPlaylists(ids);
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
-  }, [state?.playlists, state?.library, state?.account_state]);
+  }, [accountKey, playlistsCount, libraryCount]);
 
   const playlists = state?.playlists ?? [];
   const userPlaylists = useMemo(() => playlists.filter((p) => !p.is_album), [playlists]);
   const savedAlbums = useMemo(() => playlists.filter((p) => Boolean(p.is_album)), [playlists]);
 
   if (!state) return null;
+
+  const openCollectionMenu = (e: React.MouseEvent, playlist: Playlist) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCtxMenu({ kind: "collection", playlist, x: e.clientX, y: e.clientY });
+  };
+
+  const openCollectionMenuFromButton = (e: React.MouseEvent<HTMLButtonElement>, playlist: Playlist) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setCtxMenu({ kind: "collection", playlist, x: rect.left, y: rect.bottom + 6 });
+  };
+
+  const handlePlayCollection = (pl: Playlist) => {
+    if (pl.tracks.length === 0) return;
+    void playTracks(pl.tracks, 0, true);
+  };
+
+  const handleShuffleCollection = async (pl: Playlist) => {
+    if (pl.tracks.length === 0) return;
+    if (!state.player.shuffle && !smartShuffle) {
+      await api.setShuffle(true).catch(() => {});
+    }
+    void playTracks(pl.tracks, Math.floor(Math.random() * pl.tracks.length), true, {
+      preserveShuffle: true,
+    });
+  };
+
+  const handleAddCollectionToQueue = async (pl: Playlist) => {
+    if (pl.tracks.length === 0) return;
+    try {
+      for (const track of pl.tracks) {
+        await api.addToQueue(track);
+      }
+      await refresh();
+      showToast(
+        lang === "ru"
+          ? `Добавлено в очередь: ${pl.tracks.length}`
+          : `Added to queue: ${pl.tracks.length}`,
+      );
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const handleOpenAlbumArtist = (pl: Playlist) => {
+    const artist = (pl.artist_name || pl.tracks[0]?.artists?.[0] || "").trim();
+    if (!artist) return;
+    const provider = pl.tracks[0]?.provider;
+    navigateTo("artist", { artist, provider });
+  };
+
+  const handleCacheCollection = async (pl: Playlist) => {
+    if (pl.tracks.length === 0 || cacheProgress) return;
+    try {
+      showToast(lang === "ru" ? "Запуск кэширования…" : "Starting caching…");
+      const res = await api.downloadAllToCache(pl.tracks);
+      if (res.downloaded === 0 && res.failed === 0) {
+        showToast(
+          lang === "ru"
+            ? `Все треки уже в кэше (${res.skipped})`
+            : `All tracks are already cached (${res.skipped})`,
+          false,
+          4500,
+        );
+      }
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const handleToggleTasteExclusion = async (pl: Playlist) => {
+    try {
+      const isNowExcluded = await api.togglePlaylistTasteExclusion(pl.id);
+      setExcludedPlaylists((prev) =>
+        isNowExcluded ? [...prev, pl.id] : prev.filter((id) => id !== pl.id),
+      );
+      showToast(
+        isNowExcluded
+          ? pl.is_album
+            ? lang === "ru"
+              ? "Альбом исключён из анализа вкуса"
+              : "Album excluded from taste profile"
+            : lang === "ru"
+              ? "Плейлист исключён из анализа вкуса"
+              : "Playlist excluded from taste profile"
+          : pl.is_album
+            ? lang === "ru"
+              ? "Альбом снова учитывается в рекомендациях"
+              : "Album included back into recommendations"
+            : lang === "ru"
+              ? "Плейлист снова учитывается в рекомендациях"
+              : "Playlist included back into recommendations",
+      );
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const handleCopyLink = async (pl: Playlist) => {
+    const link = pl.source_url?.trim();
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast(lang === "ru" ? "Ссылка скопирована" : "Link copied");
+    } catch {
+      showToast(link);
+    }
+  };
+
+  const handlePlaySystem = async (id: "favorites" | "downloads" | "local", shuffle: boolean) => {
+    try {
+      const tracks =
+        id === "favorites"
+          ? state.library
+          : id === "downloads"
+            ? await api.getDownloadedTracks()
+            : await api.getLocalTracks();
+      if (tracks.length === 0) return;
+      if (shuffle && !state.player.shuffle && !smartShuffle) {
+        await api.setShuffle(true).catch(() => {});
+      }
+      const start = shuffle ? Math.floor(Math.random() * tracks.length) : 0;
+      void playTracks(tracks, start, true, shuffle ? { preserveShuffle: true } : undefined);
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const doRename = async (nextTitle: string) => {
+    if (!renameTarget) return;
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    if (trimmed === renameTarget.title) {
+      setRenameTarget(null);
+      return;
+    }
+    try {
+      await api.renamePlaylist(renameTarget.id, trimmed);
+      await refresh();
+      setRenameTarget(null);
+      showToast(`${t(lang, "common.renamed")} ${trimmed}`);
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const doEditDescription = async (nextDesc: string) => {
+    if (!descTarget) return;
+    const trimmed = nextDesc.trim();
+    try {
+      await api.setPlaylistDescription(descTarget.id, trimmed);
+      await refresh();
+      setDescTarget(null);
+      showToast(
+        trimmed
+          ? lang === "ru"
+            ? "Описание обновлено"
+            : "Description updated"
+          : lang === "ru"
+            ? "Описание очищено"
+            : "Description cleared",
+      );
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
+
+  const doChangeCover = async (coverUrl: string | null) => {
+    if (!coverTarget) return;
+    try {
+      await api.setPlaylistCover(coverTarget.id, coverUrl);
+      await refresh();
+      setCoverTarget(null);
+      showToast(coverUrl ? t(lang, "playlist.coverUpdated") : t(lang, "playlist.coverReset"));
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
 
   const doDelete = async () => {
     if (!deleteTarget) return;
@@ -155,6 +373,18 @@ export function Library() {
             key={card.id}
             className="library-grid-card"
             onClick={() => navigateTo(card.target)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setCtxMenu({
+                kind: "system",
+                id: card.id,
+                title: card.title,
+                hasTracks: card.count > 0,
+                x: e.clientX,
+                y: e.clientY,
+              });
+            }}
           >
             <div className="library-system-cover">
               {card.icon(44)}
@@ -176,9 +406,19 @@ export function Library() {
           key={pl.id}
           className="library-grid-card"
           onClick={() => navigateTo("playlist", { playlistId: pl.id })}
+          onContextMenu={(e) => openCollectionMenu(e, pl)}
         >
           <div className="library-card-cover-wrap">
             <PlaylistCover tracks={pl.tracks} coverUrl={pl.cover_url} borderRadius={12} border={false} />
+            <button
+              type="button"
+              className="library-card-more-btn"
+              title={t(lang, "trackrow.more")}
+              aria-label={t(lang, "trackrow.more")}
+              onClick={(e) => openCollectionMenuFromButton(e, pl)}
+            >
+              {MORE_DOTS_SVG}
+            </button>
           </div>
           <div className="library-card-meta">
             <div className="library-card-title">{pl.title}</div>
@@ -202,6 +442,18 @@ export function Library() {
             key={card.id}
             className="library-list-row"
             onClick={() => navigateTo(card.target)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setCtxMenu({
+                kind: "system",
+                id: card.id,
+                title: card.title,
+                hasTracks: card.count > 0,
+                x: e.clientX,
+                y: e.clientY,
+              });
+            }}
           >
             <div className="library-list-system-thumb">
               {card.icon(22)}
@@ -220,6 +472,7 @@ export function Library() {
           key={pl.id}
           className="library-list-row"
           onClick={() => navigateTo("playlist", { playlistId: pl.id })}
+          onContextMenu={(e) => openCollectionMenu(e, pl)}
         >
           <div className="library-list-thumb">
             <PlaylistCover size={50} tracks={pl.tracks} coverUrl={pl.cover_url} borderRadius={8} border={false} />
@@ -227,21 +480,18 @@ export function Library() {
           <div className="library-list-meta">
             <div className="library-list-title">{pl.title}</div>
             <div className="library-list-sub">
+              {pl.description ? `${pl.description} · ` : ""}
               {pl.tracks.length} {t(lang, "playlists.tracks")}
             </div>
           </div>
           <button
+            type="button"
             className="library-row-delete-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setDeleteTarget({ id: pl.id, title: pl.title });
-            }}
-            title={lang === "ru" ? "Удалить" : "Delete"}
+            onClick={(e) => openCollectionMenuFromButton(e, pl)}
+            title={t(lang, "trackrow.more")}
+            aria-label={t(lang, "trackrow.more")}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </svg>
+            {MORE_DOTS_SVG}
           </button>
         </div>
       ))}
@@ -270,9 +520,19 @@ export function Library() {
               key={album.id}
               className="library-grid-card"
               onClick={() => navigateTo("playlist", { playlistId: album.id })}
+              onContextMenu={(e) => openCollectionMenu(e, album)}
             >
               <div className="library-card-cover-wrap">
                 <PlaylistCover tracks={album.tracks} coverUrl={album.cover_url} borderRadius={12} border={false} />
+                <button
+                  type="button"
+                  className="library-card-more-btn"
+                  title={t(lang, "trackrow.more")}
+                  aria-label={t(lang, "trackrow.more")}
+                  onClick={(e) => openCollectionMenuFromButton(e, album)}
+                >
+                  {MORE_DOTS_SVG}
+                </button>
               </div>
               <div className="library-card-meta">
                 <div className="library-card-title">{album.title}</div>
@@ -296,6 +556,7 @@ export function Library() {
             key={album.id}
             className="library-list-row"
             onClick={() => navigateTo("playlist", { playlistId: album.id })}
+            onContextMenu={(e) => openCollectionMenu(e, album)}
           >
             <div className="library-list-thumb">
               <PlaylistCover size={50} tracks={album.tracks} coverUrl={album.cover_url} borderRadius={8} border={false} />
@@ -307,6 +568,15 @@ export function Library() {
                 {t(lang, "playlists.tracks")}
               </div>
             </div>
+            <button
+              type="button"
+              className="library-row-delete-btn"
+              onClick={(e) => openCollectionMenuFromButton(e, album)}
+              title={t(lang, "trackrow.more")}
+              aria-label={t(lang, "trackrow.more")}
+            >
+              {MORE_DOTS_SVG}
+            </button>
           </div>
         ))}
       </div>
@@ -454,6 +724,7 @@ export function Library() {
 
   return (
     <div className="view library-page">
+      <PageAmbientBackdrop fallbackClass="page-ambient-glow-fav" />
       <div className="library-header">
         <h1 className="library-page-title">
           {lang === "ru" ? "Библиотека" : "Library"}
@@ -605,11 +876,93 @@ export function Library() {
         onClose={() => setCreateOrImportOpen(false)}
       />
 
+      <CollectionContextMenu
+        menu={ctxMenu}
+        lang={lang}
+        isExcludedFromTaste={
+          ctxMenu?.kind === "collection" && excludedPlaylists.includes(ctxMenu.playlist.id)
+        }
+        isCaching={Boolean(cacheProgress)}
+        onClose={() => setCtxMenu(null)}
+        onOpenSystem={(id) => navigateTo(id)}
+        onPlaySystem={(id, shuffle) => void handlePlaySystem(id, shuffle)}
+        onPlay={handlePlayCollection}
+        onShufflePlay={(pl) => void handleShuffleCollection(pl)}
+        onAddToQueue={(pl) => void handleAddCollectionToQueue(pl)}
+        onOpenArtist={handleOpenAlbumArtist}
+        onRename={(pl) => {
+          if (!pl.is_album) setRenameTarget(pl);
+        }}
+        onEditDescription={(pl) => {
+          if (!pl.is_album) setDescTarget(pl);
+        }}
+        onChangeCover={(pl) => {
+          if (!pl.is_album) setCoverTarget(pl);
+        }}
+        onCacheAll={(pl) => void handleCacheCollection(pl)}
+        onToggleTasteExclusion={(pl) => void handleToggleTasteExclusion(pl)}
+        onCopyLink={(pl) => void handleCopyLink(pl)}
+        onDelete={(pl) =>
+          setDeleteTarget({ id: pl.id, title: pl.title, isAlbum: Boolean(pl.is_album) })
+        }
+      />
+
+      {renameTarget && (
+        <TextInputModal
+          lang={lang}
+          title={t(lang, "playlist.renamePrompt")}
+          initial={renameTarget.title}
+          confirmText={t(lang, "common.rename")}
+          onSubmit={doRename}
+          onClose={() => setRenameTarget(null)}
+        />
+      )}
+
+      {descTarget && (
+        <TextInputModal
+          lang={lang}
+          title={lang === "ru" ? "Описание плейлиста" : "Playlist description"}
+          hint={lang === "ru" ? "Оставьте пустым, чтобы убрать описание" : "Leave empty to clear description"}
+          placeholder={lang === "ru" ? "Например: вечерний чилл…" : "E.g. late night chill…"}
+          initial={descTarget.description ?? ""}
+          confirmText={t(lang, "common.save")}
+          onSubmit={doEditDescription}
+          onClose={() => setDescTarget(null)}
+        />
+      )}
+
+      {coverTarget && (
+        <PlaylistCoverModal
+          lang={lang}
+          playlistTitle={coverTarget.title}
+          tracks={coverTarget.tracks}
+          initialUrl={coverTarget.cover_url}
+          onSave={doChangeCover}
+          onClose={() => setCoverTarget(null)}
+        />
+      )}
+
       {deleteTarget && (
         <ConfirmModal
           lang={lang}
-          title={t(lang, "playlists.deleteConfirm")}
-          text={`${lang === "ru" ? "Удалить плейлист" : "Delete playlist"} "${deleteTarget.title}"?`}
+          title={
+            deleteTarget.isAlbum
+              ? lang === "ru"
+                ? "Удалить альбом?"
+                : "Remove album?"
+              : lang === "ru"
+                ? "Удалить плейлист?"
+                : "Delete playlist?"
+          }
+          text={
+            deleteTarget.isAlbum
+              ? lang === "ru"
+                ? `Удалить альбом «${deleteTarget.title}» из библиотеки?`
+                : `Remove album "${deleteTarget.title}" from library?`
+              : lang === "ru"
+                ? `Удалить плейлист «${deleteTarget.title}»?`
+                : `Delete playlist "${deleteTarget.title}"?`
+          }
           confirmText={t(lang, "common.delete")}
           onConfirm={doDelete}
           onClose={() => setDeleteTarget(null)}

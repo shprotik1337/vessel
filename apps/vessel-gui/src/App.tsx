@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode, useEffect, useState } from "react";
-import { AppProvider, PlaybackProgressProvider, useApp, usePlaybackProgress } from "./store";
+import { AppProvider, PlaybackProgressProvider, useApp } from "./store";
 import { UpdateModal } from "./components/UpdateModal";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
 import { Sidebar } from "./components/Sidebar";
@@ -26,7 +26,6 @@ import { QueueDrawer } from "./components/QueueDrawer";
 import {
   CustomizationProvider,
   useCustomization,
-  ThemeSettingsModal,
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl } from "./lib/utils";
@@ -87,6 +86,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
           <div style={{ display: "flex", gap: "12px" }}>
             <button
               onClick={() => {
+                localStorage.removeItem("vessel_customization_v2");
                 localStorage.removeItem("vessel_customization_v1");
                 window.location.reload();
               }}
@@ -142,8 +142,6 @@ function AppContent() {
     navigateTo,
     isSettingsOpen,
     closeSettings,
-    hasEverPlayed,
-    setHasEverPlayed,
     showToast,
     isMigrationModalOpen,
     setIsMigrationModalOpen,
@@ -154,10 +152,10 @@ function AppContent() {
     goForward,
     activeRoom,
   } = useApp();
-  const progress = usePlaybackProgress();
 
   useEffect(() => {
     const handleMouseUp = (e: MouseEvent) => {
+      if (view === "auth") return;
       if (e.button === 3) {
         e.preventDefault();
         e.stopPropagation();
@@ -170,19 +168,7 @@ function AppContent() {
     };
     window.addEventListener("mouseup", handleMouseUp);
     return () => window.removeEventListener("mouseup", handleMouseUp);
-  }, [goBack, goForward]);
-
-  useEffect(() => {
-    if (hasEverPlayed) return;
-    if (
-      progress.status === "playing" ||
-      progress.status === "buffering" ||
-      state?.player?.status === "playing" ||
-      state?.player?.status === "buffering"
-    ) {
-      setHasEverPlayed(true);
-    }
-  }, [hasEverPlayed, progress.status, state?.player?.status, setHasEverPlayed]);
+  }, [goBack, goForward, view]);
 
   const {
     config,
@@ -291,7 +277,7 @@ function AppContent() {
       case "room":
         return <Room />;
       case "user-profile":
-        return targetUserId ? <UserProfile userId={targetUserId} /> : <Community />;
+        return targetUserId ? <UserProfile key={targetUserId} userId={targetUserId} /> : <Community />;
       default:
         return <Home />;
     }
@@ -306,20 +292,10 @@ function AppContent() {
   const isPlayerTop = config.player?.position === "top";
   const isPlaybackActive = Boolean(state?.now_playing);
   const isInsideRoom = view === "room" && Boolean(activeRoom);
-  const showBottomPlayer = view !== "player" && !isInsideRoom && isPlaybackActive;
+  const isPlayerPage = view === "player" || view === "wave";
+  const showBottomPlayer = !isPlayerPage && !isInsideRoom && isPlaybackActive;
   const isProgressFill = config.player?.style === "progress_fill";
-  const miniPreset = config.player?.miniPlayerPreset || "default";
-  const effectivePlayerHeight = showBottomPlayer
-    ? (miniPreset === "expanded"
-        ? 96
-        : miniPreset === "minimal"
-          ? 62
-          : miniPreset === "compact"
-            ? 64
-            : isProgressFill
-              ? 66
-              : 68)
-    : 0;
+  const effectivePlayerHeight = showBottomPlayer ? (isProgressFill ? 66 : 68) : 0;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -329,8 +305,7 @@ function AppContent() {
     if (!showBottomPlayer) {
       root.style.setProperty("--safe-area-bottom", "24px");
     } else {
-      const bottomGap = 8;
-      root.style.setProperty("--safe-area-bottom", `${effectivePlayerHeight + 8 + bottomGap}px`);
+      root.style.setProperty("--safe-area-bottom", `${Math.max(180, effectivePlayerHeight + 112)}px`);
     }
   }, [showBottomPlayer, effectivePlayerHeight, isSidebarLeft]);
 
@@ -360,7 +335,7 @@ function AppContent() {
         <div
           className="vessel-wallpaper-layer"
           style={{
-            backgroundImage: `url(${config.theme?.wallpaperData})`,
+            backgroundImage: `url("${String(config.theme?.wallpaperData ?? "").replace(/"/g, '\\"')}")`,
             filter: `blur(var(--wp-blur, 14px))`,
             opacity: `calc(1 - var(--wp-dim, 0.45))`,
           }}
@@ -369,7 +344,7 @@ function AppContent() {
       {/* Root Ambient Glow Layer: Portaled from active page */}
       <div id="vessel-glow-root" className="vessel-glow-root" />
       {/* Seamless Ambient Backdrop (fullscreen player only, disabled when custom wallpaper is set) */}
-      {!hasWallpaper && config.theme?.ambientMode !== "off" && view === "player" && (
+      {!hasWallpaper && config.theme?.ambientMode !== "off" && isPlayerPage && (
         config.theme?.ambientMode === "theme" ? (
           <div className="app-ambient-backdrop-theme app-ambient-backdrop-fs" />
         ) : globalAmbientArt ? (
@@ -472,7 +447,6 @@ function AppContent() {
       {isSettingsOpen && <Settings onClose={closeSettings} />}
       <QueueDrawer />
       {state?.needs_user_selection && <UserSelector />}
-      <ThemeSettingsModal />
       <MigrationModal
         isOpen={isMigrationModalOpen}
         onClose={() => setIsMigrationModalOpen(false)}

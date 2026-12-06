@@ -565,15 +565,22 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
           tracksRequested.current = tracksKey;
           try {
             const tracks = await api.artistAllTracks(activeTarget.provider, activeTarget.id);
-            if (!cancelled && tracks && tracks.length > 0) {
-              sanitizeTracks(tracks, loadedProfile?.name, loadedProfile?.releases);
-              setAllTracks(tracks);
+            if (!cancelled) {
+              const safeTracks = Array.isArray(tracks) ? tracks : [];
+              if (safeTracks.length > 0) {
+                sanitizeTracks(safeTracks, loadedProfile?.name, loadedProfile?.releases);
+              }
+              setAllTracks(safeTracks);
               const existing = artistCache.get(cacheKey) || findInCache(artist, provider, artistId);
               if (existing) {
-                existing.allTracks = tracks;
+                existing.allTracks = safeTracks;
               }
             }
-          } catch {}
+          } catch {
+            if (!cancelled) {
+              setAllTracks([]);
+            }
+          }
         }
       } catch (err) {
         if (!cancelled) setError(String(err));
@@ -595,11 +602,18 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     void (async () => {
       try {
         const tracks = await api.artistAllTracks(activeTargetState.provider, activeTargetState.id);
-        if (!cancelled && tracks && tracks.length > 0) {
-          sanitizeTracks(tracks, profile?.name, profile?.releases);
-          setAllTracks(tracks);
+        if (!cancelled) {
+          const safeTracks = Array.isArray(tracks) ? tracks : [];
+          if (safeTracks.length > 0) {
+            sanitizeTracks(safeTracks, profile?.name, profile?.releases);
+          }
+          setAllTracks(safeTracks);
         }
-      } catch {}
+      } catch {
+        if (!cancelled) {
+          setAllTracks([]);
+        }
+      }
     })();
     return () => {
       cancelled = true;
@@ -915,7 +929,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
 
   function isSingleOrEp(release: CollectionItem): boolean {
     const sub = (release.subtitle || "").toLowerCase();
-    return sub.includes("сингл") || sub.includes("single") || sub.includes("ep");
+    return sub.includes("сингл") || sub.includes("single") || /\bep\b/i.test(sub);
   }
 
   function formatReleaseSubtitle(release: CollectionItem, isSingle?: boolean): string {
@@ -924,7 +938,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     const sub = (release.subtitle || "").toLowerCase();
     const single = isSingle ?? isSingleOrEp(release);
     const typeLabel = single
-      ? (sub.includes("ep") ? "EP" : "Single")
+      ? (/\bep\b/i.test(sub) ? "EP" : "Single")
       : (sub.includes("сборник") || sub.includes("compilation") ? "Compilation" : "Album");
     return year ? `${typeLabel} • ${year}` : typeLabel;
   }
@@ -1130,7 +1144,11 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
 
                       {profile.monthly_listeners != null && (
                         <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text2, rgba(255, 255, 255, 0.72))" }}>
-                          {(profile.monthly_listeners / 1_000_000).toFixed(2)}M{" "}
+                          {profile.monthly_listeners >= 1_000_000
+                            ? `${(profile.monthly_listeners / 1_000_000).toFixed(2)}M`
+                            : profile.monthly_listeners >= 1_000
+                              ? `${(profile.monthly_listeners / 1_000).toFixed(profile.monthly_listeners >= 100_000 ? 0 : 1)}K`
+                              : profile.monthly_listeners.toLocaleString()}{" "}
                           {lang === "ru" ? "слушателей за месяц" : "monthly listeners"}
                         </div>
                       )}

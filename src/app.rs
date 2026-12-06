@@ -174,7 +174,7 @@ impl App {
                     self.effects.push(effect);
                 }
             }
-            Action::NextTrack => self.next_track(),
+            Action::NextTrack => self.next_track(true),
             Action::PreviousTrack => self.previous_track(),
             Action::ChangeVolume(delta) => {
                 self.player.volume_percent =
@@ -203,7 +203,7 @@ impl App {
                 self.queue_dirty = true;
             }
             Action::ToggleLike => {
-                if let Some(track) = self.library.last().cloned() {
+                if let Some(track) = self.now_playing.clone() {
                     self.gui_toggle_like_track(&track);
                 }
             }
@@ -225,9 +225,10 @@ impl App {
                 // Честная длительность: декодерная — для локальных файлов,
                 // метаданные — для потоков
                 if duration_ms > 0 {
+                    // Лёгкая проверка наличия файла без тяжёлого symphonia::probe каждые 50 мс под mutex
                     let decoded_is_truth = self.now_playing.as_ref().is_some_and(|track| {
-                        crate::provider::cache::cached_source(track)
-                            .is_some_and(|s| s.url.scheme() == "file")
+                        track.provider == crate::model::ProviderKind::Local
+                            || crate::provider::cache::is_cached(track)
                     });
                     if self.player.duration_ms == 0 {
                         self.player.duration_ms = duration_ms;
@@ -267,8 +268,9 @@ impl App {
                     } else if self.player.repeat == RepeatMode::All {
                         0
                     } else {
+                        self.consecutive_playback_failures = 0;
                         self.playback_generation = self.playback_generation.wrapping_add(1);
-                        self.player.status = PlaybackStatus::Stopped;
+                        self.player.status = PlaybackStatus::Error;
                         self.effects.push(AppEffect::Stop);
                         return;
                     };
@@ -367,6 +369,9 @@ impl App {
             self.queue_index = Some(index);
         } else {
             self.queue.push(track.clone());
+            if let Some(orig) = &mut self.unshuffled_queue {
+                orig.push(track.clone());
+            }
             self.queue_index = Some(self.queue.len() - 1);
         }
         self.now_playing = Some(track.clone());
@@ -379,6 +384,9 @@ impl App {
     }
 
     pub fn control_queue_add(&mut self, track: TrackRef) -> usize {
+        if let Some(orig) = &mut self.unshuffled_queue {
+            orig.push(track.clone());
+        }
         self.queue.push(track);
         self.queue_dirty = true;
         self.queue.len()
@@ -387,6 +395,7 @@ impl App {
     pub fn control_queue_clear(&mut self) {
         self.playback_generation = self.playback_generation.wrapping_add(1);
         self.queue.clear();
+        self.unshuffled_queue = None;
         self.queue_index = None;
         self.now_playing = None;
         self.player.status = PlaybackStatus::Stopped;
@@ -435,7 +444,7 @@ impl App {
     }
 
     pub fn control_next(&mut self) {
-        self.next_track();
+        self.next_track(true);
     }
 
     pub fn control_previous(&mut self) {
@@ -458,18 +467,26 @@ impl App {
 
     // ── Управление очередью ────────────────────────────────────────────────
 
-    fn next_track(&mut self) {
+    fn next_track(&mut self, manual: bool) {
         if self.queue.is_empty() {
             return;
         }
         let current = self.queue_index.unwrap_or(0);
-        let next = if self.player.repeat == RepeatMode::One {
+        let next = if self.player.repeat == RepeatMode::One && !manual {
             current
         } else if current + 1 < self.queue.len() {
             current + 1
-        } else if self.player.repeat == RepeatMode::All {
-            if self.player.shuffle && self.queue.len() > 1 {
+        } else if self.player.repeat == RepeatMode::All
+            || (self.player.repeat == RepeatMode::One && manual)
+        {
+            if self.player.repeat == RepeatMode::All && self.player.shuffle && self.queue.len() > 1 {
+                let prev_key = self.queue.get(current).map(TrackRef::provider_key);
                 shuffle_slice(&mut self.queue);
+                if prev_key.is_some()
+                    && self.queue.first().map(TrackRef::provider_key) == prev_key
+                {
+                    self.queue.swap(0, 1);
+                }
             }
             0
         } else {
@@ -535,7 +552,7 @@ impl App {
             }
             crate::audio::AudioEvent::Paused => self.player.status = PlaybackStatus::Paused,
             crate::audio::AudioEvent::Stopped => self.player.status = PlaybackStatus::Stopped,
-            crate::audio::AudioEvent::Ended => self.next_track(),
+            crate::audio::AudioEvent::Ended => self.next_track(false),
             crate::audio::AudioEvent::Failed(error)
             | crate::audio::AudioEvent::OutputFailed(error) => {
                 let is_cache_err = error.contains("сбой локального кэша")
@@ -648,6 +665,15 @@ impl App {
 
     pub fn gui_play_next(&mut self, track: TrackRef) {
         let index = self.queue_index.map(|i| i + 1).unwrap_or(self.queue.len());
+        if let Some(orig) = &mut self.unshuffled_queue {
+            let insert_at = self
+                .now_playing
+                .as_ref()
+                .and_then(|now| orig.iter().position(|t| t.provider_key() == now.provider_key()))
+                .map(|i| i + 1)
+                .unwrap_or(orig.len());
+            orig.insert(insert_at.min(orig.len()), track.clone());
+        }
         self.queue.insert(index.min(self.queue.len()), track);
         self.queue_dirty = true;
     }
@@ -658,16 +684,24 @@ impl App {
 
     pub fn gui_remove_from_queue(&mut self, index: usize) {
         if index < self.queue.len() {
-            let _removed = self.queue.remove(index);
+            let removed = self.queue.remove(index);
+            if let Some(orig) = &mut self.unshuffled_queue {
+                let removed_key = removed.provider_key();
+                if let Some(pos) = orig.iter().position(|t| t.provider_key() == removed_key) {
+                    orig.remove(pos);
+                }
+            }
             self.queue_index = match self.queue_index {
                 Some(current) if current == index => {
+                    self.playback_generation = self.playback_generation.wrapping_add(1);
                     self.now_playing = None;
                     self.player.status = PlaybackStatus::Stopped;
                     self.effects.push(AppEffect::Stop);
                     None
                 }
                 Some(current) if current > index => Some(current - 1),
-                Some(current) => Some(current.min(self.queue.len().saturating_sub(1))),
+                Some(current) if self.queue.is_empty() => None,
+                Some(current) => Some(current.min(self.queue.len() - 1)),
                 None => None,
             };
             self.queue_dirty = true;
@@ -680,6 +714,9 @@ impl App {
 
     /// Полностью сбрасывает пользовательское состояние сессии при выходе или смене аккаунта.
     pub fn gui_reset_session(&mut self) {
+        self.playback_generation = self.playback_generation.wrapping_add(1);
+        self.consecutive_playback_failures = 0;
+        self.failed_cache_fallbacks.clear();
         self.library.clear();
         self.playlists.clear();
         self.home_tracks.clear();
@@ -731,19 +768,27 @@ impl App {
                     shuffle_slice(&mut self.queue);
                 }
             }
-        } else {
-            if let Some(orig) = self.unshuffled_queue.take() {
-                if let Some(now) = &self.now_playing {
-                    let key = now.provider_key();
-                    if let Some(orig_idx) = orig.iter().position(|t| t.provider_key() == key) {
-                        self.queue = orig;
-                        self.queue_index = Some(orig_idx);
-                    } else {
-                        self.queue = orig;
-                    }
+        } else if let Some(orig) = self.unshuffled_queue.take() {
+            if let Some(now) = &self.now_playing {
+                let key = now.provider_key();
+                if let Some(orig_idx) = orig.iter().position(|t| t.provider_key() == key) {
+                    self.queue = orig;
+                    self.queue_index = Some(orig_idx);
                 } else {
                     self.queue = orig;
+                    self.queue_index = if self.queue.is_empty() {
+                        None
+                    } else {
+                        self.queue_index.map(|i| i.min(self.queue.len() - 1))
+                    };
                 }
+            } else {
+                self.queue = orig;
+                self.queue_index = if self.queue.is_empty() {
+                    None
+                } else {
+                    self.queue_index.map(|i| i.min(self.queue.len() - 1))
+                };
             }
         }
         self.queue_dirty = true;
@@ -801,7 +846,21 @@ impl App {
 
     pub fn gui_rename_playlist(&mut self, id: uuid::Uuid, title: String) {
         if let Some(playlist) = self.playlists.iter_mut().find(|item| item.id == id) {
+            if playlist.is_album {
+                return;
+            }
             playlist.title = title;
+            playlist.updated_at_ms = now_ms();
+            self.playlists_dirty = true;
+        }
+    }
+
+    pub fn gui_set_playlist_description(&mut self, id: uuid::Uuid, description: String) {
+        if let Some(playlist) = self.playlists.iter_mut().find(|item| item.id == id) {
+            if playlist.is_album {
+                return;
+            }
+            playlist.description = description;
             playlist.updated_at_ms = now_ms();
             self.playlists_dirty = true;
         }
@@ -814,6 +873,9 @@ impl App {
 
     pub fn gui_set_playlist_cover(&mut self, id: uuid::Uuid, cover_url: Option<url::Url>) {
         if let Some(playlist) = self.playlists.iter_mut().find(|item| item.id == id) {
+            if playlist.is_album {
+                return;
+            }
             playlist.cover_url = cover_url;
             playlist.updated_at_ms = now_ms();
             self.playlists_dirty = true;

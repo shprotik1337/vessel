@@ -4,10 +4,11 @@ import { formatAuthError } from "../components/auth/authUtils";
 
 export interface UseAuthFormOptions {
   onSuccess: (hasLocalData: boolean, isRegister: boolean) => void;
+  onError?: (message: string) => void;
   requireCaptchaForLogin?: boolean;
 }
 
-export function useAuthForm({ onSuccess }: UseAuthFormOptions) {
+export function useAuthForm({ onSuccess, onError }: UseAuthFormOptions) {
   const [mode, setModeState] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [nickname, setNickname] = useState("");
@@ -58,6 +59,10 @@ export function useAuthForm({ onSuccess }: UseAuthFormOptions) {
           username: cleanUsername,
           password,
         });
+        const cleanNickname = nickname.trim();
+        if (cleanNickname) {
+          await api.authUpdateProfile({ display_name: cleanNickname }).catch(() => {});
+        }
         onSuccess(res.has_local_data, true);
       } else {
         const res = await api.authLogin({
@@ -71,6 +76,7 @@ export function useAuthForm({ onSuccess }: UseAuthFormOptions) {
       console.error("Auth error", err);
       const msg = formatAuthError(err, mode);
       setErrorMsg(msg);
+      onError?.(msg);
       return false;
     } finally {
       setLoading(false);

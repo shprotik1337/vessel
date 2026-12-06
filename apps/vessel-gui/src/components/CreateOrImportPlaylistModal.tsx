@@ -46,7 +46,7 @@ export function CreateOrImportPlaylistModal({
   );
 
   useEffect(() => {
-    if (!spotifyAuthOpen) return;
+    if (!isOpen || !spotifyAuthOpen) return;
     const timer = window.setInterval(async () => {
       try {
         const stillOpen = await api.spotifyLoginWindowOpen();
@@ -59,7 +59,7 @@ export function CreateOrImportPlaylistModal({
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [spotifyAuthOpen, refresh]);
+  }, [isOpen, spotifyAuthOpen, refresh]);
 
   // Sliding capsule refs and styles
   const modeRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
@@ -119,11 +119,17 @@ export function CreateOrImportPlaylistModal({
 
   const handleCreate = async () => {
     const trimmed = title.trim();
-    if (!trimmed) return;
+    if (!trimmed || creating) return;
     setCreating(true);
     try {
       const pl = await api.createPlaylist(trimmed);
+      const trimmedDesc = description.trim();
+      if (trimmedDesc) {
+        await api.setPlaylistDescription(pl.id, trimmedDesc).catch(() => {});
+      }
       await refresh();
+      setTitle("");
+      setDescription("");
       showToast(`${t(lang, "common.created")} ${trimmed}`);
       onClose();
       if (onSuccess) {

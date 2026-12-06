@@ -65,6 +65,39 @@ impl SharedTrackBuffer {
         Self::from_client_and_headers(client, url.to_string(), headers, prefer_range)
     }
 
+    /// Создаёт `SharedTrackBuffer` БЕЗ синхронного сетевого запроса (не блокирует `GuiCore` mutex).
+    /// Первый чанк `0..512KB` и остальные чанки загружаются в фоне (`spawn_preloader` / декодер).
+    pub(crate) fn new_deferred(
+        url: &str,
+        headers: &BTreeMap<String, String>,
+        prefer_range: bool,
+    ) -> Result<Arc<Self>> {
+        let ua = headers
+            .get("User-Agent")
+            .or_else(|| headers.get("user-agent"))
+            .map(|s| s.as_str())
+            .unwrap_or(BROWSER_UA);
+
+        let client = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
+            .user_agent(ua)
+            .danger_accept_invalid_certs(true)
+            .build()?;
+        let headers = normalize_headers(headers)?;
+        Ok(Arc::new(Self {
+            client,
+            url: url.to_string(),
+            headers,
+            range_supported: AtomicBool::new(prefer_range),
+            total_length: Mutex::new(None),
+            chunks: Mutex::new(BTreeMap::new()),
+            in_flight: Mutex::new(HashSet::new()),
+            in_flight_cond: Condvar::new(),
+            playback_offset: AtomicU64::new(0),
+        }))
+    }
+
     pub(crate) fn from_client_and_headers(
         client: Client,
         url: String,
@@ -257,23 +290,31 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
 
     let mut consecutive_errors = 0;
     while !cancel.load(Ordering::Acquire) {
-        let total_length = match buffer.total_length() {
-            Some(len) if len > 0 => len,
-            _ => {
-                thread::sleep(Duration::from_millis(50));
-                continue;
+        let target_start = match buffer.total_length() {
+            Some(len) if len > 0 => {
+                if !buffer.range_supported.load(Ordering::Acquire) {
+                    crate::dlog!("[preload] range unsupported, stopping preloader");
+                    break;
+                }
+                let Some(next_chunk) = select_next_missing_chunk(&buffer, len) else {
+                    crate::dlog!("[preload] track fully preloaded ({len} bytes)");
+                    break;
+                };
+                next_chunk
             }
-        };
-
-        if !buffer.range_supported.load(Ordering::Acquire) {
-            crate::dlog!("[preload] range unsupported, stopping preloader");
-            break;
-        }
-
-        let next_chunk = select_next_missing_chunk(&buffer, total_length);
-        let Some(target_start) = next_chunk else {
-            crate::dlog!("[preload] track fully preloaded ({total_length} bytes)");
-            break;
+            _ => {
+                // Первый чанк ещё не загружен (deferred init): подхватываем 0..512KB в фоне,
+                // если декодер ещё не начал его качать.
+                let chunk0_busy_or_ready = {
+                    let in_flight = buffer.in_flight.lock().unwrap();
+                    in_flight.contains(&0) || buffer.chunks.lock().unwrap().contains_key(&0)
+                };
+                if chunk0_busy_or_ready {
+                    thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+                0
+            }
         };
 
         // Регистрируем чанк в in_flight
@@ -337,8 +378,10 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
 }
 
 fn select_next_missing_chunk(buffer: &SharedTrackBuffer, total_length: u64) -> Option<u64> {
-    let chunks = buffer.chunks.lock().unwrap();
+    // Единый порядок захвата мьютексов (in_flight -> chunks), как в ensure_chunk_foreground и run_preloader,
+    // чтобы исключить ABBA deadlock.
     let in_flight = buffer.in_flight.lock().unwrap();
+    let chunks = buffer.chunks.lock().unwrap();
 
     let is_missing = |start: u64| -> bool {
         !chunks.contains_key(&start) && !in_flight.contains(&start)

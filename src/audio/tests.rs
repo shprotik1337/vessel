@@ -560,9 +560,13 @@ fn test_stop_does_not_cancel_buffering_until_eof() {
     // 1. Начать воспроизведение
     engine.play(source);
 
-    // 2. Дождаться частичной буферизации
+    // 2. Дождаться частичной буферизации (первый чанк загружается фоном без блокировки play())
     let buffer = engine.active_buffer().expect("active buffer exists");
-    assert_eq!(buffer.cached_chunk_count(), 1);
+    let wait_first = std::time::Instant::now();
+    while buffer.cached_chunk_count() == 0 && wait_first.elapsed() < Duration::from_secs(2) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(buffer.cached_chunk_count() >= 1);
 
     // 3. Нажать Stop
     engine.stop();

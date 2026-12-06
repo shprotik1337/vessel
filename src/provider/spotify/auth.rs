@@ -327,6 +327,12 @@ pub fn client_token_headers(cookie: &str) -> HeaderMap {
     h.insert(USER_AGENT, BROWSER_UA.parse().unwrap());
     h.insert("spotify-app-version", CLIENT_VERSION.parse().unwrap());
     h.insert("app-platform", "WebPlayer".parse().unwrap());
-    h.insert(COOKIE, cookie.parse().unwrap());
+    let sanitized: String = cookie
+        .chars()
+        .filter(|c| *c != '\r' && *c != '\n' && c.is_ascii())
+        .collect();
+    if let Ok(val) = sanitized.parse() {
+        h.insert(COOKIE, val);
+    }
     h
 }

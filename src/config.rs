@@ -785,8 +785,15 @@ impl AppConfig {
         clean.customization = clean.customization.take().and_then(sanitize_json_for_toml);
         clean.user_presets = clean.user_presets.take().and_then(sanitize_json_for_toml);
         let source = toml::to_string_pretty(&clean).context("Не удалось собрать настройки")?;
-        fs::write(&paths.config_file, source)
-            .with_context(|| format!("Не удалось сохранить {}", paths.config_file.display()))
+        let tmp_path = paths.config_file.with_extension("toml.tmp");
+        fs::write(&tmp_path, &source)
+            .with_context(|| format!("Не удалось записать {}", tmp_path.display()))?;
+        if fs::rename(&tmp_path, &paths.config_file).is_err() {
+            let _ = fs::remove_file(&tmp_path);
+            fs::write(&paths.config_file, source)
+                .with_context(|| format!("Не удалось сохранить {}", paths.config_file.display()))?;
+        }
+        Ok(())
     }
 
     pub fn normalized(mut self) -> Self {

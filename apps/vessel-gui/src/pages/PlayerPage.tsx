@@ -234,6 +234,7 @@ export function PlayerPage() {
         dropOverIndex={dropOverIndex}
         trackRowActiveStyle={config.theme?.trackRowActiveStyle}
         lang={lang}
+        readOnly={guestLocked}
         onClearQueue={handleClearQueue}
         onPlayTrack={handlePlayFromQueue}
         onTogglePlayCurrent={() => void handleToggle()}

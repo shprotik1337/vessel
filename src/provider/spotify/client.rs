@@ -51,7 +51,12 @@ pub fn build_http_client(cookie: &str, proxy: Option<&str>) -> Result<Client> {
         "https://spclient.wg.spotify.com/",
     ] {
         if let Ok(parsed) = Url::parse(url) {
-            jar.add_cookie_str(&format!("{cookie}; Domain=.spotify.com; Path=/"), &parsed);
+            for part in cookie.split(';') {
+                let pair = part.trim();
+                if pair.contains('=') {
+                    jar.add_cookie_str(&format!("{pair}; Domain=.spotify.com; Path=/"), &parsed);
+                }
+            }
         }
     }
     let mut builder = Client::builder()

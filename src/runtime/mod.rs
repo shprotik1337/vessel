@@ -478,6 +478,10 @@ impl Runtime {
         Arc::clone(&self.providers)
     }
 
+    pub fn set_storage(&mut self, storage: Storage) {
+        self.storage = storage;
+    }
+
     /// Синхронизирует конфиг приложения (маршрутизацию провайдеров, список серверов и настройки)
     /// и пересобирает реестр провайдеров на лету.
     pub fn sync_config(&mut self, config: &AppConfig) {
