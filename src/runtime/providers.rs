@@ -251,21 +251,23 @@ fn apply_provider_routing(
             notices.push(format!("Маршрут «{segment}»: Vessel Server «{server_id}» не найден — остался локальный режим"));
             continue;
         };
-        let mut token = secrets
-            .get_named(&format!("vessel-server:{server_id}"))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        if token.trim().is_empty() && server_id == crate::config::OFFICIAL_SERVER_ID {
-            token = crate::config::OFFICIAL_SERVER_TOKEN.to_string();
-        }
+        let is_official = server_id == crate::config::OFFICIAL_SERVER_ID;
+        let bundled_official_token = crate::config::OFFICIAL_SERVER_TOKEN.trim();
+        let token = if is_official && !bundled_official_token.is_empty() {
+            bundled_official_token.to_string()
+        } else {
+            secrets
+                .get_named(&format!("vessel-server:{server_id}"))
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        };
         if token.trim().is_empty() {
             notices.push(format!(
                 "Vessel Server «{server_id}»: токен доступа не найден — добавь сервер заново или впиши токен (Настройки → Сервер)"
             ));
             continue;
         }
-        let is_official = server_id == crate::config::OFFICIAL_SERVER_ID;
         let server_url = if is_official {
             crate::config::resolve_official_server_url(&server.url)
         } else {
@@ -357,12 +359,17 @@ fn apply_provider_routing(
             .map(|s| s.url.as_str())
             .unwrap_or("");
         let server_url = crate::config::resolve_official_server_url(configured_url);
-        let token = secrets
-            .get_named(&format!("vessel-server:{}", crate::config::OFFICIAL_SERVER_ID))
-            .ok()
-            .flatten()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| crate::config::OFFICIAL_SERVER_TOKEN.to_string());
+        let bundled_official_token = crate::config::OFFICIAL_SERVER_TOKEN.trim();
+        let token = if !bundled_official_token.is_empty() {
+            bundled_official_token.to_string()
+        } else {
+            secrets
+                .get_named(&format!("vessel-server:{}", crate::config::OFFICIAL_SERVER_ID))
+                .ok()
+                .flatten()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_default()
+        };
         if server_url.is_empty() || token.trim().is_empty() {
             continue;
         }

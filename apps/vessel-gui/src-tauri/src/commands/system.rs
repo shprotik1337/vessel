@@ -282,14 +282,15 @@ fn server_client(
         .find(|s| s.id == server_id)
         .ok_or_else(|| "сервер не найден".to_string())?;
     let is_official = server_id == vessel_core::config::OFFICIAL_SERVER_ID;
-    let mut token = core
-        .runtime
-        .get_named_secret(&vessel_secret_name(server_id))
-        .map_err(|e| e.to_string())?
-        .unwrap_or_default();
-    if token.trim().is_empty() && is_official {
-        token = vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string();
-    }
+    let bundled_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
+    let token = if is_official && !bundled_token.is_empty() {
+        bundled_token.to_string()
+    } else {
+        core.runtime
+            .get_named_secret(&vessel_secret_name(server_id))
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default()
+    };
     if is_official {
         let server_url = vessel_core::config::resolve_official_server_url(&config_server.url);
         vessel_core::provider::remote::ServerClient::official(&server_url, &token)

@@ -248,17 +248,19 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
 
         if let Some(server) = server {
             if !routed_providers.is_empty() {
-                let secret_name = format!("vessel-server:{}", server.id);
-                let mut token = core
-                    .runtime
-                    .get_named_secret(&secret_name)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default();
-                if token.is_empty() && server.id == vessel_core::config::OFFICIAL_SERVER_ID {
-                    token = vessel_core::config::OFFICIAL_SERVER_TOKEN.to_string();
-                }
-                let resolved_url = if server.id == vessel_core::config::OFFICIAL_SERVER_ID {
+                let is_official = server.id == vessel_core::config::OFFICIAL_SERVER_ID;
+                let bundled_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
+                let token = if is_official && !bundled_token.is_empty() {
+                    bundled_token.to_string()
+                } else {
+                    let secret_name = format!("vessel-server:{}", server.id);
+                    core.runtime
+                        .get_named_secret(&secret_name)
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default()
+                };
+                let resolved_url = if is_official {
                     vessel_core::config::resolve_official_server_url(&server.url)
                 } else {
                     server.url.trim_end_matches('/').to_string()
@@ -527,13 +529,16 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         app.status_message = notice;
     }
 
-    // Ensure official server token is present in secrets (only when bundled at build time)
-    if !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty() {
+    // Всегда синхронизируем сохранённый токен официального сервера с актуальным токеном сборки,
+    // чтобы после ротации токена на сервере старый кэшированный ключ в keyring/secrets.json не ломал запросы.
+    let bundled_official_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
+    if !bundled_official_token.is_empty() {
         let official_secret = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
         let existing_token = secrets.get_named(&official_secret).ok().flatten();
-        if existing_token.as_ref().map(|s| s.trim().is_empty()).unwrap_or(true) {
-            let _ = secrets.set_named(&official_secret, vessel_core::config::OFFICIAL_SERVER_TOKEN);
+        if existing_token.as_deref().map(str::trim) != Some(bundled_official_token) {
+            let _ = secrets.set_named(&official_secret, bundled_official_token);
         }
+        let _ = secrets.remove_named("vessel-server:4ec6d9b3e921694f");
     }
 
     // Фоновая проверка доступности серверов (RU / резервный PL/EU, если заданы при сборке)
