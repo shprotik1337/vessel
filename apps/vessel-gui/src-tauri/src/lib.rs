@@ -860,29 +860,36 @@ pub fn run() -> anyhow::Result<()> {
                 target_url.as_ref().and_then(|u| u.strip_prefix("file://")).map(|s| s.to_string())
             }) {
                 tauri::async_runtime::spawn(async move {
+                    // Разрешаем чтение только растровых изображений (защита от чтения секретов/конфигов).
+                    let ext_mime = std::path::Path::new(&local_path)
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.to_ascii_lowercase());
+                    let Some(mime) = (match ext_mime.as_deref() {
+                        Some("png") => Some("image/png"),
+                        Some("jpg" | "jpeg" | "jfif") => Some("image/jpeg"),
+                        Some("webp") => Some("image/webp"),
+                        Some("gif") => Some("image/gif"),
+                        Some("avif") => Some("image/avif"),
+                        Some("bmp") => Some("image/bmp"),
+                        Some("ico") => Some("image/x-icon"),
+                        _ => None,
+                    }) else {
+                        let res = tauri::http::Response::builder()
+                            .status(403)
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(res);
+                        return;
+                    };
                     match tokio::fs::read(&local_path).await {
                         Ok(bytes) => {
-                            let lower = local_path.to_lowercase();
-                            let mime = if lower.ends_with(".png") {
-                                "image/png"
-                            } else if lower.ends_with(".webp") {
-                                "image/webp"
-                            } else if lower.ends_with(".gif") {
-                                "image/gif"
-                            } else if lower.ends_with(".svg") {
-                                "image/svg+xml"
-                            } else if lower.ends_with(".bmp") {
-                                "image/bmp"
-                            } else {
-                                "image/jpeg"
-                            };
                             let response = tauri::http::Response::builder()
                                 .status(200)
                                 .header("Content-Type", mime)
                                 .header("Content-Length", bytes.len().to_string())
                                 .header("Access-Control-Allow-Origin", "*")
-                                .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-                                .header("Access-Control-Allow-Headers", "*")
+                                .header("X-Content-Type-Options", "nosniff")
                                 .header("Cache-Control", "public, max-age=86400")
                                 .body(bytes)
                                 .unwrap();

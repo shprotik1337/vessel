@@ -133,6 +133,8 @@ export interface CaptchaChallenge {
   targets: string[];
   items: CaptchaItem[];
   expires_in_secs: number;
+  prompt_svg?: string | null;
+  board_svg?: string | null;
 }
 
 export interface UserInfo {

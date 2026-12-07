@@ -64,7 +64,7 @@ export function TextInputModal({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="ov-card vessel-dialog-card" style={{ width: 440 }} onMouseDown={stop} onClick={stop}>
+      <div className="ov-card vessel-dialog-card" style={{ width: 380 }} onMouseDown={stop} onClick={stop}>
         <div className="vessel-dialog-title">{title}</div>
         {hint && <div className="vessel-dialog-desc">{hint}</div>}
         <div className="input-row">
@@ -139,7 +139,7 @@ export function ConfirmModal({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="ov-card vessel-dialog-card" style={{ width: 420 }} onMouseDown={stop} onClick={stop}>
+      <div className="ov-card vessel-dialog-card" style={{ width: 360 }} onMouseDown={stop} onClick={stop}>
         <div className="vessel-dialog-title">{title}</div>
         {text && <div className="vessel-dialog-desc">{text}</div>}
         <div className="btns" style={{ justifyContent: "flex-end", marginTop: 4 }}>
@@ -217,7 +217,7 @@ export function PathModal({
         if (e.target === e.currentTarget && !browsing) onClose();
       }}
     >
-      <div className="ov-card vessel-dialog-card" style={{ width: 480 }} onMouseDown={stop} onClick={stop}>
+      <div className="ov-card vessel-dialog-card" style={{ width: 440 }} onMouseDown={stop} onClick={stop}>
         <div className="vessel-dialog-title">{title}</div>
         {hint && <div className="vessel-dialog-desc">{hint}</div>}
         <div className="input-row">

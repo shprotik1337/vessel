@@ -159,7 +159,7 @@ export function PlaylistCoverModal({
     >
       <div
         className="ov-card vessel-dialog-card cover-picker-card"
-        style={{ width: 460, gap: 16 }}
+        style={{ width: 420, gap: 14 }}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
@@ -177,8 +177,8 @@ export function PlaylistCoverModal({
             <PlaylistCover
               tracks={tracks}
               coverUrl={previewUrl}
-              size={108}
-              borderRadius={12}
+              size={96}
+              borderRadius={10}
               border={false}
             />
           </div>

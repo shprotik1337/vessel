@@ -8,62 +8,9 @@ use futures_util::{SinkExt, StreamExt};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 use tokio_tungstenite::{
-    Connector, MaybeTlsStream, WebSocketStream,
+    MaybeTlsStream, WebSocketStream,
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
 };
-
-#[derive(Debug)]
-struct AcceptAnyServerCert;
-
-impl rustls::client::danger::ServerCertVerifier for AcceptAnyServerCert {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &rustls::pki_types::CertificateDer<'_>,
-        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
-        _server_name: &rustls::pki_types::ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: rustls::pki_types::UnixTime,
-    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        Ok(rustls::client::danger::ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        _message: &[u8],
-        _cert: &rustls::pki_types::CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
-    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        _message: &[u8],
-        _cert: &rustls::pki_types::CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
-    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::aws_lc_rs::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
-}
-
-fn build_ws_connector() -> Connector {
-    let provider = rustls::crypto::CryptoProvider::get_default()
-        .cloned()
-        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
-    let tls_config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("valid TLS protocol versions")
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AcceptAnyServerCert))
-        .with_no_client_auth();
-    Connector::Rustls(Arc::new(tls_config))
-}
 
 async fn dial_vessel_ws(
     base_url: &str,
@@ -79,6 +26,14 @@ async fn dial_vessel_ws(
     String,
 > {
     let normalized = vessel_core::config::normalize_server_url(base_url);
+    let parsed_base = url::Url::parse(normalized).map_err(|e| format!("invalid ws base: {e}"))?;
+    let is_loopback = matches!(
+        parsed_base.host_str(),
+        Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+    );
+    if parsed_base.scheme() != "https" && !is_loopback {
+        return Err("для WebSocket сообщества требуется HTTPS/WSS".to_string());
+    }
     let ws_base = normalized
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1);
@@ -97,14 +52,10 @@ async fn dial_vessel_ws(
     } else {
         Duration::from_secs(10)
     };
+    // Строгая проверка TLS-сертификатов через встроенные корневые CA (webpki-roots).
     match tokio::time::timeout(
         connect_timeout,
-        tokio_tungstenite::connect_async_tls_with_config(
-            req,
-            None,
-            false,
-            Some(build_ws_connector()),
-        ),
+        tokio_tungstenite::connect_async_tls_with_config(req, None, false, None),
     )
     .await
     {

@@ -60,6 +60,13 @@ export const AuthForm: React.FC<AuthFormProps> = ({
     toggleShowPassword,
     loading,
     handleSubmit,
+    captchaVisible,
+    captchaLoading,
+    challenge,
+    selectedClicks,
+    fetchCaptcha,
+    handleSymbolClick,
+    handleResetClicks,
   } = useAuthForm({
     onSuccess: (hasLocalData, isRegister) => {
       topoRef.current?.triggerPulse(1, 0.9);
@@ -313,6 +320,72 @@ export const AuthForm: React.FC<AuthFormProps> = ({
                     </button>
                   </div>
 
+                  {captchaVisible && mode === "login" && (
+                    <div className="auth-captcha-box" aria-label="Проверка безопасности">
+                      <div className="auth-captcha-head">
+                        <span className="auth-captcha-title">Нажмите символы по порядку</span>
+                        <div className="auth-captcha-actions">
+                          {selectedClicks.length > 0 && (
+                            <button
+                              type="button"
+                              className="auth-captcha-btn"
+                              onClick={handleResetClicks}
+                            >
+                              Сброс
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="auth-captcha-btn"
+                            onClick={() => void fetchCaptcha()}
+                            disabled={captchaLoading}
+                          >
+                            {captchaLoading ? "..." : "Обновить"}
+                          </button>
+                        </div>
+                      </div>
+                      {challenge?.prompt_svg && (
+                        <img
+                          className="auth-captcha-prompt"
+                          src={challenge.prompt_svg}
+                          alt="Порядок символов"
+                          draggable={false}
+                        />
+                      )}
+                      {challenge?.board_svg ? (
+                        <div className="auth-captcha-board">
+                          <img
+                            className="auth-captcha-board-img"
+                            src={challenge.board_svg}
+                            alt="Поле выбора символов"
+                            draggable={false}
+                          />
+                          {challenge.items.map((item) => {
+                            const order = selectedClicks.indexOf(item.id);
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className={`auth-captcha-hit${order !== -1 ? " is-selected" : ""}`}
+                                style={{ left: `${item.x}%`, top: `${item.y}%` }}
+                                onClick={() => handleSymbolClick(item.id)}
+                                aria-label="Выбрать символ"
+                              >
+                                {order !== -1 && (
+                                  <span className="auth-captcha-badge">{order + 1}</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="auth-captcha-placeholder">
+                          {captchaLoading ? "Загрузка проверки..." : "Нажмите «Обновить»"}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     className="auth-submit-btn"
@@ -487,6 +560,70 @@ export const AuthForm: React.FC<AuthFormProps> = ({
                         </svg>
                       )}
                     </button>
+                  </div>
+
+                  <div className="auth-captcha-box" aria-label="Проверка безопасности">
+                    <div className="auth-captcha-head">
+                      <span className="auth-captcha-title">Нажмите символы по порядку</span>
+                      <div className="auth-captcha-actions">
+                        {selectedClicks.length > 0 && (
+                          <button
+                            type="button"
+                            className="auth-captcha-btn"
+                            onClick={handleResetClicks}
+                          >
+                            Сброс
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="auth-captcha-btn"
+                          onClick={() => void fetchCaptcha()}
+                          disabled={captchaLoading}
+                        >
+                          {captchaLoading ? "..." : "Обновить"}
+                        </button>
+                      </div>
+                    </div>
+                    {challenge?.prompt_svg && (
+                      <img
+                        className="auth-captcha-prompt"
+                        src={challenge.prompt_svg}
+                        alt="Порядок символов"
+                        draggable={false}
+                      />
+                    )}
+                    {challenge?.board_svg ? (
+                      <div className="auth-captcha-board">
+                        <img
+                          className="auth-captcha-board-img"
+                          src={challenge.board_svg}
+                          alt="Поле выбора символов"
+                          draggable={false}
+                        />
+                        {challenge.items.map((item) => {
+                          const order = selectedClicks.indexOf(item.id);
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`auth-captcha-hit${order !== -1 ? " is-selected" : ""}`}
+                              style={{ left: `${item.x}%`, top: `${item.y}%` }}
+                              onClick={() => handleSymbolClick(item.id)}
+                              aria-label="Выбрать символ"
+                            >
+                              {order !== -1 && (
+                                <span className="auth-captcha-badge">{order + 1}</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="auth-captcha-placeholder">
+                        {captchaLoading ? "Загрузка проверки..." : "Нажмите «Обновить»"}
+                      </div>
+                    )}
                   </div>
 
                   <button

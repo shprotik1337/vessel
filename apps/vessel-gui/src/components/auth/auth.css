@@ -508,3 +508,123 @@
     gap: 12px !important;
   }
 }
+
+/* Визуальная серверная капча (без рамок, адаптивна под тему) */
+.auth-captcha-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--elev);
+  user-select: none;
+}
+
+.auth-captcha-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auth-captcha-title {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.auth-captcha-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auth-captcha-btn {
+  border: none;
+  background: transparent;
+  color: var(--text2);
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.auth-captcha-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--card-bg);
+}
+
+.auth-captcha-prompt {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.auth-captcha-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 320 / 150;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card-bg);
+}
+
+.auth-captcha-board-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.auth-captcha-hit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.auth-captcha-hit:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.auth-captcha-hit.is-selected {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.auth-captcha-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast-text);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-captcha-placeholder {
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text2);
+  border-radius: 10px;
+  background: var(--card-bg);
+}

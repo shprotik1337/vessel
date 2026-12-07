@@ -7,12 +7,15 @@ use serde_json::{Value, json};
 use super::{
     DeezerProvider,
     auth::{gateway_has_error, gateway_has_invalid_token, text_at},
-    cache::{deezer_cache_dir, get_cached_track, write_cache},
+    cache::{cache_track_path, get_cached_track, is_valid_track_id, write_cache},
     client::{MEDIA, deezer_headers},
     crypto::{decrypt_audio, legacy_urls},
 };
 
 pub async fn prepare_full_track(provider: &DeezerProvider, track_id: &str) -> Result<PathBuf> {
+    if !is_valid_track_id(track_id) {
+        bail!("некорректный идентификатор трека Deezer");
+    }
     if let Some(cached) = get_cached_track(track_id) {
         return Ok(cached);
     }
@@ -81,7 +84,7 @@ pub async fn prepare_full_track(provider: &DeezerProvider, track_id: &str) -> Re
             .await
             .context("не удалось прочитать полный трек Deezer")?;
         let decrypted = decrypt_audio(&bytes, track_id)?;
-        let path = deezer_cache_dir().join(format!("{track_id}.{extension}"));
+        let path = cache_track_path(track_id, extension)?;
         write_cache(&path, &decrypted)?;
         return Ok(path);
     }

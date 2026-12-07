@@ -229,7 +229,8 @@ pub fn collection_from_segment(segment: &str) -> Option<CollectionKind> {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct CaptchaItem {
     pub id: usize,
-    pub symbol: String, // "cloud" | "diamond" | "note" | "crown" | "star" | "bolt"
+    #[serde(default)]
+    pub symbol: String, // пустая строка при серверном SVG-рендеринге (ответ не раскрывается в JSON)
     pub x: f32,         // процент 10..90
     pub y: f32,         // процент 15..85
 }
@@ -237,9 +238,20 @@ pub struct CaptchaItem {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct CaptchaChallenge {
     pub id: String,
-    pub targets: Vec<String>, // порядок символов для нажатия, например ["cloud", "diamond", "note", "crown"]
-    pub items: Vec<CaptchaItem>, // 6 разбросанных символов
+    #[serde(default)]
+    pub targets: Vec<String>, // пусто при серверном SVG-рендеринге (порядок виден только на изображении)
+    pub items: Vec<CaptchaItem>, // 6 координат кликабельных областей без текстовых ответов
     pub expires_in_secs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_svg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board_svg: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]

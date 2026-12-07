@@ -380,7 +380,7 @@ export function MiniContextMenu({
       {pickerTrack &&
         createPortal(
           <div
-            className="ov show"
+            className="ov vessel-dialog-ov show"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => setPickerTrack(null)}
           >

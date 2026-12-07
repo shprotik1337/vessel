@@ -63,7 +63,6 @@ pub fn shared_download_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
-            .danger_accept_invalid_certs(true)
             .connect_timeout(std::time::Duration::from_secs(15))
             .read_timeout(std::time::Duration::from_secs(20))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
@@ -83,7 +82,6 @@ fn shared_image_proxy_client() -> &'static reqwest::Client {
             std::time::Duration::from_secs(8)
         };
         reqwest::Client::builder()
-            .danger_accept_invalid_certs(true)
             .connect_timeout(connect_timeout)
             .timeout(std::time::Duration::from_secs(8))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
@@ -101,6 +99,19 @@ pub async fn fetch_image_via_official_proxy(
 ) -> Option<(String, Vec<u8>)> {
     let primary_base = crate::config::normalize_server_url(server_url);
     if primary_base.is_empty() {
+        return None;
+    }
+    let is_secure_proxy = |b: &str| {
+        url::Url::parse(b).is_ok_and(|u| {
+            u.scheme() == "https"
+                || (u.scheme() == "http"
+                    && matches!(
+                        u.host_str(),
+                        Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+                    ))
+        })
+    };
+    if !is_secure_proxy(primary_base) {
         return None;
     }
     let encoded_target: String =
@@ -125,7 +136,7 @@ pub async fn fetch_image_via_official_proxy(
                 return None;
             }
             let fallback_base = crate::config::failover_official_server_url(primary_base).await?;
-            if fallback_base.eq_ignore_ascii_case(primary_base) {
+            if fallback_base.eq_ignore_ascii_case(primary_base) || !is_secure_proxy(fallback_base) {
                 return None;
             }
             crate::dlog!(

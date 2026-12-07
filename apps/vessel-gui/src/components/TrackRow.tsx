@@ -254,7 +254,7 @@ function TrackRowComponent({
 
       {plPicker && createPortal(
         <div
-          className="ov show"
+          className="ov vessel-dialog-ov show"
           onMouseDown={(e) => {
             e.stopPropagation();
             if (e.target === e.currentTarget) setPlPicker(false);

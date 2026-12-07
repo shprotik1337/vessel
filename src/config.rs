@@ -127,7 +127,6 @@ fn probe_http_client() -> Option<&'static reqwest::Client> {
     let client = reqwest::Client::builder()
         .connect_timeout(OFFICIAL_PROBE_CONNECT_TIMEOUT)
         .timeout(OFFICIAL_PROBE_TOTAL_TIMEOUT)
-        .danger_accept_invalid_certs(true)
         .build()
         .ok()?;
     Some(OFFICIAL_PROBE_CLIENT.get_or_init(|| client))

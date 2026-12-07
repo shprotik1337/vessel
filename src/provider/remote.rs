@@ -51,7 +51,6 @@ fn shared_http_client(fast_connect: bool) -> Result<reqwest::Client> {
     };
     let built = reqwest::Client::builder()
         .user_agent(concat!("vessel/", env!("CARGO_PKG_VERSION")))
-        .danger_accept_invalid_certs(true)
         .connect_timeout(connect_timeout)
         .build()
         .context("не удалось создать HTTP-клиент Vessel Server")?;
@@ -200,10 +199,32 @@ impl ServerClient {
         format!("{base}{API_PREFIX}{path}")
     }
 
+    fn should_attach_provider_credentials(path: &str) -> bool {
+        path.starts_with("/providers/")
+            || path == "/tracks/related"
+            || path.starts_with("/wave/")
+            || path.starts_with("/recommendations/")
+    }
+
+    fn is_secure_base_url(base: &str) -> bool {
+        let Ok(parsed) = Url::parse(base) else {
+            return false;
+        };
+        if parsed.scheme() == "https" {
+            return true;
+        }
+        parsed.scheme() == "http"
+            && matches!(
+                parsed.host_str(),
+                Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+            )
+    }
+
     fn attach_headers(
         &self,
         mut request: reqwest::RequestBuilder,
         session_token: Option<&str>,
+        include_credentials: bool,
     ) -> reqwest::RequestBuilder {
         request = request.header(
             reqwest::header::AUTHORIZATION,
@@ -220,10 +241,14 @@ impl ServerClient {
         if let Some(secrets) = &self.secrets {
             let device_id = secrets.ensure_installation_id();
             request = request.header(crate::protocol::DEVICE_ID_HEADER, device_id);
-            let credentials = crate::runtime::providers::collect_credentials(secrets);
-            if !credentials.is_empty() {
-                if let Ok(encoded) = credentials.encode() {
-                    request = request.header(CREDENTIALS_HEADER, encoded);
+            // Передаём x-vessel-credentials ТОЛЬКО на эндпоинты провайдеров/рекомендаций,
+            // чтобы не рассылать токены Spotify/Yandex/Deezer на heartbeat, chat, auth и т.д.
+            if include_credentials {
+                let credentials = crate::runtime::providers::collect_credentials(secrets);
+                if !credentials.is_empty() {
+                    if let Ok(encoded) = credentials.encode() {
+                        request = request.header(CREDENTIALS_HEADER, encoded);
+                    }
                 }
             }
         }
@@ -251,14 +276,19 @@ impl ServerClient {
     /// Возвращает фактический `base_url`, который обработал запрос.
     async fn execute_with_failover<F>(
         &self,
+        path: &str,
         session_token: Option<&str>,
         build: F,
     ) -> Result<(String, reqwest::Response)>
     where
         F: Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
     {
+        let include_creds = Self::should_attach_provider_credentials(path);
         let primary_base = self.base_url().to_string();
-        let req = self.attach_headers(build(&self.http, &primary_base), session_token);
+        if !Self::is_secure_base_url(&primary_base) {
+            bail!("небезопасное подключение ({primary_base}): для обмена данными требуется HTTPS");
+        }
+        let req = self.attach_headers(build(&self.http, &primary_base), session_token, include_creds);
         match req.send().await {
             Ok(response) => {
                 if self.official && !response.status().is_server_error() {
@@ -268,14 +298,22 @@ impl ServerClient {
             }
             Err(first_error) => {
                 if let Some(fallback_base) = self.resolve_failover_base(&primary_base).await {
+                    if !Self::is_secure_base_url(&fallback_base) {
+                        return Err(anyhow!(
+                            "Vessel Server недоступен ({primary_base}: {first_error}; резервный URL не использует HTTPS)"
+                        ));
+                    }
                     crate::dlog!(
                         "[remote] failover retry: {} -> {} ({})",
                         primary_base,
                         fallback_base,
                         first_error
                     );
-                    let retry_req =
-                        self.attach_headers(build(&self.http, &fallback_base), session_token);
+                    let retry_req = self.attach_headers(
+                        build(&self.http, &fallback_base),
+                        session_token,
+                        include_creds,
+                    );
                     return match retry_req.send().await {
                         Ok(response) => {
                             if self.official && !response.status().is_server_error() {
@@ -308,7 +346,7 @@ impl ServerClient {
         query: &[(&str, String)],
     ) -> Result<T> {
         let (_, response) = self
-            .execute_with_failover(session_token, |http, base| {
+            .execute_with_failover(path, session_token, |http, base| {
                 let request = http.get(Self::endpoint_for(base, path)).timeout(REQUEST_TIMEOUT);
                 query
                     .iter()
@@ -344,7 +382,7 @@ impl ServerClient {
         timeout: Duration,
     ) -> Result<T> {
         let (_, response) = self
-            .execute_with_failover(session_token, |http, base| {
+            .execute_with_failover(path, session_token, |http, base| {
                 http.post(Self::endpoint_for(base, path))
                     .json(body)
                     .timeout(timeout)
@@ -360,7 +398,7 @@ impl ServerClient {
         body: Option<&B>,
     ) -> Result<()> {
         let (_, response) = self
-            .execute_with_failover(session_token, |http, base| {
+            .execute_with_failover(path, session_token, |http, base| {
                 let mut request = http
                     .post(Self::endpoint_for(base, path))
                     .timeout(REQUEST_TIMEOUT);
@@ -568,7 +606,7 @@ impl ServerClient {
             preferred_source,
         };
         let (resolved_base, raw_response) = self
-            .execute_with_failover(None, |http, base| {
+            .execute_with_failover(&path, None, |http, base| {
                 http.post(Self::endpoint_for(base, &path))
                     .json(&body)
                     .timeout(REQUEST_TIMEOUT)
@@ -577,16 +615,46 @@ impl ServerClient {
         let response: ResolveSourceResponse = Self::decode(raw_response, &path).await?;
         let mut source = response.source;
         if let Some(relay_path) = response.relay_path {
+            if !relay_path.starts_with("/api/v1/s/")
+                || relay_path.contains("://")
+                || relay_path.contains("..")
+            {
+                bail!("Vessel Server вернул недопустимый relay_path");
+            }
             let url = Url::parse(&format!("{resolved_base}{relay_path}"))
                 .context("Vessel Server вернул некорректный relay_path")?;
             source.url = url;
+            source.headers.clear();
             source.headers.insert(
                 "Authorization".to_string(),
                 format!("Bearer {}", self.token),
             );
+            if let Some(session) = self.session_token() {
+                source
+                    .headers
+                    .insert(crate::protocol::USER_SESSION_HEADER.to_string(), session);
+            }
             source.supports_range = true;
         }
         Ok(source)
+    }
+
+    /// Требует HTTPS для передачи паролей, сессий и ключей на удалённый сервер
+    /// (для локальной отладки/тестов разрешён loopback: localhost / 127.0.0.1 / ::1).
+    fn ensure_secure_transport(&self) -> Result<()> {
+        let base = self.base_url();
+        let parsed = Url::parse(base).context("некорректный URL сервера Vessel")?;
+        if parsed.scheme() == "https" {
+            return Ok(());
+        }
+        let is_loopback = matches!(
+            parsed.host_str(),
+            Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+        );
+        if parsed.scheme() == "http" && is_loopback {
+            return Ok(());
+        }
+        bail!("небезопасное подключение ({base}): для авторизации требуется HTTPS")
     }
 
     // -----------------------------------------------------------------------
@@ -594,24 +662,47 @@ impl ServerClient {
     // -----------------------------------------------------------------------
 
     pub async fn auth_captcha(&self) -> Result<CaptchaChallenge> {
+        self.ensure_secure_transport()?;
         self.get_json("/auth/captcha", &[]).await
     }
 
     pub async fn auth_register(&self, req: &RegisterRequest) -> Result<AuthResponse> {
+        self.ensure_secure_transport()?;
         self.post_json("/auth/register", req).await
     }
 
     pub async fn auth_login(&self, req: &LoginRequest) -> Result<AuthResponse> {
+        self.ensure_secure_transport()?;
         self.post_json("/auth/login", req).await
     }
 
     pub async fn auth_session(&self, token: &str) -> Result<SessionResponse> {
+        self.ensure_secure_transport()?;
         self.get_user_json("/auth/session", Some(token), &[]).await
     }
 
     pub async fn auth_logout(&self, token: &str) -> Result<()> {
+        self.ensure_secure_transport()?;
         self.post_user_empty::<()>("/auth/logout", Some(token), None)
             .await
+    }
+
+    pub async fn auth_logout_all(&self, token: &str) -> Result<()> {
+        self.ensure_secure_transport()?;
+        self.post_user_empty::<()>("/auth/logout-all", Some(token), None)
+            .await
+    }
+
+    pub async fn auth_change_password(
+        &self,
+        token: &str,
+        req: &crate::protocol::ChangePasswordRequest,
+    ) -> Result<()> {
+        self.ensure_secure_transport()?;
+        let _: serde_json::Value = self
+            .post_user_json("/auth/change-password", Some(token), req)
+            .await?;
+        Ok(())
     }
 
     // -----------------------------------------------------------------------
@@ -729,8 +820,10 @@ impl ServerClient {
         &self,
         session_token: &str,
     ) -> Result<crate::protocol::UserCredentialsResponse, VaultTransportError> {
+        self.ensure_secure_transport()
+            .map_err(|e| VaultTransportError::Network(e.to_string()))?;
         let (_, response) = self
-            .execute_with_failover(Some(session_token), |http, base| {
+            .execute_with_failover("/user/credentials", Some(session_token), |http, base| {
                 http.get(Self::endpoint_for(base, "/user/credentials"))
                     .timeout(REQUEST_TIMEOUT)
             })
@@ -769,8 +862,10 @@ impl ServerClient {
         session_token: &str,
         req: &crate::protocol::SaveUserCredentialRequest,
     ) -> Result<crate::protocol::SaveUserCredentialResponse, VaultTransportError> {
+        self.ensure_secure_transport()
+            .map_err(|e| VaultTransportError::Network(e.to_string()))?;
         let (_, response) = self
-            .execute_with_failover(Some(session_token), |http, base| {
+            .execute_with_failover("/user/credentials", Some(session_token), |http, base| {
                 http.put(Self::endpoint_for(base, "/user/credentials"))
                     .json(req)
                     .timeout(REQUEST_TIMEOUT)
@@ -810,9 +905,11 @@ impl ServerClient {
         session_token: &str,
         provider: &str,
     ) -> Result<crate::protocol::DeleteUserCredentialResponse, VaultTransportError> {
+        self.ensure_secure_transport()
+            .map_err(|e| VaultTransportError::Network(e.to_string()))?;
         let path = format!("/user/credentials/{provider}");
         let (_, response) = self
-            .execute_with_failover(Some(session_token), |http, base| {
+            .execute_with_failover(&path, Some(session_token), |http, base| {
                 http.delete(Self::endpoint_for(base, &path))
                     .timeout(REQUEST_TIMEOUT)
             })
