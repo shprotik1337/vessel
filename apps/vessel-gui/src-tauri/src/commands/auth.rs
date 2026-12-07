@@ -1,6 +1,5 @@
 use serde::Serialize;
 use vessel_core::{
-    config::OFFICIAL_SERVER_TOKEN,
     protocol::{
         CaptchaChallenge, LoginRequest, MigrateDataRequest, RegisterRequest, UpdateProfileRequest,
         UserInfo,
@@ -101,36 +100,24 @@ fn resolve_official_credentials_sync(preferred_url: Option<&str>) -> (String, St
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or_else(|| vessel_core::config::active_official_server_url().to_string());
-    let mut token = OFFICIAL_SERVER_TOKEN.to_string();
 
-    if url.is_empty() || token.trim().is_empty() {
+    if url.is_empty() {
         if let Ok(paths) = vessel_core::config::AppPaths::discover() {
-            if url.is_empty() {
-                if let Ok(cfg) = vessel_core::config::AppConfig::load(&paths) {
-                    if let Some(server) = cfg
-                        .vessel_servers
-                        .iter()
-                        .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
-                    {
-                        let norm = vessel_core::config::normalize_server_url(&server.url);
-                        if !norm.is_empty() {
-                            url = norm.to_string();
-                        }
-                    }
-                }
-            }
-            if token.trim().is_empty() {
-                let secrets = vessel_core::secrets::SecretStore::new(paths.secrets_file);
-                let key = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
-                if let Ok(Some(saved)) = secrets.get_named(&key) {
-                    if !saved.trim().is_empty() {
-                        token = saved;
+            if let Ok(cfg) = vessel_core::config::AppConfig::load(&paths) {
+                if let Some(server) = cfg
+                    .vessel_servers
+                    .iter()
+                    .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
+                {
+                    let norm = vessel_core::config::normalize_server_url(&server.url);
+                    if !norm.is_empty() {
+                        url = norm.to_string();
                     }
                 }
             }
         }
     }
-    (url, token)
+    (url, String::new())
 }
 
 pub async fn official_client_async() -> Result<ServerClient, String> {

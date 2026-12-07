@@ -252,9 +252,8 @@ fn apply_provider_routing(
             continue;
         };
         let is_official = server_id == crate::config::OFFICIAL_SERVER_ID;
-        let bundled_official_token = crate::config::OFFICIAL_SERVER_TOKEN.trim();
-        let token = if is_official && !bundled_official_token.is_empty() {
-            bundled_official_token.to_string()
+        let token = if is_official {
+            String::new()
         } else {
             secrets
                 .get_named(&format!("vessel-server:{server_id}"))
@@ -359,22 +358,11 @@ fn apply_provider_routing(
             .map(|s| s.url.as_str())
             .unwrap_or("");
         let server_url = crate::config::resolve_official_server_url(configured_url);
-        let bundled_official_token = crate::config::OFFICIAL_SERVER_TOKEN.trim();
-        let token = if !bundled_official_token.is_empty() {
-            bundled_official_token.to_string()
-        } else {
-            secrets
-                .get_named(&format!("vessel-server:{}", crate::config::OFFICIAL_SERVER_ID))
-                .ok()
-                .flatten()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_default()
-        };
         if server_url.is_empty() {
             continue;
         }
         if let Ok(client) =
-            ServerClient::official_with_secrets(&server_url, &token, Some(secrets.clone()))
+            ServerClient::official_with_secrets(&server_url, "", Some(secrets.clone()))
         {
             crate::dlog!(
                 "[guest-routing] {} -> Guest ServerProvider ({})",

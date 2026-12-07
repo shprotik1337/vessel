@@ -290,38 +290,42 @@ pub async fn download_track(core: CoreState<'_>, track: TrackRef) -> Result<Stri
     Ok(dest.display().to_string())
 }
 
+/// Ожидаемый SHA-256 встроенного `resources/ffmpeg.exe` (защита от binary planting / подмены).
+const BUNDLED_FFMPEG_SHA256: &str =
+    "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00";
+
 fn resolve_ffmpeg_path() -> Option<PathBuf> {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
+    static VERIFIED_PATH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    VERIFIED_PATH
+        .get_or_init(|| {
+            // Ищем ffmpeg.exe СТРОГО внутри каталога установленного приложения (без cwd и PATH),
+            // проверяем канонический путь и SHA-256 встроенного бинарника.
+            let exe = std::env::current_exe().ok()?;
+            let dir = exe.parent()?;
+            let canon_dir = std::fs::canonicalize(dir).ok()?;
             let candidates = [
                 dir.join("ffmpeg.exe"),
                 dir.join("resources").join("ffmpeg.exe"),
                 dir.join("resources").join("resources").join("ffmpeg.exe"),
             ];
             for candidate in candidates {
-                if candidate.is_file() {
-                    return Some(candidate);
+                let Ok(canon) = std::fs::canonicalize(&candidate) else {
+                    continue;
+                };
+                if !canon.starts_with(&canon_dir) || !canon.is_file() {
+                    continue;
                 }
+                if vessel_core::config::verify_file_sha256(&canon, BUNDLED_FFMPEG_SHA256) {
+                    return Some(canon);
+                }
+                vessel_core::dlog!(
+                    "[security] ffmpeg.exe hash mismatch — refusing to execute {}",
+                    canon.display()
+                );
             }
-        }
-    }
-    let cwd_candidate = PathBuf::from("ffmpeg.exe");
-    if cwd_candidate.is_file() {
-        return Some(cwd_candidate);
-    }
-    let res_candidate = PathBuf::from("resources/ffmpeg.exe");
-    if res_candidate.is_file() {
-        return Some(res_candidate);
-    }
-    if let Ok(output) = std::process::Command::new("ffmpeg")
-        .arg("-version")
-        .output()
-    {
-        if output.status.success() {
-            return Some(PathBuf::from("ffmpeg"));
-        }
-    }
-    None
+            None
+        })
+        .clone()
 }
 
 async fn transcode_to_mp3_locally(input: &Path) -> Result<PathBuf, String> {

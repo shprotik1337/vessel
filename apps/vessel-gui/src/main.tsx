@@ -115,7 +115,30 @@ window.addEventListener("drop", (e) => {
   }
 });
 
-// Global error handlers: show raw debug overlay ONLY in dev mode
+// Global error handlers: show raw debug overlay ONLY in dev mode (using safe textContent)
+function renderDevErrorOverlay(title: string, message: string, stack: string) {
+  let el = document.getElementById("vessel-err-box");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "vessel-err-box";
+    el.style.cssText =
+      "position:fixed;top:0;left:0;right:0;bottom:0;background:var(--app-bg,#000);color:#f87171;padding:30px;font-family:monospace;font-size:14px;z-index:9999999;overflow:auto;";
+    document.body.appendChild(el);
+  }
+  el.textContent = "";
+  const heading = document.createElement("h3");
+  heading.style.cssText = "color:#ef4444;font-size:16px;";
+  heading.textContent = title;
+  const msgDiv = document.createElement("div");
+  msgDiv.style.cssText = "font-weight:bold;margin:10px 0;";
+  msgDiv.textContent = message;
+  const pre = document.createElement("pre");
+  pre.style.cssText =
+    "color:#fca5a5;background:var(--card-bg,#111);padding:12px;border-radius:6px;overflow:auto;";
+  pre.textContent = stack;
+  el.append(heading, msgDiv, pre);
+}
+
 window.addEventListener("error", (e) => {
   const msg = String(e.message || "");
   if (msg.includes("ResizeObserver loop")) {
@@ -123,29 +146,21 @@ window.addEventListener("error", (e) => {
   }
   console.error("Window Error:", e);
   if (!import.meta.env.DEV) return;
-  let el = document.getElementById("vessel-err-box");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "vessel-err-box";
-    el.style.cssText =
-      "position:fixed;top:0;left:0;right:0;bottom:0;background:var(--app-bg,#000);color:#f87171;padding:30px;font-family:monospace;font-size:14px;z-index:9999999;overflow:auto;";
-    document.body.appendChild(el);
-  }
-  el.innerHTML = `<h3 style="color:#ef4444;font-size:16px;">JavaScript Error:</h3><div style="font-weight:bold;margin:10px 0;">${e.message}</div><pre style="color:#fca5a5;background:var(--card-bg,#111);padding:12px;border-radius:6px;overflow:auto;">${e.error?.stack || e.filename + ":" + e.lineno}</pre>`;
+  renderDevErrorOverlay(
+    "JavaScript Error:",
+    msg,
+    String(e.error?.stack || `${e.filename}:${e.lineno}`),
+  );
 });
 
 window.addEventListener("unhandledrejection", (e) => {
   console.error("Unhandled Rejection:", e);
   if (!import.meta.env.DEV) return;
-  let el = document.getElementById("vessel-err-box");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "vessel-err-box";
-    el.style.cssText =
-      "position:fixed;top:0;left:0;right:0;bottom:0;background:var(--app-bg,#000);color:#f87171;padding:30px;font-family:monospace;font-size:14px;z-index:9999999;overflow:auto;";
-    document.body.appendChild(el);
-  }
-  el.innerHTML = `<h3 style="color:#ef4444;font-size:16px;">Promise Rejection:</h3><div style="font-weight:bold;margin:10px 0;">${e.reason?.message || String(e.reason)}</div><pre style="color:#fca5a5;background:var(--card-bg,#111);padding:12px;border-radius:6px;overflow:auto;">${e.reason?.stack || ""}</pre>`;
+  renderDevErrorOverlay(
+    "Promise Rejection:",
+    String(e.reason?.message || e.reason || ""),
+    String(e.reason?.stack || ""),
+  );
 });
 
 class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: any }> {

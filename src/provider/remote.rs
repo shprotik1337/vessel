@@ -89,6 +89,7 @@ fn shared_http_client(fast_connect: bool) -> Result<reqwest::Client> {
     let built = reqwest::Client::builder()
         .user_agent(concat!("vessel/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(connect_timeout)
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .context("не удалось создать HTTP-клиент Vessel Server")?;
     Ok(slot.get_or_init(|| built).clone())

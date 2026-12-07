@@ -281,9 +281,8 @@ fn server_client(
         .find(|s| s.id == server_id)
         .ok_or_else(|| "сервер не найден".to_string())?;
     let is_official = server_id == vessel_core::config::OFFICIAL_SERVER_ID;
-    let bundled_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
-    let token = if is_official && !bundled_token.is_empty() {
-        bundled_token.to_string()
+    let token = if is_official {
+        String::new()
     } else {
         core.runtime
             .get_named_secret(&vessel_secret_name(server_id))
@@ -342,6 +341,15 @@ pub async fn vessel_server_probe(
     if id.as_deref() == Some(vessel_core::config::OFFICIAL_SERVER_ID) {
         let _ = vessel_core::config::resolve_best_official_server_url().await;
     }
+    if id.is_none() {
+        if let Some(ref raw_url) = url {
+            let allow_loopback = cfg!(debug_assertions);
+            let require_https = !cfg!(debug_assertions);
+            vessel_core::config::validate_public_url(raw_url, require_https, allow_loopback)
+                .await
+                .map_err(|e| format!("Небезопасный адрес сервера: {e}"))?;
+        }
+    }
     let arc = core.inner().clone();
     let client = {
         let core = arc.lock().unwrap_or_else(|p| p.into_inner());
@@ -381,6 +389,11 @@ pub async fn vessel_server_add(
         return Err("нужно название сервера".to_string());
     }
     let url = url.trim().trim_end_matches('/').to_string();
+    let allow_loopback = cfg!(debug_assertions);
+    let require_https = !cfg!(debug_assertions);
+    vessel_core::config::validate_public_url(&url, require_https, allow_loopback)
+        .await
+        .map_err(|e| format!("Небезопасный адрес сервера: {e}"))?;
     let client = vessel_core::provider::remote::ServerClient::new(&url, token.trim())
         .map_err(|e| format!("{e:#}"))?;
     client.info().await.map_err(|error| {

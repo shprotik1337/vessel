@@ -82,11 +82,6 @@ pub const OFFICIAL_SERVERS: &[&str] = &[
     OFFICIAL_SERVER_URL_PL,
     OFFICIAL_SERVER_URL_EU,
 ];
-pub const OFFICIAL_SERVER_TOKEN: &str = match option_env!("VESSEL_OFFICIAL_SERVER_TOKEN") {
-    Some(token) => token,
-    None => "",
-};
-
 /// Публичный Ed25519-ключ подписи официальных релизов (`SHA256SUMS.txt.sig`).
 /// Приватный ключ хранится только в GitHub Actions Secrets (`VESSEL_RELEASE_SIGNING_KEY`).
 pub const RELEASE_SIGNING_PUBLIC_KEY_HEX: &str =
@@ -94,6 +89,127 @@ pub const RELEASE_SIGNING_PUBLIC_KEY_HEX: &str =
         Some(pk) => pk,
         None => "2be325520c38f904770c87ca0cb5fefbb33fa789bf9fd4449e3920bb3c4990c3",
     };
+
+/// Проверяет, относится ли IP-адрес к запрещённым приватным/служебным сетям (защита от SSRF).
+pub fn is_forbidden_ip(ip: std::net::IpAddr, allow_loopback: bool) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            if v4.is_loopback() {
+                return !allow_loopback;
+            }
+            let octets = v4.octets();
+            let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+            let is_benchmark = octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
+            v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.is_unspecified()
+                || v4.is_documentation()
+                || octets[0] == 0
+                || is_cgnat
+                || is_benchmark
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped_v4) = v6.to_ipv4_mapped() {
+                return is_forbidden_ip(std::net::IpAddr::V4(mapped_v4), allow_loopback);
+            }
+            if v6.is_loopback() {
+                return !allow_loopback;
+            }
+            let seg0 = v6.segments()[0];
+            let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
+            let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+            v6.is_unspecified() || v6.is_multicast() || is_unique_local || is_link_local
+        }
+    }
+}
+
+/// Проверяет URL на безопасность против SSRF (схема, запрещённые хосты и DNS-резолв всех IP).
+pub async fn validate_public_url(
+    raw_url: &str,
+    require_https: bool,
+    allow_loopback: bool,
+) -> anyhow::Result<url::Url> {
+    let parsed = url::Url::parse(raw_url.trim())
+        .map_err(|_| anyhow::anyhow!("некорректный URL"))?;
+    let scheme = parsed.scheme();
+    if require_https {
+        let is_local_http = allow_loopback
+            && scheme == "http"
+            && matches!(
+                parsed.host_str(),
+                Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+            );
+        if scheme != "https" && !is_local_http {
+            anyhow::bail!("требуется защищённое подключение HTTPS");
+        }
+    } else if !matches!(scheme, "http" | "https") {
+        anyhow::bail!("разрешены только схемы http и https");
+    }
+
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        anyhow::bail!("URL не должен содержать логин или пароль");
+    }
+
+    let Some(host) = parsed.host_str() else {
+        anyhow::bail!("в URL отсутствует хост");
+    };
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty() {
+        anyhow::bail!("пустой хост в URL");
+    }
+    if (lower == "localhost" || lower.ends_with(".localhost")) && !allow_loopback {
+        anyhow::bail!("подключение к localhost запрещено");
+    }
+    if lower.ends_with(".local") || lower.ends_with(".internal") || lower.ends_with(".arpa") {
+        anyhow::bail!("подключение к внутренним доменам запрещено");
+    }
+
+    let clean_ip_host = lower.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = clean_ip_host.parse::<std::net::IpAddr>() {
+        if is_forbidden_ip(ip, allow_loopback) {
+            anyhow::bail!("подключение к приватным, link-local или локальным IP запрещено");
+        }
+        return Ok(parsed);
+    }
+
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let addrs = tokio::net::lookup_host((lower.as_str(), port))
+        .await
+        .map_err(|e| anyhow::anyhow!("не удалось разрешить хост {lower}: {e}"))?;
+    let mut saw_any = false;
+    for sock in addrs {
+        saw_any = true;
+        if is_forbidden_ip(sock.ip(), allow_loopback) {
+            anyhow::bail!("хост {lower} разрешается в запрещённый приватный или локальный IP");
+        }
+    }
+    if !saw_any {
+        anyhow::bail!("DNS не вернул адресов для {lower}");
+    }
+    Ok(parsed)
+}
+
+/// Проверяет SHA-256 файла по ожидаемому hex-дайджесту (защита от подмены встроенных бинарников, например ffmpeg.exe).
+pub fn verify_file_sha256(path: &std::path::Path, expected_hex: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return false,
+        }
+    }
+    let actual = hex::encode(hasher.finalize());
+    actual.eq_ignore_ascii_case(expected_hex.trim())
+}
 
 /// Проверяет Ed25519-подпись манифеста релиза (`SHA256SUMS.txt` + `SHA256SUMS.txt.sig`).
 pub fn verify_release_manifest_signature(manifest: &[u8], signature_hex: &str) -> bool {
@@ -1154,5 +1270,41 @@ mod tests {
         )
         .await;
         assert!(!probe_official_health(&client, &false_url).await);
+    }
+
+    #[test]
+    fn forbidden_ip_blocks_private_link_local_and_loopback() {
+        use std::net::IpAddr;
+        for addr in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "::1",
+            "fe80::1",
+            "fc00::1",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+        ] {
+            let ip: IpAddr = addr.parse().unwrap();
+            assert!(is_forbidden_ip(ip, false), "must block {addr}");
+        }
+        assert!(!is_forbidden_ip("127.0.0.1".parse().unwrap(), true));
+        assert!(is_forbidden_ip("192.168.1.1".parse().unwrap(), true));
+        assert!(!is_forbidden_ip("1.1.1.1".parse().unwrap(), false));
+        assert!(!is_forbidden_ip("2606:4700::1111".parse().unwrap(), false));
+    }
+
+    #[tokio::test]
+    async fn validate_public_url_rejects_ssrf_targets() {
+        assert!(validate_public_url("http://127.0.0.1:7700", false, false).await.is_err());
+        assert!(validate_public_url("http://169.254.169.254/latest/meta-data", false, false).await.is_err());
+        assert!(validate_public_url("https://192.168.1.10", true, false).await.is_err());
+        assert!(validate_public_url("http://localhost:8080", true, false).await.is_err());
+        assert!(validate_public_url("file:///etc/passwd", false, false).await.is_err());
+        assert!(validate_public_url("https://user:pass@1.1.1.1", true, false).await.is_err());
+        assert!(validate_public_url("https://1.1.1.1/image.png", true, false).await.is_ok());
     }
 }

@@ -72,7 +72,34 @@ pub fn shared_download_client() -> &'static reqwest::Client {
     })
 }
 
+pub const MAX_IMAGE_BYTES: usize = 15 * 1024 * 1024;
+
+/// Безопасно вычитывает тело HTTP-ответа с жёстким ограничением размера (защита от OOM).
+pub async fn read_response_bytes_capped(
+    mut resp: reqwest::Response,
+    max_bytes: usize,
+) -> Option<Vec<u8>> {
+    if let Some(len) = resp.content_length() {
+        if len as usize > max_bytes {
+            return None;
+        }
+    }
+    let mut out = Vec::with_capacity(
+        resp.content_length()
+            .map(|n| (n as usize).min(max_bytes).min(256 * 1024))
+            .unwrap_or(0),
+    );
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return None;
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Some(out)
+}
+
 /// HTTP-клиент для проксирования обложек через Vessel Server (ускоренный connect timeout при наличии EU-резерва).
+/// Редиректы отключены (`Policy::none()`), чтобы заголовок `Authorization: Bearer` не мог уйти на сторонний хост.
 fn shared_image_proxy_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -85,6 +112,21 @@ fn shared_image_proxy_client() -> &'static reqwest::Client {
             .connect_timeout(connect_timeout)
             .timeout(std::time::Duration::from_secs(8))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap_or_else(|_| shared_download_client().clone())
+    })
+}
+
+/// HTTP-клиент для прямого скачивания обложек без авто-редиректов (каждый 3xx-хоп валидируется против SSRF).
+pub fn shared_image_direct_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(8))
+            .pool_idle_timeout(std::time::Duration::from_secs(90))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_else(|_| shared_download_client().clone())
     })
@@ -168,7 +210,7 @@ pub async fn fetch_image_via_official_proxy(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("image/jpeg")
         .to_string();
-    let bytes = resp.bytes().await.ok()?.to_vec();
+    let bytes = read_response_bytes_capped(resp, MAX_IMAGE_BYTES).await?;
     Some((content_type, bytes))
 }
 

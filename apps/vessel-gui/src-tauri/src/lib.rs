@@ -520,17 +520,9 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         app.status_message = notice;
     }
 
-    // Чистим устаревший статичный токен официального сервера, если сборка переведена на индивидуальные токены (v1.8.0+).
-    let bundled_official_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
+    // Чистим устаревшие статичные ключи официального сервера (v1.8.0+ использует индивидуальные Bearer-токены).
     let official_secret = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
-    if !bundled_official_token.is_empty() {
-        let existing_token = secrets.get_named(&official_secret).ok().flatten();
-        if existing_token.as_deref().map(str::trim) != Some(bundled_official_token) {
-            let _ = secrets.set_named(&official_secret, bundled_official_token);
-        }
-    } else {
-        let _ = secrets.remove_named(&official_secret);
-    }
+    let _ = secrets.remove_named(&official_secret);
     let _ = secrets.remove_named("vessel-server:4ec6d9b3e921694f");
 
     // Фоновая проверка доступности серверов (RU / резервный PL/EU, если заданы при сборке)
@@ -584,76 +576,60 @@ pub fn get_image_cache() -> &'static std::sync::RwLock<std::collections::HashMap
     IMAGE_CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
 }
 
+fn host_matches_domain(host: &str, domain: &str) -> bool {
+    host == domain || host.ends_with(&format!(".{domain}"))
+}
+
 pub fn detect_image_provider_segment(url: &str) -> Option<&'static str> {
-    let lower = url.to_lowercase();
-    if lower.contains("scdn.co") || lower.contains("spotifycdn.com") {
+    let parsed = url::Url::parse(url.trim()).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    if host_matches_domain(&host, "scdn.co") || host_matches_domain(&host, "spotifycdn.com") {
         Some("spotify")
-    } else if lower.contains("dzcdn.net") || lower.contains("deezer.com") {
+    } else if host_matches_domain(&host, "dzcdn.net") || host_matches_domain(&host, "deezer.com") {
         Some("deezer")
-    } else if lower.contains("googleusercontent.com")
-        || lower.contains("ytimg.com")
-        || lower.contains("ggpht.com")
+    } else if host_matches_domain(&host, "googleusercontent.com")
+        || host_matches_domain(&host, "ytimg.com")
+        || host_matches_domain(&host, "ggpht.com")
     {
         Some("youtube_music")
-    } else if lower.contains("sndcdn.com") || lower.contains("soundcloud.com") {
+    } else if host_matches_domain(&host, "sndcdn.com") || host_matches_domain(&host, "soundcloud.com") {
         Some("soundcloud")
-    } else if lower.contains("yandex.net") || lower.contains("yandex.ru") {
+    } else if host_matches_domain(&host, "yandex.net") || host_matches_domain(&host, "yandex.ru") {
         Some("yandex_music")
     } else {
         None
     }
 }
 
-fn resolve_official_image_proxy_creds() -> (String, String) {
+fn resolve_official_image_proxy_url() -> String {
     let mut server_url = vessel_core::config::active_official_server_url().to_string();
-    let mut server_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().to_string();
-
-    if server_url.is_empty() || server_token.is_empty() {
+    if server_url.is_empty() {
         if let Ok(paths) = vessel_core::config::AppPaths::discover() {
-            if server_url.is_empty() {
-                if let Ok(cfg) = vessel_core::config::AppConfig::load(&paths) {
-                    if let Some(server) = cfg
-                        .vessel_servers
-                        .into_iter()
-                        .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
-                    {
-                        server_url =
-                            vessel_core::config::normalize_server_url(&server.url).to_string();
-                    }
-                }
-            }
-            if server_token.is_empty() {
-                if let Ok(Some(saved)) = vessel_core::secrets::SecretStore::new(paths.secrets_file)
-                    .get_named(&format!(
-                        "vessel-server:{}",
-                        vessel_core::config::OFFICIAL_SERVER_ID
-                    ))
+            if let Ok(cfg) = vessel_core::config::AppConfig::load(&paths) {
+                if let Some(server) = cfg
+                    .vessel_servers
+                    .into_iter()
+                    .find(|s| s.id == vessel_core::config::OFFICIAL_SERVER_ID)
                 {
-                    let trimmed = saved.trim();
-                    if !trimmed.is_empty() {
-                        server_token = trimmed.to_string();
-                    }
+                    server_url =
+                        vessel_core::config::normalize_server_url(&server.url).to_string();
                 }
             }
         }
     }
-
-    (server_url, server_token)
+    server_url
 }
 
 async fn fetch_image_via_official_proxy(target_url: &str) -> Option<(String, Vec<u8>)> {
-    let (server_url, fallback_token) = resolve_official_image_proxy_creds();
+    let server_url = resolve_official_image_proxy_url();
     if server_url.is_empty() {
         return None;
     }
-    let bearer = match vessel_core::provider::remote::ServerClient::official(&server_url, &fallback_token) {
-        Ok(client) => client
-            .resolve_active_bearer(None)
-            .await
-            .map(|(tok, _)| tok)
-            .unwrap_or(fallback_token),
-        Err(_) => fallback_token,
-    };
+    let client = vessel_core::provider::remote::ServerClient::official(&server_url, "").ok()?;
+    let (bearer, _) = client.resolve_active_bearer(None).await.ok()?;
     vessel_core::provider::download::fetch_image_via_official_proxy(
         target_url,
         &server_url,
@@ -663,28 +639,46 @@ async fn fetch_image_via_official_proxy(target_url: &str) -> Option<(String, Vec
 }
 
 async fn fetch_image_direct(target_url: &str) -> Option<(String, Vec<u8>)> {
-    let client = vessel_core::provider::download::shared_download_client();
-    let resp = client
-        .get(target_url)
-        .header(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
-        )
-        .timeout(std::time::Duration::from_secs(6))
-        .send()
+    let client = vessel_core::provider::download::shared_image_direct_client();
+    let mut current_url = vessel_core::config::validate_public_url(target_url, false, false)
         .await
         .ok()?;
-    if !resp.status().is_success() {
-        return None;
+    for _ in 0..=3 {
+        let resp = client
+            .get(current_url.clone())
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
+            )
+            .timeout(std::time::Duration::from_secs(6))
+            .send()
+            .await
+            .ok()?;
+        if resp.status().is_redirection() {
+            let loc = resp.headers().get("location")?.to_str().ok()?;
+            let next = current_url.join(loc).ok()?;
+            current_url = vessel_core::config::validate_public_url(next.as_str(), false, false)
+                .await
+                .ok()?;
+            continue;
+        }
+        if !resp.status().is_success() {
+            return None;
+        }
+        let content_type = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("image/jpeg")
+            .to_string();
+        let bytes = vessel_core::provider::download::read_response_bytes_capped(
+            resp,
+            vessel_core::provider::download::MAX_IMAGE_BYTES,
+        )
+        .await?;
+        return Some((content_type, bytes));
     }
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .to_string();
-    let bytes = resp.bytes().await.ok()?.to_vec();
-    Some((content_type, bytes))
+    None
 }
 
 fn is_image_server_routed(core: &GuiCore, url: &str) -> bool {
@@ -947,7 +941,6 @@ pub fn run() -> anyhow::Result<()> {
             let Some(target_url) = target_url else {
                 let res = tauri::http::Response::builder()
                     .status(400)
-                    .header("Access-Control-Allow-Origin", "*")
                     .body(Vec::new())
                     .unwrap();
                 responder.respond(res);
@@ -961,9 +954,7 @@ pub fn run() -> anyhow::Result<()> {
                         .status(200)
                         .header("Content-Type", mime)
                         .header("Content-Length", bytes.len().to_string())
-                        .header("Access-Control-Allow-Origin", "*")
-                        .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-                        .header("Access-Control-Allow-Headers", "*")
+                        .header("X-Content-Type-Options", "nosniff")
                         .header("Cache-Control", "public, max-age=2592000, immutable")
                         .body(bytes.clone())
                         .unwrap();
@@ -986,9 +977,7 @@ pub fn run() -> anyhow::Result<()> {
                         .status(200)
                         .header("Content-Type", safe_ct)
                         .header("Content-Length", bytes_vec.len().to_string())
-                        .header("Access-Control-Allow-Origin", "*")
-                        .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-                        .header("Access-Control-Allow-Headers", "*")
+                        .header("X-Content-Type-Options", "nosniff")
                         .header("Cache-Control", "public, max-age=2592000, immutable")
                         .body(bytes_vec)
                     {
@@ -999,9 +988,6 @@ pub fn run() -> anyhow::Result<()> {
 
                 let response = tauri::http::Response::builder()
                     .status(404)
-                    .header("Access-Control-Allow-Origin", "*")
-                    .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-                    .header("Access-Control-Allow-Headers", "*")
                     .body(Vec::new())
                     .unwrap();
                 responder.respond(response);
