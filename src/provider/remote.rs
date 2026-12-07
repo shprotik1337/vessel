@@ -15,23 +15,60 @@ use url::Url;
 use crate::{
     model::{PlaybackSource, ProviderKind, TrackRef},
     protocol::{
-        API_PREFIX, AuthResponse, CREDENTIALS_HEADER, CaptchaChallenge, CollectionsResponse,
-        DeletePlaylistRequest, GeniusArtistResponse, ImportPlaylistRequest,
-        ImportedPlaylistResponse, LikedRequest, LoginRequest, MigrateDataRequest, PageResponse,
-        ProfileResponse, RegisterRequest, RelatedRequest, ResolveSourceRequest,
-        ResolveSourceResponse, SavePlaylistRequest, ServerInfo, SessionResponse, ToggleLikeRequest,
-        ToggleLikeResponse, TracksResponse, UpdateProfileRequest, UserInfo, UserLibraryResponse,
-        UserPlaylistsResponse, collection_segment, kind_segment,
+        ACCESS_TOKEN_PREFIX, API_PREFIX, ActiveSessionsResponse, AuthResponse, CREDENTIALS_HEADER,
+        CaptchaChallenge, CollectionsResponse, DeletePlaylistRequest, DeviceChallengeResponse,
+        DeviceRegisterRequest, DeviceTokenRequest, DeviceTokenResponse,
+        ExchangeLegacySessionRequest, GeniusArtistResponse, ImportPlaylistRequest,
+        ImportedPlaylistResponse, LEGACY_SESSION_PREFIX, LikedRequest, LoginRequest,
+        MigrateDataRequest, PageResponse, ProfileResponse, RefreshTokenRequest, RegisterRequest,
+        RelatedRequest, ResolveSourceRequest, ResolveSourceResponse, SavePlaylistRequest,
+        ServerInfo, SessionResponse, ToggleLikeRequest, ToggleLikeResponse, TracksResponse,
+        UpdateProfileRequest, UserInfo, UserLibraryResponse, UserPlaylistsResponse,
+        collection_segment, device_register_signing_message, device_token_signing_message,
+        kind_segment, solve_device_pow,
     },
     provider::{
         ArtistProfile, CollectionItem, CollectionKind, ImportedPlaylist, MusicProvider, SearchPage,
     },
-    secrets::SecretStore,
+    secrets::{SECRET_USER_SESSION, SecretStore},
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const OFFICIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+const ACCESS_REFRESH_MARGIN_MS: i64 = 120_000;
+const DEVICE_REFRESH_MARGIN_MS: i64 = 300_000;
+
+fn official_auth_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+pub fn default_device_label() -> String {
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let os = match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        "linux" => "Linux",
+        other => other,
+    };
+    let raw = match host {
+        Some(h) => format!("{h} ({os})"),
+        None => format!("Vessel ({os})"),
+    };
+    raw.chars().take(60).collect()
+}
 
 fn shared_http_client(fast_connect: bool) -> Result<reqwest::Client> {
     static STANDARD: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
@@ -220,25 +257,36 @@ impl ServerClient {
             )
     }
 
-    fn attach_headers(
+    fn resolve_secrets(&self) -> Option<SecretStore> {
+        if let Some(ref s) = self.secrets {
+            return Some(s.clone());
+        }
+        if self.official {
+            if let Ok(paths) = crate::config::AppPaths::discover() {
+                return Some(SecretStore::new(paths.secrets_file));
+            }
+        }
+        None
+    }
+
+    fn attach_headers_with_auth(
         &self,
         mut request: reqwest::RequestBuilder,
+        bearer: &str,
         session_token: Option<&str>,
         include_credentials: bool,
+        secrets_opt: Option<&SecretStore>,
     ) -> reqwest::RequestBuilder {
-        request = request.header(
-            reqwest::header::AUTHORIZATION,
-            format!("Bearer {}", self.token),
-        );
-        let owned_session = if session_token.is_none() {
-            self.session_token()
-        } else {
-            None
-        };
-        if let Some(session) = session_token.or(owned_session.as_deref()) {
-            request = request.header(crate::protocol::USER_SESSION_HEADER, session);
+        if !bearer.trim().is_empty() {
+            request = request.header(
+                reqwest::header::AUTHORIZATION,
+                format!("Bearer {}", bearer.trim()),
+            );
         }
-        if let Some(secrets) = &self.secrets {
+        if let Some(session) = session_token.filter(|s| !s.trim().is_empty()) {
+            request = request.header(crate::protocol::USER_SESSION_HEADER, session.trim());
+        }
+        if let Some(secrets) = secrets_opt {
             let device_id = secrets.ensure_installation_id();
             request = request.header(crate::protocol::DEVICE_ID_HEADER, device_id);
             // Передаём x-vessel-credentials ТОЛЬКО на эндпоинты провайдеров/рекомендаций,
@@ -255,41 +303,18 @@ impl ServerClient {
         request
     }
 
-    async fn resolve_failover_base(&self, failed_base: &str) -> Option<String> {
-        #[cfg(test)]
-        if let Some(ref fallback) = self.test_fallback_base {
-            if !fallback.eq_ignore_ascii_case(failed_base) {
-                return Some(fallback.clone());
-            }
-        }
-        if !self.official {
-            return None;
-        }
-        crate::config::failover_official_server_url(failed_base)
-            .await
-            .filter(|candidate| !candidate.eq_ignore_ascii_case(failed_base))
-            .map(str::to_string)
-    }
-
-    /// Выполняет HTTP-запрос с динамическим базовым URL и прозрачным повтором
-    /// на резервном официальном сервере (PL/EU) при сетевом/транспортном сбое.
-    /// Возвращает фактический `base_url`, который обработал запрос.
-    async fn execute_with_failover<F>(
+    async fn raw_send_with_failover<F>(
         &self,
-        path: &str,
-        session_token: Option<&str>,
         build: F,
     ) -> Result<(String, reqwest::Response)>
     where
         F: Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
     {
-        let include_creds = Self::should_attach_provider_credentials(path);
         let primary_base = self.base_url().to_string();
         if !Self::is_secure_base_url(&primary_base) {
             bail!("небезопасное подключение ({primary_base}): для обмена данными требуется HTTPS");
         }
-        let req = self.attach_headers(build(&self.http, &primary_base), session_token, include_creds);
-        match req.send().await {
+        match build(&self.http, &primary_base).send().await {
             Ok(response) => {
                 if self.official && !response.status().is_server_error() {
                     crate::config::mark_official_server_healthy(&primary_base);
@@ -309,12 +334,7 @@ impl ServerClient {
                         fallback_base,
                         first_error
                     );
-                    let retry_req = self.attach_headers(
-                        build(&self.http, &fallback_base),
-                        session_token,
-                        include_creds,
-                    );
-                    return match retry_req.send().await {
+                    return match build(&self.http, &fallback_base).send().await {
                         Ok(response) => {
                             if self.official && !response.status().is_server_error() {
                                 crate::config::mark_official_server_healthy(&fallback_base);
@@ -329,6 +349,391 @@ impl ServerClient {
                 Err(anyhow!("Vessel Server недоступен: {first_error}"))
             }
         }
+    }
+
+    async fn refresh_user_tokens_locked(
+        &self,
+        secrets: &SecretStore,
+        force: bool,
+    ) -> Result<Option<String>> {
+        let _guard = official_auth_lock().lock().await;
+        if !force {
+            if let Some(cur) = secrets
+                .get_named(SECRET_USER_SESSION)
+                .ok()
+                .flatten()
+                .filter(|t| t.starts_with(ACCESS_TOKEN_PREFIX))
+            {
+                let exp = secrets.get_access_expires_at_ms().unwrap_or(0);
+                if exp == 0 || now_ms() + ACCESS_REFRESH_MARGIN_MS < exp {
+                    return Ok(Some(cur));
+                }
+            }
+        }
+        let Some(refresh_token) = secrets.get_refresh_token() else {
+            return Ok(None);
+        };
+        let body = RefreshTokenRequest { refresh_token };
+        let (_, resp) = self
+            .raw_send_with_failover(|http, base| {
+                http.post(Self::endpoint_for(base, "/auth/refresh"))
+                    .json(&body)
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        let status = resp.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            crate::dlog!("[auth] refresh token rejected ({status}), clearing local user session");
+            secrets.clear_user_auth_tokens();
+            return Ok(None);
+        }
+        if !status.is_success() {
+            bail!("auth/refresh returned {status}");
+        }
+        let auth_resp: AuthResponse = resp
+            .json()
+            .await
+            .context("некорректный ответ /auth/refresh")?;
+        secrets.save_auth_response(&auth_resp);
+        let active = auth_resp
+            .access_token
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(auth_resp.token);
+        Ok(Some(active))
+    }
+
+    async fn exchange_legacy_session_locked(
+        &self,
+        secrets: &SecretStore,
+        legacy_token: &str,
+    ) -> Result<Option<String>> {
+        let _guard = official_auth_lock().lock().await;
+        // Возможно, другой параллельный запрос уже обменял legacy-сессию
+        if let Some(cur) = secrets
+            .get_named(SECRET_USER_SESSION)
+            .ok()
+            .flatten()
+            .filter(|t| t.starts_with(ACCESS_TOKEN_PREFIX))
+        {
+            return Ok(Some(cur));
+        }
+        let body = ExchangeLegacySessionRequest {
+            installation_id: Some(secrets.ensure_installation_id()),
+            device_label: Some(default_device_label()),
+        };
+        let (_, resp) = self
+            .raw_send_with_failover(|http, base| {
+                http.post(Self::endpoint_for(base, "/auth/exchange-legacy"))
+                    .header(crate::protocol::USER_SESSION_HEADER, legacy_token.trim())
+                    .json(&body)
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        let status = resp.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            secrets.clear_user_auth_tokens();
+            return Ok(None);
+        }
+        if !status.is_success() {
+            bail!("auth/exchange-legacy returned {status}");
+        }
+        let auth_resp: AuthResponse = resp
+            .json()
+            .await
+            .context("некорректный ответ /auth/exchange-legacy")?;
+        secrets.save_auth_response(&auth_resp);
+        let active = auth_resp
+            .access_token
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(auth_resp.token);
+        Ok(Some(active))
+    }
+
+    async fn ensure_device_token_locked(
+        &self,
+        secrets: &SecretStore,
+        force: bool,
+    ) -> Result<String> {
+        let _guard = official_auth_lock().lock().await;
+        if !force {
+            if let Some((tok, exp)) = secrets.get_device_token() {
+                if now_ms() + DEVICE_REFRESH_MARGIN_MS < exp {
+                    return Ok(tok);
+                }
+            }
+        }
+
+        // 1. Быстрый путь: обновление токена уже зарегистрированного устройства (Ed25519 без PoW)
+        let ts = now_ms();
+        let nonce = uuid::Uuid::new_v4().simple().to_string();
+        let (device_id, _, _) = secrets.ensure_device_keypair();
+        let token_msg = device_token_signing_message(&device_id, ts, &nonce);
+        let (_, _, sig_hex) = secrets.sign_device_message(token_msg.as_bytes());
+        let token_req = DeviceTokenRequest {
+            device_id: device_id.clone(),
+            timestamp_ms: ts,
+            nonce,
+            signature_hex: sig_hex,
+        };
+        if let Ok((_, resp)) = self
+            .raw_send_with_failover(|http, base| {
+                http.post(Self::endpoint_for(base, "/device/token"))
+                    .json(&token_req)
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(parsed) = resp.json::<DeviceTokenResponse>().await {
+                    secrets.save_device_token(&parsed.token, parsed.expires_at_ms);
+                    return Ok(parsed.token);
+                }
+            }
+        }
+
+        // 2. Регистрация нового устройства: challenge -> PoW (SHA-256) -> Ed25519 sign -> register
+        let (_, ch_resp) = self
+            .raw_send_with_failover(|http, base| {
+                http.get(Self::endpoint_for(base, "/device/challenge"))
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        let challenge: DeviceChallengeResponse = Self::decode(ch_resp, "/device/challenge").await?;
+
+        let cid = challenge.challenge_id.clone();
+        let cnonce = challenge.nonce.clone();
+        let did = device_id.clone();
+        let diff = challenge.difficulty_bits;
+        let pow_nonce = tokio::task::spawn_blocking(move || {
+            solve_device_pow(&cid, &cnonce, &did, diff)
+        })
+        .await
+        .context("ошибка вычисления Proof-of-Work устройства")?;
+
+        let reg_msg = device_register_signing_message(&device_id, &challenge.challenge_id, pow_nonce);
+        let (_, pk_hex, reg_sig) = secrets.sign_device_message(reg_msg.as_bytes());
+        let reg_req = DeviceRegisterRequest {
+            device_id,
+            public_key_hex: pk_hex,
+            challenge_id: challenge.challenge_id,
+            pow_nonce,
+            signature_hex: reg_sig,
+        };
+        let (_, reg_resp) = self
+            .raw_send_with_failover(|http, base| {
+                http.post(Self::endpoint_for(base, "/device/register"))
+                    .json(&reg_req)
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        let parsed: DeviceTokenResponse = Self::decode(reg_resp, "/device/register").await?;
+        secrets.save_device_token(&parsed.token, parsed.expires_at_ms);
+        Ok(parsed.token)
+    }
+
+    /// Возвращает `(bearer_token, optional_user_session)` для официального или стороннего сервера.
+    /// Для официального сервера автоматически использует личный `vsl_acc_...` (с refresh-ротацией)
+    /// либо индивидуальный гостевой `vsl_dev_...` (Ed25519 + PoW), без статичного общего ключа.
+    pub async fn resolve_active_bearer(
+        &self,
+        explicit_session: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
+        self.resolve_bearer_for_request(explicit_session, false)
+            .await
+    }
+
+    async fn resolve_bearer_for_request(
+        &self,
+        explicit_session: Option<&str>,
+        force_refresh: bool,
+    ) -> Result<(String, Option<String>)> {
+        if !self.official {
+            let sess = explicit_session
+                .map(str::to_string)
+                .or_else(|| self.session_token());
+            return Ok((self.token.clone(), sess));
+        }
+
+        let secrets_opt = self.resolve_secrets();
+        if let Some(ref secrets) = secrets_opt {
+            let stored_session = secrets
+                .get_named(SECRET_USER_SESSION)
+                .ok()
+                .flatten()
+                .filter(|v| !v.trim().is_empty());
+            // Если в SecretStore уже лежит свежий v2 access_token (например, после авто-refresh
+            // или обмена legacy-сессии), всегда предпочитаем его устаревшему локальному токену вызывающего кода.
+            let explicit_clean = explicit_session
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let candidate_session = match (stored_session, explicit_clean) {
+                (Some(stored), _) if stored.starts_with(ACCESS_TOKEN_PREFIX) => Some(stored),
+                (stored, Some(explicit)) => Some(explicit).or(stored),
+                (stored, None) => stored,
+            };
+
+            // A. Активный v2 access_token
+            if let Some(ref sess) = candidate_session {
+                if sess.starts_with(ACCESS_TOKEN_PREFIX) {
+                    let exp = secrets.get_access_expires_at_ms().unwrap_or(0);
+                    let needs_refresh = force_refresh
+                        || (exp > 0 && now_ms() + ACCESS_REFRESH_MARGIN_MS >= exp);
+                    if !needs_refresh {
+                        return Ok((sess.clone(), Some(sess.clone())));
+                    }
+                    if secrets.get_refresh_token().is_some() {
+                        if let Ok(Some(fresh)) =
+                            self.refresh_user_tokens_locked(secrets, force_refresh).await
+                        {
+                            return Ok((fresh.clone(), Some(fresh)));
+                        }
+                    } else if !force_refresh {
+                        return Ok((sess.clone(), Some(sess.clone())));
+                    }
+                } else if sess.starts_with(LEGACY_SESSION_PREFIX) {
+                    // B. Авто-миграция legacy v1.7.4 сессии (vsl_usr_...) -> v2 (vsl_acc_ + vsl_ref_)
+                    match self.exchange_legacy_session_locked(secrets, sess).await {
+                        Ok(Some(fresh)) => return Ok((fresh.clone(), Some(fresh))),
+                        Ok(None) => {
+                            // Legacy сессия недействительна и уже очищена -> переходим к гостевому device_token
+                        }
+                        Err(e) => {
+                            crate::dlog!("[auth] exchange-legacy fallback: {e}");
+                            if let Ok(dev_tok) =
+                                self.ensure_device_token_locked(secrets, false).await
+                            {
+                                return Ok((dev_tok, Some(sess.clone())));
+                            }
+                            if !self.token.is_empty() {
+                                return Ok((self.token.clone(), Some(sess.clone())));
+                            }
+                        }
+                    }
+                }
+            } else if secrets.get_refresh_token().is_some() {
+                if let Ok(Some(fresh)) =
+                    self.refresh_user_tokens_locked(secrets, force_refresh).await
+                {
+                    return Ok((fresh.clone(), Some(fresh)));
+                }
+            }
+
+            // C. Гостевой режим -> индивидуальный device_token (vsl_dev_...)
+            if !force_refresh {
+                if let Some((tok, exp)) = secrets.get_device_token() {
+                    if now_ms() + DEVICE_REFRESH_MARGIN_MS < exp {
+                        return Ok((tok, None));
+                    }
+                }
+            }
+            match self.ensure_device_token_locked(secrets, force_refresh).await {
+                Ok(dev_tok) => return Ok((dev_tok, None)),
+                Err(err) => {
+                    crate::dlog!("[device-auth] bootstrap failed: {err}");
+                    if !self.token.is_empty() {
+                        return Ok((
+                            self.token.clone(),
+                            explicit_session.map(str::to_string),
+                        ));
+                    }
+                    return Err(err);
+                }
+            }
+        }
+
+        Ok((self.token.clone(), explicit_session.map(str::to_string)))
+    }
+
+    async fn resolve_failover_base(&self, failed_base: &str) -> Option<String> {
+        #[cfg(test)]
+        if let Some(ref fallback) = self.test_fallback_base {
+            if !fallback.eq_ignore_ascii_case(failed_base) {
+                return Some(fallback.clone());
+            }
+        }
+        if !self.official {
+            return None;
+        }
+        crate::config::failover_official_server_url(failed_base)
+            .await
+            .filter(|candidate| !candidate.eq_ignore_ascii_case(failed_base))
+            .map(str::to_string)
+    }
+
+    /// Выполняет HTTP-запрос с динамическим базовым URL, индивидуальным Bearer-токеном
+    /// (авто-refresh / device-bootstrap), однократным ретраем при 401 и failover на PL/EU.
+    async fn execute_with_failover_auth<F>(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+        build: F,
+    ) -> Result<(String, reqwest::Response, String, Option<String>)>
+    where
+        F: Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
+    {
+        let include_creds = Self::should_attach_provider_credentials(path);
+        let secrets_opt = self.resolve_secrets();
+        let (bearer, resolved_session) = self
+            .resolve_bearer_for_request(session_token, false)
+            .await?;
+
+        let (used_base, response) = self
+            .raw_send_with_failover(|http, base| {
+                self.attach_headers_with_auth(
+                    build(http, base),
+                    &bearer,
+                    resolved_session.as_deref(),
+                    include_creds,
+                    secrets_opt.as_ref(),
+                )
+            })
+            .await?;
+
+        let can_retry_401 = self.official
+            && response.status() == reqwest::StatusCode::UNAUTHORIZED
+            && !matches!(
+                path,
+                "/auth/login" | "/auth/register" | "/auth/change-password" | "/auth/logout"
+            );
+
+        if can_retry_401 {
+            if let Ok((fresh_bearer, fresh_session)) =
+                self.resolve_bearer_for_request(session_token, true).await
+            {
+                if fresh_bearer != bearer {
+                    let (retry_base, retry_resp) = self
+                        .raw_send_with_failover(|http, base| {
+                            self.attach_headers_with_auth(
+                                build(http, base),
+                                &fresh_bearer,
+                                fresh_session.as_deref(),
+                                include_creds,
+                                secrets_opt.as_ref(),
+                            )
+                        })
+                        .await?;
+                    return Ok((retry_base, retry_resp, fresh_bearer, fresh_session));
+                }
+            }
+        }
+
+        Ok((used_base, response, bearer, resolved_session))
+    }
+
+    async fn execute_with_failover<F>(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+        build: F,
+    ) -> Result<(String, reqwest::Response)>
+    where
+        F: Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
+    {
+        let (base, resp, _, _) = self
+            .execute_with_failover_auth(path, session_token, build)
+            .await?;
+        Ok((base, resp))
     }
 
     async fn get_json<T: DeserializeOwned>(
@@ -605,8 +1010,8 @@ impl ServerClient {
             prefer_relay,
             preferred_source,
         };
-        let (resolved_base, raw_response) = self
-            .execute_with_failover(&path, None, |http, base| {
+        let (resolved_base, raw_response, active_bearer, active_session) = self
+            .execute_with_failover_auth(&path, None, |http, base| {
                 http.post(Self::endpoint_for(base, &path))
                     .json(&body)
                     .timeout(REQUEST_TIMEOUT)
@@ -627,9 +1032,9 @@ impl ServerClient {
             source.headers.clear();
             source.headers.insert(
                 "Authorization".to_string(),
-                format!("Bearer {}", self.token),
+                format!("Bearer {active_bearer}"),
             );
-            if let Some(session) = self.session_token() {
+            if let Some(session) = active_session {
                 source
                     .headers
                     .insert(crate::protocol::USER_SESSION_HEADER.to_string(), session);
@@ -679,6 +1084,24 @@ impl ServerClient {
     pub async fn auth_session(&self, token: &str) -> Result<SessionResponse> {
         self.ensure_secure_transport()?;
         self.get_user_json("/auth/session", Some(token), &[]).await
+    }
+
+    pub async fn auth_sessions(&self, token: &str) -> Result<ActiveSessionsResponse> {
+        self.ensure_secure_transport()?;
+        self.get_user_json("/auth/sessions", Some(token), &[]).await
+    }
+
+    pub async fn auth_revoke_session(&self, token: &str, session_id: &str) -> Result<bool> {
+        self.ensure_secure_transport()?;
+        let path = format!("/auth/sessions/{}", urlencoding(session_id));
+        let (_, response) = self
+            .execute_with_failover(&path, Some(token), |http, base| {
+                http.delete(Self::endpoint_for(base, &path))
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        let val: serde_json::Value = Self::decode(response, &path).await?;
+        Ok(val.get("ok").and_then(|v| v.as_bool()).unwrap_or(false))
     }
 
     pub async fn auth_logout(&self, token: &str) -> Result<()> {

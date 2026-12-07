@@ -1,6 +1,7 @@
-import { openUrl } from "../api/commands";
+import pkg from "../../package.json";
+import { openUrl, verifyReleaseSignature } from "../api/commands";
 
-export const APP_CURRENT_VERSION = "1.7.2";
+export const APP_CURRENT_VERSION = pkg.version;
 export const GITHUB_REPO = "shprotik1337/vessel";
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 
@@ -33,6 +34,8 @@ export interface UpdateInfo {
   downloadUrl?: string;
   installerName?: string;
   installerSize?: number;
+  signatureVerified?: boolean;
+  installerSha256?: string;
 }
 
 /**
@@ -125,6 +128,41 @@ export async function checkForUpdates(currentVersion = APP_CURRENT_VERSION): Pro
     const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
     const installer = pickWindowsInstaller(data.assets);
 
+    let signatureVerified = false;
+    let installerSha256: string | undefined;
+
+    const sumsAsset = data.assets.find((a) => a.name === "SHA256SUMS.txt");
+    const sigAsset = data.assets.find((a) => a.name === "SHA256SUMS.txt.sig");
+    if (sumsAsset && sigAsset) {
+      try {
+        const [sumsRes, sigRes] = await Promise.all([
+          fetch(sumsAsset.browser_download_url),
+          fetch(sigAsset.browser_download_url),
+        ]);
+        if (sumsRes.ok && sigRes.ok) {
+          const manifestText = await sumsRes.text();
+          const sigHex = (await sigRes.text()).trim();
+          const valid = await verifyReleaseSignature(manifestText, sigHex);
+          if (!valid) {
+            console.error("[Updater] Release Ed25519 signature verification FAILED — blocking update!");
+            return null;
+          }
+          signatureVerified = true;
+          if (installer) {
+            for (const line of manifestText.split(/\r?\n/)) {
+              const m = line.trim().match(/^([0-9a-fA-F]{64})\s+\*?(.+)$/);
+              if (m && m[2].trim() === installer.name) {
+                installerSha256 = m[1].toLowerCase();
+                break;
+              }
+            }
+          }
+        }
+      } catch (verifyErr) {
+        console.warn("[Updater] Could not fetch/verify release signature:", verifyErr);
+      }
+    }
+
     return {
       hasUpdate,
       currentVersion,
@@ -136,6 +174,8 @@ export async function checkForUpdates(currentVersion = APP_CURRENT_VERSION): Pro
       downloadUrl: installer?.browser_download_url || data.html_url,
       installerName: installer?.name,
       installerSize: installer?.size,
+      signatureVerified,
+      installerSha256,
     };
   } catch (err) {
     console.warn("[Updater] Failed to check for updates:", err);

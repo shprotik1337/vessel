@@ -249,25 +249,16 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
         if let Some(server) = server {
             if !routed_providers.is_empty() {
                 let is_official = server.id == vessel_core::config::OFFICIAL_SERVER_ID;
-                let bundled_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
-                let token = if is_official && !bundled_token.is_empty() {
-                    bundled_token.to_string()
-                } else {
-                    let secret_name = format!("vessel-server:{}", server.id);
-                    core.runtime
-                        .get_named_secret(&secret_name)
-                        .ok()
-                        .flatten()
-                        .unwrap_or_default()
-                };
                 let resolved_url = if is_official {
                     vessel_core::config::resolve_official_server_url(&server.url)
                 } else {
                     server.url.trim_end_matches('/').to_string()
                 };
+                // Токен авторизации не передаём во фронтенд (WebView): проксирование обложек
+                // выполняет Rust-ядро через `vessel-img://` с актуальным Bearer-токеном.
                 Some(ImageProxyConfig {
                     server_url: resolved_url,
-                    token,
+                    token: String::new(),
                     routed_providers,
                 })
             } else {
@@ -529,17 +520,18 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         app.status_message = notice;
     }
 
-    // Всегда синхронизируем сохранённый токен официального сервера с актуальным токеном сборки,
-    // чтобы после ротации токена на сервере старый кэшированный ключ в keyring/secrets.json не ломал запросы.
+    // Чистим устаревший статичный токен официального сервера, если сборка переведена на индивидуальные токены (v1.8.0+).
     let bundled_official_token = vessel_core::config::OFFICIAL_SERVER_TOKEN.trim();
+    let official_secret = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
     if !bundled_official_token.is_empty() {
-        let official_secret = format!("vessel-server:{}", vessel_core::config::OFFICIAL_SERVER_ID);
         let existing_token = secrets.get_named(&official_secret).ok().flatten();
         if existing_token.as_deref().map(str::trim) != Some(bundled_official_token) {
             let _ = secrets.set_named(&official_secret, bundled_official_token);
         }
-        let _ = secrets.remove_named("vessel-server:4ec6d9b3e921694f");
+    } else {
+        let _ = secrets.remove_named(&official_secret);
     }
+    let _ = secrets.remove_named("vessel-server:4ec6d9b3e921694f");
 
     // Фоновая проверка доступности серверов (RU / резервный PL/EU, если заданы при сборке)
     if vessel_core::config::has_official_servers() {
@@ -650,14 +642,22 @@ fn resolve_official_image_proxy_creds() -> (String, String) {
 }
 
 async fn fetch_image_via_official_proxy(target_url: &str) -> Option<(String, Vec<u8>)> {
-    let (server_url, server_token) = resolve_official_image_proxy_creds();
+    let (server_url, fallback_token) = resolve_official_image_proxy_creds();
     if server_url.is_empty() {
         return None;
     }
+    let bearer = match vessel_core::provider::remote::ServerClient::official(&server_url, &fallback_token) {
+        Ok(client) => client
+            .resolve_active_bearer(None)
+            .await
+            .map(|(tok, _)| tok)
+            .unwrap_or(fallback_token),
+        Err(_) => fallback_token,
+    };
     vessel_core::provider::download::fetch_image_via_official_proxy(
         target_url,
         &server_url,
-        &server_token,
+        &bearer,
     )
     .await
 }
@@ -839,9 +839,7 @@ pub fn run() -> anyhow::Result<()> {
             if request.method() == "OPTIONS" {
                 let response = tauri::http::Response::builder()
                     .status(204)
-                    .header("Access-Control-Allow-Origin", "*")
                     .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-                    .header("Access-Control-Allow-Headers", "*")
                     .header("Access-Control-Max-Age", "86400")
                     .body(Vec::new())
                     .unwrap();
@@ -852,7 +850,7 @@ pub fn run() -> anyhow::Result<()> {
             let uri = request.uri();
             let query = uri.query().unwrap_or_default().to_string();
 
-            // Поддержка прямого чтения локальных файлов (обои, локальные ассеты)
+            // Поддержка прямого чтения локальных файлов (только обои/ассеты внутри каталога данных Vessel)
             let file_param = url::form_urlencoded::parse(query.as_bytes())
                 .find(|(k, _)| k == "file")
                 .map(|(_, v)| v.into_owned());
@@ -865,8 +863,26 @@ pub fn run() -> anyhow::Result<()> {
                 target_url.as_ref().and_then(|u| u.strip_prefix("file://")).map(|s| s.to_string())
             }) {
                 tauri::async_runtime::spawn(async move {
-                    // Разрешаем чтение только растровых изображений (защита от чтения секретов/конфигов).
-                    let ext_mime = std::path::Path::new(&local_path)
+                    // Разрешаем чтение только растровых изображений строго внутри data_dir Vessel
+                    // (исключает чтение произвольных изображений с диска / path traversal).
+                    let allowed_root = vessel_core::config::AppPaths::discover()
+                        .ok()
+                        .and_then(|p| std::fs::canonicalize(&p.data_dir).ok());
+                    let canon_path = std::fs::canonicalize(&local_path).ok();
+                    let is_confined = match (&allowed_root, &canon_path) {
+                        (Some(root), Some(target)) => target.starts_with(root) && target.is_file(),
+                        _ => false,
+                    };
+                    if !is_confined {
+                        let res = tauri::http::Response::builder()
+                            .status(403)
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(res);
+                        return;
+                    }
+                    let safe_path = canon_path.unwrap();
+                    let ext_mime = safe_path
                         .extension()
                         .and_then(|e| e.to_str())
                         .map(|e| e.to_ascii_lowercase());
@@ -887,13 +903,12 @@ pub fn run() -> anyhow::Result<()> {
                         responder.respond(res);
                         return;
                     };
-                    match tokio::fs::read(&local_path).await {
+                    match tokio::fs::read(&safe_path).await {
                         Ok(bytes) => {
                             let response = tauri::http::Response::builder()
                                 .status(200)
                                 .header("Content-Type", mime)
                                 .header("Content-Length", bytes.len().to_string())
-                                .header("Access-Control-Allow-Origin", "*")
                                 .header("X-Content-Type-Options", "nosniff")
                                 .header("Cache-Control", "public, max-age=86400")
                                 .body(bytes)
@@ -901,10 +916,9 @@ pub fn run() -> anyhow::Result<()> {
                             responder.respond(response);
                         }
                         Err(err) => {
-                            vessel_core::dlog!("[vessel-img] cannot read local file {}: {err}", local_path);
+                            vessel_core::dlog!("[vessel-img] cannot read local file {}: {err}", safe_path.display());
                             let res = tauri::http::Response::builder()
                                 .status(404)
-                                .header("Access-Control-Allow-Origin", "*")
                                 .body(Vec::new())
                                 .unwrap();
                             responder.respond(res);
@@ -1161,6 +1175,10 @@ pub fn run() -> anyhow::Result<()> {
             commands::auth_register,
             commands::auth_login,
             commands::auth_logout,
+            commands::auth_logout_all,
+            commands::auth_list_sessions,
+            commands::auth_revoke_session,
+            commands::verify_release_signature,
             commands::auth_continue_guest,
             commands::auth_migrate_data,
             commands::auth_download_cloud_data,
@@ -1410,9 +1428,7 @@ pub fn run() -> anyhow::Result<()> {
                                         };
                                         let secrets =
                                             SecretStore::new(secrets_file);
-                                        let _ = secrets.remove_named("vessel-user-session");
-                                        let _ = secrets.remove_named("vessel-user-username");
-                                        let _ = secrets.remove_named("vessel-user-id");
+                                        secrets.clear_user_auth_tokens();
                                         if let Some(uid) = uid {
                                             vessel_core::vault_sync::clear_account_local_secrets(&uid, &secrets);
                                         }

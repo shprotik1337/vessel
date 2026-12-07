@@ -172,6 +172,10 @@ pub async fn auth_register(
     if req.installation_id.as_deref().map_or(true, |s| s.trim().is_empty()) {
         req.installation_id = Some(secrets_init.ensure_installation_id());
     }
+    if req.device_label.as_deref().map_or(true, |s| s.trim().is_empty()) {
+        req.device_label = Some(vessel_core::provider::remote::default_device_label());
+    }
+    req.token_mode = Some(vessel_core::protocol::TOKEN_MODE_V2.to_string());
     let client = official_client_with_secrets(secrets_init).await?;
     let resp = client
         .auth_register(&req)
@@ -209,9 +213,7 @@ pub async fn auth_register(
     };
 
     let secrets = SecretStore::new(secrets_file);
-    let _ = secrets.set_named("vessel-user-session", &resp.token);
-    let _ = secrets.set_named("vessel-user-username", &resp.user.username);
-    let _ = secrets.set_named("vessel-user-id", &resp.user.id);
+    secrets.save_auth_response(&resp);
 
     // Новый онлайн-пользователь сразу получает доступ к проверенным гостевым провайдерам сервера
     let guest_provs = client
@@ -240,6 +242,10 @@ pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<Au
     if req.installation_id.as_deref().map_or(true, |s| s.trim().is_empty()) {
         req.installation_id = Some(secrets_init.ensure_installation_id());
     }
+    if req.device_label.as_deref().map_or(true, |s| s.trim().is_empty()) {
+        req.device_label = Some(vessel_core::provider::remote::default_device_label());
+    }
+    req.token_mode = Some(vessel_core::protocol::TOKEN_MODE_V2.to_string());
     let client = official_client_with_secrets(secrets_init).await?;
     let resp = client.auth_login(&req).await.map_err(|e| e.to_string())?;
 
@@ -326,9 +332,7 @@ pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<Au
     };
 
     let secrets = SecretStore::new(secrets_file);
-    let _ = secrets.set_named("vessel-user-session", &resp.token);
-    let _ = secrets.set_named("vessel-user-username", &resp.user.username);
-    let _ = secrets.set_named("vessel-user-id", &resp.user.id);
+    secrets.save_auth_response(&resp);
 
     // Синхронизация учетных данных музыкальных провайдеров из серверного Vault (Этап 6.5.1.D)
     let gen = vessel_core::vault_sync::next_account_generation();
@@ -380,9 +384,7 @@ pub async fn auth_logout(
         }
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets.get_named("vessel-user-session").ok().flatten();
-        let _ = secrets.remove_named("vessel-user-session");
-        let _ = secrets.remove_named("vessel-user-username");
-        let _ = secrets.remove_named("vessel-user-id");
+        secrets.clear_user_auth_tokens();
         (token, user_id)
     };
 
@@ -425,6 +427,67 @@ pub async fn auth_logout(
 }
 
 #[tauri::command]
+pub async fn auth_list_sessions(
+    core: CoreState<'_>,
+) -> Result<Vec<vessel_core::protocol::ActiveSessionInfo>, String> {
+    let token = {
+        let core = lock(&core);
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        secrets
+            .get_named("vessel-user-session")
+            .ok()
+            .flatten()
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+    };
+    let client = official_client_async().await?;
+    let resp = client
+        .auth_sessions(&token)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(resp.sessions)
+}
+
+#[tauri::command]
+pub async fn auth_revoke_session(
+    core: CoreState<'_>,
+    session_id: String,
+) -> Result<bool, String> {
+    let token = {
+        let core = lock(&core);
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        secrets
+            .get_named("vessel-user-session")
+            .ok()
+            .flatten()
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+    };
+    let client = official_client_async().await?;
+    client
+        .auth_revoke_session(&token, &session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn auth_logout_all(
+    app: tauri::AppHandle,
+    core: CoreState<'_>,
+    community: tauri::State<'_, std::sync::Arc<crate::community::CommunityManager>>,
+) -> Result<(), String> {
+    let token_opt = {
+        let core = lock(&core);
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        secrets.get_named("vessel-user-session").ok().flatten()
+    };
+    if let Some(token) = token_opt {
+        if let Ok(client) = official_client_async().await {
+            let _ = client.auth_logout_all(&token).await;
+        }
+    }
+    auth_logout(app, core, community).await
+}
+
+#[tauri::command]
 pub async fn auth_continue_guest(core: CoreState<'_>) -> Result<(), String> {
     let _ = vessel_core::vault_sync::next_account_generation();
     {
@@ -433,7 +496,7 @@ pub async fn auth_continue_guest(core: CoreState<'_>) -> Result<(), String> {
         core.app.library = core.storage.library_tracks().unwrap_or_default();
         core.app.playlists = core.storage.list_playlists().unwrap_or_default();
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        let _ = secrets.remove_named("vessel-user-session");
+        secrets.clear_user_auth_tokens();
     }
 
     if let Ok(client) = official_client() {

@@ -144,6 +144,31 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
           <p className="update-modal-subtitle">
             Доступна новая версия Vessel с улучшениями и исправлениями.
           </p>
+          {updateInfo.signatureVerified && (
+            <div
+              style={{
+                marginTop: 8,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "4px 10px",
+                borderRadius: 999,
+                background: "var(--elev)",
+                border: "1px solid var(--border)",
+                color: "var(--text2)",
+                fontSize: 12,
+              }}
+              title={updateInfo.installerSha256 ? `SHA-256: ${updateInfo.installerSha256}` : undefined}
+            >
+              <span style={{ color: "var(--accent)", fontWeight: 700 }}>✓</span>
+              <span>
+                Подпись релиза подтверждена (Ed25519)
+                {updateInfo.installerSha256
+                  ? ` · ${updateInfo.installerSha256.slice(0, 12)}…`
+                  : ""}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Блок «ЧТО НОВОГО» */}

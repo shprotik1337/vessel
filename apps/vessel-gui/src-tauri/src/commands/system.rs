@@ -259,14 +259,13 @@ fn server_view(
         id: server.id.clone(),
         name: server.name.clone(),
         url: display_url,
-        has_token: core
-            .runtime
-            .get_named_secret(&vessel_secret_name(&server.id))
-            .ok()
-            .flatten()
-            .is_some_and(|token| !token.is_empty())
-            || (server.id == vessel_core::config::OFFICIAL_SERVER_ID
-                && !vessel_core::config::OFFICIAL_SERVER_TOKEN.trim().is_empty()),
+        has_token: server.id == vessel_core::config::OFFICIAL_SERVER_ID
+            || core
+                .runtime
+                .get_named_secret(&vessel_secret_name(&server.id))
+                .ok()
+                .flatten()
+                .is_some_and(|token| !token.is_empty()),
         providers: routed,
     }
 }
@@ -299,6 +298,16 @@ fn server_client(
         vessel_core::provider::remote::ServerClient::new(&config_server.url, &token)
             .map_err(|e| format!("{e:#}"))
     }
+}
+
+/// Проверка Ed25519-подписи манифеста релиза (`SHA256SUMS.txt` + `SHA256SUMS.txt.sig`)
+/// встроенным публичным ключом Vessel.
+#[tauri::command]
+pub fn verify_release_signature(manifest_text: String, signature_hex: String) -> bool {
+    vessel_core::config::verify_release_manifest_signature(
+        manifest_text.as_bytes(),
+        &signature_hex,
+    )
 }
 
 /// Подключённые экземпляры Vessel Server + кто на них маршрутизирован.

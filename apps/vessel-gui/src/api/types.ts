@@ -161,6 +161,17 @@ export interface AuthResult {
   has_local_data: boolean;
 }
 
+export interface ActiveSessionInfo {
+  id: string;
+  device_id?: string | null;
+  device_label?: string | null;
+  created_at_ms: number;
+  last_active_at_ms: number;
+  expires_at_ms: number;
+  current: boolean;
+  legacy?: boolean;
+}
+
 export interface RegisterRequest {
   username: string;
   password: string;

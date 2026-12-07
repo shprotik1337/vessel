@@ -78,11 +78,21 @@ async fn connect_vessel_ws(
     String,
 > {
     let primary_base = client.base_url().to_string();
+    let (resolved_bearer, resolved_session) = client
+        .resolve_active_bearer(Some(session_token))
+        .await
+        .unwrap_or_else(|_| {
+            (
+                client.auth_token().to_string(),
+                Some(session_token.to_string()),
+            )
+        });
+    let active_session = resolved_session.as_deref().unwrap_or(session_token);
     match dial_vessel_ws(
         &primary_base,
         ws_path,
-        client.auth_token(),
-        session_token,
+        &resolved_bearer,
+        active_session,
         secrets,
     )
     .await
@@ -108,8 +118,8 @@ async fn connect_vessel_ws(
                         let res = dial_vessel_ws(
                             fallback_base,
                             ws_path,
-                            client.auth_token(),
-                            session_token,
+                            &resolved_bearer,
+                            active_session,
                             secrets,
                         )
                         .await;

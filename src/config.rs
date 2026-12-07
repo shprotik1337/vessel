@@ -87,6 +87,44 @@ pub const OFFICIAL_SERVER_TOKEN: &str = match option_env!("VESSEL_OFFICIAL_SERVE
     None => "",
 };
 
+/// Публичный Ed25519-ключ подписи официальных релизов (`SHA256SUMS.txt.sig`).
+/// Приватный ключ хранится только в GitHub Actions Secrets (`VESSEL_RELEASE_SIGNING_KEY`).
+pub const RELEASE_SIGNING_PUBLIC_KEY_HEX: &str =
+    match option_env!("VESSEL_RELEASE_SIGNING_PUBLIC_KEY") {
+        Some(pk) => pk,
+        None => "2be325520c38f904770c87ca0cb5fefbb33fa789bf9fd4449e3920bb3c4990c3",
+    };
+
+/// Проверяет Ed25519-подпись манифеста релиза (`SHA256SUMS.txt` + `SHA256SUMS.txt.sig`).
+pub fn verify_release_manifest_signature(manifest: &[u8], signature_hex: &str) -> bool {
+    verify_ed25519_with_hex_key(RELEASE_SIGNING_PUBLIC_KEY_HEX, manifest, signature_hex)
+}
+
+pub fn verify_ed25519_with_hex_key(
+    public_key_hex: &str,
+    message: &[u8],
+    signature_hex: &str,
+) -> bool {
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    let Ok(pk_vec) = hex::decode(public_key_hex.trim()) else {
+        return false;
+    };
+    let Ok(pk_arr): Result<[u8; 32], _> = pk_vec.try_into() else {
+        return false;
+    };
+    let Ok(sig_vec) = hex::decode(signature_hex.trim()) else {
+        return false;
+    };
+    let Ok(sig_arr): Result<[u8; 64], _> = sig_vec.try_into() else {
+        return false;
+    };
+    let Ok(vk) = VerifyingKey::from_bytes(&pk_arr) else {
+        return false;
+    };
+    let sig = Signature::from_bytes(&sig_arr);
+    vk.verify(message, &sig).is_ok()
+}
+
 const OFFICIAL_HEALTH_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
 const OFFICIAL_ALL_FAILED_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(5);
 const OFFICIAL_FAILED_SERVER_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60);

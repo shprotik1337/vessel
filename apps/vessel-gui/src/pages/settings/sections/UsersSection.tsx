@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../../store";
 import { IconUser, IconBackground } from "../../../components/Icons";
 import * as api from "../../../api/commands";
+import type { ActiveSessionInfo } from "../../../api/types";
 
 interface UsersSectionProps {
   onClose?: () => void;
@@ -23,6 +24,78 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
   const [profileStatus, setProfileStatus] = useState("");
   const [profileBio, setProfileBio] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
+
+  const [sessions, setSessions] = useState<ActiveSessionInfo[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  const loadSessions = useCallback(async () => {
+    setSessionsLoading(true);
+    try {
+      const list = await api.authListSessions();
+      setSessions(list);
+    } catch (e) {
+      console.warn("Failed to load active sessions:", e);
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (state?.account_state?.kind !== "authenticated") {
+      setSessions([]);
+      return;
+    }
+    void loadSessions();
+  }, [state?.account_state?.kind, loadSessions]);
+
+  const formatSessionDate = (ms: number) => {
+    try {
+      return new Date(ms).toLocaleString(lang === "ru" ? "ru-RU" : "en-US", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return "";
+    }
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    if (revokingId) return;
+    setRevokingId(sessionId);
+    try {
+      await api.authRevokeSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      showToast(lang === "ru" ? "Сессия завершена" : "Session revoked");
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    if (loggingOutAll) return;
+    setLoggingOutAll(true);
+    try {
+      await api.authLogoutAll();
+      await logoutAccount();
+      onClose?.();
+      showToast(
+        lang === "ru"
+          ? "Вы вышли со всех устройств"
+          : "Logged out from all devices",
+      );
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setLoggingOutAll(false);
+    }
+  };
 
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -439,6 +512,134 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
                   : profileLoading
                   ? (lang === "ru" ? "Загрузка..." : "Loading...")
                   : (lang === "ru" ? "Сохранить изменения" : "Save Changes")}
+              </button>
+            </div>
+          </div>
+
+          {/* Active Sessions & Security */}
+          <div className="sett-section-label">
+            {lang === "ru" ? "Безопасность и активные сессии" : "Security & Active Sessions"}
+          </div>
+          <div className="sett-group-card">
+            <div className="sett-row" style={{ justifyContent: "space-between", gap: 12 }}>
+              <div className="sett-row-info">
+                <div className="sett-row-title">
+                  {lang === "ru" ? "Активные устройства" : "Active Devices"}
+                </div>
+                <div className="sett-row-desc">
+                  {lang === "ru"
+                    ? "Каждое устройство использует собственный обновляемый токен. Вы можете завершить любую чужую сессию."
+                    : "Each device uses its own rotating token. You can revoke any other session immediately."}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sett-btn-secondary"
+                disabled={sessionsLoading}
+                onClick={() => void loadSessions()}
+              >
+                {sessionsLoading
+                  ? (lang === "ru" ? "Обновление..." : "Refreshing...")
+                  : (lang === "ru" ? "Обновить" : "Refresh")}
+              </button>
+            </div>
+
+            {sessions.length === 0 && !sessionsLoading && (
+              <div className="sett-row">
+                <div className="sett-row-desc">
+                  {lang === "ru" ? "Нет данных об активных сессиях." : "No active sessions found."}
+                </div>
+              </div>
+            )}
+
+            {sessions.map((s) => (
+              <div
+                key={s.id}
+                className="sett-row"
+                style={{ justifyContent: "space-between", gap: 12 }}
+              >
+                <div className="sett-row-info">
+                  <div
+                    className="sett-row-title"
+                    style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}
+                  >
+                    <span>
+                      {s.device_label || (lang === "ru" ? "Устройство Vessel" : "Vessel Device")}
+                    </span>
+                    {s.current && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          background: "var(--accent)",
+                          color: "var(--accent-contrast-text)",
+                        }}
+                      >
+                        {lang === "ru" ? "Это устройство" : "This device"}
+                      </span>
+                    )}
+                    {s.legacy && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                          background: "var(--elev)",
+                          border: "1px solid var(--border)",
+                          color: "var(--text2)",
+                        }}
+                      >
+                        legacy
+                      </span>
+                    )}
+                  </div>
+                  <div className="sett-row-desc">
+                    {lang === "ru" ? "Активность: " : "Last active: "}
+                    {formatSessionDate(s.last_active_at_ms)}
+                    {" · "}
+                    {lang === "ru" ? "Вход: " : "Signed in: "}
+                    {formatSessionDate(s.created_at_ms)}
+                  </div>
+                </div>
+                {!s.current && (
+                  <button
+                    type="button"
+                    className="sett-btn-danger"
+                    disabled={revokingId === s.id}
+                    onClick={() => void handleRevokeSession(s.id)}
+                  >
+                    {revokingId === s.id
+                      ? "..."
+                      : lang === "ru"
+                      ? "Завершить"
+                      : "Revoke"}
+                  </button>
+                )}
+              </div>
+            ))}
+
+            <div className="sett-row" style={{ justifyContent: "space-between", gap: 12 }}>
+              <div className="sett-row-info">
+                <div className="sett-row-title">
+                  {lang === "ru" ? "Выйти со всех устройств" : "Sign out everywhere"}
+                </div>
+                <div className="sett-row-desc">
+                  {lang === "ru"
+                    ? "Мгновенно отзовёт все активные токены аккаунта на всех ПК."
+                    : "Immediately revokes every active session token across all devices."}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sett-btn-danger"
+                disabled={loggingOutAll}
+                onClick={() => void handleLogoutAll()}
+              >
+                {loggingOutAll
+                  ? (lang === "ru" ? "Выход..." : "Signing out...")
+                  : (lang === "ru" ? "Выйти везде" : "Sign out all")}
               </button>
             </div>
           </div>

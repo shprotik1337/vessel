@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AccountState,
+  ActiveSessionInfo,
   AuthResult,
   CaptchaChallenge,
   CloudSyncResult,
@@ -192,6 +193,25 @@ export async function authLogin(req: LoginRequest): Promise<AuthResult> {
 
 export async function authLogout(): Promise<void> {
   return invoke("auth_logout");
+}
+
+export async function authLogoutAll(): Promise<void> {
+  return invoke("auth_logout_all");
+}
+
+export async function authListSessions(): Promise<ActiveSessionInfo[]> {
+  return invoke<ActiveSessionInfo[]>("auth_list_sessions");
+}
+
+export async function authRevokeSession(sessionId: string): Promise<boolean> {
+  return invoke<boolean>("auth_revoke_session", { sessionId });
+}
+
+export async function verifyReleaseSignature(
+  manifestText: string,
+  signatureHex: string,
+): Promise<boolean> {
+  return invoke<boolean>("verify_release_signature", { manifestText, signatureHex });
 }
 
 export async function authContinueGuest(): Promise<void> {

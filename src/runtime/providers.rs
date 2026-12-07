@@ -262,7 +262,7 @@ fn apply_provider_routing(
                 .flatten()
                 .unwrap_or_default()
         };
-        if token.trim().is_empty() {
+        if !is_official && token.trim().is_empty() {
             notices.push(format!(
                 "Vessel Server «{server_id}»: токен доступа не найден — добавь сервер заново или впиши токен (Настройки → Сервер)"
             ));
@@ -370,7 +370,7 @@ fn apply_provider_routing(
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_default()
         };
-        if server_url.is_empty() || token.trim().is_empty() {
+        if server_url.is_empty() {
             continue;
         }
         if let Ok(client) =

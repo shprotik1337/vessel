@@ -55,14 +55,14 @@ jobs:
         env:
           VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
-          VESSEL_OFFICIAL_SERVER_TOKEN: ${{ secrets.VESSEL_OFFICIAL_SERVER_TOKEN }}
+          VESSEL_RELEASE_SIGNING_KEY: ${{ secrets.VESSEL_RELEASE_SIGNING_KEY }}
         run: |
           $hasPrimary = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_URL)
           $hasPl = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_URL_PL)
-          $hasToken = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_TOKEN)
+          $hasSignKey = -not [string]::IsNullOrWhiteSpace($env:VESSEL_RELEASE_SIGNING_KEY)
           Write-Host "VESSEL_OFFICIAL_SERVER_URL set: $hasPrimary"
           Write-Host "VESSEL_OFFICIAL_SERVER_URL_PL set: $hasPl"
-          Write-Host "VESSEL_OFFICIAL_SERVER_TOKEN set: $hasToken"
+          Write-Host "VESSEL_RELEASE_SIGNING_KEY set: $hasSignKey"
           if (-not $hasPrimary -and -not $hasPl) {
             throw "Не заданы секреты VESSEL_OFFICIAL_SERVER_URL / VESSEL_OFFICIAL_SERVER_URL_PL"
           }
@@ -71,10 +71,10 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "apps/vessel-server/Cargo.toml") {
-            cargo test --lib --locked -j 2
+            cargo test --lib --locked -j 2 -- --test-threads=1
             cargo test -p vessel-server --locked -j 2
           } else {
-            cargo test -p vessel-core --lib -j 2
+            cargo test -p vessel-core --lib -j 2 -- --test-threads=1
           }
 
       - name: Зависимости GUI
@@ -86,11 +86,12 @@ jobs:
         env:
           VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
-          VESSEL_OFFICIAL_SERVER_TOKEN: ${{ secrets.VESSEL_OFFICIAL_SERVER_TOKEN }}
         run: npm run tauri build
 
-      - name: Проверка артефактов
+      - name: Проверка артефактов и подпись релиза (SHA-256 + Ed25519)
         shell: pwsh
+        env:
+          VESSEL_RELEASE_SIGNING_KEY: ${{ secrets.VESSEL_RELEASE_SIGNING_KEY }}
         run: |
           $setup = "target/release/bundle/nsis/Vessel_${env:PACKAGE_VERSION}_x64-setup.exe"
           $exe = "target/release/vessel.exe"
@@ -98,6 +99,31 @@ jobs:
           if (-not (Test-Path $exe)) { throw "vessel.exe не найден: $exe" }
           "setup: {0:N1} MB" -f ((Get-Item $setup).Length / 1MB)
           "exe:   {0:N1} MB" -f ((Get-Item $exe).Length / 1MB)
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const crypto = require('crypto');
+            const files = [process.argv[1], process.argv[2]];
+            const lines = files.map((f) => {
+              const hash = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+              return hash + '  ' + path.basename(f);
+            });
+            const manifest = lines.join('\n') + '\n';
+            fs.writeFileSync('target/release/SHA256SUMS.txt', manifest, 'utf8');
+            const seedHex = (process.env.VESSEL_RELEASE_SIGNING_KEY || '').trim();
+            if (seedHex.length === 64) {
+              const pkcs8 = Buffer.concat([
+                Buffer.from('302e020100300506032b657004220420', 'hex'),
+                Buffer.from(seedHex, 'hex'),
+              ]);
+              const key = crypto.createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+              const sigHex = crypto.sign(null, Buffer.from(manifest, 'utf8'), key).toString('hex');
+              fs.writeFileSync('target/release/SHA256SUMS.txt.sig', sigHex + '\n', 'utf8');
+              console.log('Signed SHA256SUMS.txt with Ed25519');
+            } else {
+              console.log('VESSEL_RELEASE_SIGNING_KEY not set — skipping signature');
+            }
+          " "$setup" "$exe"
 
       - name: Публикация в Release
         uses: softprops/action-gh-release@v2
@@ -109,12 +135,21 @@ jobs:
 
             Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика (или используй портативный `vessel.exe`).
 
+            ### Безопасность
+            - Индивидуальные Bearer-токены для пользователей (`access` + ротируемый `refresh`) и устройств (`Ed25519 + PoW`) — общий статичный токен полностью удалён из клиента.
+            - Шифрование локального хранилища секретов через Windows DPAPI, строгий CSP и изоляция локальных файлов.
+            - Управление активными сессиями и «Выйти со всех устройств» в Настройках.
+            - Контрольные суммы `SHA256SUMS.txt` и Ed25519-подпись `SHA256SUMS.txt.sig`.
+
             ### Требования
             - Windows 10/11 x64
             - WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))
           files: |
             target/release/bundle/nsis/Vessel_${{ inputs.version }}_x64-setup.exe
             target/release/vessel.exe
+            target/release/SHA256SUMS.txt
+            target/release/SHA256SUMS.txt.sig
+          fail_on_unmatched_files: false
           draft: false
           prerelease: false
 

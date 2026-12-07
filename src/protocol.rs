@@ -264,6 +264,12 @@ pub struct CaptchaSolution {
 // Auth DTOs
 // ---------------------------------------------------------------------------
 
+pub const ACCESS_TOKEN_PREFIX: &str = "vsl_acc_";
+pub const REFRESH_TOKEN_PREFIX: &str = "vsl_ref_";
+pub const DEVICE_TOKEN_PREFIX: &str = "vsl_dev_";
+pub const LEGACY_SESSION_PREFIX: &str = "vsl_usr_";
+pub const TOKEN_MODE_V2: &str = "v2";
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct RegisterRequest {
     pub username: String,
@@ -274,6 +280,12 @@ pub struct RegisterRequest {
     pub captcha_clicks: Vec<usize>,
     #[serde(default)]
     pub installation_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+    /// Клиенты v1.8.0+ передают `Some("v2")` для получения пары `access_token` + `refresh_token`.
+    /// Старые клиенты поле не шлют и получают обратно-совместимую 30-дневную сессию.
+    #[serde(default)]
+    pub token_mode: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -286,6 +298,10 @@ pub struct LoginRequest {
     pub captcha_clicks: Option<Vec<usize>>,
     #[serde(default)]
     pub installation_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+    #[serde(default)]
+    pub token_mode: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -323,6 +339,151 @@ pub struct UpdateProfileRequest {
 pub struct AuthResponse {
     pub token: String,
     pub user: UserInfo,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_expires_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct RefreshTokenRequest {
+    pub refresh_token: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct ExchangeLegacySessionRequest {
+    #[serde(default)]
+    pub installation_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ActiveSessionInfo {
+    pub id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+    pub created_at_ms: i64,
+    pub last_active_at_ms: i64,
+    pub expires_at_ms: i64,
+    pub current: bool,
+    #[serde(default)]
+    pub legacy: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ActiveSessionsResponse {
+    pub sessions: Vec<ActiveSessionInfo>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceChallengeResponse {
+    pub challenge_id: String,
+    pub nonce: String,
+    pub difficulty_bits: u8,
+    pub expires_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceRegisterRequest {
+    pub device_id: String,
+    pub public_key_hex: String,
+    pub challenge_id: String,
+    pub pow_nonce: u64,
+    pub signature_hex: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceTokenRequest {
+    pub device_id: String,
+    pub timestamp_ms: i64,
+    pub nonce: String,
+    pub signature_hex: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceTokenResponse {
+    pub token: String,
+    pub expires_at_ms: i64,
+}
+
+pub fn device_register_signing_message(
+    device_id: &str,
+    challenge_id: &str,
+    pow_nonce: u64,
+) -> String {
+    format!("vessel-device-register:v1:{device_id}:{challenge_id}:{pow_nonce}")
+}
+
+pub fn device_token_signing_message(device_id: &str, timestamp_ms: i64, nonce: &str) -> String {
+    format!("vessel-device-token:v1:{device_id}:{timestamp_ms}:{nonce}")
+}
+
+pub fn device_pow_input(
+    challenge_id: &str,
+    challenge_nonce: &str,
+    device_id: &str,
+    pow_nonce: u64,
+) -> String {
+    format!("vessel-pow:v1:{challenge_id}:{challenge_nonce}:{device_id}:{pow_nonce}")
+}
+
+pub fn has_leading_zero_bits(bytes: &[u8], bits: u8) -> bool {
+    let full_bytes = (bits / 8) as usize;
+    let rem_bits = bits % 8;
+    if bytes.len() < full_bytes + usize::from(rem_bits > 0) {
+        return false;
+    }
+    if bytes[..full_bytes].iter().any(|&b| b != 0) {
+        return false;
+    }
+    if rem_bits > 0 {
+        let mask = 0xFFu8 << (8 - rem_bits);
+        if (bytes[full_bytes] & mask) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn verify_device_pow(
+    challenge_id: &str,
+    challenge_nonce: &str,
+    device_id: &str,
+    pow_nonce: u64,
+    difficulty_bits: u8,
+) -> bool {
+    use sha2::{Digest, Sha256};
+    let input = device_pow_input(challenge_id, challenge_nonce, device_id, pow_nonce);
+    let digest = Sha256::digest(input.as_bytes());
+    has_leading_zero_bits(&digest, difficulty_bits)
+}
+
+pub fn solve_device_pow(
+    challenge_id: &str,
+    challenge_nonce: &str,
+    device_id: &str,
+    difficulty_bits: u8,
+) -> u64 {
+    let mut nonce: u64 = 0;
+    loop {
+        if verify_device_pow(
+            challenge_id,
+            challenge_nonce,
+            device_id,
+            nonce,
+            difficulty_bits,
+        ) {
+            return nonce;
+        }
+        nonce = nonce.wrapping_add(1);
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
