@@ -359,13 +359,15 @@ async fn try_web_remix(
         .pointer("/videoDetails/lengthSeconds")
         .and_then(Value::as_str)
         .and_then(|s| s.parse::<u64>().ok())
-        .map(|s| s * 1000);
+        .map(|s| s.saturating_mul(1000));
 
     let mut url = decipher::deciphered_url(http, &base_js, best)
         .await
         .context("decipher")?;
     if let Some(ref pot) = content_pot {
-        url = format!("{url}&pot={pot}");
+        let mut parsed = url::Url::parse(&url).context("некорректный URL потока YouTube")?;
+        parsed.query_pairs_mut().append_pair("pot", pot);
+        url = parsed.into();
     }
 
     let mut source = stream_source(
@@ -434,15 +436,7 @@ async fn try_android_vr_pot(
     .await?;
     let mut stream = stream_android_vr(player)?;
     if !pot.is_empty() {
-        let sep = if stream.source.url.query().is_some() {
-            "&"
-        } else {
-            "?"
-        };
-        let new_url = format!("{}{sep}pot={pot}", stream.source.url);
-        if let Ok(parsed) = url::Url::parse(&new_url) {
-            stream.source.url = parsed;
-        }
+        stream.source.url.query_pairs_mut().append_pair("pot", &pot);
     }
     stream.source.headers.insert(
         "User-Agent".to_string(),
@@ -453,13 +447,29 @@ async fn try_android_vr_pot(
 }
 
 async fn is_stream_url_alive(
-    http: &reqwest::Client,
+    _http: &reqwest::Client,
     url: &url::Url,
     headers: &BTreeMap<String, String>,
 ) -> bool {
-    let mut builder = http
-        .get(url.clone())
+    let Ok((validated_url, pinned_addrs)) =
+        crate::config::validate_public_url_resolved(url.as_str(), true, false).await
+    else {
+        return false;
+    };
+    let Some(host) = validated_url.host_str() else {
+        return false;
+    };
+    let Ok(probe_http) = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_millis(800))
         .timeout(std::time::Duration::from_millis(800))
+        .resolve_to_addrs(host, &pinned_addrs)
+        .build()
+    else {
+        return false;
+    };
+    let mut builder = probe_http
+        .get(validated_url)
         .header(reqwest::header::RANGE, "bytes=0-0");
     for (k, v) in headers {
         builder = builder.header(k, v);
@@ -566,7 +576,7 @@ fn stream_plain_client(player: Value, user_agent: &str) -> Result<ResolvedStream
         .pointer("/videoDetails/lengthSeconds")
         .and_then(Value::as_str)
         .and_then(|s| s.parse::<u64>().ok())
-        .map(|s| s * 1000);
+        .map(|s| s.saturating_mul(1000));
     let url = best.get("url").and_then(Value::as_str).context("нет url")?;
 
     let mut source = stream_source(

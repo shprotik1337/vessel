@@ -98,15 +98,18 @@ impl AuthManager {
             .context("Spotify не ответил на запрос токена")?;
         if !response.status().is_success() {
             let status = response.status();
-            let body = response.text().await.unwrap_or_default();
             bail!(
-                "Spotify отклонил запрос токена ({status}): {body} — проверь, что cookie sp_dc свежая"
+                "Spotify отклонил запрос токена ({status}) — проверь, что cookie sp_dc свежая"
             );
         }
-        let value: Value = response
-            .json()
-            .await
-            .context("Spotify вернул непонятный ответ токена")?;
+        let raw_bytes = crate::provider::download::read_response_bytes_capped(
+            response,
+            512 * 1024,
+        )
+        .await
+        .context("Spotify вернул слишком большой или оборванный ответ токена")?;
+        let value: Value =
+            serde_json::from_slice(&raw_bytes).context("Spotify вернул непонятный ответ токена")?;
         let access_token = value
             .get("accessToken")
             .and_then(Value::as_str)
@@ -195,12 +198,20 @@ impl AuthManager {
             .await
             .context("Spotify не ответил на запрос client token")?;
         let status = response.status();
-        let body_text = response.text().await.unwrap_or_default();
-        if !status.is_success() || body_text.is_empty() {
-            bail!("Spotify не отдал client token ({status}): {body_text}")
+        if !status.is_success() {
+            bail!("Spotify не отдал client token ({status})")
         }
-        let value: Value = serde_json::from_str(&body_text)
-            .with_context(|| format!("Spotify вернул непонятный client token: {body_text}"))?;
+        let raw_bytes = crate::provider::download::read_response_bytes_capped(
+            response,
+            256 * 1024,
+        )
+        .await
+        .context("Spotify вернул слишком большой или оборванный client token")?;
+        if raw_bytes.is_empty() {
+            bail!("Spotify вернул пустой client token ({status})")
+        }
+        let value: Value = serde_json::from_slice(&raw_bytes)
+            .context("Spotify вернул непонятный client token")?;
         value
             .pointer("/granted_token/token")
             .and_then(Value::as_str)
@@ -243,37 +254,90 @@ pub fn normalize_cookie_string(value: &str) -> String {
     cookies.join("; ")
 }
 
-/// Скачивает TOTP-секреты и выбирает самую свежую версию.
-pub async fn fetch_totp_secret(http: &Client) -> Result<(Vec<u8>, String)> {
-    let response = http
-        .get(TOTP_SECRETS_URL)
-        .send()
-        .await
-        .context("не удалось получить TOTP-секреты Spotify")?
-        .error_for_status()
-        .context("TOTP-секреты Spotify недоступны")?
-        .json::<Value>()
-        .await
-        .context("TOTP-секреты Spotify повреждены")?;
-    let map = response
-        .as_object()
-        .context("TOTP-секреты Spotify не объект")?;
-    let version = map
-        .keys()
-        .filter_map(|key| key.parse::<i64>().ok())
-        .max()
-        .context("нет TOTP-версий")?
-        .to_string();
-    let ciphertext = map
-        .get(&version)
-        .and_then(Value::as_array)
-        .context("нет TOTP-секрета для свежей версии")?
-        .iter()
-        .filter_map(Value::as_u64)
-        .map(|value| value as u8)
-        .collect::<Vec<u8>>();
-    let secret = derive_totp_secret(&ciphertext);
-    Ok((secret, version))
+/// Встроенный резервный TOTP-секрет Spotify WebPlayer (ver 61) на случай недоступности
+/// или некорректного ответа внешнего словаря, с жёстким лимитом размера ответа (64 КиБ).
+const FALLBACK_TOTP_VER: &str = "61";
+const FALLBACK_TOTP_CIPHER: &[u8] = &[
+    44, 55, 47, 42, 70, 40, 34, 114, 76, 74, 50, 111, 120, 97, 75, 76, 94, 102, 43, 69, 49, 120,
+    118, 80, 64, 78,
+];
+
+fn totp_http_client() -> Result<&'static Client> {
+    static CLIENT: std::sync::OnceLock<Client> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
+    let built = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(std::sync::Arc::new(
+            crate::config::PublicOnlyDnsResolver::strict(),
+        ))
+        .connect_timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(8))
+        .user_agent(BROWSER_UA)
+        .build()
+        .context("не удалось создать изолированный HTTP-клиент для TOTP-секретов")?;
+    Ok(CLIENT.get_or_init(|| built))
+}
+
+/// Скачивает TOTP-секреты отдельным no-cookie, no-redirect, PublicOnlyDnsResolver клиентом
+/// (никогда не переиспользуя cookie-bearing `SpotifyProvider::http`), с лимитом 64 КиБ.
+pub async fn fetch_totp_secret(_http: &Client) -> Result<(Vec<u8>, String)> {
+    let fetch_res: Result<(Vec<u8>, String)> = async {
+        let isolated = totp_http_client()?;
+        let resp = isolated
+            .get(TOTP_SECRETS_URL)
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .context("не удалось получить TOTP-секреты Spotify")?
+            .error_for_status()
+            .context("TOTP-секреты Spotify недоступны")?;
+        let raw_bytes =
+            crate::provider::download::read_response_bytes_capped(resp, 64 * 1024)
+                .await
+                .context("ответ TOTP-секретов превышает 64 КиБ")?;
+        let response: Value =
+            serde_json::from_slice(&raw_bytes).context("TOTP-секреты Spotify повреждены")?;
+        let map = response
+            .as_object()
+            .context("TOTP-секреты Spotify не объект")?;
+        let version = map
+            .keys()
+            .filter_map(|key| key.parse::<i64>().ok())
+            .filter(|&v| (1..=10_000).contains(&v))
+            .max()
+            .context("нет валидных TOTP-версий")?
+            .to_string();
+        let arr = map
+            .get(&version)
+            .and_then(Value::as_array)
+            .context("нет TOTP-секрета для свежей версии")?;
+        if arr.len() < 8 || arr.len() > 256 {
+            bail!("недопустимая длина TOTP-секрета");
+        }
+        let mut ciphertext = Vec::with_capacity(arr.len());
+        for item in arr {
+            let b = item
+                .as_u64()
+                .filter(|&v| v <= 255)
+                .context("некорректный байт в TOTP-секрете")?;
+            ciphertext.push(b as u8);
+        }
+        Ok((derive_totp_secret(&ciphertext), version))
+    }
+    .await;
+
+    match fetch_res {
+        Ok(pair) => Ok(pair),
+        Err(err) => {
+            crate::dlog!("[spotify] fallback to pinned TOTP secret ({err:#})");
+            Ok((
+                derive_totp_secret(FALLBACK_TOTP_CIPHER),
+                FALLBACK_TOTP_VER.to_string(),
+            ))
+        }
+    }
 }
 
 /// Вычисляет TOTP-секрет из шифртекста Spotify: byte ^ ((i % 33) + 9), затем ascii-байты строки.

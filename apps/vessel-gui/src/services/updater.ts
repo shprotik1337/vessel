@@ -1,27 +1,14 @@
 import pkg from "../../package.json";
-import { openUrl, verifyReleaseSignature } from "../api/commands";
+import {
+  checkAppUpdate,
+  installVerifiedUpdateCmd,
+  openUrl,
+} from "../api/commands";
 
 export const APP_CURRENT_VERSION = pkg.version;
 export const GITHUB_REPO = "shprotik1337/vessel";
-export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
-
-export interface ReleaseAsset {
-  name: string;
-  browser_download_url: string;
-  size: number;
-  content_type: string;
-}
-
-export interface GitHubRelease {
-  tag_name: string;
-  name: string;
-  body: string;
-  html_url: string;
-  published_at: string;
-  prerelease: boolean;
-  draft: boolean;
-  assets: ReleaseAsset[];
-}
+const ALLOWED_RELEASE_HTML_PREFIX = `https://github.com/${GITHUB_REPO}/releases/`;
+const ALLOWED_RELEASE_DOWNLOAD_PREFIX = `https://github.com/${GITHUB_REPO}/releases/download/`;
 
 export interface UpdateInfo {
   hasUpdate: boolean;
@@ -34,21 +21,21 @@ export interface UpdateInfo {
   downloadUrl?: string;
   installerName?: string;
   installerSize?: number;
-  signatureVerified?: boolean;
+  signatureVerified: boolean;
   installerSha256?: string;
 }
 
-/**
- * Нормализует строку версии (удаляет префиксы 'v', пробелы)
- */
+export interface UpdateProgressEvent {
+  downloaded: number;
+  total: number | null;
+  percent: number | null;
+  stage: "downloading" | "verifying" | "launching" | string;
+}
+
 export function normalizeVersion(v: string): string {
   return v.replace(/^[vV]/, "").trim();
 }
 
-/**
- * Семантическое сравнение версий:
- * Возвращает 1, если v1 > v2; -1, если v1 < v2; 0, если равны.
- */
 export function compareVersions(v1: string, v2: string): number {
   const norm1 = normalizeVersion(v1);
   const norm2 = normalizeVersion(v2);
@@ -72,128 +59,149 @@ export function compareVersions(v1: string, v2: string): number {
   return 0;
 }
 
-/**
- * Находит наиболее подходящий установщик для Windows среди Assets
- */
-export function pickWindowsInstaller(assets: ReleaseAsset[]): ReleaseAsset | undefined {
-  if (!assets || assets.length === 0) return undefined;
+export function isAllowedReleasePageUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (trimmed.includes("..")) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "github.com" &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.pathname.includes("..") &&
+      parsed.pathname.startsWith(`/${GITHUB_REPO}/releases/`) &&
+      trimmed.startsWith(ALLOWED_RELEASE_HTML_PREFIX)
+    );
+  } catch {
+    return false;
+  }
+}
 
-  // 1. Предпочитаем файл установщика (_setup.exe / setup.exe)
-  const setupAsset = assets.find((a) => {
-    const name = a.name.toLowerCase();
-    return name.endsWith(".exe") && (name.includes("setup") || name.includes("installer"));
-  });
-  if (setupAsset) return setupAsset;
-
-  // 2. Иначе любой .exe файл (например, vessel.exe)
-  const exeAsset = assets.find((a) => a.name.toLowerCase().endsWith(".exe"));
-  if (exeAsset) return exeAsset;
-
-  return undefined;
+export function isAllowedReleaseAssetUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (trimmed.includes("..")) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "github.com" &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.pathname.includes("..") &&
+      parsed.pathname.startsWith(`/${GITHUB_REPO}/releases/download/`) &&
+      trimmed.startsWith(ALLOWED_RELEASE_DOWNLOAD_PREFIX)
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Выполняет асинхронный запрос к GitHub Releases и проверяет наличие обновления
+ * Fail-closed проверка обновлений через Rust-ядро (обязательная проверка Ed25519-подписи SHA256SUMS.txt).
  */
-export async function checkForUpdates(currentVersion = APP_CURRENT_VERSION): Promise<UpdateInfo | null> {
+export async function checkForUpdates(
+  currentVersion = APP_CURRENT_VERSION,
+): Promise<UpdateInfo | null> {
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-    const res = await fetch(GITHUB_LATEST_RELEASE_API, {
-      signal: controller.signal,
-      headers: {
-        Accept: "application/vnd.github.v3+json",
-      },
-    });
-    clearTimeout(timeoutId);
-
-    if (!res.ok) {
-      console.warn(`[Updater] GitHub release check returned HTTP ${res.status}`);
+    const dto = await checkAppUpdate();
+    if (!dto) {
       return null;
     }
 
-    const data: GitHubRelease = await res.json();
-
-    // Игнорируем черновики и пре-релизы
-    if (data.draft || data.prerelease) {
-      return null;
+    if (!dto.has_update) {
+      return {
+        hasUpdate: false,
+        currentVersion: dto.current_version || currentVersion,
+        latestVersion: dto.latest_version || currentVersion,
+        releaseName: dto.release_name || `Vessel ${currentVersion}`,
+        releaseNotes: dto.release_notes || "",
+        releaseUrl: isAllowedReleasePageUrl(dto.release_url)
+          ? dto.release_url
+          : `https://github.com/${GITHUB_REPO}/releases/`,
+        publishedAt: dto.published_at || "",
+        signatureVerified: false,
+      };
     }
 
-    const latestVersion = normalizeVersion(data.tag_name || data.name || "");
-    if (!latestVersion) {
+    // FAIL-CLOSED: если есть обновление, требуем подтверждённую подпись Ed25519, валидный SHA-256 и URL официального репо
+    if (
+      !dto.signature_verified ||
+      !dto.installer_name ||
+      !/^[0-9a-f]{64}$/i.test(dto.installer_sha256 || "") ||
+      !isAllowedReleaseAssetUrl(dto.download_url)
+    ) {
+      console.error("[Updater] Blocked unverified or unsigned release payload");
       return null;
-    }
-
-    const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
-    const installer = pickWindowsInstaller(data.assets);
-
-    let signatureVerified = false;
-    let installerSha256: string | undefined;
-
-    const sumsAsset = data.assets.find((a) => a.name === "SHA256SUMS.txt");
-    const sigAsset = data.assets.find((a) => a.name === "SHA256SUMS.txt.sig");
-    if (sumsAsset && sigAsset) {
-      try {
-        const [sumsRes, sigRes] = await Promise.all([
-          fetch(sumsAsset.browser_download_url),
-          fetch(sigAsset.browser_download_url),
-        ]);
-        if (sumsRes.ok && sigRes.ok) {
-          const manifestText = await sumsRes.text();
-          const sigHex = (await sigRes.text()).trim();
-          const valid = await verifyReleaseSignature(manifestText, sigHex);
-          if (!valid) {
-            console.error("[Updater] Release Ed25519 signature verification FAILED — blocking update!");
-            return null;
-          }
-          signatureVerified = true;
-          if (installer) {
-            for (const line of manifestText.split(/\r?\n/)) {
-              const m = line.trim().match(/^([0-9a-fA-F]{64})\s+\*?(.+)$/);
-              if (m && m[2].trim() === installer.name) {
-                installerSha256 = m[1].toLowerCase();
-                break;
-              }
-            }
-          }
-        }
-      } catch (verifyErr) {
-        console.warn("[Updater] Could not fetch/verify release signature:", verifyErr);
-      }
     }
 
     return {
-      hasUpdate,
-      currentVersion,
-      latestVersion,
-      releaseName: data.name || `Vessel ${latestVersion}`,
-      releaseNotes: data.body || "",
-      releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases/tag/${data.tag_name}`,
-      publishedAt: data.published_at || "",
-      downloadUrl: installer?.browser_download_url || data.html_url,
-      installerName: installer?.name,
-      installerSize: installer?.size,
-      signatureVerified,
-      installerSha256,
+      hasUpdate: true,
+      currentVersion: dto.current_version || currentVersion,
+      latestVersion: dto.latest_version,
+      releaseName: dto.release_name || `Vessel ${dto.latest_version}`,
+      releaseNotes: dto.release_notes || "",
+      releaseUrl: isAllowedReleasePageUrl(dto.release_url)
+        ? dto.release_url
+        : `https://github.com/${GITHUB_REPO}/releases/`,
+      publishedAt: dto.published_at || "",
+      downloadUrl: dto.download_url,
+      installerName: dto.installer_name,
+      installerSize: dto.installer_size,
+      signatureVerified: true,
+      installerSha256: dto.installer_sha256.toLowerCase(),
     };
   } catch (err) {
-    console.warn("[Updater] Failed to check for updates:", err);
+    console.warn("[Updater] Failed to check/verify updates:", err);
     return null;
   }
 }
 
 /**
- * Открывает URL во внешнем системном браузере
+ * Скачивает обновление внутри Vessel, проверяет SHA-256 по подписанному Ed25519-манифесту и запускает установщик.
+ */
+export async function installVerifiedUpdate(info: UpdateInfo): Promise<void> {
+  if (
+    !info.hasUpdate ||
+    !info.signatureVerified ||
+    !info.downloadUrl ||
+    !info.installerName ||
+    !info.installerSha256 ||
+    !/^[0-9a-f]{64}$/i.test(info.installerSha256) ||
+    !isAllowedReleaseAssetUrl(info.downloadUrl)
+  ) {
+    throw new Error("Обновление заблокировано: отсутствует проверенная цифровая подпись релиза.");
+  }
+  await installVerifiedUpdateCmd(
+    info.downloadUrl,
+    info.installerName,
+    info.installerSha256,
+  );
+}
+
+/**
+ * Безопасно открывает внешний http/https URL в системном браузере через Rust (без window.open fallback).
  */
 export async function openExternal(url: string): Promise<void> {
-  if (!url) return;
+  if (!url || typeof url !== "string") return;
+  const trimmed = url.trim();
+  let parsed: URL;
   try {
-    await openUrl(url);
+    parsed = new URL(trimmed);
+  } catch {
+    return;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return;
+  }
+  if (parsed.username || parsed.password) {
+    return;
+  }
+  try {
+    await openUrl(parsed.toString());
   } catch (e) {
-    console.warn("[Updater] openUrl command failed, falling back to window.open", e);
-    try {
-      window.open(url, "_blank");
-    } catch {}
+    console.warn("[Updater] openUrl rejected:", e);
   }
 }

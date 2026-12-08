@@ -6865,7 +6865,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vessel"
-version = "1.8.1"
+version = "1.8.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -6888,7 +6888,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-core"
-version = "1.0.0"
+version = "1.8.2"
 dependencies = [
  "aes",
  "anyhow",
@@ -6899,6 +6899,7 @@ dependencies = [
  "chrono",
  "cpal",
  "crossbeam-channel",
+ "deno_core",
  "directories",
  "ed25519-dalek",
  "env_logger",
@@ -6924,11 +6925,12 @@ dependencies = [
  "url",
  "uuid",
  "yandex-music",
+ "zeroize",
 ]
 
 [[package]]
 name = "vessel-server"
-version = "0.2.0"
+version = "1.8.2"
 dependencies = [
  "aes-gcm",
  "anyhow",

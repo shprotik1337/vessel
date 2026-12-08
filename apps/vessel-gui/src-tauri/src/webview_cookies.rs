@@ -3,32 +3,24 @@ use std::{thread, time::Duration};
 use tauri::{AppHandle, Manager};
 use url::Url;
 
-/// Домены, с которых собираем cookies для входа в Spotify.
+/// Домены, с которых строго собираем cookies для входа в Spotify (без чтения произвольного `window.url()`).
 const SPOTIFY_COOKIE_DOMAINS: &[&str] =
     &["https://open.spotify.com/", "https://accounts.spotify.com/"];
 
-/// Собирает cookies Spotify (sp_dc и др.) из окна webview.
+/// Собирает cookies Spotify (sp_dc и др.) строго с официальных доменов Spotify.
 pub fn collect_spotify_cookies(app: &AppHandle) -> anyhow::Result<String> {
     let window = app
         .get_webview_window("spotify_login")
         .ok_or_else(|| anyhow::anyhow!("окно входа Spotify не открыто"))?;
 
-    // Ждём, пока появится именно sp_dc — после редиректа логина на open.spotify.com
-    // она пишется не мгновенно. Перебираем все домены на каждой попытке.
     let mut all_cookies: Vec<(String, String)> = Vec::new();
     let mut last_error: Option<String> = None;
     for attempt in 0..6 {
         all_cookies.clear();
-        let mut urls: Vec<Url> = Vec::new();
-        if let Ok(current) = window.url() {
-            urls.push(current);
-        }
         for url_str in SPOTIFY_COOKIE_DOMAINS {
-            if let Ok(url) = Url::parse(url_str) {
-                urls.push(url);
-            }
-        }
-        for url in urls {
+            let Ok(url) = Url::parse(url_str) else {
+                continue;
+            };
             let webview = window.as_ref();
             match webview.cookies_for_url(url) {
                 Ok(cookies) => {
@@ -66,14 +58,14 @@ pub fn collect_spotify_cookies(app: &AppHandle) -> anyhow::Result<String> {
     Ok(cookie_string)
 }
 
-/// Домены, с которых собираем cookies для входа в Deezer.
+/// Домены, с которых строго собираем cookies для входа в Deezer.
 const DEEZER_COOKIE_DOMAINS: &[&str] = &[
     "https://www.deezer.com/",
     "https://deezer.com/",
     "https://account.deezer.com/",
 ];
 
-/// Собирает cookie `arl` из окна входа Deezer (появляется после логина).
+/// Собирает cookie `arl` строго с доменов Deezer.
 pub fn collect_deezer_arl(app: &AppHandle) -> anyhow::Result<String> {
     let window = app
         .get_webview_window("deezer_login")
@@ -82,16 +74,10 @@ pub fn collect_deezer_arl(app: &AppHandle) -> anyhow::Result<String> {
     let mut arl: Option<String> = None;
     let mut last_error: Option<String> = None;
     for attempt in 0..6 {
-        let mut urls: Vec<Url> = Vec::new();
-        if let Ok(current) = window.url() {
-            urls.push(current);
-        }
         for url_str in DEEZER_COOKIE_DOMAINS {
-            if let Ok(url) = Url::parse(url_str) {
-                urls.push(url);
-            }
-        }
-        for url in urls {
+            let Ok(url) = Url::parse(url_str) else {
+                continue;
+            };
             let webview = window.as_ref();
             match webview.cookies_for_url(url) {
                 Ok(cookies) => {
@@ -121,17 +107,14 @@ pub fn collect_deezer_arl(app: &AppHandle) -> anyhow::Result<String> {
     }
 }
 
-/// Домены, с которых читаем cookies авторизации SoundCloud.
+/// Домены, с которых строго читаем cookies авторизации SoundCloud.
 const SOUNDCLOUD_COOKIE_DOMAINS: &[&str] = &[
     "https://soundcloud.com/",
     "https://secure.soundcloud.com/",
     "https://api-v2.soundcloud.com/",
 ];
 
-/// Читает `oauth_token` и `client_id` из окна входа SoundCloud.
-/// Возвращает Ok((oauth_token, Option<client_id>)) только тогда, когда пользователь
-/// успешно залогинился в свой аккаунт SoundCloud (появилась cookie `oauth_token`
-/// или `vessel_sc_oauth_token`).
+/// Читает `oauth_token` и `client_id` строго с доменов SoundCloud.
 pub fn collect_soundcloud_auth(app: &AppHandle) -> anyhow::Result<(String, Option<String>)> {
     let window = app
         .get_webview_window("soundcloud_login")
@@ -139,19 +122,12 @@ pub fn collect_soundcloud_auth(app: &AppHandle) -> anyhow::Result<(String, Optio
 
     let mut oauth_token: Option<String> = None;
     let mut client_id: Option<String> = None;
-    let mut urls: Vec<Url> = Vec::new();
-
-    if let Ok(current) = window.url() {
-        urls.push(current);
-    }
-    for url_str in SOUNDCLOUD_COOKIE_DOMAINS {
-        if let Ok(url) = Url::parse(url_str) {
-            urls.push(url);
-        }
-    }
 
     let webview = window.as_ref();
-    for url in urls {
+    for url_str in SOUNDCLOUD_COOKIE_DOMAINS {
+        let Ok(url) = Url::parse(url_str) else {
+            continue;
+        };
         if let Ok(cookies) = webview.cookies_for_url(url) {
             for cookie in cookies {
                 let name = cookie.name();
@@ -184,39 +160,4 @@ pub fn collect_soundcloud_auth(app: &AppHandle) -> anyhow::Result<(String, Optio
         anyhow::anyhow!("oauth_token ещё не получен — войдите в аккаунт SoundCloud")
     })?;
     Ok((token, client_id))
-}
-
-/// Читает cookie `vessel_sc_client_id` — её ставит JS-хук в окне входа,
-/// перехватив client_id из запросов страницы к API.
-#[allow(dead_code)]
-pub fn collect_soundcloud_client_id(app: &AppHandle) -> anyhow::Result<String> {
-    let window = app
-        .get_webview_window("soundcloud_login")
-        .ok_or_else(|| anyhow::anyhow!("окно входа SoundCloud не открыто"))?;
-
-    let mut client_id: Option<String> = None;
-    let mut urls: Vec<Url> = Vec::new();
-    if let Ok(current) = window.url() {
-        urls.push(current);
-    }
-    for url_str in SOUNDCLOUD_COOKIE_DOMAINS {
-        if let Ok(url) = Url::parse(url_str) {
-            urls.push(url);
-        }
-    }
-    for url in urls {
-        let webview = window.as_ref();
-        if let Ok(cookies) = webview.cookies_for_url(url) {
-            for cookie in cookies {
-                if cookie.name() == "vessel_sc_client_id" {
-                    let value = cookie.value().trim().to_string();
-                    if !value.is_empty() {
-                        client_id = Some(value);
-                    }
-                }
-            }
-        }
-    }
-
-    client_id.ok_or_else(|| anyhow::anyhow!("client_id ещё не перехвачен"))
 }

@@ -19,12 +19,16 @@ pub const GATEWAY: &str = "https://www.deezer.com/ajax/gw-light.php";
 pub const MEDIA: &str = "https://media.deezer.com/v1/get_url";
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
 
+const MAX_DEEZER_JSON_BYTES: usize = 8 * 1024 * 1024;
+
 pub fn build_http_client(value: Option<&str>) -> Result<Client> {
     let auth_token = value.map(normalize_auth_token).unwrap_or_default();
     let jar = Arc::new(Jar::default());
     setup_cookie_jar(&jar, &auth_token)?;
     Client::builder()
         .cookie_provider(jar)
+        .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(Arc::new(crate::config::PublicOnlyDnsResolver::strict()))
         .user_agent(BROWSER_UA)
         .connect_timeout(std::time::Duration::from_secs(10))
         .timeout(std::time::Duration::from_secs(30))
@@ -76,10 +80,14 @@ pub async fn api_get<T: serde::de::DeserializeOwned>(http: &Client, url: Url) ->
         let response = response
             .error_for_status()
             .context("Deezer отклонил запрос")?;
-        let text = response
-            .text()
-            .await
-            .context("не удалось прочитать ответ Deezer")?;
+        let raw_bytes = crate::provider::download::read_response_bytes_capped(
+            response,
+            MAX_DEEZER_JSON_BYTES,
+        )
+        .await
+        .context("ответ Deezer превышает допустимый размер или оборван")?;
+        let text =
+            String::from_utf8(raw_bytes).context("не удалось декодировать UTF-8 ответ Deezer")?;
 
         if text.starts_with("{\"error\"") {
             if let Ok(err_val) = serde_json::from_str::<Value>(&text) {
@@ -129,12 +137,17 @@ pub async fn gateway(http: &Client, method: &str, token: &str, params: Value) ->
             tokio::time::sleep(delay).await;
             continue;
         }
-        let payload = response
+        let resp = response
             .error_for_status()
-            .context("Deezer gateway отклонил запрос")?
-            .json::<Value>()
-            .await
-            .context("Deezer gateway вернул непонятный JSON")?;
+            .context("Deezer gateway отклонил запрос")?;
+        let raw_bytes = crate::provider::download::read_response_bytes_capped(
+            resp,
+            MAX_DEEZER_JSON_BYTES,
+        )
+        .await
+        .context("ответ Deezer gateway превышает допустимый размер или оборван")?;
+        let payload: Value =
+            serde_json::from_slice(&raw_bytes).context("Deezer gateway вернул непонятный JSON")?;
         if payload.get("error").is_some_and(gateway_has_error)
             && !gateway_has_invalid_token(&payload)
         {

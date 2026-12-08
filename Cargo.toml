@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "vessel-core"
-version = "1.0.0"
+version = "1.8.2"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Vessel — музыкальный клиент (ядро)"
@@ -25,9 +25,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 rustypipe-botguard = "0.1.2"
+deno_core = "0.331.0"
+zeroize = "1.9"
 hmac = "0.12"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "net", "io-util", "process", "fs"] }
 toml = "0.9"
@@ -53,7 +55,7 @@ codegen-units = 1
 strip = true
 panic = "unwind"
 opt-level = "z"
-overflow-checks = false
+overflow-checks = true
 # Инкрементальная компиляция в release раздувает target на гигабайты —
 # release собирается редко и целиком, кэш не нужен.
 incremental = false

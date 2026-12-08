@@ -3,6 +3,7 @@ import { useApp } from "../../../store";
 import { IconUser, IconBackground } from "../../../components/Icons";
 import * as api from "../../../api/commands";
 import type { ActiveSessionInfo } from "../../../api/types";
+import { resolveArtworkUrl } from "../../../lib/utils";
 
 interface UsersSectionProps {
   onClose?: () => void;
@@ -83,7 +84,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
     setLoggingOutAll(true);
     try {
       await api.authLogoutAll();
-      await logoutAccount();
+      await logoutAccount(true);
       onClose?.();
       showToast(
         lang === "ru"
@@ -256,11 +257,15 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
       {state?.account_state?.kind === "authenticated" && (
         <>
           {/* Profile Preview Card */}
+          {(() => {
+            const safeBannerUrl = resolveArtworkUrl(profileBannerUrl.trim());
+            const safeAvatarUrl = resolveArtworkUrl(profileAvatarUrl.trim());
+            return (
           <div className="sett-profile-preview-card">
             <div className="sett-profile-banner-box">
-              {profileBannerUrl.trim() && (
+              {safeBannerUrl && (
                 <img
-                  src={profileBannerUrl.trim()}
+                  src={safeBannerUrl}
                   alt="Banner"
                   onError={(e) => {
                     e.currentTarget.style.display = "none";
@@ -272,9 +277,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
 
             <div className="sett-profile-preview-body">
               <div className="sett-profile-preview-avatar">
-                {profileAvatarUrl.trim() ? (
+                {safeAvatarUrl ? (
                   <img
-                    src={profileAvatarUrl.trim()}
+                    src={safeAvatarUrl}
                     alt="Avatar"
                     onError={(e) => {
                       e.currentTarget.style.display = "none";
@@ -305,6 +310,8 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
               </div>
             </div>
           </div>
+            );
+          })()}
 
           {/* Profile Form */}
           <div className="sett-section-label">

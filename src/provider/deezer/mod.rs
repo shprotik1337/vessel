@@ -28,6 +28,21 @@ pub struct DeezerProvider {
     pub(crate) http: Client,
 }
 
+const MAX_DEEZER_PAGES: usize = 50;
+
+fn validate_deezer_api_next_url(raw: &str) -> Result<Url> {
+    let parsed = Url::parse(raw.trim()).context("некорректный URL пагинации Deezer")?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("api.deezer.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        bail!("недопустимый домен пагинации Deezer");
+    }
+    Ok(parsed)
+}
+
 impl DeezerProvider {
     pub fn new(value: impl AsRef<str>) -> Result<Self> {
         Self::with_optional_arl(Some(value.as_ref()))
@@ -45,7 +60,10 @@ impl DeezerProvider {
     /// Прямой поиск трека по ISRC через Deezer API (/track/isrc:{isrc}).
     pub async fn track_by_isrc(&self, isrc: &str) -> Result<Option<TrackRef>> {
         let code = isrc.trim().to_ascii_uppercase();
-        if code.is_empty() {
+        if code.is_empty()
+            || code.len() > 16
+            || !code.bytes().all(|b| b.is_ascii_alphanumeric())
+        {
             return Ok(None);
         }
         let url = Url::parse(&format!("{}/track/isrc:{code}", client::API))?;
@@ -65,7 +83,7 @@ impl DeezerProvider {
     }
 
     /// Проверяет, что ARL-ключ действительно авторизован: вызывает
-    /// deezer.getUserData и проверяет наличие checkForm + license_token.
+    /// deezer.getUserData и проверяет наличие checkForm + license_token + валидный USER_ID > 0.
     /// Ровно та же проверка, что в prepare_full_track.
     pub async fn probe(&self) -> Result<()> {
         let user = self
@@ -73,7 +91,8 @@ impl DeezerProvider {
             .await?;
         let token = auth::text_at(&user, &["results", "checkForm"]);
         let license = auth::text_at(&user, &["results", "USER", "OPTIONS", "license_token"]);
-        if token.is_none() || license.is_none() {
+        let user_id = auth::authenticated_user_id(&user);
+        if token.is_none() || license.is_none() || user_id.is_none() {
             bail!("Deezer ARL не авторизован — проверь cookie arl")
         }
         Ok(())
@@ -86,8 +105,14 @@ impl DeezerProvider {
             .await?;
         let mut tracks = details.tracks.data;
         let mut next = details.tracks.next;
+        let mut pages = 0usize;
         while let Some(url) = next.take() {
-            let page = self.playlist_page(Url::parse(&url)?).await?;
+            if pages >= MAX_DEEZER_PAGES {
+                break;
+            }
+            pages += 1;
+            let next_url = validate_deezer_api_next_url(&url)?;
+            let page = self.playlist_page(next_url).await?;
             tracks.extend(page.data);
             next = page.next;
         }
@@ -106,6 +131,17 @@ impl DeezerProvider {
             tracks: tracks.into_iter().filter_map(mapping::map_track).collect(),
         })
     }
+}
+
+fn ensure_numeric_deezer_id(id: &str) -> Result<&str> {
+    let trimmed = id.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 32
+        || !trimmed.chars().all(|c| c.is_ascii_digit())
+    {
+        anyhow::bail!("некорректный идентификатор Deezer");
+    }
+    Ok(trimmed)
 }
 
 #[async_trait]
@@ -198,6 +234,7 @@ impl MusicProvider for DeezerProvider {
     }
 
     async fn artist_profile(&self, artist_id: &str) -> Result<ArtistProfile> {
+        let artist_id = ensure_numeric_deezer_id(artist_id)?;
         let artist: mapping::ApiArtistFull = self
             .get(Url::parse(&format!("{}/artist/{artist_id}", client::API))?)
             .await?;
@@ -275,6 +312,7 @@ impl MusicProvider for DeezerProvider {
     }
 
     async fn artist_all_tracks(&self, artist_id: &str) -> Result<Vec<TrackRef>> {
+        let artist_id = ensure_numeric_deezer_id(artist_id)?;
         // Все релизы артиста (с пагинацией), затем треки каждого альбома.
         let mut albums: Vec<mapping::ApiAlbumRelease> = Vec::new();
         let mut next: Option<String> = Some(
@@ -284,9 +322,15 @@ impl MusicProvider for DeezerProvider {
             ))?
             .to_string(),
         );
+        let mut album_pages = 0usize;
         while let Some(url) = next.take() {
+            if album_pages >= MAX_DEEZER_PAGES {
+                break;
+            }
+            album_pages += 1;
+            let next_url = validate_deezer_api_next_url(&url)?;
             let page: mapping::ApiCollectionPage<mapping::ApiAlbumRelease> =
-                self.get(Url::parse(&url)?).await?;
+                self.get(next_url).await?;
             let loaded = page.data.len();
             albums.extend(page.data);
             next = page.next;
@@ -313,8 +357,16 @@ impl MusicProvider for DeezerProvider {
                 Ok(details) => {
                     let mut album_tracks = details.tracks.data;
                     let mut album_next = details.tracks.next;
+                    let mut track_pages = 0usize;
                     while let Some(url) = album_next.take() {
-                        let Ok(page) = self.playlist_page(Url::parse(&url)?).await else {
+                        if track_pages >= MAX_DEEZER_PAGES {
+                            break;
+                        }
+                        track_pages += 1;
+                        let Ok(next_url) = validate_deezer_api_next_url(&url) else {
+                            break;
+                        };
+                        let Ok(page) = self.playlist_page(next_url).await else {
                             break;
                         };
                         album_tracks.extend(page.data);
@@ -333,30 +385,31 @@ impl MusicProvider for DeezerProvider {
             // Debust-пауза, чтобы Deezer не начал душить за частые запросы
             tokio::time::sleep(std::time::Duration::from_millis(60)).await;
         }
-        let _ = std::fs::write(
-            "C:\\Users\\SMILIN~1\\AppData\\Local\\Temp\\opencode\\vessel-deezer-artist.txt",
-            format!(
-                "artist_id={artist_id} albums={} failed={failed} tracks={}",
-                albums.len(),
-                tracks.len()
-            ),
-        );
+        let _ = failed;
         Ok(tracks)
     }
 
     async fn import_playlist(&self, source: &Url) -> Result<ImportedPlaylist> {
         if let Some(id) = client::entity_id(source, "album") {
-            return self.import_album(&id, source).await;
+            let id = ensure_numeric_deezer_id(&id)?;
+            return self.import_album(id, source).await;
         }
-        let id = client::entity_id(source, "playlist")
+        let raw_id = client::entity_id(source, "playlist")
             .context("не удалось определить ID плейлиста Deezer")?;
+        let id = ensure_numeric_deezer_id(&raw_id)?;
         let details: mapping::ApiPlaylist = self
             .get(Url::parse(&format!("{}/playlist/{id}", client::API))?)
             .await?;
         let mut tracks = details.tracks.data;
         let mut next = details.tracks.next;
+        let mut pages = 0usize;
         while let Some(url) = next.take() {
-            let page = self.playlist_page(Url::parse(&url)?).await?;
+            if pages >= MAX_DEEZER_PAGES {
+                break;
+            }
+            pages += 1;
+            let next_url = validate_deezer_api_next_url(&url)?;
+            let page = self.playlist_page(next_url).await?;
             tracks.extend(page.data);
             next = page.next;
         }
@@ -373,10 +426,11 @@ impl MusicProvider for DeezerProvider {
     }
 
     async fn related(&self, track: &TrackRef, limit: usize) -> Result<Vec<TrackRef>> {
+        let track_id = ensure_numeric_deezer_id(&track.id)?;
         let url = Url::parse(&format!(
             "{}/track/{}/radio?limit={}",
             client::API,
-            track.id,
+            track_id,
             limit.clamp(1, 100)
         ))?;
         let page: mapping::ApiPage<mapping::ApiTrack> = self.get(url).await?;
@@ -397,11 +451,16 @@ impl MusicProvider for DeezerProvider {
         let mut token = auth::text_at(&user, &["results", "checkForm"])
             .context("Deezer ARL не авторизован: нет checkForm")?
             .to_string();
-        let user_id = auth::user_id_at(&user, &["results", "USER", "USER_ID"])
-            .context("Deezer не выдал USER_ID")?;
+        let user_id = auth::authenticated_user_id(&user)
+            .context("Deezer ARL не авторизован: отсутствует валидный USER_ID")?;
         let mut tracks = Vec::new();
         let mut start = 0u64;
+        let mut pages = 0usize;
+        let mut token_refreshes = 0usize;
         loop {
+            if pages >= MAX_DEEZER_PAGES {
+                break;
+            }
             let page = self
                 .gateway(
                     "song.getFavorites",
@@ -410,6 +469,10 @@ impl MusicProvider for DeezerProvider {
                 )
                 .await?;
             if auth::gateway_has_invalid_token(&page) {
+                token_refreshes += 1;
+                if token_refreshes > 2 {
+                    bail!("Deezer отклонил checkForm-токен при загрузке лайков");
+                }
                 let refreshed = self
                     .gateway("deezer.getUserData", "", serde_json::json!({}))
                     .await?;
@@ -418,6 +481,7 @@ impl MusicProvider for DeezerProvider {
                     .to_string();
                 continue;
             }
+            pages += 1;
             if page.get("error").is_some_and(auth::gateway_has_error) {
                 bail!("Deezer gateway: {}", page["error"])
             }

@@ -82,10 +82,14 @@ impl Storage {
     }
 
     pub fn vacuum_into(&self, target: &Path) -> Result<()> {
-        self.connection()?.execute_batch(&format!(
-            "VACUUM INTO '{}'",
-            target.display().to_string().replace('\'', "''")
-        ))?;
+        let target_str = target
+            .to_str()
+            .context("путь VACUUM INTO содержит некорректный UTF-8")?;
+        if target_str.is_empty() || target_str.chars().any(|c| c.is_control()) {
+            anyhow::bail!("недопустимые символы в пути VACUUM INTO");
+        }
+        self.connection()?
+            .execute("VACUUM INTO ?1", rusqlite::params![target_str])?;
         Ok(())
     }
 
@@ -141,6 +145,15 @@ impl Storage {
         FollowedArtistsRepository::get(&conn, id)
     }
 
+    pub fn get_followed_artist_by_provider(
+        &self,
+        provider: crate::model::ProviderKind,
+        id: &str,
+    ) -> Result<Option<FollowedArtist>> {
+        let conn = self.connection()?;
+        FollowedArtistsRepository::get_by_provider(&conn, provider, id)
+    }
+
     pub fn find_followed_artist(
         &self,
         id: &str,
@@ -160,9 +173,27 @@ impl Storage {
         FollowedArtistsRepository::delete(&conn, id)
     }
 
+    pub fn unfollow_artist_by_provider(
+        &self,
+        provider: crate::model::ProviderKind,
+        id: &str,
+    ) -> Result<bool> {
+        let conn = self.connection()?;
+        FollowedArtistsRepository::delete_by_provider(&conn, provider, id)
+    }
+
     pub fn is_artist_followed(&self, id: &str) -> Result<bool> {
         let conn = self.connection()?;
         FollowedArtistsRepository::is_followed(&conn, id)
+    }
+
+    pub fn is_artist_followed_by_provider(
+        &self,
+        provider: crate::model::ProviderKind,
+        id: &str,
+    ) -> Result<bool> {
+        let conn = self.connection()?;
+        FollowedArtistsRepository::is_followed_by_provider(&conn, provider, id)
     }
 
     pub fn list_followed_artists(&self) -> Result<Vec<FollowedArtist>> {
@@ -283,6 +314,8 @@ impl Storage {
             DELETE FROM queue_state;
             DELETE FROM followed_artists;
             DELETE FROM recommendation_cache;
+            DELETE FROM telemetry_outbox;
+            DELETE FROM telemetry_meta;
             ",
         )?;
         Ok(())
@@ -302,6 +335,8 @@ impl Storage {
             DELETE FROM pending_artist_deletions;
             DELETE FROM recommendation_cache;
             DELETE FROM local_tracks;
+            DELETE FROM telemetry_outbox;
+            DELETE FROM telemetry_meta;
             ",
         )?;
         Ok(())
@@ -534,12 +569,27 @@ mod tests {
         storage
             .record_pending_artist_deletion("usr_a", "spotify", "old_id")
             .unwrap();
+        storage
+            .enqueue_telemetry(&crate::protocol::TelemetryEventPayload {
+                event_id: "evt_1".to_string(),
+                track: track("liked_1"),
+                outcome: crate::protocol::TelemetryOutcome::Completed,
+                context: crate::protocol::TelemetryContext::Other,
+                active_played_ms: 50_000,
+                duration_ms: Some(100_000),
+                occurred_at_ms: 100,
+                wave_session_id: None,
+            })
+            .unwrap();
+        storage.set_telemetry_meta("cursor", "user_a_val").unwrap();
 
         storage.clear_user_session_data().unwrap();
 
         assert!(storage.library_tracks().unwrap().is_empty());
         assert!(storage.list_playlists().unwrap().is_empty());
         assert!(storage.list_followed_artists().unwrap().is_empty());
+        assert_eq!(storage.pending_telemetry_count().unwrap(), 0);
+        assert_eq!(storage.get_telemetry_meta("cursor").unwrap(), None);
         assert_eq!(storage.list_local_tracks().unwrap().len(), 1);
         assert_eq!(storage.list_pending_artist_deletions("usr_a").unwrap().len(), 1);
     }

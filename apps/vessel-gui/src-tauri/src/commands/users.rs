@@ -1,6 +1,3 @@
-use std::path::PathBuf;
-
-pub use super::auth::official_client;
 use super::common::{lock, CoreState};
 
 #[tauri::command]
@@ -22,6 +19,13 @@ pub async fn get_known_users(
 #[tauri::command]
 pub async fn switch_user(core: CoreState<'_>, name: String) -> Result<(), String> {
     let mut core = lock(&core);
+    if core.account_state.is_authenticated()
+        || matches!(core.account_state, vessel_core::user::AccountState::Restoring)
+    {
+        return Err(
+            "Сначала выйдите из онлайн-аккаунта, чтобы переключить локальный профиль".to_string(),
+        );
+    }
     // Сохраняем текущее состояние перед переключением
     if let Err(e) = core.storage.save_queue(&core.app.queue_snapshot()) {
         vessel_core::dlog!("[vessel] save_queue on switch: {e}");
@@ -65,6 +69,13 @@ pub async fn create_user(
     name: String,
 ) -> Result<vessel_core::user::UserProfile, String> {
     let mut core = lock(&core);
+    if core.account_state.is_authenticated()
+        || matches!(core.account_state, vessel_core::user::AccountState::Restoring)
+    {
+        return Err(
+            "Сначала выйдите из онлайн-аккаунта, чтобы создать локальный профиль".to_string(),
+        );
+    }
     core.app.control_stop();
     core.users.create_user(&name).map_err(|e| e.to_string())?;
     let storage = core.users.storage().clone();
@@ -77,49 +88,6 @@ pub async fn create_user(
     core.app.unshuffled_queue = None;
     core.app.queue_index = None;
     core.app.now_playing = None;
-    Ok(core.users.active_user().profile.clone())
-}
-
-#[tauri::command]
-pub async fn export_user(core: CoreState<'_>, destination: String) -> Result<String, String> {
-    let core = lock(&core);
-    let dest = PathBuf::from(&destination);
-    let exported = core.users.export_user(&dest).map_err(|e| e.to_string())?;
-    Ok(exported.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-pub async fn import_user(
-    core: CoreState<'_>,
-    source: String,
-) -> Result<vessel_core::user::UserProfile, String> {
-    let mut core = lock(&core);
-    let src = PathBuf::from(&source);
-    core.app.control_stop();
-    core.users.import_user(&src).map_err(|e| e.to_string())?;
-    let storage = core.users.storage().clone();
-    core.storage = storage.clone();
-    core.runtime.set_storage(storage);
-    core.app.user_profile = Some(core.users.active_user().profile.clone());
-    core.app.library = core.storage.library_tracks().map_err(|e| e.to_string())?;
-    core.app.playlists = core.storage.list_playlists().map_err(|e| e.to_string())?;
-    if let Ok(queue) = core.storage.load_queue() {
-        core.app.queue = queue.tracks;
-        core.app.unshuffled_queue = None;
-        core.app.queue_index = queue.current_index;
-        core.app.player.shuffle = queue.shuffle;
-        core.app.player.repeat = queue.repeat;
-        core.app.now_playing = queue
-            .current_index
-            .and_then(|i| core.app.queue.get(i).cloned());
-    }
-    core.app.home_tracks = core
-        .storage
-        .recent_history(24)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|e| e.track)
-        .collect();
     Ok(core.users.active_user().profile.clone())
 }
 
@@ -139,6 +107,13 @@ pub async fn backup_user(core: CoreState<'_>) -> Result<String, String> {
 #[tauri::command]
 pub async fn select_user(core: CoreState<'_>, name: String, remember: bool) -> Result<(), String> {
     let mut core = lock(&core);
+    if core.account_state.is_authenticated()
+        || matches!(core.account_state, vessel_core::user::AccountState::Restoring)
+    {
+        return Err(
+            "Сначала выйдите из онлайн-аккаунта, чтобы переключить локальный профиль".to_string(),
+        );
+    }
     core.app.control_stop();
     core.users.switch_user(&name).map_err(|e| e.to_string())?;
     let storage = core.users.storage().clone();

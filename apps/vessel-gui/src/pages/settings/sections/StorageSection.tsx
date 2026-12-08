@@ -74,10 +74,9 @@ export function StorageSection({
     }
   };
 
-  const handleOpenFolder = async (path: string) => {
-    if (!path) return;
+  const handleOpenFolder = async (folder: api.AppFolderKind) => {
     try {
-      await api.openPath(path);
+      await api.openAppFolder(folder);
     } catch (e) {
       showToast(String(e), true);
     }
@@ -219,15 +218,13 @@ export function StorageSection({
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            {downloadDir && (
-              <button
-                type="button"
-                className="sett-btn-secondary"
-                onClick={() => void handleOpenFolder(downloadDir)}
-              >
-                {lang === "ru" ? "Открыть" : "Open"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="sett-btn-secondary"
+              onClick={() => void handleOpenFolder("downloads")}
+            >
+              {lang === "ru" ? "Открыть" : "Open"}
+            </button>
             <button
               type="button"
               className="sett-btn-secondary"
@@ -246,15 +243,13 @@ export function StorageSection({
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            {cacheDir && (
-              <button
-                type="button"
-                className="sett-btn-secondary"
-                onClick={() => void handleOpenFolder(cacheDir)}
-              >
-                {lang === "ru" ? "Открыть" : "Open"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="sett-btn-secondary"
+              onClick={() => void handleOpenFolder("cache")}
+            >
+              {lang === "ru" ? "Открыть" : "Open"}
+            </button>
             <button
               type="button"
               className="sett-btn-secondary"
@@ -276,7 +271,7 @@ export function StorageSection({
             <button
               type="button"
               className="sett-btn-secondary"
-              onClick={() => void handleOpenFolder(dataDir)}
+              onClick={() => void handleOpenFolder("data")}
             >
               {lang === "ru" ? "Открыть" : "Open"}
             </button>

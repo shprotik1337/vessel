@@ -17,14 +17,6 @@ export async function createUser(name: string): Promise<UserProfile> {
   return invoke<UserProfile>("create_user", { name });
 }
 
-export async function exportUser(destination: string): Promise<string> {
-  return invoke<string>("export_user", { destination });
-}
-
-export async function importUser(source: string): Promise<UserProfile> {
-  return invoke<UserProfile>("import_user", { source });
-}
-
 export async function backupUser(): Promise<string> {
   return invoke<string>("backup_user");
 }

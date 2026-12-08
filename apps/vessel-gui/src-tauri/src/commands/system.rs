@@ -1,7 +1,10 @@
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
-use super::common::{file_path_to_string, lock, CoreState};
+use super::common::{
+    approve_picked_file, approve_picked_folder, detect_safe_raster_mime, file_path_to_string, lock,
+    verify_approved_picked_file, CoreState,
+};
 use crate::GuiCore;
 
 #[tauri::command]
@@ -96,17 +99,32 @@ pub async fn set_discord_rpc_settings(
 ) -> Result<vessel_core::config::DiscordRpcSettings, String> {
     let trimmed_art = settings.custom_artwork_url.trim().to_string();
     if !trimmed_art.is_empty() {
-        if !trimmed_art.starts_with("https://") {
-            return Err(
-                "URL обложки Discord должен начинаться с https:// (локальные файлы Discord не поддерживает)."
-                    .to_string(),
-            );
-        }
         if trimmed_art.len() > 256 {
             return Err("URL обложки Discord не должен превышать 256 символов.".to_string());
         }
+        if trimmed_art.chars().any(|c| c.is_control()) {
+            return Err("URL обложки Discord содержит недопустимые управляющие символы.".to_string());
+        }
+        let parsed = url::Url::parse(&trimmed_art).map_err(|_| {
+            "URL обложки Discord должен быть корректным https:// адресом.".to_string()
+        })?;
+        let host_ok = parsed
+            .host_str()
+            .is_some_and(|h| !h.is_empty() && h.contains('.'));
+        if parsed.scheme() != "https"
+            || !host_ok
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+        {
+            return Err(
+                "URL обложки Discord должен начинаться с https://, содержать корректный хост и не включать учётные данные."
+                    .to_string(),
+            );
+        }
+        settings.custom_artwork_url = parsed.to_string();
+    } else {
+        settings.custom_artwork_url = String::new();
     }
-    settings.custom_artwork_url = trimmed_art;
 
     let mut core = lock(&core);
     core.config.discord_rpc_settings = settings.clone();
@@ -121,7 +139,7 @@ pub async fn set_discord_rpc_settings(
 
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::DialogExt;
         app.dialog()
             .file()
@@ -129,7 +147,11 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
             .map(file_path_to_string)
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Some(ref p) = picked {
+        approve_picked_folder(p);
+    }
+    Ok(picked)
 }
 
 #[tauri::command]
@@ -137,7 +159,7 @@ pub async fn pick_file(
     app: AppHandle,
     extensions: Option<Vec<String>>,
 ) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::DialogExt;
         let mut dialog = app.dialog().file();
         if let Some(exts) = extensions {
@@ -151,7 +173,11 @@ pub async fn pick_file(
         dialog.blocking_pick_file().map(file_path_to_string)
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Some(ref p) = picked {
+        approve_picked_file(p);
+    }
+    Ok(picked)
 }
 
 #[tauri::command]
@@ -181,10 +207,40 @@ pub async fn save_file_as(
 }
 
 #[tauri::command]
-pub async fn open_path(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn open_app_folder(
+    app: AppHandle,
+    core: CoreState<'_>,
+    folder: String,
+) -> Result<(), String> {
+    use std::path::PathBuf;
     use tauri_plugin_opener::OpenerExt;
+
+    let target_dir: PathBuf = {
+        let core_guard = lock(&core);
+        match folder.trim() {
+            "downloads" => PathBuf::from(super::downloads::resolve_download_dir(&core_guard)),
+            "cache" => PathBuf::from(super::downloads::resolve_track_cache_dir(&core_guard)),
+            "data" => core_guard.paths.data_dir.clone(),
+            _ => return Err("Недопустимая категория папки приложения".to_string()),
+        }
+    };
+
+    let raw = target_dir.to_string_lossy();
+    if raw.starts_with(r"\\") || raw.starts_with("//") {
+        return Err("Сетевые UNC-пути запрещены".to_string());
+    }
+    if !target_dir.exists() {
+        std::fs::create_dir_all(&target_dir)
+            .map_err(|e| format!("Не удалось создать папку: {e}"))?;
+    }
+    let meta = std::fs::symlink_metadata(&target_dir)
+        .map_err(|e| format!("Не удалось проверить папку: {e}"))?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err("Целевой путь не является безопасной директорией".to_string());
+    }
+    let canon = std::fs::canonicalize(&target_dir).unwrap_or(target_dir);
     app.opener()
-        .open_path(path, None::<String>)
+        .open_path(canon.display().to_string(), None::<String>)
         .map_err(|e| e.to_string())
 }
 
@@ -194,6 +250,9 @@ pub async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     let parsed = url::Url::parse(url.trim()).map_err(|_| "Некорректный URL".to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("Разрешены только http/https ссылки".to_string());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("URL не должен содержать учётные данные".to_string());
     }
     app.opener()
         .open_url(parsed.as_str().to_string(), None::<String>)
@@ -212,14 +271,365 @@ pub async fn get_database_path(core: CoreState<'_>) -> Result<String, String> {
     Ok(core.paths.database_file.display().to_string())
 }
 
-#[tauri::command]
-pub async fn write_text_file(path: String, content: String) -> Result<(), String> {
-    std::fs::write(&path, content).map_err(|e| format!("Не удалось записать файл: {e}"))
+// ---------- Безопасное автообновление (Ed25519 + SHA-256, fail-closed) ----------
+
+const MAX_UPDATE_INSTALLER_BYTES: u64 = 250 * 1024 * 1024;
+const MAX_UPDATE_REDIRECTS: usize = 5;
+
+/// Приватный каталог приложения для staging-файлов автообновления (вместо общего `%TEMP%`).
+pub fn update_staging_root(cache_dir: &std::path::Path) -> std::path::PathBuf {
+    cache_dir.join("updates")
+}
+
+/// Удаляет устаревшие папки staging-установщиков из приватного каталога обновлений при запуске.
+pub fn sweep_stale_update_staging_dirs(cache_dir: &std::path::Path) {
+    let root = update_staging_root(cache_dir);
+    let Ok(meta) = std::fs::symlink_metadata(&root) else {
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return;
+    }
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if let Ok(m) = std::fs::symlink_metadata(&p) {
+                if m.file_type().is_symlink() {
+                    continue;
+                }
+                if m.is_dir() {
+                    let _ = std::fs::remove_dir_all(&p);
+                } else if m.is_file() {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+    }
+}
+
+fn is_allowed_github_redirect_url(url: &url::Url) -> bool {
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    h == "github.com"
+        || h == "objects.githubusercontent.com"
+        || h == "release-assets.githubusercontent.com"
+        || h.ends_with(".githubusercontent.com")
+}
+
+async fn download_verified_installer_to_private_dir<F>(
+    updates_root: &std::path::Path,
+    download_url: &str,
+    installer_name: &str,
+    expected_sha256: &str,
+    mut on_progress: F,
+) -> Result<std::path::PathBuf, String>
+where
+    F: FnMut(u64, Option<u64>),
+{
+    use sha2::{Digest, Sha256};
+
+    if !vessel_core::updater::is_allowed_release_asset_url(download_url) {
+        return Err("недоверенный URL установщика".to_string());
+    }
+    if !vessel_core::updater::is_safe_installer_filename(installer_name) {
+        return Err("недопустимое имя файла установщика".to_string());
+    }
+    let expected = expected_sha256.trim().to_ascii_lowercase();
+    if expected.len() != 64 || !expected.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("некорректный ожидаемый SHA-256 установщика".to_string());
+    }
+
+    if updates_root.exists() {
+        let meta = std::fs::symlink_metadata(updates_root)
+            .map_err(|e| format!("Не удалось проверить каталог обновлений: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err("Каталог обновлений не является безопасной директорией".to_string());
+        }
+    }
+    tokio::fs::create_dir_all(updates_root)
+        .await
+        .map_err(|e| format!("Не удалось создать приватный каталог обновлений: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(updates_root, std::fs::Permissions::from_mode(0o700));
+    }
+
+    // shared_download_client() использует Policy::none() (каждый редирект проверяем вручную).
+    let client = vessel_core::provider::download::shared_download_client();
+    let user_agent = format!("Vessel-Desktop-Updater/{}", vessel_core::APP_VERSION);
+    let mut current = url::Url::parse(download_url)
+        .map_err(|_| "некорректный URL релиза".to_string())?;
+    if !is_allowed_github_redirect_url(&current) {
+        return Err("недопустимый домен загрузки обновления".to_string());
+    }
+
+    let mut resp_opt = None;
+    for _ in 0..=MAX_UPDATE_REDIRECTS {
+        let resp = client
+            .get(current.clone())
+            .header("User-Agent", &user_agent)
+            .send()
+            .await
+            .map_err(|e| format!("ошибка соединения с GitHub Releases: {e}"))?;
+        if resp.status().is_redirection() {
+            let loc = resp
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| "пустой заголовок редиректа GitHub".to_string())?;
+            let next = current
+                .join(loc)
+                .map_err(|_| "некорректный адрес редиректа GitHub".to_string())?;
+            if !is_allowed_github_redirect_url(&next) {
+                return Err("редирект обновления уводит на недоверенный хост".to_string());
+            }
+            current = next;
+            continue;
+        }
+        resp_opt = Some(resp);
+        break;
+    }
+    let mut resp = resp_opt
+        .ok_or_else(|| "превышено число редиректов при обращении к GitHub Releases".to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("сервер загрузки вернул HTTP {}", resp.status()));
+    }
+
+    let total_opt = resp.content_length();
+    if let Some(total) = total_opt {
+        if total <= 1024 || total > MAX_UPDATE_INSTALLER_BYTES {
+            return Err(format!(
+                "недопустимый размер загружаемого файла ({total} байт)"
+            ));
+        }
+    }
+
+    let staging_dir = updates_root.join(format!(
+        "vessel-update-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    tokio::fs::create_dir_all(&staging_dir)
+        .await
+        .map_err(|e| format!("не удалось создать временную папку обновления: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&staging_dir, std::fs::Permissions::from_mode(0o700));
+    }
+
+    let part_path = staging_dir.join(format!("{installer_name}.part"));
+    let final_path = staging_dir.join(installer_name);
+
+    let download_res: Result<(), String> = async {
+        use tokio::io::AsyncWriteExt;
+        let mut file = tokio::fs::File::create(&part_path)
+            .await
+            .map_err(|e| format!("не удалось создать временный файл установщика: {e}"))?;
+        let mut hasher = Sha256::new();
+        let mut downloaded: u64 = 0;
+        let mut head_magic = [0u8; 2];
+        let mut head_filled = 0usize;
+
+        on_progress(0, total_opt);
+
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| format!("обрыв соединения при скачивании обновления: {e}"))?
+        {
+            if chunk.is_empty() {
+                continue;
+            }
+            downloaded = downloaded
+                .checked_add(chunk.len() as u64)
+                .ok_or_else(|| "переполнение счётчика загрузки".to_string())?;
+            if downloaded > MAX_UPDATE_INSTALLER_BYTES {
+                return Err("превышен максимальный размер установщика".to_string());
+            }
+            while head_filled < 2 && head_filled < chunk.len() {
+                head_magic[head_filled] = chunk[head_filled];
+                head_filled += 1;
+            }
+            hasher.update(&chunk);
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| format!("ошибка записи файла обновления на диск: {e}"))?;
+            on_progress(downloaded, total_opt);
+        }
+
+        file.flush()
+            .await
+            .map_err(|e| format!("ошибка сброса буфера файла: {e}"))?;
+        file.sync_all()
+            .await
+            .map_err(|e| format!("ошибка синхронизации файла на диске: {e}"))?;
+        drop(file);
+
+        if downloaded <= 1024 || head_filled != 2 || &head_magic != b"MZ" {
+            return Err(
+                "скачанный файл не является корректным исполняемым файлом Windows (PE)".to_string(),
+            );
+        }
+
+        let actual_hex = hex::encode(hasher.finalize());
+        if !actual_hex.eq_ignore_ascii_case(&expected) {
+            return Err(format!(
+                "контрольная сумма SHA-256 скачанного файла ({actual_hex}) НЕ совпадает с подписанным манифестом ({expected})!"
+            ));
+        }
+
+        tokio::fs::rename(&part_path, &final_path)
+            .await
+            .map_err(|e| format!("не удалось финализировать проверенный файл установщика: {e}"))?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = download_res {
+        let _ = tokio::fs::remove_dir_all(&staging_dir).await;
+        return Err(err);
+    }
+
+    Ok(final_path)
+}
+
+static VERIFIED_UPDATE_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<Option<vessel_core::updater::VerifiedUpdateInfo>>,
+> = std::sync::OnceLock::new();
+
+fn verified_update_cache(
+) -> &'static std::sync::Mutex<Option<vessel_core::updater::VerifiedUpdateInfo>> {
+    VERIFIED_UPDATE_CACHE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+#[derive(Serialize, Clone)]
+pub struct UpdateProgressPayload {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+    pub percent: Option<f32>,
+    pub stage: String,
 }
 
 #[tauri::command]
-pub async fn read_text_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("Не удалось прочитать файл: {e}"))
+pub async fn check_app_update() -> Result<Option<vessel_core::updater::VerifiedUpdateInfo>, String> {
+    let info = vessel_core::updater::check_for_verified_update(env!("CARGO_PKG_VERSION"))
+        .await
+        .map_err(|e| format!("{e:#}"))?;
+    if let Ok(mut guard) = verified_update_cache().lock() {
+        *guard = info
+            .as_ref()
+            .filter(|u| u.has_update && u.signature_verified)
+            .cloned();
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+pub async fn install_verified_update(
+    app: AppHandle,
+    core: CoreState<'_>,
+    download_url: String,
+    installer_name: String,
+    expected_sha256: String,
+) -> Result<(), String> {
+    // Доверяем ТОЛЬКО релизу, подтверждённому Ed25519-подписью на стороне Rust в `check_app_update`.
+    let verified = {
+        let guard = verified_update_cache()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        guard
+            .clone()
+            .filter(|u| u.has_update && u.signature_verified)
+            .ok_or_else(|| {
+                "Обновление заблокировано: сначала выполните проверку обновлений с подтверждением подписи Ed25519"
+                    .to_string()
+            })?
+    };
+
+    if download_url.trim() != verified.download_url
+        || installer_name.trim() != verified.installer_name
+        || !expected_sha256
+            .trim()
+            .eq_ignore_ascii_case(&verified.installer_sha256)
+    {
+        return Err(
+            "Обновление заблокировано: параметры IPC не совпадают с проверенным Ed25519-манифестом"
+                .to_string(),
+        );
+    }
+
+    let updates_root = {
+        let core = lock(&core);
+        update_staging_root(&core.paths.cache_dir)
+    };
+
+    let app_for_progress = app.clone();
+    let mut last_emit = std::time::Instant::now()
+        .checked_sub(std::time::Duration::from_secs(1))
+        .unwrap_or_else(std::time::Instant::now);
+
+    let verified_path = download_verified_installer_to_private_dir(
+        &updates_root,
+        &verified.download_url,
+        &verified.installer_name,
+        &verified.installer_sha256,
+        move |downloaded, total| {
+            let is_done = total.is_some_and(|t| downloaded >= t);
+            if !is_done && last_emit.elapsed() < std::time::Duration::from_millis(120) {
+                return;
+            }
+            last_emit = std::time::Instant::now();
+            let percent = total.and_then(|t| {
+                if t > 0 {
+                    Some(((downloaded as f64 / t as f64) * 100.0).clamp(0.0, 100.0) as f32)
+                } else {
+                    None
+                }
+            });
+            let _ = app_for_progress.emit(
+                "vessel://update-progress",
+                UpdateProgressPayload {
+                    downloaded,
+                    total,
+                    percent,
+                    stage: if is_done {
+                        "verifying".to_string()
+                    } else {
+                        "downloading".to_string()
+                    },
+                },
+            );
+        },
+    )
+    .await?;
+
+    let _ = app.emit(
+        "vessel://update-progress",
+        UpdateProgressPayload {
+            downloaded: 0,
+            total: None,
+            percent: Some(100.0),
+            stage: "launching".to_string(),
+        },
+    );
+
+    std::process::Command::new(&verified_path)
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить проверенный установщик: {e}"))?;
+
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    app.exit(0);
+    Ok(())
 }
 
 // ---------- Vessel Server ----------
@@ -341,19 +751,25 @@ pub async fn vessel_server_probe(
     if id.as_deref() == Some(vessel_core::config::OFFICIAL_SERVER_ID) {
         let _ = vessel_core::config::resolve_best_official_server_url().await;
     }
+    let mut validated_url: Option<String> = None;
     if id.is_none() {
         if let Some(ref raw_url) = url {
             let allow_loopback = cfg!(debug_assertions);
             let require_https = !cfg!(debug_assertions);
-            vessel_core::config::validate_public_url(raw_url, require_https, allow_loopback)
-                .await
-                .map_err(|e| format!("Небезопасный адрес сервера: {e}"))?;
+            let (parsed, resolved_addrs) =
+                vessel_core::config::validate_public_url_resolved(raw_url, require_https, allow_loopback)
+                    .await
+                    .map_err(|e| format!("Небезопасный адрес сервера: {e}"))?;
+            if resolved_addrs.is_empty() {
+                return Err("Небезопасный адрес сервера: DNS не вернул публичных адресов".to_string());
+            }
+            validated_url = Some(parsed.as_str().trim_end_matches('/').to_string());
         }
     }
     let arc = core.inner().clone();
     let client = {
         let core = arc.lock().unwrap_or_else(|p| p.into_inner());
-        match (&id, &url) {
+        match (&id, &validated_url) {
             (Some(id), _) => server_client(&core, id)?,
             (None, Some(url)) => vessel_core::provider::remote::ServerClient::new(
                 url,
@@ -391,9 +807,14 @@ pub async fn vessel_server_add(
     let url = url.trim().trim_end_matches('/').to_string();
     let allow_loopback = cfg!(debug_assertions);
     let require_https = !cfg!(debug_assertions);
-    vessel_core::config::validate_public_url(&url, require_https, allow_loopback)
-        .await
-        .map_err(|e| format!("Небезопасный адрес сервера: {e}"))?;
+    let (parsed, resolved_addrs) =
+        vessel_core::config::validate_public_url_resolved(&url, require_https, allow_loopback)
+            .await
+            .map_err(|e| format!("Небезопасный адрес сервера: {e}"))?;
+    if resolved_addrs.is_empty() {
+        return Err("Небезопасный адрес сервера: DNS не вернул публичных адресов".to_string());
+    }
+    let url = parsed.as_str().trim_end_matches('/').to_string();
     let client = vessel_core::provider::remote::ServerClient::new(&url, token.trim())
         .map_err(|e| format!("{e:#}"))?;
     client.info().await.map_err(|error| {
@@ -497,7 +918,7 @@ pub fn vessel_route_set(
     Ok(())
 }
 
-const MAX_LOCAL_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_LOCAL_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
 
 fn allowed_image_ext_and_mime(path: &str) -> Result<(&'static str, &'static str), String> {
     let ext = std::path::Path::new(path)
@@ -515,43 +936,53 @@ fn allowed_image_ext_and_mime(path: &str) -> Result<(&'static str, &'static str)
     }
 }
 
-/// Прочитать изображение с диска и вернуть data URL base64
+/// Прочитать изображение с диска (строго выбранное через pick_file) и вернуть data URL base64
 #[tauri::command]
 pub async fn load_image_as_data_url(path: String) -> Result<String, String> {
     use base64::Engine;
-    let (_, mime) = allowed_image_ext_and_mime(&path)?;
-    let meta = tokio::fs::metadata(&path)
+    let _ = allowed_image_ext_and_mime(&path)?;
+    let approved_path = verify_approved_picked_file(&path)?;
+    let meta = tokio::fs::symlink_metadata(&approved_path)
         .await
         .map_err(|e| format!("Не удалось прочитать файл изображения: {e}"))?;
-    if !meta.is_file() {
-        return Err("Указанный путь не является файлом".to_string());
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err("Указанный путь не является обычным файлом".to_string());
     }
     if meta.len() > MAX_LOCAL_IMAGE_BYTES {
-        return Err("Файл изображения слишком большой (максимум 20 МБ)".to_string());
+        return Err("Файл изображения слишком большой (максимум 15 МБ)".to_string());
     }
-    let bytes = tokio::fs::read(&path)
+    let bytes = tokio::fs::read(&approved_path)
         .await
         .map_err(|e| format!("Не удалось прочитать файл изображения: {e}"))?;
+    let detected_mime = detect_safe_raster_mime(&bytes)
+        .ok_or_else(|| "Файл не является корректным растровым изображением".to_string())?;
 
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(format!("data:{mime};base64,{b64}"))
+    Ok(format!("data:{detected_mime};base64,{b64}"))
 }
 
-/// Сохранить пользовательские обои в постоянную папку данных и вернуть URL протокола vessel-img
+/// Сохранить пользовательские обои (строго выбранные через pick_file) в папку данных
 #[tauri::command]
 pub async fn save_custom_wallpaper(
     core: CoreState<'_>,
     source_path: String,
 ) -> Result<String, String> {
     let (ext, _) = allowed_image_ext_and_mime(&source_path)?;
-    let meta = tokio::fs::metadata(&source_path)
+    let approved_path = verify_approved_picked_file(&source_path)?;
+    let meta = tokio::fs::symlink_metadata(&approved_path)
         .await
         .map_err(|e| format!("Не удалось прочитать файл обоев: {e}"))?;
-    if !meta.is_file() {
-        return Err("Указанный путь не является файлом".to_string());
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err("Указанный путь не является обычным файлом".to_string());
     }
     if meta.len() > MAX_LOCAL_IMAGE_BYTES {
-        return Err("Файл обоев слишком большой (максимум 20 МБ)".to_string());
+        return Err("Файл обоев слишком большой (максимум 15 МБ)".to_string());
+    }
+    let bytes = tokio::fs::read(&approved_path)
+        .await
+        .map_err(|e| format!("Не удалось прочитать файл обоев: {e}"))?;
+    if detect_safe_raster_mime(&bytes).is_none() {
+        return Err("Файл обоев не является корректным растровым изображением".to_string());
     }
     let wallpapers_dir = {
         let core = lock(&core);
@@ -561,19 +992,21 @@ pub async fn save_custom_wallpaper(
         .await
         .map_err(|e| format!("Не удалось создать директорию для обоев: {e}"))?;
 
+    let unique_suffix = uuid::Uuid::new_v4().simple().to_string();
     let file_stem = format!(
-        "wallpaper_{}.{}",
+        "wallpaper_{}_{}.{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_secs(),
+            .as_millis(),
+        &unique_suffix[..8],
         ext
     );
     let target_path = wallpapers_dir.join(&file_stem);
 
-    tokio::fs::copy(&source_path, &target_path)
+    tokio::fs::write(&target_path, &bytes)
         .await
-        .map_err(|e| format!("Не удалось скопировать файл обоев: {e}"))?;
+        .map_err(|e| format!("Не удалось сохранить файл обоев: {e}"))?;
 
     let path_str = target_path.to_string_lossy().to_string();
     let encoded_path = url::form_urlencoded::byte_serialize(path_str.as_bytes()).collect::<String>();

@@ -17,7 +17,7 @@ import type {
   RoomDetail,
 } from "../api/types";
 import { normalizeLang } from "../i18n";
-import { notifyAccountChanged, setActiveImageProxy } from "../lib/utils";
+import { notifyAccountChanged, setActiveImageProxy, type AccountChangeReason } from "../lib/utils";
 import * as api from "../api/commands";
 import type {
   AppStore,
@@ -298,7 +298,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHasEverPlayed,
   });
 
-  const resetSessionCaches = useCallback(() => {
+  const resetSessionCaches = useCallback((reason?: AccountChangeReason) => {
     setPlaylists([]);
     setWaveTracks([]);
     setIsWaveActive(false);
@@ -309,6 +309,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     hasTriggeredAutoplayRef.current = false;
     lastAutoCachedTrackKeyRef.current = null;
     cloudSettingsVersionRef.current = 0;
+    if (cloudSaveTimerRef.current !== null) {
+      window.clearTimeout(cloudSaveTimerRef.current);
+      cloudSaveTimerRef.current = null;
+    }
     listenAccumulatorRef.current = {
       key: null,
       accumulatedMs: 0,
@@ -320,7 +324,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("vessel_home_recs_v1");
       localStorage.removeItem("vessel_home_explore_v1");
     } catch {}
-    notifyAccountChanged();
+    notifyAccountChanged(reason);
   }, [setWaveTracks, setIsWaveActive, setActiveMixContext, setExternalPlaylist]);
 
   const {
@@ -663,6 +667,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         logoutAccount,
         continueGuest,
         resetSessionCaches,
+        syncCloudSettings,
         activeRoom,
         setActiveRoom,
       }}

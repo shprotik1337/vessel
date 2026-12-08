@@ -69,14 +69,15 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
         );
 
         CREATE TABLE IF NOT EXISTS followed_artists (
-            id TEXT PRIMARY KEY,
+            id TEXT NOT NULL,
             provider TEXT NOT NULL,
             name TEXT NOT NULL,
             avatar_url TEXT,
             header_image_url TEXT,
             monthly_listeners INTEGER,
             verified INTEGER NOT NULL DEFAULT 0,
-            added_at_ms INTEGER NOT NULL
+            added_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (provider, id)
         );
         CREATE INDEX IF NOT EXISTS idx_followed_artists_provider
             ON followed_artists(provider);
@@ -166,6 +167,46 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
         connection.execute(
             "ALTER TABLE playlist_tracks ADD COLUMN added_at_ms INTEGER",
             [],
+        )?;
+    }
+
+    // Миграция: составной PRIMARY KEY (provider, id) для followed_artists,
+    // чтобы одинаковые числовые ID артистов разных провайдеров (Deezer, Yandex Music) не перезаписывали друг друга.
+    let followed_pk_count: usize = connection
+        .prepare("PRAGMA table_info(followed_artists)")?
+        .query_map([], |row| row.get::<_, i64>(5))?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|&pk| pk > 0)
+        .count();
+    if followed_pk_count < 2 {
+        connection.execute_batch(
+            "
+            BEGIN IMMEDIATE;
+            CREATE TABLE followed_artists_new (
+                id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                name TEXT NOT NULL,
+                avatar_url TEXT,
+                header_image_url TEXT,
+                monthly_listeners INTEGER,
+                verified INTEGER NOT NULL DEFAULT 0,
+                added_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (provider, id)
+            );
+            INSERT OR REPLACE INTO followed_artists_new (
+                id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
+            )
+            SELECT id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
+            FROM followed_artists;
+            DROP TABLE followed_artists;
+            ALTER TABLE followed_artists_new RENAME TO followed_artists;
+            CREATE INDEX IF NOT EXISTS idx_followed_artists_provider
+                ON followed_artists(provider);
+            CREATE INDEX IF NOT EXISTS idx_followed_artists_added
+                ON followed_artists(added_at_ms DESC);
+            COMMIT;
+            ",
         )?;
     }
     Ok(())

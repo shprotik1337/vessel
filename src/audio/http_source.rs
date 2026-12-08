@@ -42,6 +42,9 @@ pub(crate) struct SharedTrackBuffer {
     playback_offset: AtomicU64,
 }
 
+const MAX_CACHED_TRACK_CHUNKS: usize = 256; // 128 МиБ при чанке 512 КиБ
+const MAX_FALLBACK_SKIP_BYTES: u64 = 64 * 1024 * 1024;
+
 impl SharedTrackBuffer {
     pub(crate) fn new(
         url: &str,
@@ -55,6 +58,7 @@ impl SharedTrackBuffer {
             .unwrap_or(BROWSER_UA);
 
         let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
             .user_agent(ua)
@@ -78,6 +82,7 @@ impl SharedTrackBuffer {
             .unwrap_or(BROWSER_UA);
 
         let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
             .user_agent(ua)
@@ -202,7 +207,18 @@ impl SharedTrackBuffer {
             }
         }
         self.range_supported.store(range_supported, Ordering::Release);
-        self.chunks.lock().unwrap().insert(start, Arc::new(bytes));
+        let mut chunks = self.chunks.lock().unwrap();
+        if chunks.len() >= MAX_CACHED_TRACK_CHUNKS && !chunks.contains_key(&start) {
+            let play_pos = self.playback_offset.load(Ordering::Relaxed);
+            if let Some(farthest_key) = chunks
+                .keys()
+                .max_by_key(|&&k| k.abs_diff(play_pos))
+                .copied()
+            {
+                chunks.remove(&farthest_key);
+            }
+        }
+        chunks.insert(start, Arc::new(bytes));
     }
 
     pub(crate) fn ensure_chunk_foreground(&self, start: u64) -> io::Result<Arc<Vec<u8>>> {
@@ -462,6 +478,165 @@ pub(crate) fn fetch_chunk_bytes(
     Err(last_error.unwrap_or_else(|| io::Error::other("источник не ответил")))
 }
 
+fn resolve_safe_addrs(
+    url: &url::Url,
+    allow_debug_local: bool,
+) -> io::Result<(String, Vec<std::net::SocketAddr>, bool)> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "запрещённая схема аудиопотока",
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "URL аудиопотока не должен содержать учётные данные",
+        ));
+    }
+    let Some(host) = url.host_str() else {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "отсутствует хост аудиопотока",
+        ));
+    };
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "пустой хост аудиопотока",
+        ));
+    }
+    if !allow_debug_local
+        && (lower == "localhost"
+            || lower.ends_with(".localhost")
+            || lower.ends_with(".local")
+            || lower.ends_with(".internal")
+            || lower.ends_with(".arpa"))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "подключение к локальному или внутреннему хосту запрещено",
+        ));
+    }
+    let port = url
+        .port_or_known_default()
+        .unwrap_or(if url.scheme() == "https" { 443 } else { 80 });
+    let clean = lower.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = clean.parse::<std::net::IpAddr>() {
+        if crate::config::is_forbidden_ip(ip, allow_debug_local) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "подключение к приватному IP запрещено",
+            ));
+        }
+        return Ok((host.to_string(), vec![std::net::SocketAddr::new(ip, port)], true));
+    }
+
+    let resolved = std::net::ToSocketAddrs::to_socket_addrs(&(host, port)).map_err(|err| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("не удалось разрешить хост потока {host}: {err}"),
+        )
+    })?;
+    let mut safe_addrs = Vec::new();
+    for sock in resolved {
+        if crate::config::is_forbidden_ip(sock.ip(), allow_debug_local) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "хост потока разрешается в приватный IP",
+            ));
+        }
+        safe_addrs.push(sock);
+    }
+    if safe_addrs.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("DNS не вернул адресов для хоста потока {host}"),
+        ));
+    }
+    Ok((host.to_string(), safe_addrs, false))
+}
+
+fn send_blocking_get_safe_redirects(
+    client: &Client,
+    raw_url: &str,
+    headers: &HeaderMap,
+    range_value: Option<String>,
+) -> io::Result<reqwest::blocking::Response> {
+    let mut current = url::Url::parse(raw_url).map_err(io_error)?;
+    let initial_origin = (
+        current.scheme().to_string(),
+        current.host_str().unwrap_or_default().to_ascii_lowercase(),
+        current.port_or_known_default(),
+    );
+    let mut same_origin = true;
+
+    let ua = headers
+        .get(reqwest::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or(BROWSER_UA);
+
+    for _ in 0..=3 {
+        let allow_debug_local = cfg!(any(test, debug_assertions))
+            && current.scheme() == "http"
+            && matches!(
+                current.host_str(),
+                Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+            );
+        let (host, safe_addrs, is_literal_ip) = resolve_safe_addrs(&current, allow_debug_local)?;
+
+        let mut filtered = HeaderMap::new();
+        for (name, val) in headers.iter() {
+            if !same_origin && crate::provider::download::is_sensitive_header_name(name.as_str()) {
+                continue;
+            }
+            filtered.append(name.clone(), val.clone());
+        }
+
+        let pinned_client = if is_literal_ip {
+            None
+        } else {
+            Some(
+                Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .connect_timeout(Duration::from_secs(10))
+                    .timeout(Duration::from_secs(30))
+                    .user_agent(ua)
+                    .resolve_to_addrs(&host, &safe_addrs)
+                    .build()
+                    .map_err(io_error)?,
+            )
+        };
+        let active_client = pinned_client.as_ref().unwrap_or(client);
+        let mut req = active_client.get(current.clone()).headers(filtered);
+        if let Some(ref r) = range_value {
+            req = req.header(RANGE, r.clone());
+        }
+        let resp = req.send().map_err(io_error)?;
+        if resp.status().is_redirection() {
+            let loc = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| io::Error::other("пустой Location в редиректе потока"))?;
+            let next = current.join(loc).map_err(io_error)?;
+            let next_origin = (
+                next.scheme().to_string(),
+                next.host_str().unwrap_or_default().to_ascii_lowercase(),
+                next.port_or_known_default(),
+            );
+            if next_origin != initial_origin {
+                same_origin = false;
+            }
+            current = next;
+            continue;
+        }
+        return Ok(resp);
+    }
+    Err(io::Error::other("превышено число редиректов аудиопотока"))
+}
+
 fn fetch_chunk_once(
     client: &Client,
     url: &str,
@@ -471,11 +646,12 @@ fn fetch_chunk_once(
 ) -> io::Result<ChunkData> {
     let end = start.saturating_add(HTTP_CHUNK_BYTES as u64 - 1);
     crate::dlog!("[http] fetch range {start}-{end} (chunk={HTTP_CHUNK_BYTES})");
-    let mut request = client.get(url).headers(headers.clone());
-    if range_supported || start > 0 {
-        request = request.header(RANGE, format!("bytes={start}-{end}"));
-    }
-    let response = request.send().map_err(io_error)?;
+    let range_val = if range_supported || start > 0 {
+        Some(format!("bytes={start}-{end}"))
+    } else {
+        None
+    };
+    let response = send_blocking_get_safe_redirects(client, url, headers, range_val)?;
     let status = response.status();
     // YouTube CDN блокирует range-запросы на поздние чанки (403).
     // Тогда пробуем без Range — отдаст всё с начала, сдвигаемся на start.
@@ -524,8 +700,13 @@ fn fetch_without_range(
     headers: &HeaderMap,
     start: u64,
 ) -> io::Result<ChunkData> {
-    let request = client.get(url).headers(headers.clone());
-    let response = request.send().map_err(io_error)?;
+    if start > MAX_FALLBACK_SKIP_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "слишком большое смещение без поддержки HTTP Range",
+        ));
+    }
+    let response = send_blocking_get_safe_redirects(client, url, headers, None)?;
     let status = response.status();
     if !status.is_success() {
         return Err(io::Error::other(format!("источник вернул HTTP {status}")));
@@ -539,16 +720,22 @@ fn fetch_without_range(
     });
     let partial = status == StatusCode::PARTIAL_CONTENT;
     let skip = if partial { 0 } else { start };
-    let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES + skip as usize);
+    let mut response = response;
+    if skip > 0 {
+        let skipped = io::copy(&mut response.by_ref().take(skip), &mut io::sink())
+            .map_err(io_error)?;
+        if skipped < skip {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                format!("стрим обрезан сервером на позиции {start}"),
+            ));
+        }
+    }
+    let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES);
     response
-        .take(HTTP_CHUNK_BYTES as u64 + skip)
+        .take(HTTP_CHUNK_BYTES as u64)
         .read_to_end(&mut chunk)
         .map_err(io_error)?;
-    let chunk = if (skip as usize) < chunk.len() {
-        chunk.split_off(skip as usize)
-    } else {
-        Vec::new()
-    };
     if chunk.is_empty() && length.is_none_or(|len| start < len) {
         return Err(io::Error::new(
             io::ErrorKind::UnexpectedEof,
@@ -578,24 +765,7 @@ impl Read for HttpRangeSource {
 
         let offset = (self.position - chunk_start) as usize;
         if offset >= chunk.len() {
-            // Текущий чанк прочитан до конца
-            if total_length.is_some_and(|len| self.position >= len)
-                || chunk.len() < HTTP_CHUNK_BYTES
-            {
-                return Ok(0);
-            }
-            // Переходим к следующему чанку
-            let next_start = chunk_start + HTTP_CHUNK_BYTES as u64;
-            let next_chunk = self.buffer.ensure_chunk_foreground(next_start)?;
-            let offset = (self.position - next_start) as usize;
-            if offset >= next_chunk.len() {
-                return Ok(0);
-            }
-            let count = output.len().min(next_chunk.len() - offset);
-            output[..count].copy_from_slice(&next_chunk[offset..offset + count]);
-            self.position += count as u64;
-            self.buffer.set_playback_offset(self.position);
-            return Ok(count);
+            return Ok(0);
         }
 
         let count = output.len().min(chunk.len() - offset);

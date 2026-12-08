@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { resolveArtworkUrl } from "../lib/utils";
+import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
+import { openExternal } from "../services/updater";
 import type { ExternalLink } from "../api/types";
 
 interface ArtistBioModalProps {
@@ -17,14 +18,34 @@ interface ArtistBioModalProps {
   lang: string;
 }
 
-function renderDomNode(node: any, key: string | number, onArtistClick?: (name: string) => void): React.ReactNode {
-  if (node == null) return null;
+function parseSafeHttpsUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function renderDomNode(
+  node: any,
+  key: string | number,
+  onArtistClick?: (name: string) => void,
+  depth = 0,
+): React.ReactNode {
+  if (depth > 32 || node == null) return null;
   if (typeof node === "string") return node;
   if (Array.isArray(node)) {
-    return node.map((child, idx) => renderDomNode(child, `${key}-${idx}`, onArtistClick));
+    return node.map((child, idx) => renderDomNode(child, `${key}-${idx}`, onArtistClick, depth + 1));
   }
   if (typeof node === "object" && node.tag) {
-    const children = node.children ? renderDomNode(node.children, `${key}-c`, onArtistClick) : null;
+    const children = node.children ? renderDomNode(node.children, `${key}-c`, onArtistClick, depth + 1) : null;
     if (node.tag === "p") {
       return (
         <p key={key} style={{ margin: "0 0 12px 0", lineHeight: "1.65" }}>
@@ -68,17 +89,21 @@ function renderDomNode(node: any, key: string | number, onArtistClick?: (name: s
         );
       }
 
-      const isSafeHttp = typeof href === "string" && /^https?:\/\//i.test(href.trim());
-      if (!isSafeHttp) {
+      const safeHref = parseSafeHttpsUrl(href);
+      if (!safeHref) {
         return <span key={key}>{children}</span>;
       }
 
       return (
         <a
           key={key}
-          href={href.trim()}
+          href={safeHref}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => {
+            e.preventDefault();
+            void openExternal(safeHref);
+          }}
           style={{
             color: "var(--accent)",
             textDecoration: "underline",
@@ -193,7 +218,7 @@ export function ArtistBioModal({
             height: "190px",
             width: "100%",
             position: "relative",
-            background: bgImg ? `url("${bgImg}") center/cover no-repeat` : "var(--elev)",
+            background: bgImg ? `${safeCssUrl(bgImg)} center/cover no-repeat` : "var(--elev)",
           }}
         >
           <div
@@ -310,13 +335,18 @@ export function ArtistBioModal({
               </h4>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
                 {socialLinks
-                  .filter((link) => typeof link.url === "string" && /^https?:\/\//i.test(link.url.trim()))
+                  .map((link) => ({ name: link.name, safeUrl: parseSafeHttpsUrl(link.url) }))
+                  .filter((item): item is { name: string; safeUrl: string } => Boolean(item.safeUrl))
                   .map((link, idx) => (
                   <a
                     key={idx}
-                    href={link.url.trim()}
+                    href={link.safeUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void openExternal(link.safeUrl);
+                    }}
                     style={{
                       display: "inline-flex",
                       alignItems: "center",

@@ -105,6 +105,9 @@ pub(super) async fn load_named_playlist_page(
     page: u32,
     page_size: u32,
 ) -> Result<Playlist> {
+    if !super::playlist_url::is_safe_yandex_path_segment(login) {
+        anyhow::bail!("некорректный логин владельца плейлиста Yandex Music");
+    }
     let mut url = Url::parse(API_PATH).context("неверный адрес API Yandex Music")?;
     url.path_segments_mut()
         .map_err(|_| anyhow::anyhow!("адрес API Yandex Music нельзя изменить"))?

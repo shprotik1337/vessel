@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Версия релиза (например 1.0.0)
+        description: Версия релиза (например 1.8.2)
         required: true
-        default: 1.0.0
+        default: 1.8.2
         type: string
 
 permissions:
@@ -14,10 +14,10 @@ permissions:
 
 jobs:
   windows:
-    name: Windows installer
+    name: Windows installer (isolated build)
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
     env:
       PACKAGE_VERSION: ${{ inputs.version }}
     steps:
@@ -27,19 +27,36 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # Hermetic release build: намеренно без Swatinem/rust-cache (исключает cache poisoning подписанных релизов)
 
       - name: Настройка Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
-      - name: Сверка версии
+      - name: Строгая сверка версий всех манифестов
         shell: pwsh
         run: |
+          if ($env:PACKAGE_VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw "Некорректный формат PACKAGE_VERSION: '$($env:PACKAGE_VERSION)' (ожидается строго X.Y.Z)"
+          }
           $tauri = Get-Content "apps/vessel-gui/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+          $pkg = Get-Content "apps/vessel-gui/package.json" -Raw | ConvertFrom-Json
+          $rootCargo = Get-Content "Cargo.toml" -Raw
+          $guiCargo = Get-Content "apps/vessel-gui/src-tauri/Cargo.toml" -Raw
+          $rootVer = if ($rootCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { "" }
+          $guiVer = if ($guiCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { "" }
           if ($tauri.version -ne $env:PACKAGE_VERSION) {
             throw "tauri.conf.json содержит $($tauri.version), ожидалась $env:PACKAGE_VERSION"
+          }
+          if ($pkg.version -ne $env:PACKAGE_VERSION) {
+            throw "package.json содержит $($pkg.version), ожидалась $env:PACKAGE_VERSION"
+          }
+          if ($rootVer -ne $env:PACKAGE_VERSION) {
+            throw "Cargo.toml содержит $rootVer, ожидалась $env:PACKAGE_VERSION"
+          }
+          if ($guiVer -ne $env:PACKAGE_VERSION) {
+            throw "apps/vessel-gui/src-tauri/Cargo.toml содержит $guiVer, ожидалась $env:PACKAGE_VERSION"
           }
 
       - name: Исключение приватного vessel-server из workspace
@@ -52,19 +69,16 @@ jobs:
             Write-Host "apps/vessel-server отсутствует — исключён из workspace для CI-сборки"
           }
 
-      - name: Проверка секретов сервера
+      - name: Проверка URL официальных серверов (без доступа к ключу подписи)
         shell: pwsh
         env:
           VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
-          VESSEL_RELEASE_SIGNING_KEY: ${{ secrets.VESSEL_RELEASE_SIGNING_KEY }}
         run: |
           $hasPrimary = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_URL)
           $hasPl = -not [string]::IsNullOrWhiteSpace($env:VESSEL_OFFICIAL_SERVER_URL_PL)
-          $hasSignKey = -not [string]::IsNullOrWhiteSpace($env:VESSEL_RELEASE_SIGNING_KEY)
           Write-Host "VESSEL_OFFICIAL_SERVER_URL set: $hasPrimary"
           Write-Host "VESSEL_OFFICIAL_SERVER_URL_PL set: $hasPl"
-          Write-Host "VESSEL_RELEASE_SIGNING_KEY set: $hasSignKey"
           if (-not $hasPrimary -and -not $hasPl) {
             throw "Не заданы секреты VESSEL_OFFICIAL_SERVER_URL / VESSEL_OFFICIAL_SERVER_URL_PL"
           }
@@ -90,85 +104,50 @@ jobs:
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
         run: npm run tauri build
 
-      - name: Проверка артефактов и подпись релиза (SHA-256 + Ed25519)
+      - name: Проверка бинарных артефактов Windows
         shell: pwsh
-        env:
-          VESSEL_RELEASE_SIGNING_KEY: ${{ secrets.VESSEL_RELEASE_SIGNING_KEY }}
         run: |
           $setup = "target/release/bundle/nsis/Vessel_${env:PACKAGE_VERSION}_x64-setup.exe"
           $exe = "target/release/vessel.exe"
           if (-not (Test-Path $setup)) { throw "installer не найден: $setup" }
           if (-not (Test-Path $exe)) { throw "vessel.exe не найден: $exe" }
-          "setup: {0:N1} MB" -f ((Get-Item $setup).Length / 1MB)
-          "exe:   {0:N1} MB" -f ((Get-Item $exe).Length / 1MB)
-          node -e "
-            const fs = require('fs');
-            const path = require('path');
-            const crypto = require('crypto');
-            const files = [process.argv[1], process.argv[2]];
-            const lines = files.map((f) => {
-              const hash = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-              return hash + '  ' + path.basename(f);
-            });
-            const manifest = lines.join('\n') + '\n';
-            fs.writeFileSync('target/release/SHA256SUMS.txt', manifest, 'utf8');
-            const seedHex = (process.env.VESSEL_RELEASE_SIGNING_KEY || '').trim();
-            if (seedHex.length === 64) {
-              const pkcs8 = Buffer.concat([
-                Buffer.from('302e020100300506032b657004220420', 'hex'),
-                Buffer.from(seedHex, 'hex'),
-              ]);
-              const key = crypto.createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
-              const sigHex = crypto.sign(null, Buffer.from(manifest, 'utf8'), key).toString('hex');
-              fs.writeFileSync('target/release/SHA256SUMS.txt.sig', sigHex + '\n', 'utf8');
-              console.log('Signed SHA256SUMS.txt with Ed25519');
-            } else {
-              console.log('VESSEL_RELEASE_SIGNING_KEY not set — skipping signature');
-            }
-          " "$setup" "$exe"
+          New-Item -ItemType Directory -Force -Path "dist-artifacts" | Out-Null
+          Copy-Item $setup "dist-artifacts/"
+          Copy-Item $exe "dist-artifacts/"
 
-      - name: Публикация в Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - name: Загрузка собранных артефактов Windows
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          tag_name: v${{ inputs.version }}
-          name: Vessel ${{ inputs.version }}
-          body: |
-            ## Vessel ${{ inputs.version }}
-
-            Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика (или используй портативный `vessel.exe`).
-
-            ### Безопасность
-            - Индивидуальные Bearer-токены для пользователей (`access` + ротируемый `refresh`) и устройств (`Ed25519 + PoW`) — общий статичный токен полностью удалён из клиента.
-            - Шифрование локального хранилища секретов через Windows DPAPI, строгий CSP и изоляция локальных файлов.
-            - Управление активными сессиями и «Выйти со всех устройств» в Настройках.
-            - Контрольные суммы `SHA256SUMS.txt` и Ed25519-подпись `SHA256SUMS.txt.sig`.
-
-            ### Требования
-            - Windows 10/11 x64
-            - WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))
-          files: |
-            target/release/bundle/nsis/Vessel_${{ inputs.version }}_x64-setup.exe
-            target/release/vessel.exe
-            target/release/SHA256SUMS.txt
-            target/release/SHA256SUMS.txt.sig
-          fail_on_unmatched_files: false
-          draft: false
-          prerelease: false
+          name: windows-binaries
+          path: dist-artifacts/*
+          if-no-files-found: error
+          retention-days: 1
 
   linux-server:
-    name: Linux vessel-server
+    name: Linux vessel-server (isolated build)
     runs-on: ubuntu-22.04
     permissions:
-      contents: write
+      contents: read
+    env:
+      PACKAGE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - name: Проверка наличия vessel-server
+      - name: Проверка наличия и версии vessel-server
         id: check
         run: |
+          if ! [[ "$PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Некорректный формат PACKAGE_VERSION: '$PACKAGE_VERSION' (ожидается строго X.Y.Z)" >&2
+            exit 1
+          fi
           if [ -f apps/vessel-server/Cargo.toml ]; then
+            SRV_VER=$(grep -m1 '^version = "' apps/vessel-server/Cargo.toml | cut -d'"' -f2)
+            if [ "$SRV_VER" != "$PACKAGE_VERSION" ]; then
+              echo "apps/vessel-server/Cargo.toml версия ($SRV_VER) != $PACKAGE_VERSION" >&2
+              exit 1
+            fi
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
@@ -178,8 +157,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: steps.check.outputs.present == 'true'
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: steps.check.outputs.present == 'true'
+      # Hermetic release build: без Swatinem/rust-cache для исключения cache poisoning
 
       - name: Системные зависимости
         if: steps.check.outputs.present == 'true'
@@ -192,16 +170,129 @@ jobs:
         if: steps.check.outputs.present == 'true'
         run: cargo build -p vessel-server --release --locked -j 2
 
-      - name: Проверка артефакта
+      - name: Загрузка артефакта vessel-server
         if: steps.check.outputs.present == 'true'
-        run: |
-          test -x target/release/vessel-server
-          ls -lh target/release/vessel-server
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-server-binary
+          path: target/release/vessel-server
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Публикация в Release
-        if: steps.check.outputs.present == 'true'
+  sign-and-publish:
+    name: Ed25519 sign & publish release
+    needs: [windows, linux-server]
+    runs-on: ubuntu-22.04
+    # Настройте GitHub Environment `release` в Settings -> Environments:
+    # включите Required reviewers и Deployment branches = только ветка `main`,
+    # а секрет VESSEL_RELEASE_SIGNING_KEY перенесите в Environment secrets `release`.
+    environment: release
+    permissions:
+      contents: write
+    env:
+      PACKAGE_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Получение собранных бинарных артефактов
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Генерация SHA256SUMS.txt и обязательная Ed25519-подпись (fail-closed)
+        env:
+          VESSEL_RELEASE_SIGNING_KEY: ${{ secrets.VESSEL_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "FATAL: Invalid PACKAGE_VERSION '$PACKAGE_VERSION' (expected X.Y.Z)" >&2
+            exit 1
+          fi
+          SETUP="release-assets/Vessel_${PACKAGE_VERSION}_x64-setup.exe"
+          EXE="release-assets/vessel.exe"
+          test -f "$SETUP"
+          test -f "$EXE"
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const crypto = require("crypto");
+            const ver = (process.env.PACKAGE_VERSION || "").trim();
+            if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(ver)) {
+              throw new Error(`Invalid PACKAGE_VERSION: ${ver}`);
+            }
+            const dir = "release-assets";
+            const requiredNames = [`Vessel_${ver}_x64-setup.exe`, "vessel.exe"];
+            const optionalNames = ["vessel-server"];
+            const allowedSet = new Set([...requiredNames, ...optionalNames]);
+
+            const entries = fs.readdirSync(dir, { withFileTypes: true });
+            const unexpected = [];
+            const present = new Set();
+            for (const entry of entries) {
+              if (!entry.isFile() || !allowedSet.has(entry.name)) {
+                unexpected.push(entry.name);
+              } else {
+                present.add(entry.name);
+              }
+            }
+            if (unexpected.length > 0) {
+              throw new Error(`FATAL: Unexpected files in ${dir} (refusing to sign): ${unexpected.join(", ")}`);
+            }
+            for (const reqName of requiredNames) {
+              if (!present.has(reqName)) {
+                throw new Error(`FATAL: Missing required release asset: ${reqName}`);
+              }
+            }
+            const names = [...present].sort();
+            const lines = [`# vessel-release: v${ver}`];
+            for (const name of names) {
+              const full = path.join(dir, name);
+              const hash = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex");
+              lines.push(`${hash}  ${name}`);
+            }
+            const manifest = lines.join("\n") + "\n";
+            fs.writeFileSync(path.join(dir, "SHA256SUMS.txt"), manifest, "utf8");
+
+            const seedHex = (process.env.VESSEL_RELEASE_SIGNING_KEY || "").trim();
+            if (!/^[0-9a-fA-F]{64}$/.test(seedHex)) {
+              console.error("FATAL: VESSEL_RELEASE_SIGNING_KEY is missing or invalid (fail-closed)!");
+              process.exit(1);
+            }
+            const pkcs8 = Buffer.concat([
+              Buffer.from("302e020100300506032b657004220420", "hex"),
+              Buffer.from(seedHex, "hex"),
+            ]);
+            const key = crypto.createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" });
+            const sigHex = crypto.sign(null, Buffer.from(manifest, "utf8"), key).toString("hex");
+            if (sigHex.length !== 128) {
+              throw new Error("Invalid Ed25519 signature output");
+            }
+            fs.writeFileSync(path.join(dir, "SHA256SUMS.txt.sig"), sigHex + "\n", "utf8");
+            console.log("Signed SHA256SUMS.txt with Ed25519 for v" + ver + " (" + names.join(", ") + ")");
+          '
+          test -s release-assets/SHA256SUMS.txt
+          test -s release-assets/SHA256SUMS.txt.sig
+
+      - name: Публикация подписанного релиза на GitHub
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v${{ inputs.version }}
-          files: target/release/vessel-server
-          fail_on_unmatched_files: false
+          name: Vessel ${{ inputs.version }}
+          body: |
+            ## Vessel ${{ inputs.version }}
+
+            Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика (или используй портативный `vessel.exe`).
+
+            ### Безопасность и архитектура
+            - Встроенное безопасное автообновление внутри приложения с обязательной проверкой Ed25519-подписи и SHA-256 файла перед запуском.
+            - Выполнение YouTube `decipher` полностью переведено во встроенный изолированный V8 без внешних процессов и доступа к ОС.
+            - Полная изоляция главного окна Tauri IPC, эфемерные профили окон авторизации с белыми списками доменов и защита от утечки секретов на сторонние серверы.
+            - Шифрование локального хранилища секретов через Windows DPAPI, строгий CSP и растровый контроль `vessel-img`.
+
+            ### Требования
+            - Windows 10/11 x64
+            - WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))
+          files: |
+            release-assets/*
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false

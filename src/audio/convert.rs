@@ -1,3 +1,7 @@
+const MIN_AUDIO_RATE_HZ: u32 = 4_000;
+const MAX_AUDIO_RATE_HZ: u32 = 384_000;
+const MAX_OUTPUT_FRAMES: usize = 4 * 1024 * 1024;
+
 pub(super) fn convert_audio(
     input: &[f32],
     input_channels: usize,
@@ -5,13 +9,27 @@ pub(super) fn convert_audio(
     output_channels: usize,
     output_rate: u32,
 ) -> Vec<f32> {
-    if input.is_empty() || input_channels == 0 || output_channels == 0 || input_rate == 0 {
+    if input.is_empty()
+        || input_channels == 0
+        || output_channels == 0
+        || !(MIN_AUDIO_RATE_HZ..=MAX_AUDIO_RATE_HZ).contains(&input_rate)
+        || !(MIN_AUDIO_RATE_HZ..=MAX_AUDIO_RATE_HZ).contains(&output_rate)
+    {
         return Vec::new();
     }
     let input_frames = input.len() / input_channels;
-    let output_frames =
-        ((input_frames as u64 * u64::from(output_rate)) / u64::from(input_rate)).max(1) as usize;
-    let mut output = Vec::with_capacity(output_frames * output_channels);
+    if input_frames == 0 {
+        return Vec::new();
+    }
+    let scaled_frames =
+        (u128::from(input_frames as u64) * u128::from(output_rate)) / u128::from(input_rate);
+    let output_frames = usize::try_from(scaled_frames)
+        .unwrap_or(MAX_OUTPUT_FRAMES)
+        .clamp(1, MAX_OUTPUT_FRAMES);
+    let Some(capacity) = output_frames.checked_mul(output_channels) else {
+        return Vec::new();
+    };
+    let mut output = Vec::with_capacity(capacity);
 
     // Линейная интерполяция тут не Нобелевка, зато не тащит DSP-комбайн весом с тюремный барак 🤡
     for output_frame in 0..output_frames {
@@ -41,4 +59,19 @@ pub(super) fn convert_audio(
 fn average_frame(input: &[f32], frame: usize, channels: usize) -> f32 {
     let start = frame * channels;
     input[start..start + channels].iter().sum::<f32>() / channels as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn convert_audio_rejects_malformed_rates_without_oom_or_panic() {
+        let samples = vec![0.5f32; 2048];
+        assert!(convert_audio(&samples, 2, 1, 2, 192_000).is_empty());
+        assert!(convert_audio(&samples, 2, 0, 2, 48_000).is_empty());
+        assert!(convert_audio(&samples, 2, 48_000, 2, 1).is_empty());
+        assert!(convert_audio(&samples, 2, 1_000_000, 2, 48_000).is_empty());
+        assert!(!convert_audio(&samples, 2, 44_100, 2, 48_000).is_empty());
+    }
 }

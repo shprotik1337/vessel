@@ -4,6 +4,7 @@ import type {
   RoomDetail,
   TrackRef,
 } from "../api/types";
+import type { AccountChangeReason } from "../lib/utils";
 import type { Lang } from "../i18n";
 
 export interface CacheProgressPayload {
@@ -156,9 +157,10 @@ export interface AppStore {
   closeAuthModal: () => void;
   isMigrationModalOpen: boolean;
   setIsMigrationModalOpen: (open: boolean) => void;
-  logoutAccount: () => Promise<void>;
+  logoutAccount: (skipBackendCall?: boolean) => Promise<void>;
   continueGuest: () => Promise<void>;
-  resetSessionCaches: () => void;
+  resetSessionCaches: (reason?: AccountChangeReason) => void;
+  syncCloudSettings: () => Promise<void>;
   activeRoom: RoomDetail | null;
   setActiveRoom: React.Dispatch<React.SetStateAction<RoomDetail | null>>;
 }

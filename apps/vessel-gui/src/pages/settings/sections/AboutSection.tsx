@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../../../store";
 import {
   APP_CURRENT_VERSION,
   GITHUB_REPO,
   checkForUpdates,
+  installVerifiedUpdate,
   openExternal,
   type UpdateInfo,
+  type UpdateProgressEvent,
 } from "../../../services/updater";
 import type { ConfirmTarget } from "../types";
 
@@ -16,17 +19,38 @@ interface AboutSectionProps {
 export function AboutSection({ onResetApp }: AboutSectionProps) {
   const { lang, showToast } = useApp();
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [installPct, setInstallPct] = useState<number | null>(null);
   const [updateResult, setUpdateResult] = useState<UpdateInfo | null>(null);
   const [checkedOnce, setCheckedOnce] = useState(false);
 
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let active = true;
+    void listen<UpdateProgressEvent>("vessel://update-progress", (ev) => {
+      if (active && ev.payload.percent != null) {
+        setInstallPct(Math.round(ev.payload.percent));
+      }
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
   const handleCheckUpdates = async () => {
-    if (checking) return;
+    if (checking || installing) return;
     setChecking(true);
     try {
       const info = await checkForUpdates(APP_CURRENT_VERSION);
       if (!info) {
         showToast(
-          lang === "ru" ? "Не удалось проверить обновления" : "Failed to check for updates",
+          lang === "ru"
+            ? "Не удалось проверить или подтвердить подпись обновления"
+            : "Failed to check or verify update signature",
           true,
         );
         return;
@@ -41,9 +65,17 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
     }
   };
 
-  const handleInstallUpdate = () => {
-    if (!updateResult) return;
-    void openExternal(updateResult.downloadUrl || updateResult.releaseUrl);
+  const handleInstallUpdate = async () => {
+    if (!updateResult || installing) return;
+    setInstalling(true);
+    setInstallPct(0);
+    try {
+      await installVerifiedUpdate(updateResult);
+    } catch (err: any) {
+      showToast(String(err?.message ?? err), true);
+      setInstalling(false);
+      setInstallPct(null);
+    }
   };
 
   return (
@@ -108,16 +140,19 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
               </div>
               <div className="sett-row-desc">
                 {lang === "ru"
-                  ? "Нажмите «Установить», чтобы скачать обновление в браузере."
-                  : "Click Install to open the release download in your browser."}
+                  ? "Подпись Ed25519 подтверждена. Обновление скачается и проверится автоматически."
+                  : "Ed25519 signature verified. The update will download and verify automatically."}
               </div>
             </div>
             <button
               type="button"
               className="sett-btn-primary"
-              onClick={handleInstallUpdate}
+              disabled={installing}
+              onClick={() => void handleInstallUpdate()}
             >
-              {lang === "ru" ? "Установить" : "Install"}
+              {installing
+                ? `${installPct ?? 0}%…`
+                : (lang === "ru" ? "Установить" : "Install")}
             </button>
           </div>
         )}

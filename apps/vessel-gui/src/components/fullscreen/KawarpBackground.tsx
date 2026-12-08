@@ -1,5 +1,26 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { resolveArtworkUrl, SAFE_RASTER_DATA_RE } from "../../lib/utils";
+
+function isAllowedProxiedOrLocalUrl(url: string): boolean {
+  if (SAFE_RASTER_DATA_RE.test(url) || url.startsWith("blob:")) {
+    return true;
+  }
+  if (url.startsWith("/") && !url.startsWith("//")) {
+    return true;
+  }
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.hostname === "vessel-img.localhost" ||
+      parsed.hostname === "asset.localhost" ||
+      parsed.protocol === "vessel-img:" ||
+      parsed.protocol === "asset:"
+    );
+  } catch {
+    return false;
+  }
+}
 
 const VERTEX_SHADER = `
   attribute vec2 a_position;
@@ -283,13 +304,14 @@ class KawarpEngine {
     }
   }
 
-  public async loadImage(url: string) {
-    if (!url) return;
+  public async loadImage(rawUrl: string) {
+    const url = resolveArtworkUrl(rawUrl);
+    if (!url || !isAllowedProxiedOrLocalUrl(url)) return;
     const seq = ++this.loadSequenceId;
     let imgBitmap: ImageBitmap | HTMLImageElement | null = null;
 
-    // 1. Прямая загрузка для data: или blob: URI (без сети)
-    if (url.startsWith("data:") || url.startsWith("blob:")) {
+    // 1. Прямая загрузка для проверенных растровых data: или blob: URI (без сети)
+    if (SAFE_RASTER_DATA_RE.test(url) || url.startsWith("blob:")) {
       try {
         imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
           const img = new Image();
@@ -303,25 +325,27 @@ class KawarpEngine {
     }
 
     // 2. Запрос через нативное Rust-ядро Vessel IPC (мгновенно из RAM-кэша, 100% CORS-чистый data URL)
-    if (!imgBitmap) {
+    if (!imgBitmap && (url.startsWith("http://vessel-img.localhost/?url=") || url.startsWith("vessel-img://?url="))) {
       try {
         const art = await invoke<{ mime: string; base64: string }>("get_artwork_data", { url });
         if (art?.base64) {
           const dataUrl = `data:${art.mime || "image/jpeg"};base64,${art.base64}`;
-          imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error("Image load error"));
-            img.src = dataUrl;
-          });
+          if (SAFE_RASTER_DATA_RE.test(dataUrl)) {
+            imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => reject(new Error("Image load error"));
+              img.src = dataUrl;
+            });
+          }
         }
       } catch {
-        // fallback to browser fetch
+        // fallback to local proxied fetch
       }
     }
 
-    // 3. Фолбэк на fetch с mode: cors
-    if (!imgBitmap) {
+    // 3. Фолбэк строго для локальных/проксированных origin (`vessel-img.localhost`, `asset.localhost`, `/...`)
+    if (!imgBitmap && isAllowedProxiedOrLocalUrl(url)) {
       try {
         const resp = await fetch(url, { mode: "cors" });
         if (resp.ok) {
@@ -329,24 +353,21 @@ class KawarpEngine {
           imgBitmap = await createImageBitmap(blob);
         }
       } catch {
-        // Fallback to standard Image
+        try {
+          imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error("Image load error"));
+            img.src = url;
+          });
+        } catch {
+          return;
+        }
       }
     }
 
-    // 4. Фолбэк на стандартный new Image() с crossOrigin
-    if (!imgBitmap) {
-      try {
-        imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const img = new Image();
-          img.crossOrigin = "anonymous";
-          img.onload = () => resolve(img);
-          img.onerror = () => reject(new Error("Image load error"));
-          img.src = url;
-        });
-      } catch {
-        return;
-      }
-    }
+    if (!imgBitmap) return;
 
     if (seq !== this.loadSequenceId) {
       if (imgBitmap && "close" in imgBitmap && typeof imgBitmap.close === "function") {

@@ -139,3 +139,22 @@ fn cache_write_and_read() {
     let _ = std::fs::remove_file(&test_file);
     let _ = std::fs::remove_dir(&temp_dir);
 }
+
+#[test]
+fn cookie_jar_sets_secure_cookies_only_for_https() {
+    use reqwest::cookie::{CookieStore, Jar};
+    let jar = Jar::default();
+    super::auth::setup_cookie_jar(&jar, "arl=secret_arl_value").unwrap();
+    let https_url = Url::parse("https://www.deezer.com/").unwrap();
+    let http_url = Url::parse("http://www.deezer.com/").unwrap();
+    assert!(
+        jar.cookies(&https_url)
+            .and_then(|v| v.to_str().ok().map(str::to_string))
+            .is_some_and(|c| c.contains("arl=secret_arl_value")),
+        "HTTPS-запросы к Deezer должны получать arl cookie"
+    );
+    assert!(
+        jar.cookies(&http_url).is_none(),
+        "HTTP-запросы НЕ должны получать Secure arl cookie"
+    );
+}

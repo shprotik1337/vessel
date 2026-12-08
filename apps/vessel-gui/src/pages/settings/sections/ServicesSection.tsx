@@ -128,9 +128,11 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
         try {
           await api.probeCredential(providerKey, val);
           await api.saveCredential(providerKey, val);
+          setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
           showToast(lang === "ru" ? "Токен сохранён и проверен" : "Token saved and verified");
         } catch (probeErr) {
           await api.saveCredential(providerKey, val);
+          setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
           showToast(
             lang === "ru"
               ? `Токен сохранён (локальная проверка: ${probeErr})`
@@ -259,6 +261,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
           <div className="sett-inline-form">
             <input
               type="password"
+              autoComplete="off"
+              spellCheck={false}
               className="sett-input"
               placeholder={
                 isYt

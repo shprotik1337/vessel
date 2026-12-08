@@ -9,6 +9,17 @@ pub enum YandexPlaylistRef {
     Uuid(String),
 }
 
+pub(super) fn is_safe_yandex_path_segment(seg: &str) -> bool {
+    let trimmed = seg.trim();
+    !trimmed.is_empty()
+        && trimmed == seg
+        && trimmed.len() <= 128
+        && trimmed != "."
+        && trimmed != ".."
+        && !trimmed.contains(['/', '\\', '?', '#', '%', '\0'])
+        && !trimmed.chars().any(|c| c.is_control())
+}
+
 pub fn parse_playlist_url(url: &Url) -> Option<YandexPlaylistRef> {
     let host = url.host_str()?.to_ascii_lowercase();
     if !ProviderKind::is_yandex_music_host(&host) {
@@ -21,7 +32,7 @@ pub fn parse_playlist_url(url: &Url) -> Option<YandexPlaylistRef> {
     match parts.as_slice() {
         ["users", owner, "playlists", kind, ..] => parse_owner_playlist(owner, kind),
         ["users", owner, "likes", ..] => parse_owner_playlist(owner, "3"),
-        ["playlists", uuid, ..] if !uuid.trim().is_empty() => {
+        ["playlists", uuid, ..] if is_safe_yandex_path_segment(uuid) => {
             Some(YandexPlaylistRef::Uuid(uuid.to_string()))
         }
         ["iframe"] => {
@@ -37,6 +48,9 @@ pub fn parse_playlist_url(url: &Url) -> Option<YandexPlaylistRef> {
 }
 
 fn parse_owner_playlist(owner: &str, kind: &str) -> Option<YandexPlaylistRef> {
+    if !is_safe_yandex_path_segment(owner) {
+        return None;
+    }
     let kind = kind.parse().ok()?;
     if let Ok(user_id) = owner.parse() {
         Some(YandexPlaylistRef::Numeric { user_id, kind })

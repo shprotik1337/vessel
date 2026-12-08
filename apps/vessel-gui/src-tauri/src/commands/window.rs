@@ -36,5 +36,9 @@ pub fn window_start_dragging(window: tauri::Window) -> Result<(), String> {
 /// Установить масштаб отображения Webview
 #[tauri::command]
 pub fn window_set_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
-    window.set_zoom(scale).map_err(|e| e.to_string())
+    if !scale.is_finite() {
+        return Err("Некорректный масштаб окна".to_string());
+    }
+    let clamped = scale.clamp(0.5, 2.0);
+    window.set_zoom(clamped).map_err(|e| e.to_string())
 }

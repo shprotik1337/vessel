@@ -198,7 +198,7 @@ where
                             source_sample_frac += rate * (channels as f64);
                             let whole = source_sample_frac.floor() as u64;
                             source_sample_frac -= whole as f64;
-                            consumed += whole;
+                            consumed = consumed.saturating_add(whole);
                             frame_ready = true;
                             break;
                         }
@@ -252,8 +252,8 @@ where
                 // Затухание только в конце трека (dur - N -> dur).
                 // При перемотке в середину трека громкость сразу 100%.
                 if cf_ms > 0 && samples_per_sec > 0 {
-                    let cur_played = base_played + consumed;
-                    let cur_pos_ms = (cur_played * 1000) / (samples_per_sec as u64);
+                    let cur_pos_ms =
+                        compute_playback_pos_ms(base_played, consumed, samples_per_sec as u64);
 
                     let fade_in = if cur_pos_ms < cf_ms {
                         (cur_pos_ms as f32 / cf_ms as f32).clamp(0.0, 1.0)
@@ -261,7 +261,7 @@ where
                         1.0f32
                     };
 
-                    let fade_out = if dur_ms > cf_ms * 2
+                    let fade_out = if dur_ms > cf_ms.saturating_mul(2)
                         && dur_ms >= 20_000
                         && cur_pos_ms >= dur_ms.saturating_sub(cf_ms)
                     {
@@ -330,4 +330,32 @@ where
         None,
     )?;
     Ok(stream)
+}
+
+pub(crate) fn compute_playback_pos_ms(
+    base_played: u64,
+    consumed: u64,
+    samples_per_sec: u64,
+) -> u64 {
+    if samples_per_sec == 0 {
+        return 0;
+    }
+    let cur_played = base_played.saturating_add(consumed);
+    ((u128::from(cur_played) * 1000) / u128::from(samples_per_sec)).min(u128::from(u64::MAX)) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_playback_pos_ms_never_overflows_on_extreme_counters() {
+        assert_eq!(compute_playback_pos_ms(0, 0, 96_000), 0);
+        assert_eq!(compute_playback_pos_ms(96_000, 0, 96_000), 1_000);
+        assert_eq!(compute_playback_pos_ms(u64::MAX, 1_000, 0), 0);
+        let pos = compute_playback_pos_ms(u64::MAX, u64::MAX, 96_000);
+        assert!(pos > 0);
+        let pos_min_rate = compute_playback_pos_ms(u64::MAX, 1, 1);
+        assert_eq!(pos_min_rate, u64::MAX);
+    }
 }

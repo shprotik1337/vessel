@@ -173,13 +173,27 @@ impl UserManager {
     }
 
     pub fn discover(users_dir: &Path) -> Result<Vec<PathBuf>> {
+        ensure_not_symlink(users_dir)?;
         let mut dirs = Vec::new();
         let entries = fs::read_dir(users_dir)
             .with_context(|| format!("Не удалось прочитать {}", users_dir.display()))?;
         for entry in entries {
             let entry = entry?;
+            let ft = entry.file_type()?;
+            if ft.is_symlink() || !ft.is_dir() {
+                continue;
+            }
+            let Some(folder_name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            if !is_single_normal_segment(&folder_name) {
+                continue;
+            }
             let path = entry.path();
-            if path.is_dir() && path.join("profile.json").exists() {
+            let profile_path = path.join("profile.json");
+            if fs::symlink_metadata(&profile_path)
+                .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_file())
+            {
                 dirs.push(path);
             }
         }
@@ -201,11 +215,13 @@ impl UserManager {
     }
 
     pub fn create_user(&mut self, name: &str) -> Result<&User> {
+        ensure_not_symlink(&self.users_dir)?;
         let name = name.trim();
         if name.is_empty() {
             anyhow::bail!("Имя пользователя не может быть пустым");
         }
         let dir = self.users_dir.join(safe_folder_name(name));
+        ensure_not_symlink(&dir)?;
         if dir.exists() {
             anyhow::bail!("Пользователь «{name}» уже существует");
         }
@@ -238,45 +254,60 @@ impl UserManager {
     /// Удаляет пользователя по имени (display_name или имени папки).
     /// Нельзя удалить активного пользователя.
     pub fn delete_user(&mut self, name: &str) -> Result<()> {
+        ensure_not_symlink(&self.users_dir)?;
         let name = name.trim();
         let dir = self.resolve_user_dir(name)?;
+        ensure_not_symlink(&dir)?;
+        let canonical_users_dir = fs::canonicalize(&self.users_dir)
+            .context("не удалось канонизировать каталог пользователей")?;
+        let canonical_active = fs::canonicalize(&self.active_user.dir)
+            .context("не удалось канонизировать каталог активного пользователя")?;
+        let canonical_dir = fs::canonicalize(&dir)
+            .with_context(|| format!("не удалось канонизировать {}", dir.display()))?;
+        if canonical_dir.parent() != Some(canonical_users_dir.as_path()) {
+            anyhow::bail!("каталог пользователя выходит за пределы каталога пользователей");
+        }
         if self
             .active_user
             .profile
             .display_name
             .eq_ignore_ascii_case(name)
             || self.active_user.dir == dir
+            || canonical_dir == canonical_active
         {
             anyhow::bail!("Нельзя удалить активного пользователя");
         }
-        if dir.join("profile.json").exists() {
-            fs::remove_dir_all(&dir)
-                .with_context(|| format!("Не удалось удалить {}", dir.display()))?;
+        let profile_path = canonical_dir.join("profile.json");
+        if fs::symlink_metadata(&profile_path)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.is_file())
+        {
+            fs::remove_dir_all(&canonical_dir)
+                .with_context(|| format!("Не удалось удалить {}", canonical_dir.display()))?;
         }
         Ok(())
     }
 
     /// Находит папку пользователя по имени (display_name) или по имени папки.
     fn resolve_user_dir(&self, name: &str) -> Result<PathBuf> {
-        let is_single_safe_segment = !name.is_empty()
-            && !name.contains(['/', '\\', '\0'])
-            && name != "."
-            && name != ".."
-            && !std::path::Path::new(name).is_absolute();
-        // 1. папка по имени пользователя напрямую (например "default") — только внутри users_dir
-        if is_single_safe_segment {
+        ensure_not_symlink(&self.users_dir)?;
+        // 1. папка по имени пользователя напрямую (например "default") — строго один Normal-сегмент внутри users_dir
+        if is_single_normal_segment(name) {
             let direct = self.users_dir.join(name);
-            if direct.join("profile.json").exists() {
+            if is_safe_existing_user_dir(&direct)? {
                 return Ok(direct);
             }
         }
         // 2. папка по safe-имени (например display_name "Default User" > "Default_User")
-        let safe = self.users_dir.join(safe_folder_name(name));
-        if safe.join("profile.json").exists() {
-            return Ok(safe);
+        let safe_name = safe_folder_name(name);
+        if is_single_normal_segment(&safe_name) {
+            let safe = self.users_dir.join(&safe_name);
+            if is_safe_existing_user_dir(&safe)? {
+                return Ok(safe);
+            }
         }
         // 3. папка, чей profile.display_name совпадает с именем
         for dir in Self::discover(&self.users_dir)? {
+            ensure_not_symlink(&dir)?;
             if let Ok(profile) = Self::load_profile(&dir) {
                 if profile.display_name.eq_ignore_ascii_case(name) {
                     return Ok(dir);
@@ -322,9 +353,18 @@ impl UserManager {
         self.active_user.storage.prune_history(limit)
     }
 
-    /// Экспорт пользователя: копирует папку в destination.
+    /// Экспорт пользователя: копирует папку в destination (запрещены UNC, симлинки и рекурсия в самого себя).
     pub fn export_user(&self, destination: &Path) -> Result<PathBuf> {
+        ensure_safe_local_dir(destination)?;
+        let canonical_active = fs::canonicalize(&self.active_user.dir)
+            .context("не удалось канонизировать каталог активного пользователя")?;
+        let canonical_dest_root = fs::canonicalize(destination)
+            .context("не удалось канонизировать целевую директорию экспорта")?;
+        if canonical_dest_root.starts_with(&canonical_active) {
+            anyhow::bail!("нельзя экспортировать профиль внутрь папки самого пользователя");
+        }
         let dest = destination.join(safe_folder_name(&self.active_user.profile.display_name));
+        ensure_not_symlink(&dest)?;
         if dest.exists() {
             anyhow::bail!("{} уже существует, экспорт отменён", dest.display());
         }
@@ -332,13 +372,19 @@ impl UserManager {
         Ok(dest)
     }
 
-    /// Импорт пользователя: копирует папку из source в users_dir.
+    /// Импорт пользователя: копирует папку из source в users_dir (запрещены UNC и симлинки).
     pub fn import_user(&mut self, source: &Path) -> Result<&User> {
-        if !source.join("profile.json").exists() {
-            anyhow::bail!("Нет profile.json — не пользовательская папка");
+        ensure_not_symlink(&self.users_dir)?;
+        ensure_safe_local_dir(source)?;
+        let source_profile = source.join("profile.json");
+        let profile_meta = fs::symlink_metadata(&source_profile)
+            .map_err(|_| anyhow::anyhow!("Нет profile.json — не пользовательская папка"))?;
+        if profile_meta.file_type().is_symlink() || !profile_meta.is_file() {
+            anyhow::bail!("profile.json должен быть обычным файлом (символические ссылки запрещены)");
         }
         let profile = Self::load_profile(source)?;
         let dest = self.users_dir.join(safe_folder_name(&profile.display_name));
+        ensure_not_symlink(&dest)?;
         if dest.exists() {
             anyhow::bail!(
                 "Пользователь «{}» уже существует, импорт отменён",
@@ -352,33 +398,145 @@ impl UserManager {
     }
 }
 
+fn is_single_normal_segment(name: &str) -> bool {
+    if name.is_empty()
+        || name != name.trim()
+        || name.ends_with('.')
+        || name.contains(['/', '\\', '\0', ':'])
+        || name.chars().any(|c| c.is_control())
+        || crate::provider::download::is_windows_reserved_device_name(name)
+    {
+        return false;
+    }
+    let mut components = Path::new(name).components();
+    matches!(
+        (components.next(), components.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    )
+}
+
+fn ensure_not_symlink(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                anyhow::bail!("символические ссылки в каталоге пользователей запрещены");
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.into()),
+    }
+}
+
+fn is_safe_existing_user_dir(dir: &Path) -> Result<bool> {
+    let meta = match fs::symlink_metadata(dir) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err.into()),
+    };
+    if meta.file_type().is_symlink() {
+        anyhow::bail!("символические ссылки в каталоге пользователей запрещены");
+    }
+    if !meta.is_dir() {
+        return Ok(false);
+    }
+    let profile_path = dir.join("profile.json");
+    Ok(fs::symlink_metadata(&profile_path)
+        .is_ok_and(|m| !m.file_type().is_symlink() && m.is_file()))
+}
+
+fn ensure_safe_local_dir(path: &Path) -> Result<()> {
+    let raw = path.to_string_lossy();
+    if raw.starts_with(r"\\")
+        || raw.starts_with("//")
+        || raw.starts_with(r"\/")
+        || raw.starts_with(r"/\")
+    {
+        anyhow::bail!("UNC и сетевые пути запрещены");
+    }
+    for component in path.components() {
+        if let std::path::Component::Prefix(prefix) = component {
+            if matches!(
+                prefix.kind(),
+                std::path::Prefix::UNC(..)
+                    | std::path::Prefix::VerbatimUNC(..)
+                    | std::path::Prefix::DeviceNS(..)
+            ) {
+                anyhow::bail!("UNC и сетевые пути запрещены");
+            }
+        }
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|_| anyhow::anyhow!("указанная директория не существует"))?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        anyhow::bail!("символические ссылки и файлы не допускаются");
+    }
+    Ok(())
+}
+
 fn safe_folder_name(name: &str) -> String {
-    let sanitized: String = name
+    let mut sanitized: String = name
         .chars()
+        .filter(|c| !c.is_control())
         .map(|ch| match ch {
             '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
             _ => ch,
         })
         .collect();
-    let sanitized = sanitized.trim().trim_matches('.').to_string();
-    if sanitized.is_empty() {
+    loop {
+        let trimmed = sanitized.trim().trim_matches('.').to_string();
+        if trimmed.len() == sanitized.len() {
+            break;
+        }
+        sanitized = trimmed;
+    }
+    if !is_single_normal_segment(&sanitized)
+        || crate::provider::download::is_windows_reserved_device_name(&sanitized)
+    {
         "user".to_string()
     } else {
         sanitized
     }
 }
 
+const MAX_COPY_DEPTH: usize = 16;
+const MAX_COPY_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+
 fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
+    let mut copied_bytes = 0u64;
+    copy_dir_bounded(src, dst, 0, &mut copied_bytes)
+}
+
+fn copy_dir_bounded(
+    src: &Path,
+    dst: &Path,
+    depth: usize,
+    copied_bytes: &mut u64,
+) -> Result<()> {
+    if depth > MAX_COPY_DEPTH {
+        anyhow::bail!("превышена максимальная глубина каталогов при копировании профиля");
+    }
+    let src_meta = fs::symlink_metadata(src)?;
+    if src_meta.file_type().is_symlink() {
+        anyhow::bail!("символические ссылки запрещены при копировании профиля");
+    }
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
-        let ty = entry.file_type()?;
         let name = entry.file_name();
         let src_path = entry.path();
+        let meta = fs::symlink_metadata(&src_path)?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
         let dst_path = dst.join(&name);
-        if ty.is_dir() {
-            copy_dir(&src_path, &dst_path)?;
-        } else {
+        if meta.is_dir() {
+            copy_dir_bounded(&src_path, &dst_path, depth + 1, copied_bytes)?;
+        } else if meta.is_file() {
+            *copied_bytes = copied_bytes.saturating_add(meta.len());
+            if *copied_bytes > MAX_COPY_TOTAL_BYTES {
+                anyhow::bail!("превышен максимальный размер копируемого профиля (512 МиБ)");
+            }
             fs::copy(&src_path, &dst_path)?;
         }
     }
@@ -494,6 +652,7 @@ mod tests {
         let mut manager = UserManager::open(users_dir(&temp).join("a"), 1000, None).unwrap();
         let _ = manager.create_user("user_001").unwrap();
         let export_dir = temp.path().join("export");
+        std::fs::create_dir_all(&export_dir).unwrap();
         let exported = manager.export_user(&export_dir).unwrap();
         assert!(exported.join("profile.json").exists());
         assert!(exported.join("library.sqlite3").exists());
@@ -523,5 +682,58 @@ mod tests {
         assert_eq!(safe_folder_name("  spaced  "), "spaced");
         assert_eq!(safe_folder_name("..."), "user");
         assert_eq!(safe_folder_name("Default"), "Default");
+    }
+
+    #[test]
+    fn drive_relative_and_traversal_user_names_are_rejected() {
+        assert!(!is_single_normal_segment("C:evil"));
+        assert!(!is_single_normal_segment("C:\\evil"));
+        assert!(!is_single_normal_segment("..\\evil"));
+        assert!(!is_single_normal_segment("../evil"));
+        assert!(!is_single_normal_segment("."));
+        assert!(!is_single_normal_segment(".."));
+        assert!(!is_single_normal_segment(""));
+        assert!(!is_single_normal_segment("a/b"));
+        assert!(is_single_normal_segment("default"));
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = UserManager::open(users_dir(&temp), 1000, None).unwrap();
+        assert!(manager.resolve_user_dir("C:evil").is_err());
+        assert!(manager.resolve_user_dir("../default").is_err());
+        assert!(manager.resolve_user_dir("..\\default").is_err());
+    }
+
+    #[test]
+    fn h7_windows_path_traversal_and_active_user_dot_deletion_are_blocked() {
+        // Fixed-point dot/whitespace stripping
+        assert_ne!(safe_folder_name(". .. ."), "..");
+        assert_eq!(safe_folder_name(". .. ."), "user");
+        assert_eq!(safe_folder_name("foo. ."), "foo");
+        assert_eq!(safe_folder_name("CON"), "user");
+        assert_eq!(safe_folder_name("NUL.txt"), "user");
+        assert_eq!(safe_folder_name("COM1"), "user");
+
+        // Segment validation rejects trailing dots, spaces, and reserved device names
+        assert!(!is_single_normal_segment("default."));
+        assert!(!is_single_normal_segment("default "));
+        assert!(!is_single_normal_segment(" default"));
+        assert!(!is_single_normal_segment("CON"));
+        assert!(!is_single_normal_segment("lpt1.json"));
+
+        // Mixed UNC slashes rejected
+        assert!(ensure_safe_local_dir(Path::new(r"\/evil/share")).is_err());
+        assert!(ensure_safe_local_dir(Path::new(r"/\evil/share")).is_err());
+
+        // Active user cannot be deleted via trailing dot ("default.")
+        let temp = tempfile::tempdir().unwrap();
+        let mut manager = UserManager::open(users_dir(&temp), 1000, None).unwrap();
+        assert!(manager.delete_user("default.").is_err());
+        assert!(manager.delete_user("default ").is_err());
+        assert!(manager.active_user().profile_path().exists());
+
+        // Export inside active user's own directory is blocked
+        let inside = manager.active_user().dir.join("backups");
+        fs::create_dir_all(&inside).unwrap();
+        assert!(manager.export_user(&inside).is_err());
     }
 }

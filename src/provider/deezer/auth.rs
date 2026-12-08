@@ -4,7 +4,6 @@ use serde_json::Value;
 use url::Url;
 
 pub const COOKIE_URL: &str = "https://www.deezer.com/";
-pub const COOKIE_URL_HTTP: &str = "http://www.deezer.com/";
 
 pub fn normalize_auth_token(value: &str) -> String {
     let value = value.trim().trim_matches(['\'', '"']).trim();
@@ -61,23 +60,18 @@ pub fn setup_cookie_jar(jar: &Jar, auth_token: &str) -> Result<()> {
         return Ok(());
     }
     let https = Url::parse(COOKIE_URL)?;
-    let http_url = Url::parse(COOKIE_URL_HTTP)?;
     let pairs = parse_cookie_pairs(auth_token);
     if pairs.is_empty() {
-        for url in [&https, &http_url] {
-            jar.add_cookie_str(
-                &format!("arl={arl}; Domain=.deezer.com; Path=/; HttpOnly"),
-                url,
-            );
-        }
+        jar.add_cookie_str(
+            &format!("arl={arl}; Domain=.deezer.com; Path=/; Secure; HttpOnly"),
+            &https,
+        );
     } else {
         for (name, cookie_value) in pairs {
-            for url in [&https, &http_url] {
-                jar.add_cookie_str(
-                    &format!("{name}={cookie_value}; Domain=.deezer.com; Path=/; HttpOnly"),
-                    url,
-                );
-            }
+            jar.add_cookie_str(
+                &format!("{name}={cookie_value}; Domain=.deezer.com; Path=/; Secure; HttpOnly"),
+                &https,
+            );
         }
     }
     Ok(())
@@ -125,4 +119,18 @@ pub fn user_id_at(value: &Value, path: &[&str]) -> Option<String> {
         Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
         _ => None,
     }
+}
+
+/// Fail-closed проверка авторизованной сессии Deezer: требует непустой положительный числовой `USER_ID`.
+/// Отклоняет `None`, `""`, `"0"` и нечисловые значения.
+pub fn authenticated_user_id(user: &Value) -> Option<String> {
+    let uid = user_id_at(user, &["results", "USER", "USER_ID"])?;
+    let trimmed = uid.trim();
+    if trimmed.is_empty()
+        || !trimmed.bytes().all(|b| b.is_ascii_digit())
+        || trimmed.parse::<u64>().ok().filter(|&id| id > 0).is_none()
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
 }

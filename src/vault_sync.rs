@@ -7,7 +7,10 @@
 //! - Сохранение обратной совместимости с `SpotifyOAuthRefreshToken` (строго локально).
 //! - Защиту от потери данных при конфликтах версий и пустых ответах сервера.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{
+    Mutex, MutexGuard,
+    atomic::{AtomicU64, Ordering},
+};
 
 use crate::{
     credentials::CredentialKind,
@@ -23,8 +26,26 @@ use crate::{
 /// Глобальный счётчик поколений сессии для защиты от гонок и поздних ответов сети.
 static ACCOUNT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
+/// Процессный мьютекс для атомарной сериализации переходов состояния аккаунта,
+/// очистки секретов и применения загруженных секретов из Vault (защита от TOCTOU).
+static VAULT_SYNC_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_vault_sync() -> MutexGuard<'static, ()> {
+    VAULT_SYNC_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Выполняет критическую секцию под процессным мьютексом синхронизации аккаунта
+/// (используется для атомарной проверки `ACCOUNT_GENERATION` и записи токенов сессии).
+pub(crate) fn with_vault_sync_lock<R>(f: impl FnOnce() -> R) -> R {
+    let _guard = lock_vault_sync();
+    f()
+}
+
 /// Инкрементирует счётчик поколений и возвращает новый идентификатор.
 pub fn next_account_generation() -> u64 {
+    let _guard = lock_vault_sync();
     ACCOUNT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
 }
 
@@ -80,22 +101,15 @@ pub fn credential_payload_for_save(
         CredentialKind::YandexToken => serde_json::json!({ "token": value }),
         CredentialKind::DeezerArl => serde_json::json!({ "arl": value }),
         CredentialKind::SoundCloudOAuthToken => {
-            let client_id = user_id
-                .and_then(|uid| {
-                    secrets
-                        .get_named(&account_secret_key(
-                            uid,
-                            SecretKey::SoundCloudClientIdOverride.name(),
-                        ))
-                        .ok()
-                        .flatten()
-                })
-                .or_else(|| {
-                    secrets
-                        .get(SecretKey::SoundCloudClientIdOverride)
-                        .ok()
-                        .flatten()
-                });
+            let client_id = user_id.and_then(|uid| {
+                secrets
+                    .get_named(&account_secret_key(
+                        uid,
+                        SecretKey::SoundCloudClientIdOverride.name(),
+                    ))
+                    .ok()
+                    .flatten()
+            });
             let mut map = serde_json::Map::new();
             map.insert(
                 "oauth_token".to_string(),
@@ -107,22 +121,15 @@ pub fn credential_payload_for_save(
             serde_json::Value::Object(map)
         }
         CredentialKind::SoundCloudClientId => {
-            let oauth_token = user_id
-                .and_then(|uid| {
-                    secrets
-                        .get_named(&account_secret_key(
-                            uid,
-                            SecretKey::SoundCloudOAuthToken.name(),
-                        ))
-                        .ok()
-                        .flatten()
-                })
-                .or_else(|| {
-                    secrets
-                        .get(SecretKey::SoundCloudOAuthToken)
-                        .ok()
-                        .flatten()
-                });
+            let oauth_token = user_id.and_then(|uid| {
+                secrets
+                    .get_named(&account_secret_key(
+                        uid,
+                        SecretKey::SoundCloudOAuthToken.name(),
+                    ))
+                    .ok()
+                    .flatten()
+            });
             let mut map = serde_json::Map::new();
             map.insert(
                 "client_id".to_string(),
@@ -134,22 +141,15 @@ pub fn credential_payload_for_save(
             serde_json::Value::Object(map)
         }
         CredentialKind::YouTubeCookie => {
-            let oauth_refresh = user_id
-                .and_then(|uid| {
-                    secrets
-                        .get_named(&account_secret_key(
-                            uid,
-                            SecretKey::YouTubeOAuthRefresh.name(),
-                        ))
-                        .ok()
-                        .flatten()
-                })
-                .or_else(|| {
-                    secrets
-                        .get(SecretKey::YouTubeOAuthRefresh)
-                        .ok()
-                        .flatten()
-                });
+            let oauth_refresh = user_id.and_then(|uid| {
+                secrets
+                    .get_named(&account_secret_key(
+                        uid,
+                        SecretKey::YouTubeOAuthRefresh.name(),
+                    ))
+                    .ok()
+                    .flatten()
+            });
             let mut map = serde_json::Map::new();
             map.insert(
                 "cookie".to_string(),
@@ -161,14 +161,12 @@ pub fn credential_payload_for_save(
             serde_json::Value::Object(map)
         }
         CredentialKind::YouTubeOAuthRefresh => {
-            let cookie = user_id
-                .and_then(|uid| {
-                    secrets
-                        .get_named(&account_secret_key(uid, SecretKey::YouTubeCookie.name()))
-                        .ok()
-                        .flatten()
-                })
-                .or_else(|| secrets.get(SecretKey::YouTubeCookie).ok().flatten());
+            let cookie = user_id.and_then(|uid| {
+                secrets
+                    .get_named(&account_secret_key(uid, SecretKey::YouTubeCookie.name()))
+                    .ok()
+                    .flatten()
+            });
             let mut map = serde_json::Map::new();
             map.insert(
                 "oauth_refresh".to_string(),
@@ -201,22 +199,24 @@ pub fn has_local_credential(user_id: &str, provider_kind: &str, secrets: &Secret
             .ok()
             .flatten()
             .is_some(),
-        "soundcloud" => secrets
-            .get_named(&account_secret_key(
-                user_id,
-                SecretKey::SoundCloudOAuthToken.name(),
-            ))
-            .ok()
-            .flatten()
-            .is_some(),
-        "youtube_music" => secrets
-            .get_named(&account_secret_key(
-                user_id,
-                SecretKey::YouTubeCookie.name(),
-            ))
-            .ok()
-            .flatten()
-            .is_some(),
+        "soundcloud" => {
+            secrets
+                .get_named(&account_secret_key(
+                    user_id,
+                    SecretKey::SoundCloudOAuthToken.name(),
+                ))
+                .ok()
+                .flatten()
+                .is_some()
+                || secrets
+                    .get_named(&account_secret_key(
+                        user_id,
+                        SecretKey::SoundCloudClientIdOverride.name(),
+                    ))
+                    .ok()
+                    .flatten()
+                    .is_some()
+        }
         _ => false,
     }
 }
@@ -262,13 +262,11 @@ pub fn local_credential_matches_server(
             let ns_tok = account_secret_key(user_id, SecretKey::SoundCloudOAuthToken.name());
             let local_tok = secrets.get_named(&ns_tok).ok().flatten();
             let server_tok = item.payload.get("oauth_token").and_then(|v| v.as_str());
-            local_tok.as_deref() == server_tok
-        }
-        "youtube_music" => {
-            let ns_cookie = account_secret_key(user_id, SecretKey::YouTubeCookie.name());
-            let local_cookie = secrets.get_named(&ns_cookie).ok().flatten();
-            let server_cookie = item.payload.get("cookie").and_then(|v| v.as_str());
-            local_cookie.as_deref() == server_cookie
+            let ns_cid =
+                account_secret_key(user_id, SecretKey::SoundCloudClientIdOverride.name());
+            let local_cid = secrets.get_named(&ns_cid).ok().flatten();
+            let server_cid = item.payload.get("client_id").and_then(|v| v.as_str());
+            local_tok.as_deref() == server_tok && local_cid.as_deref() == server_cid
         }
         _ => true,
     }
@@ -286,6 +284,19 @@ pub fn apply_server_credential_to_local(
     item: &UserProviderCredentialItem,
     secrets: &SecretStore,
 ) {
+    // Разрешаем только провайдеры, поддерживающие двустороннюю синхронизацию/удаление в Vault.
+    // `youtube_music` — строго локальный секрет (не синхронизируется и не удаляется через Vault).
+    if !matches!(
+        item.provider_kind.as_str(),
+        "spotify" | "yandex_music" | "deezer" | "soundcloud"
+    ) {
+        crate::dlog!(
+            "[vault_sync] ignoring local-only or unsupported provider '{}' from server vault",
+            item.provider_kind
+        );
+        return;
+    }
+
     let ver_key = account_version_key(user_id, &item.provider_kind);
     let cached_version: Option<i64> = secrets
         .get_named(&ver_key)
@@ -377,18 +388,6 @@ pub fn apply_server_credential_to_local(
                 let _ = secrets.set(SecretKey::SoundCloudClientIdOverride, cid);
             }
         }
-        "youtube_music" => {
-            if let Some(cookie) = item.payload.get("cookie").and_then(|v| v.as_str()) {
-                let ns_key = account_secret_key(user_id, SecretKey::YouTubeCookie.name());
-                let _ = secrets.set_named(&ns_key, cookie);
-                let _ = secrets.set(SecretKey::YouTubeCookie, cookie);
-            }
-            if let Some(refresh) = item.payload.get("oauth_refresh").and_then(|v| v.as_str()) {
-                let ns_key = account_secret_key(user_id, SecretKey::YouTubeOAuthRefresh.name());
-                let _ = secrets.set_named(&ns_key, refresh);
-                let _ = secrets.set(SecretKey::YouTubeOAuthRefresh, refresh);
-            }
-        }
         _ => {}
     }
 }
@@ -404,33 +403,63 @@ pub fn apply_server_credential_to_local(
 /// - Секреты других пользователей или гостя.
 /// - `SpotifyOAuthRefreshToken` (сохраняет обратную совместимость).
 pub fn clear_account_local_secrets(user_id: &str, secrets: &SecretStore) {
+    let _guard = lock_vault_sync();
+    let providers = [
+        "spotify",
+        "yandex_music",
+        "deezer",
+        "soundcloud",
+        "youtube_music",
+    ];
     let account_keys = [
         SecretKey::SpotifySpDc.name(),
-        "version:spotify",
+        SecretKey::SpotifyOAuthRefreshToken.name(),
         SecretKey::YandexToken.name(),
-        "version:yandex_music",
         SecretKey::DeezerArl.name(),
-        "version:deezer",
         SecretKey::SoundCloudOAuthToken.name(),
         SecretKey::SoundCloudClientIdOverride.name(),
-        "version:soundcloud",
+        SecretKey::SoundCloudClientId.name(),
         SecretKey::YouTubeCookie.name(),
         SecretKey::YouTubeOAuthRefresh.name(),
-        "version:youtube_music",
     ];
 
     for sub in account_keys {
         let key = account_secret_key(user_id, sub);
-        let _ = secrets.remove_named(&key);
+        if let Err(err) = secrets.remove_named(&key) {
+            crate::dlog!("[vault_sync] failed to remove namespaced secret {key}: {err}");
+        }
     }
 
-    // Очищаем активные секреты рантайма аккаунта (Spotify, Yandex, Deezer, SoundCloud).
-    // YouTube Music работает анонимно/локально и не очищается на logout.
-    let _ = secrets.remove(SecretKey::SpotifySpDc);
-    let _ = secrets.remove(SecretKey::YandexToken);
-    let _ = secrets.remove(SecretKey::DeezerArl);
-    let _ = secrets.remove(SecretKey::SoundCloudOAuthToken);
-    let _ = secrets.remove(SecretKey::SoundCloudClientIdOverride);
+    for prov in providers {
+        for sub in [
+            format!("version:{prov}"),
+            format!("pending_delete:{prov}"),
+            format!("conflict:{prov}"),
+        ] {
+            let key = account_secret_key(user_id, &sub);
+            if let Err(err) = secrets.remove_named(&key) {
+                crate::dlog!("[vault_sync] failed to remove metadata key {key}: {err}");
+            }
+        }
+    }
+
+    // Очищаем все активные секреты рантайма, предотвращая межаккаунтную утечку.
+    let runtime_keys = [
+        SecretKey::SpotifySpDc,
+        SecretKey::SpotifyOAuthRefreshToken,
+        SecretKey::YandexToken,
+        SecretKey::DeezerArl,
+        SecretKey::SoundCloudOAuthToken,
+        SecretKey::SoundCloudClientIdOverride,
+        SecretKey::SoundCloudClientId,
+        SecretKey::YouTubeCookie,
+        SecretKey::YouTubeOAuthRefresh,
+    ];
+    for key in runtime_keys {
+        if let Err(err) = secrets.remove(key) {
+            crate::dlog!("[vault_sync] failed to remove runtime secret {}: {err}", key.name());
+        }
+    }
 }
 
 /// Синхронизирует credentials при успешном входе в Vessel Account.
@@ -441,23 +470,45 @@ pub async fn sync_credentials_on_login(
     expected_generation: u64,
     secrets: &SecretStore,
 ) -> Result<(), VaultTransportError> {
+    if current_account_generation() != expected_generation {
+        return Ok(());
+    }
+
     // Сначала пробуем дослать отложенные удаления (если пользователь нажал «Выйти» из сервиса оффлайн или при сбое сети).
     for prov_kind in ["spotify", "yandex_music", "deezer", "soundcloud"] {
         let pend_key = account_pending_delete_key(user_id, prov_kind);
-        let is_pending = secrets
-            .get_named(&pend_key)
-            .ok()
-            .flatten()
-            .is_some_and(|v| v == "1");
+        let is_pending = {
+            let _guard = lock_vault_sync();
+            if current_account_generation() != expected_generation {
+                return Ok(());
+            }
+            secrets
+                .get_named(&pend_key)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v == "1")
+        };
         if is_pending {
             match client.user_credentials_delete(session_token, prov_kind).await {
                 Ok(_) => {
-                    let _ = secrets.remove_named(&pend_key);
+                    let _guard = lock_vault_sync();
+                    if current_account_generation() != expected_generation {
+                        return Ok(());
+                    }
+                    if let Err(err) = secrets.remove_named(&pend_key) {
+                        crate::dlog!("[vault_sync] failed to clear pending_delete {pend_key}: {err}");
+                    }
                 }
                 Err(VaultTransportError::Server { status, .. })
                     if status == reqwest::StatusCode::NOT_FOUND =>
                 {
-                    let _ = secrets.remove_named(&pend_key);
+                    let _guard = lock_vault_sync();
+                    if current_account_generation() != expected_generation {
+                        return Ok(());
+                    }
+                    if let Err(err) = secrets.remove_named(&pend_key) {
+                        crate::dlog!("[vault_sync] failed to clear pending_delete {pend_key}: {err}");
+                    }
                 }
                 Err(err) => {
                     crate::dlog!("[vault_sync] pending delete retry failed for {prov_kind}: {err}");
@@ -468,14 +519,14 @@ pub async fn sync_credentials_on_login(
 
     let resp = client.user_credentials(session_token).await?;
 
-    // Защита от гонок: если произошёл logout во время выполнения сетевого запроса,
-    // отбрасываем ответ и не создаём локальных секретов!
-    if current_account_generation() != expected_generation {
-        return Ok(());
-    }
-
-    // Если сервер вернул пустой список — НЕ очищаем существующие локальные секреты
+    // Если сервер вернул пустой список — НЕ очищаем существующие локальные секреты.
+    // Защита от TOCTOU: на каждой итерации под мьютексом проверяем поколение сессии
+    // непосредственно перед записью в глобальный SecretStore.
     for item in &resp.credentials {
+        let _guard = lock_vault_sync();
+        if current_account_generation() != expected_generation {
+            return Ok(());
+        }
         let pend_key = account_pending_delete_key(user_id, &item.provider_kind);
         let is_pending = secrets
             .get_named(&pend_key)
@@ -511,25 +562,47 @@ pub async fn sync_save_credential(
     let user_id = match account_state {
         AccountState::Authenticated { user_id, .. } => user_id,
         _ => {
+            let _guard = lock_vault_sync();
             let _ = secrets.set(kind.secret_key(), value);
             return Ok(None);
         }
     };
 
-    // 2. Сохраняем в активный runtime
-    let _ = secrets.set(kind.secret_key(), value);
+    let (expected_generation, req, ver_key) = {
+        let _guard = lock_vault_sync();
+        let generation = current_account_generation();
+        // 2. Сохраняем в активный runtime
+        let _ = secrets.set(kind.secret_key(), value);
 
-    // 3. Сохраняем в пространство имён аккаунта
-    let ns_key = account_secret_key(user_id, kind.secret_key().name());
-    let _ = secrets.set_named(&ns_key, value);
+        // 3. Сохраняем в пространство имён аккаунта
+        let ns_key = account_secret_key(user_id, kind.secret_key().name());
+        let _ = secrets.set_named(&ns_key, value);
 
-    // 4. Проверяем, поддерживается ли провайдер серверным хранилищем
-    let Some(provider_kind) = provider_for_credential(kind) else {
-        return Ok(None);
+        // 4. Проверяем, поддерживается ли провайдер серверным хранилищем
+        let Some(provider_kind) = provider_for_credential(kind) else {
+            return Ok(None);
+        };
+
+        // Снимаем флаг отложенного удаления, так как пользователь явно сохранил новый ключ
+        let _ = secrets.remove_named(&account_pending_delete_key(user_id, provider_kind));
+
+        let payload = credential_payload_for_save(kind, value, secrets, Some(user_id));
+
+        // Читаем текущую версию для оптимистического контроля
+        let ver_key = account_version_key(user_id, provider_kind);
+        let cached_version: Option<i64> = secrets
+            .get_named(&ver_key)
+            .ok()
+            .flatten()
+            .and_then(|s| s.parse().ok());
+
+        let req = SaveUserCredentialRequest {
+            provider_kind: provider_kind.to_string(),
+            payload,
+            expected_version: cached_version,
+        };
+        (generation, req, ver_key)
     };
-
-    // Снимаем флаг отложенного удаления, так как пользователь явно сохранил новый ключ
-    let _ = secrets.remove_named(&account_pending_delete_key(user_id, provider_kind));
 
     let Some(client) = client else {
         return Ok(None);
@@ -538,26 +611,15 @@ pub async fn sync_save_credential(
         return Ok(None);
     };
 
-    let payload = credential_payload_for_save(kind, value, secrets, Some(user_id));
-
-    // Читаем текущую версию для оптимистического контроля
-    let ver_key = account_version_key(user_id, provider_kind);
-    let cached_version: Option<i64> = secrets
-        .get_named(&ver_key)
-        .ok()
-        .flatten()
-        .and_then(|s| s.parse().ok());
-
-    let req = SaveUserCredentialRequest {
-        provider_kind: provider_kind.to_string(),
-        payload,
-        expected_version: cached_version,
-    };
-
     let res = client.user_credentials_save(session_token, &req).await?;
 
-    // Обновляем версию в кэше
-    let _ = secrets.set_named(&ver_key, &res.version.to_string());
+    // Обновляем версию в кэше только если поколение аккаунта не сменилось за время сетевого запроса
+    {
+        let _guard = lock_vault_sync();
+        if current_account_generation() == expected_generation {
+            let _ = secrets.set_named(&ver_key, &res.version.to_string());
+        }
+    }
 
     Ok(Some(res))
 }
@@ -574,39 +636,61 @@ pub async fn sync_delete_credential(
         AccountState::Authenticated { user_id, .. } => user_id,
         _ => {
             // Для Guest и Offline Profile — удаление только локально
+            let _guard = lock_vault_sync();
             let _ = secrets.remove(kind.secret_key());
+            if kind == CredentialKind::SoundCloudOAuthToken
+                || kind == CredentialKind::SoundCloudClientId
+            {
+                let _ = secrets.remove(SecretKey::SoundCloudClientId);
+                let _ = secrets.remove(SecretKey::SoundCloudClientIdOverride);
+                let _ = secrets.remove(SecretKey::SoundCloudOAuthToken);
+            }
             return Ok(None);
         }
     };
 
-    // Удаляем из активного runtime
-    let _ = secrets.remove(kind.secret_key());
+    let (expected_generation, provider_kind, pend_key) = {
+        let _guard = lock_vault_sync();
+        let generation = current_account_generation();
+        // Удаляем из активного runtime
+        let _ = secrets.remove(kind.secret_key());
 
-    // Удаляем из пространства имён аккаунта
-    let ns_key = account_secret_key(user_id, kind.secret_key().name());
-    let _ = secrets.remove_named(&ns_key);
+        // Удаляем из пространства имён аккаунта
+        let ns_key = account_secret_key(user_id, kind.secret_key().name());
+        let _ = secrets.remove_named(&ns_key);
 
-    if kind == CredentialKind::SoundCloudOAuthToken || kind == CredentialKind::SoundCloudClientId {
-        let ns_tok = account_secret_key(user_id, SecretKey::SoundCloudOAuthToken.name());
-        let ns_cid = account_secret_key(user_id, SecretKey::SoundCloudClientIdOverride.name());
-        let _ = secrets.remove_named(&ns_tok);
-        let _ = secrets.remove_named(&ns_cid);
-    }
-    if kind == CredentialKind::YouTubeCookie || kind == CredentialKind::YouTubeOAuthRefresh {
-        let ns_cookie = account_secret_key(user_id, SecretKey::YouTubeCookie.name());
-        let ns_refresh = account_secret_key(user_id, SecretKey::YouTubeOAuthRefresh.name());
-        let _ = secrets.remove_named(&ns_cookie);
-        let _ = secrets.remove_named(&ns_refresh);
-    }
+        if kind == CredentialKind::SoundCloudOAuthToken
+            || kind == CredentialKind::SoundCloudClientId
+        {
+            let _ = secrets.remove(SecretKey::SoundCloudOAuthToken);
+            let _ = secrets.remove(SecretKey::SoundCloudClientIdOverride);
+            let _ = secrets.remove(SecretKey::SoundCloudClientId);
+            let ns_tok = account_secret_key(user_id, SecretKey::SoundCloudOAuthToken.name());
+            let ns_cid = account_secret_key(user_id, SecretKey::SoundCloudClientIdOverride.name());
+            let ns_pub = account_secret_key(user_id, SecretKey::SoundCloudClientId.name());
+            let _ = secrets.remove_named(&ns_tok);
+            let _ = secrets.remove_named(&ns_cid);
+            let _ = secrets.remove_named(&ns_pub);
+        }
+        if kind == CredentialKind::YouTubeCookie || kind == CredentialKind::YouTubeOAuthRefresh {
+            let _ = secrets.remove(SecretKey::YouTubeCookie);
+            let _ = secrets.remove(SecretKey::YouTubeOAuthRefresh);
+            let ns_cookie = account_secret_key(user_id, SecretKey::YouTubeCookie.name());
+            let ns_refresh = account_secret_key(user_id, SecretKey::YouTubeOAuthRefresh.name());
+            let _ = secrets.remove_named(&ns_cookie);
+            let _ = secrets.remove_named(&ns_refresh);
+        }
 
-    let Some(provider_kind) = provider_for_credential(kind) else {
-        return Ok(None);
+        let Some(provider_kind) = provider_for_credential(kind) else {
+            return Ok(None);
+        };
+
+        let ver_key = account_version_key(user_id, provider_kind);
+        let _ = secrets.remove_named(&ver_key);
+        let pend_key = account_pending_delete_key(user_id, provider_kind);
+        let _ = secrets.set_named(&pend_key, "1");
+        (generation, provider_kind, pend_key)
     };
-
-    let ver_key = account_version_key(user_id, provider_kind);
-    let _ = secrets.remove_named(&ver_key);
-    let pend_key = account_pending_delete_key(user_id, provider_kind);
-    let _ = secrets.set_named(&pend_key, "1");
 
     let Some(client) = client else {
         return Ok(None);
@@ -620,13 +704,19 @@ pub async fn sync_delete_credential(
         .await
     {
         Ok(res) => {
-            let _ = secrets.remove_named(&pend_key);
+            let _guard = lock_vault_sync();
+            if current_account_generation() == expected_generation {
+                let _ = secrets.remove_named(&pend_key);
+            }
             Ok(Some(res))
         }
         Err(VaultTransportError::Server { status, .. })
             if status == reqwest::StatusCode::NOT_FOUND =>
         {
-            let _ = secrets.remove_named(&pend_key);
+            let _guard = lock_vault_sync();
+            if current_account_generation() == expected_generation {
+                let _ = secrets.remove_named(&pend_key);
+            }
             Ok(None)
         }
         Err(err) => Err(err),
@@ -1189,12 +1279,57 @@ mod tests {
             Some("yt_local_cookie_value")
         );
 
-        // При logout аккаунта локальная кука YouTube не стирается с машины
+        // При logout аккаунта локальная кука YouTube и прочие runtime-секреты также очищаются,
+        // чтобы не утечь в следующий аккаунт или гостевую сессию.
+        secrets
+            .set(SecretKey::SpotifyOAuthRefreshToken, "sp_refresh_secret")
+            .unwrap();
+        let pend_key = account_pending_delete_key("usr_alice", "spotify");
+        let conflict_key = account_secret_key("usr_alice", "conflict:spotify");
+        secrets.set_named(&pend_key, "1").unwrap();
+        secrets.set_named(&conflict_key, "divergent").unwrap();
+
         clear_account_local_secrets("usr_alice", &secrets);
-        assert_eq!(
-            secrets.get(SecretKey::YouTubeCookie).unwrap().as_deref(),
-            Some("yt_local_cookie_value"),
-            "Локальная кука YouTube должна сохраняться на устройстве после logout"
+        assert_eq!(secrets.get(SecretKey::YouTubeCookie).unwrap(), None);
+        assert_eq!(secrets.get(SecretKey::SpotifyOAuthRefreshToken).unwrap(), None);
+        assert_eq!(secrets.get_named(&pend_key).unwrap(), None);
+        assert_eq!(secrets.get_named(&conflict_key).unwrap(), None);
+    }
+
+    #[test]
+    fn credential_payload_for_save_never_falls_back_to_global_secrets() {
+        let temp = tempfile::tempdir().unwrap();
+        let secrets = SecretStore::file_only(temp.path().join("secrets.json"));
+        // Имитируем оставшийся в глобальном слое токен предыдущего пользователя/гостя
+        secrets
+            .set(SecretKey::SoundCloudClientIdOverride, "guest_client_id")
+            .unwrap();
+        secrets
+            .set(SecretKey::SoundCloudOAuthToken, "guest_oauth_token")
+            .unwrap();
+
+        let payload = credential_payload_for_save(
+            CredentialKind::SoundCloudOAuthToken,
+            "alice_oauth_token",
+            &secrets,
+            Some("usr_alice"),
+        );
+        assert_eq!(payload.get("oauth_token").unwrap(), "alice_oauth_token");
+        assert!(
+            payload.get("client_id").is_none(),
+            "глобальный client_id гостя не должен утекать в Vault нового аккаунта"
+        );
+
+        let payload_cid = credential_payload_for_save(
+            CredentialKind::SoundCloudClientId,
+            "alice_client_id",
+            &secrets,
+            Some("usr_alice"),
+        );
+        assert_eq!(payload_cid.get("client_id").unwrap(), "alice_client_id");
+        assert!(
+            payload_cid.get("oauth_token").is_none(),
+            "глобальный oauth_token гостя не должен утекать в Vault нового аккаунта"
         );
     }
 

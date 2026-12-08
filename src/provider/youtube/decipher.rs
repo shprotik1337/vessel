@@ -1,32 +1,42 @@
-//! Нативный YouTube signature / `n` decipher (метод Kopuz, EUPL-1.2).
+//! Нативный YouTube signature / `n` decipher в изолированном V8.
 //!
 //! WEB_REMIX (единственный клиент, отдающий Premium 256к аудио залогиненному
 //! аккаунту) возвращает форматы в `signatureCipher`: у `url` нет параметра
 //! `sig`, а throttle-параметр `n` нужно трансформировать. Обе трансформации —
 //! обфусцированный JS внутри player `base.js` (~2.5 MB, ротация каждые
-//! несколько часов). Надёжный путь — запускать JS самого YouTube, а не
-//! пере-реализовывать его.
+//! несколько часов).
 //!
-//! ## Solver-скрипты
-//! `solver-lib.min.js` + `solver-core.min.js` — вендоренные из yt-dlp
-//! `yt_dlp_ejs` (Unlicense / public domain). Бандлят JS-парсер (meriyah +
-//! astring, ISC/MIT) и оркестратор `jsc()`.
-//!
-//! ## Движок
-//! JS исполняется через системный runtime (node/deno/bun/qjs) —
-//! [`SubprocessEngine`]. Программа самодостаточна: solver + base.js + челленджи
-//! инлайном, stdout — ровно одна строка JSON.
+//! ## Безопасность (v1.8.2+)
+//! 1. Строгая проверка `jsUrl`: только `https://`, хост из белого списка
+//!    (`www.youtube.com`, `music.youtube.com`, `s.ytimg.com`), путь `/s/player/...js`,
+//!    без `userinfo` и с ограничением размера `base.js` до 8 МиБ.
+//! 2. Исполнение JS происходит **внутри изолированного встроенного V8 (`deno_core`)**
+//!    с пустым списком расширений: **нулевой доступ к ФС, сети, процессам и env**,
+//!    никаких внешних `node`/`deno`/`bun`/`qjs`, никаких временных файлов в `%TEMP%`,
+//!    и жёсткий аппаратный watchdog `terminate_execution()` (15 сек) против зависаний.
 
-use std::sync::Mutex;
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
+use tokio::sync::{mpsc, oneshot};
+use url::Url;
 
 const LIB: &str = include_str!("solver-lib.min.js");
 const CORE: &str = include_str!("solver-core.min.js");
 const WEB_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
+
+const ALLOWED_JS_HOSTS: &[&str] = &["www.youtube.com", "music.youtube.com", "s.ytimg.com"];
+const MAX_PLAYER_JS_BYTES: usize = 8 * 1024 * 1024;
+const V8_SOLVE_TIMEOUT: Duration = Duration::from_secs(15);
+const V8_HEAP_INITIAL_BYTES: usize = 4 * 1024 * 1024;
+const V8_HEAP_MAX_BYTES: usize = 64 * 1024 * 1024;
+const V8_HEAP_UNWIND_HEADROOM_BYTES: usize = 16 * 1024 * 1024;
 
 // ---- base.js (player JS) fetch + signatureTimestamp cache -----------------
 
@@ -35,9 +45,46 @@ type CachedPlayerJs = (String, u64);
 static PLAYER_JS: Mutex<Option<(Instant, CachedPlayerJs)>> = Mutex::new(None);
 const PLAYER_JS_TTL: Duration = Duration::from_secs(60 * 60);
 
+/// Строго валидирует и нормализует `jsUrl`, извлечённый со страницы YouTube Music.
+pub fn validate_youtube_js_url(raw: &str) -> Result<Url> {
+    let trimmed = raw.trim();
+    ensure!(!trimmed.is_empty(), "пустой jsUrl");
+
+    let candidate = if trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else if trimmed.starts_with('/') && !trimmed.starts_with("//") {
+        format!("https://www.youtube.com{trimmed}")
+    } else {
+        bail!("недопустимый формат jsUrl (разрешены только относительные пути /s/player/... или https://)");
+    };
+
+    let parsed = Url::parse(&candidate).context("некорректный jsUrl")?;
+    ensure!(parsed.scheme() == "https", "jsUrl должен использовать HTTPS");
+    ensure!(
+        parsed.username().is_empty() && parsed.password().is_none(),
+        "jsUrl не должен содержать учётные данные"
+    );
+    ensure!(parsed.port().is_none(), "jsUrl не должен содержать нестандартный порт");
+
+    let host = parsed.host_str().context("jsUrl без хоста")?;
+    ensure!(
+        ALLOWED_JS_HOSTS
+            .iter()
+            .any(|allowed| host.eq_ignore_ascii_case(allowed)),
+        "недоверенный хост jsUrl: {host}"
+    );
+
+    let path = parsed.path();
+    ensure!(
+        path.starts_with("/s/player/") && path.ends_with(".js") && !path.contains(".."),
+        "недоверенный путь jsUrl: {path}"
+    );
+
+    Ok(parsed)
+}
+
 /// Качает YouTube player `base.js` и его `signatureTimestamp` (кэш 1 час,
 /// base.js ротируется каждые несколько часов).
-/// `cookie` — cookies YouTube (обходят CAPTCHA watch-страницы у юзера).
 pub async fn player_js(
     http: &reqwest::Client,
     video_id: &str,
@@ -53,7 +100,7 @@ pub async fn player_js(
     if let Ok(mut g) = PLAYER_JS.lock() {
         *g = Some((Instant::now(), data.clone()));
     }
-    Ok(data.clone())
+    Ok(data)
 }
 
 async fn fetch_player_js(
@@ -61,8 +108,6 @@ async fn fetch_player_js(
     _video_id: &str,
     cookie: Option<&str>,
 ) -> Result<CachedPlayerJs> {
-    // Watch-страница youtube.com часто закрыта CAPTCHA для серверных IP —
-    // берём jsUrl из music.youtube.com (отдаёт всегда, даже анонимно).
     let mut req = http
         .get(super::clients::ORIGIN_YOUTUBE_MUSIC)
         .header("User-Agent", WEB_UA)
@@ -70,30 +115,41 @@ async fn fetch_player_js(
     if let Some(c) = cookie.filter(|c| !c.is_empty()) {
         req = req.header("Cookie", c);
     }
-    let music_home = req
+    let home_resp = req
         .send()
         .await
         .context("music.youtube.com fetch")?
-        .text()
-        .await
-        .context("music.youtube.com body")?;
+        .error_for_status()
+        .context("music.youtube.com HTTP status")?;
+    let home_bytes = crate::provider::download::read_response_bytes_capped(
+        home_resp,
+        MAX_PLAYER_JS_BYTES,
+    )
+    .await
+    .context("music.youtube.com body too large or truncated")?;
+    let music_home = String::from_utf8(home_bytes).context("music.youtube.com utf8")?;
+
     let raw = str_between(&music_home, "\"jsUrl\":\"", "\"")
         .context("no jsUrl in music home")?
         .replace("\\/", "/");
-    let js_url = if raw.starts_with("http") {
-        raw
-    } else {
-        format!("https://www.youtube.com{raw}")
-    };
-    let base_js = http
-        .get(&js_url)
+    let js_url = validate_youtube_js_url(&raw)?;
+
+    let js_resp = http
+        .get(js_url)
         .header("User-Agent", WEB_UA)
         .send()
         .await
         .context("base.js fetch")?
-        .text()
-        .await
-        .context("base.js body")?;
+        .error_for_status()
+        .context("base.js HTTP status")?;
+    let js_bytes = crate::provider::download::read_response_bytes_capped(
+        js_resp,
+        MAX_PLAYER_JS_BYTES,
+    )
+    .await
+    .context("base.js превышает лимит 8 МиБ или повреждён")?;
+    let base_js = String::from_utf8(js_bytes).context("base.js utf8")?;
+
     let sts = base_js
         .split("signatureTimestamp:")
         .nth(1)
@@ -139,11 +195,11 @@ pub async fn deciphered_url(
 
     let responses = solve(http, base_js, &requests).await?;
 
-    // Отладка: видно, решился ли n-челлендж (должен отличаться от входа).
     if let Some(n) = &n {
         let solved = lookup(&responses, n);
         let n_preview: String = n.chars().take(24).collect();
-        let solved_preview: Option<String> = solved.as_ref().map(|s| s.chars().take(24).collect());
+        let solved_preview: Option<String> =
+            solved.as_ref().map(|s| s.chars().take(24).collect());
         crate::dlog!("[decipher] n: in={n_preview} out={solved_preview:?}");
         if let Some(new) = solved {
             url = replace_query_value(&url, "n", n, &new);
@@ -154,63 +210,50 @@ pub async fn deciphered_url(
 
     if let Some(s) = &sig {
         let solved = lookup(&responses, s).context("signature solve produced no result")?;
-        url.push_str(&format!("&{sp}={}", pct_encode(&solved)));
+        let mut parsed = Url::parse(&url).context("decipher produced invalid stream URL")?;
+        parsed.query_pairs_mut().append_pair(&sp, &solved);
+        url = parsed.into();
     }
     Ok(url)
 }
 
-/// yt_dlp_ejs ставит `globalThis.location = new URL(...)`. В WebView
-/// globalThis === window, поэтому в qjs/node/deno это безвредно, но переименуем
-/// на всякий случай — extraction передаёт URL явно.
 fn patched_core() -> String {
     CORE.replace("globalThis.location =", "globalThis.__vessel_loc =")
 }
 
 fn solver_bootstrap() -> String {
-    format!("{LIB}\nObject.assign(globalThis, lib);\n{}", patched_core())
+    format!(
+        "const __vesselJsonStringify = JSON.stringify;\n\
+         try {{ delete globalThis.Deno; }} catch (_) {{ globalThis.Deno = undefined; }}\n\
+         {LIB}\nObject.assign(globalThis, lib);\n{}\n\
+         globalThis.window = globalThis;\n\
+         globalThis.self = globalThis;\n\
+         globalThis.document = Object.create(null);\n\
+         globalThis.navigator = {{ userAgent: 'Mozilla/5.0' }};\n\
+         globalThis.XMLHttpRequest = {{ prototype: {{}} }};\n\
+         globalThis.location = {{\n\
+           hash: '', host: 'music.youtube.com', hostname: 'music.youtube.com',\n\
+           href: 'https://music.youtube.com/', origin: 'https://music.youtube.com',\n\
+           password: '', pathname: '/', port: '', protocol: 'https:', search: '', username: ''\n\
+         }};\n",
+        patched_core()
+    )
 }
 
-/// One-shot программа: solver + player + requests инлайном.
-/// Работает в любом нон-персистентном движке (subprocess).
-///
-/// `window`-заглушка обязательна: base.js читает `window.location.hostname`
-/// в топ-уровневом коде, которого нет в node/deno.
-fn standalone_program(base_js: &str, requests: &[Value]) -> Result<String> {
-    let data = json!({ "type": "player", "player": base_js, "requests": requests });
-    let data_json = serde_json::to_string(&data).context("encode solver data")?;
-    Ok(format!(
-        "{}\n(function(){{\
-         var __p=(typeof print==='function')?print:function(s){{console.log(s);}};\
-         if(typeof window==='undefined'){{\
-         globalThis.window=globalThis;globalThis.document=globalThis.document||{{}};\
-         try{{globalThis.location=new URL('https://music.youtube.com/');}}catch(e){{}}\
-         globalThis.navigator=globalThis.navigator||{{userAgent:'Mozilla/5.0'}};\
-         }}\
-         var o=jsc({data_json});__p(JSON.stringify(o.responses));}})();",
-        solver_bootstrap()
-    ))
-}
-
-fn parse_responses(stdout: &str) -> Result<Value> {
-    let line = stdout
-        .lines()
-        .rev()
-        .find(|l| l.trim_start().starts_with('['))
-        .unwrap_or_else(|| stdout.trim());
-    serde_json::from_str(line).with_context(|| {
-        let preview: String = stdout.chars().take(160).collect();
+async fn solve(_http: &reqwest::Client, base_js: &str, requests: &[Value]) -> Result<Value> {
+    let payload = json!({
+        "type": "player",
+        "player": base_js,
+        "requests": requests,
+    });
+    let payload_json = serde_json::to_string(&payload).context("encode solver data")?;
+    let raw_json = V8SolverEngine::solve(payload_json).await?;
+    serde_json::from_str(&raw_json).with_context(|| {
+        let preview: String = raw_json.chars().take(160).collect();
         format!("solver output parse; got: {preview}")
     })
 }
 
-/// Решает `requests` против `base_js`, возвращает parsed `responses`.
-async fn solve(_http: &reqwest::Client, base_js: &str, requests: &[Value]) -> Result<Value> {
-    let stdout = SubprocessEngine::run(standalone_program(base_js, requests)?).await?;
-    parse_responses(&stdout)
-}
-
-/// Достаёт решённое значение из `responses` по входному ключу.
-/// Каждый ответ — `{type:"result", data:{ "<input>": "<output>" }}`.
 fn lookup(responses: &Value, key: &str) -> Option<String> {
     responses.as_array()?.iter().find_map(|r| {
         r.pointer("/data")?
@@ -253,8 +296,33 @@ fn query_param(url: &str, key: &str) -> Option<String> {
     })
 }
 
-fn replace_query_value(url: &str, key: &str, old: &str, new: &str) -> String {
-    url.replacen(&format!("{key}={old}"), &format!("{key}={new}"), 1)
+fn replace_query_value(url: &str, key: &str, _old: &str, new: &str) -> String {
+    let Ok(mut parsed) = Url::parse(url) else {
+        return url.to_string();
+    };
+    let mut replaced = false;
+    let pairs: Vec<(String, String)> = parsed
+        .query_pairs()
+        .map(|(k, v)| {
+            if !replaced && k == key {
+                replaced = true;
+                (k.into_owned(), new.to_string())
+            } else {
+                (k.into_owned(), v.into_owned())
+            }
+        })
+        .collect();
+    {
+        let mut qp = parsed.query_pairs_mut();
+        qp.clear();
+        for (k, v) in pairs {
+            qp.append_pair(&k, &v);
+        }
+        if !replaced {
+            qp.append_pair(key, new);
+        }
+    }
+    parsed.into()
 }
 
 fn pct_decode(s: &str) -> String {
@@ -288,6 +356,7 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+#[cfg(test)]
 fn pct_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for &b in s.as_bytes() {
@@ -301,98 +370,198 @@ fn pct_encode(s: &str) -> String {
     out
 }
 
-// ---- системный JS runtime (node/deno/bun/qjs) -------------------------------
+// ---- Изолированный встроенный V8 движок (deno_core без расширений ОС) -------
 
-#[derive(Clone, Copy)]
-struct Runtime {
-    bin: &'static str,
-    args: &'static [&'static str],
+struct SolveJob {
+    payload_json: String,
+    reply: oneshot::Sender<Result<String>>,
 }
 
-fn detect_runtime() -> Option<Runtime> {
-    use std::sync::OnceLock;
-    static RT: OnceLock<Option<Runtime>> = OnceLock::new();
-    *RT.get_or_init(|| {
-        const CANDIDATES: &[Runtime] = &[
-            Runtime {
-                bin: "deno",
-                args: &["run", "--quiet", "--no-prompt"],
-            },
-            Runtime {
-                bin: "node",
-                args: &[],
-            },
-            Runtime {
-                bin: "bun",
-                args: &["run"],
-            },
-            Runtime {
-                bin: "qjs",
-                args: &[],
-            },
-        ];
-        CANDIDATES.iter().copied().find(|c| {
-            let mut cmd = std::process::Command::new(c.bin);
-            cmd.arg("--version")
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-            }
-            cmd.status().map(|s| s.success()).unwrap_or(false)
+static V8_SOLVER_TX: OnceLock<mpsc::Sender<SolveJob>> = OnceLock::new();
+
+pub struct V8SolverEngine;
+
+impl V8SolverEngine {
+    fn sender() -> &'static mpsc::Sender<SolveJob> {
+        V8_SOLVER_TX.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<SolveJob>(16);
+            std::thread::Builder::new()
+                .name("vessel-yt-decipher".into())
+                .spawn(move || run_v8_solver_loop(rx))
+                .expect("spawn vessel-yt-decipher V8 thread");
+            tx
         })
-    })
+    }
+
+    pub async fn solve(payload_json: String) -> Result<String> {
+        let (reply_tx, reply_rx) = oneshot::channel();
+        tokio::time::timeout(
+            V8_SOLVE_TIMEOUT,
+            Self::sender().send(SolveJob {
+                payload_json,
+                reply: reply_tx,
+            }),
+        )
+        .await
+        .context("очередь V8 decipher перегружена")?
+        .map_err(|_| anyhow::anyhow!("поток V8 decipher остановлен"))?;
+
+        tokio::time::timeout(V8_SOLVE_TIMEOUT + Duration::from_secs(2), reply_rx)
+            .await
+            .context("превышено время ожидания V8 decipher")?
+            .context("задача V8 decipher была прервана")?
+    }
 }
 
-/// Одноразовый прогон solver'а в системном JS runtime.
-pub struct SubprocessEngine;
+struct HeapCallbackState {
+    handle: deno_core::v8::IsolateHandle,
+    headroom_granted: AtomicBool,
+}
 
-impl SubprocessEngine {
-    pub async fn run(program: String) -> Result<String> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static SEQ: AtomicU64 = AtomicU64::new(0);
-
-        let rt = detect_runtime()
-            .context("нет JS runtime (node/deno/bun/qjs) для нативного decipher YouTube")?;
-        let path = std::env::temp_dir().join(format!(
-            "vessel-yt-solve-{}-{}.js",
-            std::process::id(),
-            SEQ.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::write(&path, program.as_bytes()).context("write solver temp")?;
-        let mut cmd = tokio::process::Command::new(rt.bin);
-        cmd.args(rt.args)
-            .arg(&path)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true);
-        #[cfg(target_os = "windows")]
-        {
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+extern "C" fn near_heap_limit_callback(
+    data: *mut std::ffi::c_void,
+    current_heap_limit: usize,
+    _initial_heap_limit: usize,
+) -> usize {
+    if !data.is_null() {
+        // SAFETY: `data` points to a `HeapCallbackState` owned by `SandboxedV8Runtime`
+        // and removed before drop.
+        let state = unsafe { &*(data as *const HeapCallbackState) };
+        state.handle.terminate_execution();
+        // Однократное выделение unwind-headroom (защита от неограниченного роста кучи).
+        if !state.headroom_granted.swap(true, Ordering::AcqRel) {
+            return current_heap_limit.saturating_add(V8_HEAP_UNWIND_HEADROOM_BYTES);
         }
-        let child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                let _ = tokio::fs::remove_file(&path).await;
-                bail!("spawn {}: {e}", rt.bin);
+    }
+    current_heap_limit
+}
+
+struct SandboxedV8Runtime {
+    runtime: deno_core::JsRuntime,
+    callback_data: *mut HeapCallbackState,
+}
+
+impl SandboxedV8Runtime {
+    fn heap_limit_triggered(&self) -> bool {
+        if self.callback_data.is_null() {
+            return false;
+        }
+        // SAFETY: `callback_data` is valid for the entire lifetime of `SandboxedV8Runtime`.
+        unsafe { (*self.callback_data).headroom_granted.load(Ordering::Acquire) }
+    }
+}
+
+impl Drop for SandboxedV8Runtime {
+    fn drop(&mut self) {
+        self.runtime.v8_isolate().remove_near_heap_limit_callback(
+            near_heap_limit_callback,
+            V8_HEAP_MAX_BYTES,
+        );
+        if !self.callback_data.is_null() {
+            // SAFETY: `callback_data` was created via `Box::into_raw` in `create_sandboxed_runtime`
+            // and the callback has just been removed.
+            unsafe {
+                drop(Box::from_raw(self.callback_data));
             }
-        };
-        // Ограничение времени: зависший runtime не должен блокировать decipher.
-        let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output()).await;
-        let _ = tokio::fs::remove_file(&path).await;
-        let out = match out {
-            Ok(Ok(o)) => o,
-            Ok(Err(e)) => bail!("{}: {e}", rt.bin),
-            Err(_) => bail!("{} solver timed out (30s)", rt.bin),
-        };
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr);
-            let head: String = err.chars().take(200).collect();
-            bail!("{} exit {}: {head}", rt.bin, out.status);
+            self.callback_data = std::ptr::null_mut();
         }
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+}
+
+fn create_sandboxed_runtime() -> Result<SandboxedV8Runtime> {
+    let create_params = deno_core::v8::CreateParams::default()
+        .heap_limits(V8_HEAP_INITIAL_BYTES, V8_HEAP_MAX_BYTES);
+    let mut runtime = deno_core::JsRuntime::new(deno_core::RuntimeOptions {
+        create_params: Some(create_params),
+        ..Default::default()
+    });
+    let callback_data = Box::into_raw(Box::new(HeapCallbackState {
+        handle: runtime.v8_isolate().thread_safe_handle(),
+        headroom_granted: AtomicBool::new(false),
+    }));
+    runtime.v8_isolate().add_near_heap_limit_callback(
+        near_heap_limit_callback,
+        callback_data as *mut std::ffi::c_void,
+    );
+    let mut sandboxed = SandboxedV8Runtime {
+        runtime,
+        callback_data,
+    };
+    let bootstrap = solver_bootstrap();
+    sandboxed
+        .runtime
+        .execute_script("vessel:yt_solver_bootstrap.js", bootstrap)
+        .context("инициализация V8 solver bootstrap")?;
+    Ok(sandboxed)
+}
+
+fn execute_solve_in_v8(
+    runtime: &mut deno_core::JsRuntime,
+    payload_json: &str,
+) -> (Result<String>, bool) {
+    let handle = runtime.v8_isolate().thread_safe_handle();
+    let watchdog_handle = handle.clone();
+    let finished = Arc::new(AtomicBool::new(false));
+    let terminated = Arc::new(AtomicBool::new(false));
+    let finished_w = Arc::clone(&finished);
+    let terminated_w = Arc::clone(&terminated);
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+
+    // Watchdog принудительно обрывает бесконечные циклы в недоверенном base.js,
+    // не трогая последующие вызовы благодаря флагу `finished`.
+    std::thread::spawn(move || {
+        if done_rx.recv_timeout(V8_SOLVE_TIMEOUT).is_err() && !finished_w.load(Ordering::Acquire) {
+            terminated_w.store(true, Ordering::Release);
+            watchdog_handle.terminate_execution();
+        }
+    });
+
+    let script = format!("__vesselJsonStringify(jsc({payload_json}).responses)");
+    let eval_res = runtime.execute_script("vessel:yt_solve_job.js", script);
+    finished.store(true, Ordering::Release);
+    let _ = done_tx.send(());
+
+    let was_terminated = terminated.load(Ordering::Acquire);
+    if was_terminated {
+        handle.cancel_terminate_execution();
+    }
+
+    let result = (|| {
+        let global_val = eval_res.context("выполнение jsc() в V8")?;
+        let scope = &mut runtime.handle_scope();
+        let local_val = deno_core::v8::Local::new(scope, global_val);
+        let str_val = local_val
+            .to_string(scope)
+            .context("результат V8 solver не приводится к строке")?;
+        Ok(str_val.to_rust_string_lossy(scope))
+    })();
+
+    (result, was_terminated)
+}
+
+fn run_v8_solver_loop(mut rx: mpsc::Receiver<SolveJob>) {
+    let mut runtime_opt: Option<SandboxedV8Runtime> = None;
+
+    while let Some(job) = rx.blocking_recv() {
+        if runtime_opt.is_none() {
+            match create_sandboxed_runtime() {
+                Ok(rt) => runtime_opt = Some(rt),
+                Err(e) => {
+                    let _ = job.reply.send(Err(e));
+                    continue;
+                }
+            }
+        }
+
+        let rt = runtime_opt.as_mut().unwrap();
+        let (res, was_terminated) = execute_solve_in_v8(&mut rt.runtime, &job.payload_json);
+        let needs_recreate = was_terminated || rt.heap_limit_triggered() || res.is_err();
+        if needs_recreate {
+            // После ошибки, watchdog terminate_execution или срабатывания heap limit
+            // всегда пересоздаём чистый изолят на следующий запрос.
+            runtime_opt = None;
+        }
+        let _ = job.reply.send(res);
     }
 }
 
@@ -408,6 +577,49 @@ mod tests {
         assert_eq!(pct_encode("a=b/c+d"), "a%3Db%2Fc%2Bd");
         let _ = url::Url::parse("https://music.youtube.com/").unwrap();
         let _ = super::super::clients::clients_http();
+    }
+
+    #[test]
+    fn validate_js_url_blocks_ssrf_and_authority_confusion() {
+        assert!(validate_youtube_js_url("/s/player/1f8742dc/player_ias.vflset/en_US/base.js").is_ok());
+        assert!(validate_youtube_js_url(
+            "https://www.youtube.com/s/player/1f8742dc/player_ias.vflset/en_US/base.js"
+        )
+        .is_ok());
+
+        // Запрещены http://, чужие домены, @attacker (userinfo confusion), //protocol-relative и ..
+        assert!(validate_youtube_js_url("http://www.youtube.com/s/player/abc/base.js").is_err());
+        assert!(validate_youtube_js_url("https://evil.example/s/player/abc/base.js").is_err());
+        assert!(validate_youtube_js_url("@evil.example/s/player/abc/base.js").is_err());
+        assert!(validate_youtube_js_url("//evil.example/s/player/abc/base.js").is_err());
+        assert!(validate_youtube_js_url("/s/player/../watch.js").is_err());
+    }
+
+    #[test]
+    fn v8_sandbox_has_no_os_or_network_globals_and_bootstraps_solver() {
+        let mut rt = create_sandboxed_runtime().expect("bootstrap V8 solver");
+        let check = rt
+            .runtime
+            .execute_script(
+                "test:sandbox_check.js",
+                "JSON.stringify({\
+                    hasJsc: typeof jsc === 'function',\
+                    hasDeno: typeof Deno !== 'undefined',\
+                    hasProcess: typeof process !== 'undefined',\
+                    hasRequire: typeof require !== 'undefined',\
+                    hasFetch: typeof fetch !== 'undefined'\
+                })",
+            )
+            .expect("eval check");
+        let scope = &mut rt.runtime.handle_scope();
+        let local = deno_core::v8::Local::new(scope, check);
+        let s = local.to_string(scope).unwrap().to_rust_string_lossy(scope);
+        let v: Value = serde_json::from_str(&s).unwrap();
+        assert_eq!(v["hasJsc"], Value::Bool(true));
+        assert_eq!(v["hasDeno"], Value::Bool(false));
+        assert_eq!(v["hasProcess"], Value::Bool(false));
+        assert_eq!(v["hasRequire"], Value::Bool(false));
+        assert_eq!(v["hasFetch"], Value::Bool(false));
     }
 
     #[test]

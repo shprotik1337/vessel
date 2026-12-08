@@ -31,6 +31,7 @@ pub struct GuiCore {
     pub users: UserManager,
     pub needs_user_selection: bool,
     pub account_state: vessel_core::user::AccountState,
+    pub migration_pending: bool,
     pub last_state_hash: u64,
     pub last_progress_at: Instant,
 }
@@ -557,6 +558,7 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         users,
         needs_user_selection,
         account_state,
+        migration_pending: false,
         last_state_hash: 0,
         last_progress_at: Instant::now(),
     })
@@ -638,13 +640,21 @@ async fn fetch_image_via_official_proxy(target_url: &str) -> Option<(String, Vec
     .await
 }
 
-async fn fetch_image_direct(target_url: &str) -> Option<(String, Vec<u8>)> {
+enum DirectImageFetch {
+    Ok(Vec<u8>),
+    BlockedSsrf,
+    NetworkFailed,
+}
+
+async fn fetch_image_direct(target_url: &str) -> DirectImageFetch {
     let client = vessel_core::provider::download::shared_image_direct_client();
-    let mut current_url = vessel_core::config::validate_public_url(target_url, false, false)
-        .await
-        .ok()?;
+    let Ok(mut current_url) =
+        vessel_core::config::validate_public_url(target_url, false, false).await
+    else {
+        return DirectImageFetch::BlockedSsrf;
+    };
     for _ in 0..=3 {
-        let resp = client
+        let Ok(resp) = client
             .get(current_url.clone())
             .header(
                 "User-Agent",
@@ -653,32 +663,38 @@ async fn fetch_image_direct(target_url: &str) -> Option<(String, Vec<u8>)> {
             .timeout(std::time::Duration::from_secs(6))
             .send()
             .await
-            .ok()?;
+        else {
+            return DirectImageFetch::NetworkFailed;
+        };
         if resp.status().is_redirection() {
-            let loc = resp.headers().get("location")?.to_str().ok()?;
-            let next = current_url.join(loc).ok()?;
-            current_url = vessel_core::config::validate_public_url(next.as_str(), false, false)
-                .await
-                .ok()?;
+            let Some(loc) = resp.headers().get("location").and_then(|v| v.to_str().ok()) else {
+                return DirectImageFetch::NetworkFailed;
+            };
+            let Ok(next) = current_url.join(loc) else {
+                return DirectImageFetch::BlockedSsrf;
+            };
+            let Ok(valid_next) =
+                vessel_core::config::validate_public_url(next.as_str(), false, false).await
+            else {
+                return DirectImageFetch::BlockedSsrf;
+            };
+            current_url = valid_next;
             continue;
         }
         if !resp.status().is_success() {
-            return None;
+            return DirectImageFetch::NetworkFailed;
         }
-        let content_type = resp
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("image/jpeg")
-            .to_string();
-        let bytes = vessel_core::provider::download::read_response_bytes_capped(
+        let Some(bytes) = vessel_core::provider::download::read_response_bytes_capped(
             resp,
             vessel_core::provider::download::MAX_IMAGE_BYTES,
         )
-        .await?;
-        return Some((content_type, bytes));
+        .await
+        else {
+            return DirectImageFetch::NetworkFailed;
+        };
+        return DirectImageFetch::Ok(bytes);
     }
-    None
+    DirectImageFetch::NetworkFailed
 }
 
 fn is_image_server_routed(core: &GuiCore, url: &str) -> bool {
@@ -705,34 +721,57 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
         }
     }
 
-    let fetched = if !is_server_routed {
-        // Честный локальный режим: скачиваем напрямую с CDN без обращения к серверу Vessel
+    // Первичная проверка схемы и публичности URL до любого обращения к серверному прокси
+    if vessel_core::config::validate_public_url(target_url, false, false)
+        .await
+        .is_err()
+    {
+        vessel_core::dlog!("[image] blocked unsafe/private image URL: {}", target_url);
+        return None;
+    }
+
+    let raw_bytes_opt: Option<Vec<u8>> = if !is_server_routed {
         vessel_core::dlog!("[image] local direct fetch for {}", target_url);
-        if let Some(direct) = fetch_image_direct(target_url).await {
-            Some(direct)
-        } else {
-            // Резервный fallback через серверный прокси, если прямой CDN заблокирован провайдером
-            vessel_core::dlog!(
-                "[image] direct fetch failed, trying server proxy fallback for {}",
-                target_url
-            );
-            fetch_image_via_official_proxy(target_url).await
+        match fetch_image_direct(target_url).await {
+            DirectImageFetch::Ok(bytes) => Some(bytes),
+            DirectImageFetch::BlockedSsrf => None,
+            DirectImageFetch::NetworkFailed => {
+                vessel_core::dlog!(
+                    "[image] direct fetch failed, trying server proxy fallback for {}",
+                    target_url
+                );
+                fetch_image_via_official_proxy(target_url)
+                    .await
+                    .map(|(_, b)| b)
+            }
         }
     } else {
-        // Серверный режим: сначала через прокси активного сервера Vessel (с failover на PL/EU)
         vessel_core::dlog!("[image] server routed proxy fetch for {}", target_url);
-        if let Some(proxied) = fetch_image_via_official_proxy(target_url).await {
-            Some(proxied)
+        if let Some((_, b)) = fetch_image_via_official_proxy(target_url).await {
+            Some(b)
         } else {
             vessel_core::dlog!(
                 "[image] server proxy failed, fallback to direct fetch for {}",
                 target_url
             );
-            fetch_image_direct(target_url).await
+            match fetch_image_direct(target_url).await {
+                DirectImageFetch::Ok(bytes) => Some(bytes),
+                _ => None,
+            }
         }
     };
 
-    if let Some((content_type, bytes_vec)) = fetched {
+    if let Some(bytes_vec) = raw_bytes_opt {
+        // Строго определяем растровый формат по магическим байтам (отклоняем HTML/SVG/скрипты!)
+        let Some(safe_mime) = commands::common::detect_safe_raster_mime(&bytes_vec) else {
+            vessel_core::dlog!(
+                "[image] rejected non-raster payload ({} bytes) from {}",
+                bytes_vec.len(),
+                target_url
+            );
+            return None;
+        };
+        let content_type = safe_mime.to_string();
         const MAX_CACHED_IMAGES: usize = 256;
         const MAX_IMAGE_ENTRY_BYTES: usize = 5 * 1024 * 1024;
         if bytes_vec.len() <= MAX_IMAGE_ENTRY_BYTES {
@@ -804,6 +843,54 @@ async fn get_state(state: State<'_, Arc<Mutex<GuiCore>>>) -> Result<FullState, S
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     Ok(build_full_state(&core))
 }
+fn guard_ipc<R: tauri::Runtime, F>(
+    handler: F,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static
+where
+    F: Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+{
+    move |invoke| {
+        if invoke.message.webview_ref().label() != "main" {
+            invoke
+                .resolver
+                .reject("Доступ к командам приложения разрешён только главному окну");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
+fn allowed_vessel_img_origin(req: &tauri::http::Request<Vec<u8>>) -> Option<&'static str> {
+    let origin = req.headers().get("origin")?.to_str().ok()?.trim();
+    match origin {
+        "http://tauri.localhost" => Some("http://tauri.localhost"),
+        "https://tauri.localhost" => Some("https://tauri.localhost"),
+        "tauri://localhost" => Some("tauri://localhost"),
+        #[cfg(debug_assertions)]
+        "http://localhost:1420" => Some("http://localhost:1420"),
+        #[cfg(debug_assertions)]
+        "http://127.0.0.1:1420" => Some("http://127.0.0.1:1420"),
+        _ => None,
+    }
+}
+
+fn attach_vessel_img_cors(
+    mut response: tauri::http::Response<Vec<u8>>,
+    origin: Option<&'static str>,
+) -> tauri::http::Response<Vec<u8>> {
+    if let Some(allowed) = origin {
+        response.headers_mut().insert(
+            tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            tauri::http::HeaderValue::from_static(allowed),
+        );
+        response.headers_mut().insert(
+            tauri::http::header::VARY,
+            tauri::http::HeaderValue::from_static("Origin"),
+        );
+    }
+    response
+}
+
 pub fn run() -> anyhow::Result<()> {
     let paths = AppPaths::discover().expect("Р Р…Р Вµ РЎС“Р Т‘Р В°Р В»Р С•РЎРѓРЎРЉ Р Р…Р В°Р в„–РЎвЂљР С‘ Р С—РЎС“РЎвЂљР С‘ Р С—РЎР‚Р С‘Р В»Р С•Р В¶Р ВµР Р…Р С‘РЎРЏ");
     paths
@@ -818,6 +905,9 @@ pub fn run() -> anyhow::Result<()> {
     if removed > 0 || errors > 0 {
         vessel_core::dlog!("[cache] startup cleanup: removed={removed} errors={errors}");
     }
+    // Стартовая зачистка осиротевших профилей окон входа и устаревших staging-каталогов обновлений
+    commands::providers::sweep_orphaned_login_profiles(&paths.cache_dir);
+    commands::system::sweep_stale_update_staging_dirs(&paths.cache_dir);
 
     let core = load_core(&paths).expect("Р Р…Р Вµ РЎС“Р Т‘Р В°Р В»Р С•РЎРѓРЎРЉ Р В·Р В°Р С–РЎР‚РЎС“Р В·Р С‘РЎвЂљРЎРЉ РЎРЏР Т‘РЎР‚Р С•");
     let core = Arc::new(Mutex::new(core));
@@ -827,8 +917,21 @@ pub fn run() -> anyhow::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .register_asynchronous_uri_scheme_protocol("vessel-img", move |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("vessel-img", move |ctx, request, responder| {
+            // Протокол vessel-img разрешён СТРОГО главному окну приложения (блокирует доступ из окон логина).
+            if ctx.webview_label() != "main" {
+                let forbidden = tauri::http::Response::builder()
+                    .status(403)
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(Vec::new())
+                    .unwrap();
+                responder.respond(forbidden);
+                return;
+            }
+
             let cache = get_image_cache();
+            let cors_origin = allowed_vessel_img_origin(&request);
 
             if request.method() == "OPTIONS" {
                 let response = tauri::http::Response::builder()
@@ -837,14 +940,14 @@ pub fn run() -> anyhow::Result<()> {
                     .header("Access-Control-Max-Age", "86400")
                     .body(Vec::new())
                     .unwrap();
-                responder.respond(response);
+                responder.respond(attach_vessel_img_cors(response, cors_origin));
                 return;
             }
 
             let uri = request.uri();
             let query = uri.query().unwrap_or_default().to_string();
 
-            // Поддержка прямого чтения локальных файлов (только обои/ассеты внутри каталога данных Vessel)
+            // Поддержка прямого чтения локальных файлов (строго обои внутри data_dir/wallpapers)
             let file_param = url::form_urlencoded::parse(query.as_bytes())
                 .find(|(k, _)| k == "file")
                 .map(|(_, v)| v.into_owned());
@@ -857,12 +960,33 @@ pub fn run() -> anyhow::Result<()> {
                 target_url.as_ref().and_then(|u| u.strip_prefix("file://")).map(|s| s.to_string())
             }) {
                 tauri::async_runtime::spawn(async move {
-                    // Разрешаем чтение только растровых изображений строго внутри data_dir Vessel
-                    // (исключает чтение произвольных изображений с диска / path traversal).
+                    // Отклоняем UNC/SMB, DeviceNS, ADS, относительные пути и симлинки ДО `canonicalize`
+                    let raw_path = std::path::Path::new(&local_path);
+                    let safe_precheck = commands::common::is_safe_local_path(raw_path)
+                        && raw_path.is_absolute()
+                        && std::fs::symlink_metadata(raw_path)
+                            .map(|m| {
+                                !m.file_type().is_symlink()
+                                    && m.is_file()
+                                    && m.len() <= vessel_core::provider::download::MAX_IMAGE_BYTES as u64
+                            })
+                            .unwrap_or(false);
+                    if !safe_precheck {
+                        let res = tauri::http::Response::builder()
+                            .status(403)
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(attach_vessel_img_cors(res, cors_origin));
+                        return;
+                    }
+                    // Разрешаем чтение только растровых изображений строго внутри data_dir/wallpapers
+                    // (исключает чтение произвольных файлов из data_dir / path traversal).
                     let allowed_root = vessel_core::config::AppPaths::discover()
                         .ok()
-                        .and_then(|p| std::fs::canonicalize(&p.data_dir).ok());
-                    let canon_path = std::fs::canonicalize(&local_path).ok();
+                        .and_then(|p| std::fs::canonicalize(p.data_dir.join("wallpapers")).ok());
+                    let canon_path = std::fs::canonicalize(raw_path).ok();
                     let is_confined = match (&allowed_root, &canon_path) {
                         (Some(root), Some(target)) => target.starts_with(root) && target.is_file(),
                         _ => false,
@@ -870,9 +994,11 @@ pub fn run() -> anyhow::Result<()> {
                     if !is_confined {
                         let res = tauri::http::Response::builder()
                             .status(403)
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("X-Content-Type-Options", "nosniff")
                             .body(Vec::new())
                             .unwrap();
-                        responder.respond(res);
+                        responder.respond(attach_vessel_img_cors(res, cors_origin));
                         return;
                     }
                     let safe_path = canon_path.unwrap();
@@ -892,30 +1018,87 @@ pub fn run() -> anyhow::Result<()> {
                     }) else {
                         let res = tauri::http::Response::builder()
                             .status(403)
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("X-Content-Type-Options", "nosniff")
                             .body(Vec::new())
                             .unwrap();
-                        responder.respond(res);
+                        responder.respond(attach_vessel_img_cors(res, cors_origin));
                         return;
                     };
+                    let Ok(meta) = tokio::fs::symlink_metadata(&safe_path).await else {
+                        let res = tauri::http::Response::builder()
+                            .status(404)
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(attach_vessel_img_cors(res, cors_origin));
+                        return;
+                    };
+                    if meta.file_type().is_symlink() || !meta.is_file() {
+                        let res = tauri::http::Response::builder()
+                            .status(403)
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(attach_vessel_img_cors(res, cors_origin));
+                        return;
+                    }
+                    if meta.len() > vessel_core::provider::download::MAX_IMAGE_BYTES as u64 {
+                        let res = tauri::http::Response::builder()
+                            .status(413)
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(attach_vessel_img_cors(res, cors_origin));
+                        return;
+                    }
                     match tokio::fs::read(&safe_path).await {
                         Ok(bytes) => {
+                            if bytes.len() > vessel_core::provider::download::MAX_IMAGE_BYTES {
+                                let res = tauri::http::Response::builder()
+                                    .status(413)
+                                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                                    .header("X-Content-Type-Options", "nosniff")
+                                    .body(Vec::new())
+                                    .unwrap();
+                                responder.respond(attach_vessel_img_cors(res, cors_origin));
+                                return;
+                            }
+                            let Some(verified_mime) = commands::common::detect_safe_raster_mime(&bytes) else {
+                                let res = tauri::http::Response::builder()
+                                    .status(415)
+                                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                                    .header("X-Content-Type-Options", "nosniff")
+                                    .body(Vec::new())
+                                    .unwrap();
+                                responder.respond(attach_vessel_img_cors(res, cors_origin));
+                                return;
+                            };
+                            let _ = mime;
                             let response = tauri::http::Response::builder()
                                 .status(200)
-                                .header("Content-Type", mime)
+                                .header("Content-Type", verified_mime)
                                 .header("Content-Length", bytes.len().to_string())
                                 .header("X-Content-Type-Options", "nosniff")
+                                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                                .header("Content-Disposition", "inline")
                                 .header("Cache-Control", "public, max-age=86400")
                                 .body(bytes)
                                 .unwrap();
-                            responder.respond(response);
+                            responder.respond(attach_vessel_img_cors(response, cors_origin));
                         }
                         Err(err) => {
                             vessel_core::dlog!("[vessel-img] cannot read local file {}: {err}", safe_path.display());
                             let res = tauri::http::Response::builder()
                                 .status(404)
+                                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                                .header("X-Content-Type-Options", "nosniff")
                                 .body(Vec::new())
                                 .unwrap();
-                            responder.respond(res);
+                            responder.respond(attach_vessel_img_cors(res, cors_origin));
                         }
                     }
                 });
@@ -941,9 +1124,11 @@ pub fn run() -> anyhow::Result<()> {
             let Some(target_url) = target_url else {
                 let res = tauri::http::Response::builder()
                     .status(400)
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("X-Content-Type-Options", "nosniff")
                     .body(Vec::new())
                     .unwrap();
-                responder.respond(res);
+                responder.respond(attach_vessel_img_cors(res, cors_origin));
                 return;
             };
 
@@ -955,10 +1140,12 @@ pub fn run() -> anyhow::Result<()> {
                         .header("Content-Type", mime)
                         .header("Content-Length", bytes.len().to_string())
                         .header("X-Content-Type-Options", "nosniff")
+                        .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                        .header("Content-Disposition", "inline")
                         .header("Cache-Control", "public, max-age=2592000, immutable")
                         .body(bytes.clone())
                         .unwrap();
-                    responder.respond(response);
+                    responder.respond(attach_vessel_img_cors(response, cors_origin));
                     return;
                 }
             }
@@ -978,24 +1165,28 @@ pub fn run() -> anyhow::Result<()> {
                         .header("Content-Type", safe_ct)
                         .header("Content-Length", bytes_vec.len().to_string())
                         .header("X-Content-Type-Options", "nosniff")
+                        .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                        .header("Content-Disposition", "inline")
                         .header("Cache-Control", "public, max-age=2592000, immutable")
                         .body(bytes_vec)
                     {
-                        responder.respond(response);
+                        responder.respond(attach_vessel_img_cors(response, cors_origin));
                         return;
                     }
                 }
 
                 let response = tauri::http::Response::builder()
                     .status(404)
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("X-Content-Type-Options", "nosniff")
                     .body(Vec::new())
                     .unwrap();
-                responder.respond(response);
+                responder.respond(attach_vessel_img_cors(response, cors_origin));
             });
         })
         .manage(core)
         .manage(community_mgr)
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guard_ipc(tauri::generate_handler![
             get_state,
             get_artwork_data,
             commands::search,
@@ -1128,8 +1319,6 @@ pub fn run() -> anyhow::Result<()> {
             commands::get_known_users,
             commands::switch_user,
             commands::create_user,
-            commands::export_user,
-            commands::import_user,
             commands::backup_user,
             commands::select_user,
             commands::clear_auto_login,
@@ -1144,12 +1333,12 @@ pub fn run() -> anyhow::Result<()> {
             commands::pick_folder,
             commands::pick_file,
             commands::save_file_as,
-            commands::open_path,
+            commands::open_app_folder,
             commands::open_url,
             commands::get_data_dir,
             commands::get_database_path,
-            commands::write_text_file,
-            commands::read_text_file,
+            commands::check_app_update,
+            commands::install_verified_update,
             commands::get_users_dir,
             commands::vessel_servers,
             commands::vessel_routes,
@@ -1167,6 +1356,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::verify_release_signature,
             commands::auth_continue_guest,
             commands::auth_migrate_data,
+            commands::auth_skip_migration,
             commands::auth_download_cloud_data,
             commands::import_tracks_batch,
             commands::auth_get_account_state,
@@ -1187,6 +1377,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::get_user_presets,
             commands::save_customization,
             commands::get_artist_extras,
+            commands::fetch_wikipedia_artist_bio,
             commands::fetch_server_lyrics,
             commands::community_overview,
             commands::community_friends_search,
@@ -1204,17 +1395,37 @@ pub fn run() -> anyhow::Result<()> {
             commands::community_room_kick,
             commands::community_room_transfer,
             commands::community_user_profile,
-        ])
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            ]))
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                if window.label() == "main" {
+                    for path in paths {
+                        commands::common::approve_local_track_path(path);
+                    }
+                }
+            }
+            _ => {}
+        })
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if webview.label() == "main" {
+                    for path in paths {
+                        commands::common::approve_local_track_path(path);
+                    }
+                }
+            }
         })
         .setup(|app| {
             vessel_core::dlog!("[setup] start");
+            if let Ok(app_cache) = app.path().app_cache_dir() {
+                commands::providers::sweep_orphaned_login_profiles(&app_cache);
+            }
             let app_handle = app.handle().clone();
             let core_state = app.state::<Arc<Mutex<GuiCore>>>().inner();
             let core = Arc::clone(core_state);
@@ -1235,25 +1446,23 @@ pub fn run() -> anyhow::Result<()> {
 
                 let core_session = Arc::clone(&core);
                 tokio::spawn(async move {
-                    let (token_opt, _is_restoring) = {
+                    let (token_opt, secrets_file_init) = {
                         let core = core_session.lock().unwrap_or_else(|p| p.into_inner());
                         let secrets = SecretStore::new(core.paths.secrets_file.clone());
                         let token = secrets.get_named("vessel-user-session").ok().flatten();
-                        (
-                            token,
-                            core.account_state != vessel_core::user::AccountState::Guest,
-                        )
+                        (token, core.paths.secrets_file.clone())
                     };
 
-                    let client = match commands::official_client_async().await {
+                    let client = match commands::official_client_with_secrets(SecretStore::new(
+                        secrets_file_init,
+                    ))
+                    .await
+                    {
                         Ok(c) => c,
-                        Err(_) => match commands::official_client() {
-                            Ok(c) => c,
-                            Err(e) => {
-                                vessel_core::dlog!("[vessel] official_client failed: {e}");
-                                return;
-                            }
-                        },
+                        Err(e) => {
+                            vessel_core::dlog!("[vessel] official_client_with_secrets failed: {e}");
+                            return;
+                        }
                     };
                     if true {
                         if let Some(token) = token_opt {
@@ -1541,8 +1750,14 @@ pub fn run() -> anyhow::Result<()> {
 }
 
 async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> {
-    let (storage, secrets_file, identity_scope, excluded_ids) = {
+    let (storage, secrets_file, identity_scope, excluded_ids, is_authenticated) = {
         let core = core.lock().unwrap_or_else(|p| p.into_inner());
+        // Пока пользователь не ответил на диалог миграции гостевых данных, не отправляем
+        // телеметрию и seed локальной гостевой БД в облачный аккаунт.
+        if core.migration_pending {
+            return Ok(());
+        }
+        let is_auth = core.account_state.is_authenticated();
         let scope = match &core.account_state {
             vessel_core::user::AccountState::Authenticated { user_id, .. } => {
                 format!("user:{user_id}")
@@ -1554,15 +1769,18 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
             core.paths.secrets_file.clone(),
             scope,
             core.config.excluded_recommendation_playlist_ids.clone(),
+            is_auth,
         )
     };
 
     let seed_key = format!("seed_sent:{identity_scope}");
-    let need_seed = storage
-        .get_telemetry_meta(&seed_key)
-        .ok()
-        .flatten()
-        .is_none();
+    // Option A: в гостевом режиме НЕ отправляем фоновый seed библиотеки/плейлистов/артистов каждые 20с
+    let need_seed = is_authenticated
+        && storage
+            .get_telemetry_meta(&seed_key)
+            .ok()
+            .flatten()
+            .is_none();
 
     let mut pending_seed = if need_seed {
         let liked = storage.library_tracks().unwrap_or_default();
@@ -1575,6 +1793,9 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
                 continue;
             }
             for tr in pl.tracks {
+                if commands::common::is_local_or_file_track(&tr) {
+                    continue;
+                }
                 if seen_keys.insert(tr.canonical_key()) {
                     pl_tracks.push(tr);
                     if pl_tracks.len() >= 150 {
@@ -1586,7 +1807,11 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
                 break;
             }
         }
-        let liked_slice: Vec<_> = liked.into_iter().take(200).collect();
+        let liked_slice: Vec<_> = liked
+            .into_iter()
+            .filter(|t| !commands::common::is_local_or_file_track(t))
+            .take(200)
+            .collect();
         let followed_names: Vec<String> = followed.into_iter().take(100).map(|a| a.name).collect();
         if liked_slice.is_empty() && pl_tracks.is_empty() && followed_names.is_empty() {
             None
@@ -1612,8 +1837,21 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
             break;
         }
         let ids: Vec<i64> = batch.iter().map(|(id, _)| *id).collect();
-        let events: Vec<_> = batch.into_iter().map(|(_, ev)| ev).collect();
+        let events: Vec<_> = batch
+            .into_iter()
+            .map(|(_, ev)| ev)
+            .filter(|ev| !commands::common::is_local_or_file_track(&ev.track))
+            .collect();
         let sending_seed = pending_seed.take();
+        if events.is_empty() && sending_seed.is_none() {
+            if !ids.is_empty() {
+                let _ = storage.ack_telemetry_ids(&ids);
+            }
+            if storage.pending_telemetry_count().unwrap_or(0) == 0 {
+                break;
+            }
+            continue;
+        }
         let req = vessel_core::protocol::TelemetryBatchRequest {
             events,
             seed: sending_seed.clone(),

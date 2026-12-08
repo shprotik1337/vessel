@@ -31,6 +31,20 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
     }
   };
 
+  const handleSkip = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      await api.authSkipMigration();
+      onClose();
+    } catch (err: any) {
+      console.error("Skip migration error", err);
+      setErrorMsg(typeof err === "string" ? err : err?.message || "Не удалось загрузить облачные данные");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div
       style={{
@@ -46,19 +60,19 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
         padding: "20px",
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !loading) onClose();
+        if (e.target === e.currentTarget && !loading) void handleSkip();
       }}
     >
       <div
         style={{
           width: "100%",
           maxWidth: "440px",
-          background: "#000000",
-          border: "1px solid rgba(255, 255, 255, 0.1)",
+          background: "var(--card-bg, #000000)",
+          border: "1px solid var(--border)",
           borderRadius: "20px",
           padding: "28px",
           boxShadow: "0 24px 64px rgba(0, 0, 0, 0.95)",
-          color: "#ffffff",
+          color: "var(--text)",
           display: "flex",
           flexDirection: "column",
           gap: "16px",
@@ -71,8 +85,8 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
               width: "42px",
               height: "42px",
               borderRadius: "12px",
-              background: "rgba(255, 255, 255, 0.08)",
-              border: "1px solid rgba(255, 255, 255, 0.15)",
+              background: "var(--elev)",
+              border: "1px solid var(--border)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -85,15 +99,15 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
             <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
               Перенести локальные данные?
             </h3>
-            <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.4)", marginTop: "2px" }}>
+            <div style={{ fontSize: "11px", color: "var(--text3)", marginTop: "2px" }}>
               Облачная синхронизация Vessel
             </div>
           </div>
         </div>
 
-        <p style={{ margin: 0, fontSize: "13.5px", color: "rgba(255, 255, 255, 0.65)", lineHeight: 1.5 }}>
-          На вашем устройстве найдены сохранённые треки и плейлисты. Хотите перенести их в ваш облачный аккаунт?
-          Они будут объединены с вашей библиотекой на сервере, а локальная копия останется в сохранности.
+        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--text2)", lineHeight: 1.5 }}>
+          На вашем устройстве найдены сохранённые треки и плейлисты гостевой сессии. Хотите перенести их в ваш облачный аккаунт?
+          Если пропустить, будет загружена только библиотека вашего аккаунта.
         </p>
 
         {errorMsg && (
@@ -119,8 +133,8 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
             style={{
               width: "100%",
               padding: "12px",
-              background: "#ffffff",
-              color: "#000000",
+              background: "var(--accent)",
+              color: "var(--accent-contrast-text)",
               border: "none",
               borderRadius: "12px",
               fontSize: "13.5px",
@@ -134,20 +148,20 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
           <button
             type="button"
             disabled={loading}
-            onClick={onClose}
+            onClick={() => void handleSkip()}
             style={{
               width: "100%",
               padding: "11px",
-              background: "rgba(255, 255, 255, 0.05)",
-              color: "rgba(255, 255, 255, 0.7)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
+              background: "var(--elev)",
+              color: "var(--text2)",
+              border: "1px solid var(--border)",
               borderRadius: "12px",
               fontSize: "13px",
               fontWeight: 600,
               cursor: loading ? "not-allowed" : "pointer",
             }}
           >
-            Оставить только локально
+            Пропустить и загрузить облако
           </button>
         </div>
       </div>

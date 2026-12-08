@@ -24,10 +24,7 @@ pub(super) fn open_media(
     shared_buffer: Option<Arc<SharedTrackBuffer>>,
 ) -> Result<OpenedMedia> {
     if source.url.scheme() == "file" {
-        let path = source
-            .url
-            .to_file_path()
-            .map_err(|_| anyhow::anyhow!("повреждённый локальный аудиопуть"))?;
+        let path = crate::provider::download::validate_safe_local_file_url(&source.url)?;
         let file = std::fs::File::open(&path)
             .map_err(|e| anyhow::anyhow!("локальный кэш-файл не найден: {e}"))?;
         return Ok(OpenedMedia {

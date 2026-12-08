@@ -31,7 +31,12 @@ mod single_instance {
     }
 
     pub fn acquire() -> Option<MutexGuard> {
-        let name: Vec<u16> = "Local\\VesselMusicAppSingleInstanceMutex\0"
+        use sha2::{Digest, Sha256};
+        let seed = std::env::var("APPDATA")
+            .or_else(|_| std::env::var("USERNAME"))
+            .unwrap_or_else(|_| "default".to_string());
+        let suffix = &hex::encode(Sha256::digest(seed.as_bytes()))[..16];
+        let name: Vec<u16> = format!("Local\\VesselMusicAppMutex_{suffix}\0")
             .encode_utf16()
             .collect();
         unsafe {
@@ -80,6 +85,11 @@ fn main() {
     };
 
     let log_path = startup_log_path();
+    if let Ok(meta) = std::fs::metadata(&log_path) {
+        if meta.len() > 1024 * 1024 {
+            let _ = std::fs::rename(&log_path, log_path.with_extension("log.old"));
+        }
+    }
     let _ = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

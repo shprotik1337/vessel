@@ -28,7 +28,7 @@ pub const DEVICE_ID_HEADER: &str = "x-vessel-device";
 /// Учётные данные клиента для серверной обработки. Клиент собирает их из
 /// своего SecretStore, сервер строит провайдера на каждый запрос из этих
 /// полей вместо собственных сохранённых аккаунтов.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct UserCredentials {
     #[serde(default)]
     pub soundcloud_client_id: Option<String>,
@@ -47,6 +47,28 @@ pub struct UserCredentials {
     #[serde(default)]
     pub youtube_oauth_refresh: Option<String>,
 }
+
+fn redacted_opt<T>(v: &Option<T>) -> &'static str {
+    if v.is_some() { "[REDACTED]" } else { "None" }
+}
+
+impl std::fmt::Debug for UserCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UserCredentials")
+            .field("soundcloud_client_id", &redacted_opt(&self.soundcloud_client_id))
+            .field("soundcloud_oauth_token", &redacted_opt(&self.soundcloud_oauth_token))
+            .field("yandex_token", &redacted_opt(&self.yandex_token))
+            .field("deezer_arl", &redacted_opt(&self.deezer_arl))
+            .field("spotify_sp_dc", &redacted_opt(&self.spotify_sp_dc))
+            .field("spotify_oauth_refresh", &redacted_opt(&self.spotify_oauth_refresh))
+            .field("youtube_cookie", &redacted_opt(&self.youtube_cookie))
+            .field("youtube_oauth_refresh", &redacted_opt(&self.youtube_oauth_refresh))
+            .finish()
+    }
+}
+
+/// Максимально допустимая длина заголовка `x-vessel-credentials` (в байтах) до декодирования.
+pub const MAX_CREDENTIALS_HEADER_LEN: usize = 16 * 1024;
 
 impl UserCredentials {
     /// true, если не передано ни одного ключа — заголовок можно не слать.
@@ -68,15 +90,41 @@ impl UserCredentials {
         Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json))
     }
 
-    /// Обратная операция: заголовок → credentials. Пустое/отсутствующее
-    /// значение — дефолт (None везде).
+    /// Обратная операция: заголовок → credentials. Ограничивает сырой размер
+    /// заголовка и отклоняет управляющие символы (`\r`, `\n`, `\0`) в полях.
     pub fn decode(raw: &str) -> Result<Self, anyhow::Error> {
         use anyhow::Context;
         use base64::Engine;
+        let trimmed = raw.trim();
+        if trimmed.len() > MAX_CREDENTIALS_HEADER_LEN {
+            anyhow::bail!("заголовок учётных данных превышает допустимый размер");
+        }
         let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(raw.trim())
+            .decode(trimmed)
             .context("заголовок учётных данных повреждён (base64)")?;
-        serde_json::from_slice(&bytes).context("заголовок учётных данных повреждён (JSON)")
+        if bytes.len() > MAX_CREDENTIALS_HEADER_LEN {
+            anyhow::bail!("раскодированные учётные данные превышают допустимый размер");
+        }
+        let creds: Self = serde_json::from_slice(&bytes)
+            .context("заголовок учётных данных повреждён (JSON)")?;
+        let fields = [
+            creds.soundcloud_client_id.as_deref(),
+            creds.soundcloud_oauth_token.as_deref(),
+            creds.yandex_token.as_deref(),
+            creds.deezer_arl.as_deref(),
+            creds.spotify_sp_dc.as_deref(),
+            creds.spotify_oauth_refresh.as_deref(),
+            creds.youtube_cookie.as_deref(),
+            creds.youtube_oauth_refresh.as_deref(),
+        ];
+        if fields
+            .into_iter()
+            .flatten()
+            .any(|v| v.contains(['\r', '\n', '\0']))
+        {
+            anyhow::bail!("учётные данные содержат запрещённые управляющие символы");
+        }
+        Ok(creds)
     }
 }
 
@@ -248,10 +296,19 @@ pub struct CaptchaChallenge {
     pub board_svg: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct ChangePasswordRequest {
     pub current_password: String,
     pub new_password: String,
+}
+
+impl std::fmt::Debug for ChangePasswordRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangePasswordRequest")
+            .field("current_password", &"[REDACTED]")
+            .field("new_password", &"[REDACTED]")
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -270,7 +327,7 @@ pub const DEVICE_TOKEN_PREFIX: &str = "vsl_dev_";
 pub const LEGACY_SESSION_PREFIX: &str = "vsl_usr_";
 pub const TOKEN_MODE_V2: &str = "v2";
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct RegisterRequest {
     pub username: String,
     pub password: String,
@@ -288,7 +345,20 @@ pub struct RegisterRequest {
     pub token_mode: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+impl std::fmt::Debug for RegisterRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RegisterRequest")
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .field("captcha_id", &self.captcha_id)
+            .field("installation_id", &self.installation_id)
+            .field("device_label", &self.device_label)
+            .field("token_mode", &self.token_mode)
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
@@ -302,6 +372,19 @@ pub struct LoginRequest {
     pub device_label: Option<String>,
     #[serde(default)]
     pub token_mode: Option<String>,
+}
+
+impl std::fmt::Debug for LoginRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginRequest")
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .field("captcha_id", &self.captcha_id)
+            .field("installation_id", &self.installation_id)
+            .field("device_label", &self.device_label)
+            .field("token_mode", &self.token_mode)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -335,7 +418,7 @@ pub struct UpdateProfileRequest {
     pub bio: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct AuthResponse {
     pub token: String,
     pub user: UserInfo,
@@ -349,9 +432,30 @@ pub struct AuthResponse {
     pub session_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+impl std::fmt::Debug for AuthResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthResponse")
+            .field("token", &"[REDACTED]")
+            .field("user", &self.user)
+            .field("access_token", &redacted_opt(&self.access_token))
+            .field("refresh_token", &redacted_opt(&self.refresh_token))
+            .field("access_expires_at_ms", &self.access_expires_at_ms)
+            .field("session_id", &self.session_id)
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct RefreshTokenRequest {
     pub refresh_token: String,
+}
+
+impl std::fmt::Debug for RefreshTokenRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RefreshTokenRequest")
+            .field("refresh_token", &"[REDACTED]")
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -407,10 +511,19 @@ pub struct DeviceTokenRequest {
     pub signature_hex: String,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct DeviceTokenResponse {
     pub token: String,
     pub expires_at_ms: i64,
+}
+
+impl std::fmt::Debug for DeviceTokenResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeviceTokenResponse")
+            .field("token", &"[REDACTED]")
+            .field("expires_at_ms", &self.expires_at_ms)
+            .finish()
+    }
 }
 
 pub fn device_register_signing_message(
@@ -465,21 +578,50 @@ pub fn verify_device_pow(
     has_leading_zero_bits(&digest, difficulty_bits)
 }
 
+pub const MAX_DEVICE_POW_DIFFICULTY_BITS: u8 = 24;
+pub const MAX_DEVICE_POW_FIELD_LEN: usize = 128;
+
+fn cap_pow_field(s: &str) -> &str {
+    if s.len() <= MAX_DEVICE_POW_FIELD_LEN {
+        return s;
+    }
+    let mut end = MAX_DEVICE_POW_FIELD_LEN;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 pub fn solve_device_pow(
     challenge_id: &str,
     challenge_nonce: &str,
     device_id: &str,
     difficulty_bits: u8,
 ) -> u64 {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    // Защита от CPU-блокировки клиента вредоносным/некорректным сервером (макс. 24 бита = ~16 млн хешей)
+    let capped = difficulty_bits.min(MAX_DEVICE_POW_DIFFICULTY_BITS);
+    let cid = cap_pow_field(challenge_id);
+    let cnonce = cap_pow_field(challenge_nonce);
+    let did = cap_pow_field(device_id);
+    let mut buf = Vec::with_capacity(
+        "vessel-pow:v1:".len() + cid.len() + cnonce.len() + did.len() + 3 + 24,
+    );
+    buf.extend_from_slice(b"vessel-pow:v1:");
+    buf.extend_from_slice(cid.as_bytes());
+    buf.push(b':');
+    buf.extend_from_slice(cnonce.as_bytes());
+    buf.push(b':');
+    buf.extend_from_slice(did.as_bytes());
+    buf.push(b':');
+    let prefix_len = buf.len();
     let mut nonce: u64 = 0;
     loop {
-        if verify_device_pow(
-            challenge_id,
-            challenge_nonce,
-            device_id,
-            nonce,
-            difficulty_bits,
-        ) {
+        buf.truncate(prefix_len);
+        let _ = write!(&mut buf, "{nonce}");
+        let digest = Sha256::digest(&buf);
+        if has_leading_zero_bits(&digest, capped) {
             return nonce;
         }
         nonce = nonce.wrapping_add(1);
@@ -653,12 +795,22 @@ pub struct SaveUserSettingsResponse {
 // Vault & User Provider Credentials DTOs
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct SaveUserCredentialRequest {
     pub provider_kind: String,
     pub payload: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_version: Option<i64>,
+}
+
+impl std::fmt::Debug for SaveUserCredentialRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SaveUserCredentialRequest")
+            .field("provider_kind", &self.provider_kind)
+            .field("payload", &"[REDACTED]")
+            .field("expected_version", &self.expected_version)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -668,12 +820,23 @@ pub struct SaveUserCredentialResponse {
     pub updated_at_ms: i64,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct UserProviderCredentialItem {
     pub provider_kind: String,
     pub payload: serde_json::Value,
     pub version: i64,
     pub updated_at_ms: i64,
+}
+
+impl std::fmt::Debug for UserProviderCredentialItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UserProviderCredentialItem")
+            .field("provider_kind", &self.provider_kind)
+            .field("payload", &"[REDACTED]")
+            .field("version", &self.version)
+            .field("updated_at_ms", &self.updated_at_ms)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -1395,6 +1558,25 @@ mod tests {
         assert!(!creds.is_empty());
         // мусор — понятная ошибка
         assert!(UserCredentials::decode("@@not-base64@@").is_err());
+    }
+
+    #[test]
+    fn credentials_decode_enforces_size_limit_and_rejects_crlf_injection() {
+        let oversized = "A".repeat(MAX_CREDENTIALS_HEADER_LEN + 1);
+        assert!(UserCredentials::decode(&oversized).is_err());
+
+        let injected = UserCredentials {
+            spotify_sp_dc: Some("abc\r\nX-Injected: 1".to_string()),
+            ..UserCredentials::default()
+        };
+        let encoded = injected.encode().unwrap();
+        assert!(UserCredentials::decode(&encoded).is_err());
+
+        let nul_injected = UserCredentials {
+            deezer_arl: Some("arl\0evil".to_string()),
+            ..UserCredentials::default()
+        };
+        assert!(UserCredentials::decode(&nul_injected.encode().unwrap()).is_err());
     }
 
     #[test]

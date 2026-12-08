@@ -164,8 +164,9 @@ fn resolve_url(base_url: &Url, value: &str) -> Result<Url> {
 }
 
 pub(super) fn validate_url(url: &Url) -> Result<()> {
-    let safe_local_test =
-        url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
+    let safe_local_test = cfg!(any(test, debug_assertions))
+        && url.scheme() == "http"
+        && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
     let allowed_soundcloud = url.scheme() == "https"
         && url
             .host_str()

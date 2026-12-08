@@ -30,6 +30,12 @@ pub fn clients_http() -> std::sync::Arc<reqwest::Client> {
 
 fn new_client() -> reqwest::Client {
     reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
+        .dns_resolver(std::sync::Arc::new(
+            crate::config::PublicOnlyDnsResolver::strict(),
+        ))
         .build()
         .expect("youtube http client")
 }

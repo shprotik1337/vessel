@@ -20,16 +20,21 @@ use super::{
     search::{search_collections, search_tracks},
 };
 
+const MAX_ARTIST_CACHE_ENTRIES: usize = 128;
+const ARTIST_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
 /// Провайдер YouTube Music. Не требует credentials: поиск и стримы работают
 /// анонимно через Innertube API.
 pub struct YouTubeMusicProvider {
     pub(crate) client: YoutubeClient,
-    /// Кэш «вся музыка» по artistId: первая загрузка делает десятки browse-
-    /// запросов, повторные (открытие карточки, «показать всё») — мгновенны.
-    pub(crate) all_tracks_cache: std::sync::Mutex<std::collections::HashMap<String, Vec<TrackRef>>>,
-    /// Кэш профилей артистов: artist_profile делает 2 тяжёлых browse
-    /// (страница + плейлист топ-треков), повторное открытие карточки — мгновенно.
-    pub(crate) profile_cache: std::sync::Mutex<std::collections::HashMap<String, ArtistProfile>>,
+    /// Кэш «вся музыка» по artistId с ограничением размера и TTL (30 мин).
+    pub(crate) all_tracks_cache: std::sync::Mutex<
+        std::collections::HashMap<String, (std::time::Instant, Vec<TrackRef>)>,
+    >,
+    /// Кэш профилей артистов с ограничением размера и TTL (30 мин).
+    pub(crate) profile_cache: std::sync::Mutex<
+        std::collections::HashMap<String, (std::time::Instant, ArtistProfile)>,
+    >,
 }
 
 impl YouTubeMusicProvider {
@@ -186,15 +191,29 @@ impl MusicProvider for YouTubeMusicProvider {
     }
 
     async fn artist_profile(&self, artist_id: &str) -> Result<ArtistProfile> {
-        // Кэш: профиль = 2 тяжёлых browse (страница + плейлист топ-треков)
-        if let Ok(cache) = self.profile_cache.lock()
-            && let Some(cached) = cache.get(artist_id)
-        {
-            return Ok(cached.clone());
+        if let Ok(mut cache) = self.profile_cache.lock() {
+            if let Some((at, cached)) = cache.get(artist_id) {
+                if at.elapsed() < ARTIST_CACHE_TTL {
+                    return Ok(cached.clone());
+                }
+            }
+            cache.retain(|_, (at, _)| at.elapsed() < ARTIST_CACHE_TTL);
         }
         let profile = Self::artist_profile_uncached(&self.client, artist_id).await?;
         if let Ok(mut cache) = self.profile_cache.lock() {
-            cache.insert(artist_id.to_string(), profile.clone());
+            if cache.len() >= MAX_ARTIST_CACHE_ENTRIES {
+                if let Some(oldest_key) = cache
+                    .iter()
+                    .min_by_key(|(_, (at, _))| *at)
+                    .map(|(k, _)| k.clone())
+                {
+                    cache.remove(&oldest_key);
+                }
+            }
+            cache.insert(
+                artist_id.to_string(),
+                (std::time::Instant::now(), profile.clone()),
+            );
         }
         Ok(profile)
     }
@@ -280,11 +299,13 @@ impl MusicProvider for YouTubeMusicProvider {
     /// Все треки артиста: плейлист «Top songs» (bottomEndpoint шельфа) содержит
     /// полный каталог; шельф на странице — только первые 5.
     async fn artist_all_tracks(&self, artist_id: &str) -> Result<Vec<TrackRef>> {
-        // Кэш: первая загрузка тяжёлая (browse всех релизов), повторы мгновенны
-        if let Ok(cache) = self.all_tracks_cache.lock()
-            && let Some(cached) = cache.get(artist_id)
-        {
-            return Ok(cached.clone());
+        if let Ok(mut cache) = self.all_tracks_cache.lock() {
+            if let Some((at, cached)) = cache.get(artist_id) {
+                if at.elapsed() < ARTIST_CACHE_TTL {
+                    return Ok(cached.clone());
+                }
+            }
+            cache.retain(|_, (at, _)| at.elapsed() < ARTIST_CACHE_TTL);
         }
         let value = self.client.browse(artist_id, None).await?;
         // Полный каталог = треки всех релизов (Albums → Singles & EPs,
@@ -333,7 +354,19 @@ impl MusicProvider for YouTubeMusicProvider {
         let tracks = collect_artist_songs(&value);
         if !tracks.is_empty() {
             if let Ok(mut cache) = self.all_tracks_cache.lock() {
-                cache.insert(artist_id.to_string(), tracks.clone());
+                if cache.len() >= MAX_ARTIST_CACHE_ENTRIES {
+                    if let Some(oldest_key) = cache
+                        .iter()
+                        .min_by_key(|(_, (at, _))| *at)
+                        .map(|(k, _)| k.clone())
+                    {
+                        cache.remove(&oldest_key);
+                    }
+                }
+                cache.insert(
+                    artist_id.to_string(),
+                    (std::time::Instant::now(), tracks.clone()),
+                );
             }
             return Ok(tracks);
         }
@@ -953,7 +986,13 @@ fn parse_duration(value: &str) -> Option<u64> {
     } else {
         0
     };
-    Some((hours * 3600 + minutes * 60 + seconds) * 1000)
+    Some(
+        hours
+            .saturating_mul(3600)
+            .saturating_add(minutes.saturating_mul(60))
+            .saturating_add(seconds)
+            .saturating_mul(1000),
+    )
 }
 
 /// Собирает треки из всех musicShelfRenderer на странице артиста.

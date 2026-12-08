@@ -118,9 +118,15 @@ pub fn cache_stem(track: &TrackRef) -> String {
         .id
         .trim()
         .chars()
-        .filter(|c| c.is_alphanumeric())
+        .filter(|c| c.is_ascii_alphanumeric())
         .take(64)
         .collect();
+    if id.is_empty() {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(track.id.trim().as_bytes());
+        let prefix = hex::encode(&digest[..12]);
+        return format!("{}_h{}", provider_prefix(track.provider), prefix);
+    }
     format!("{}_{}", provider_prefix(track.provider), id)
 }
 
@@ -209,15 +215,21 @@ pub async fn download_track_to_cache(track: &TrackRef, source: &PlaybackSource) 
     if let Some(existing) = cached_track_path(track) {
         return Ok(existing);
     }
-    let part_dest = dir.join(format!("{stem}.{ext}.part"));
+    let part_dest = dir.join(format!(
+        "{stem}.{ext}.part-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
     download_playback_source(source, &part_dest).await?;
     if let Err(e) = validate_cached_file(track, &part_dest) {
         let _ = std::fs::remove_file(&part_dest);
         return Err(e);
     }
-    // Атомарное перемещение из .part в целевой файл
-    std::fs::rename(&part_dest, &dest)
-        .with_context(|| format!("не удалось сохранить кэш-файл в {}", dest.display()))?;
+    // Атомарное перемещение из .part-<uuid> в целевой файл
+    if let Err(err) = crate::secrets::replace_file_atomic(&part_dest, &dest) {
+        let _ = std::fs::remove_file(&part_dest);
+        return Err(err)
+            .with_context(|| format!("не удалось сохранить кэш-файл в {}", dest.display()));
+    }
     Ok(dest)
 }
 
@@ -262,6 +274,11 @@ pub async fn download_track_to_cache_with_alias(
     Ok(path)
 }
 
+pub(crate) fn is_truncated_duration(decoded_ms: u64, expected_ms: u64) -> bool {
+    decoded_ms.saturating_add(30_000) < expected_ms
+        && u128::from(decoded_ms) * 10 < u128::from(expected_ms) * 7
+}
+
 /// Валидация скачанного файла: размер не нулевой, а если известна длительность
 /// трека — декодер не должен показывать сильно меньшую длительность
 /// (файл обрезан). Битый файл удаляется, чтобы следующий download перескачал.
@@ -280,7 +297,7 @@ pub fn validate_cached_file(track: &TrackRef, path: &Path) -> Result<()> {
         return Ok(());
     };
     if let Some(decoded) = probe_duration_ms(path) {
-        if decoded + 30_000 < expected_ms && decoded * 10 < expected_ms * 7 {
+        if is_truncated_duration(decoded, expected_ms) {
             let _ = std::fs::remove_file(path);
             anyhow::bail!(
                 "кэш-файл обрезан (декодер {decoded}ms < метаданные {expected_ms}ms), удалён"
@@ -325,10 +342,11 @@ pub fn probe_audio_metadata(path: &Path) -> AudioFileMetadata {
 
     if let Some(track) = format.default_track(TrackType::Audio) {
         if let (Some(duration), Some(time_base)) = (track.duration.as_ref(), track.time_base.as_ref()) {
-            let numer = u64::from(time_base.numer.get());
-            let denom = u64::from(time_base.denom.get());
+            let numer = u128::from(time_base.numer.get());
+            let denom = u128::from(time_base.denom.get());
             if denom > 0 {
-                out.duration_ms = Some((duration.get() * numer * 1000) / denom);
+                let ms = (u128::from(duration.get()) * numer * 1000) / denom;
+                out.duration_ms = u64::try_from(ms).ok();
             }
         }
     }
@@ -411,21 +429,44 @@ const TEMP_PLAYBACK_CACHE_DIRS: &[&str] = &["deezer-cache", "spotify-cache"];
 /// Возвращает количество удалённых файлов и число ошибок удаления
 /// (Windows может держать файл открытым — проблема логируется).
 pub fn cleanup_playback_caches() -> (usize, usize) {
-    let temp_base = std::env::temp_dir().join("vessel");
-    cleanup_caches_in(&temp_base, &track_cache_dir())
+    let offline = track_cache_dir();
+    let legacy_temp = std::env::temp_dir().join("vessel");
+    let (mut removed, mut errors) = cleanup_caches_in(&legacy_temp, &offline);
+    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
+        let cache_root = dirs.cache_dir();
+        if cache_root != legacy_temp.as_path() {
+            let (r2, e2) = cleanup_temp_playback_dirs_only(cache_root);
+            removed += r2;
+            errors += e2;
+        }
+    }
+    (removed, errors)
 }
 
-/// Внутренняя реализация очистки с инъекцией путей (для тестов).
-fn cleanup_caches_in(temp_base: &Path, offline_dir: &Path) -> (usize, usize) {
+fn cleanup_temp_playback_dirs_only(temp_base: &Path) -> (usize, usize) {
     let mut removed = 0usize;
     let mut errors = 0usize;
-
+    if std::fs::symlink_metadata(temp_base).is_ok_and(|m| m.file_type().is_symlink()) {
+        return (0, 0);
+    }
     for dir_name in TEMP_PLAYBACK_CACHE_DIRS {
         let dir = temp_base.join(dir_name);
+        let Ok(dir_meta) = std::fs::symlink_metadata(&dir) else {
+            continue;
+        };
+        if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
+            continue;
+        }
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path.is_file() {
+                let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                    continue;
+                };
+                if meta.file_type().is_symlink() {
+                    continue;
+                }
+                if meta.is_file() {
                     match std::fs::remove_file(&path) {
                         Ok(()) => removed += 1,
                         Err(error) => {
@@ -436,7 +477,7 @@ fn cleanup_caches_in(temp_base: &Path, offline_dir: &Path) -> (usize, usize) {
                             errors += 1;
                         }
                     }
-                } else if path.is_dir() {
+                } else if meta.is_dir() {
                     match std::fs::remove_dir_all(&path) {
                         Ok(()) => {}
                         Err(_) => errors += 1,
@@ -447,22 +488,32 @@ fn cleanup_caches_in(temp_base: &Path, offline_dir: &Path) -> (usize, usize) {
         // пустой каталог больше не нужен
         let _ = std::fs::remove_dir(&dir);
     }
+    (removed, errors)
+}
 
-    // Offline-кэш: орфанные .part и нулевые файлы — битое, остальное валидно
-    if let Ok(entries) = std::fs::read_dir(offline_dir) {
+/// Внутренняя реализация очистки с инъекцией путей (для тестов).
+fn cleanup_caches_in(temp_base: &Path, offline_dir: &Path) -> (usize, usize) {
+    let (mut removed, mut errors) = cleanup_temp_playback_dirs_only(temp_base);
+
+    // Offline-кэш: орфанные .part / .part-<uuid> и нулевые файлы — битое, остальное валидно
+    if !std::fs::symlink_metadata(offline_dir).is_ok_and(|m| m.file_type().is_symlink())
+        && let Ok(entries) = std::fs::read_dir(offline_dir)
+    {
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.is_file() {
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() || !meta.is_file() {
                 continue;
             }
-            let is_part = path
-                .extension()
-                .and_then(|value| value.to_str())
-                .is_some_and(|value| value.eq_ignore_ascii_case("part"));
-            let is_empty = entry
-                .metadata()
-                .map(|meta| meta.len() == 0)
-                .unwrap_or(false);
+            let file_name = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .map(str::to_ascii_lowercase)
+                .unwrap_or_default();
+            let is_part = file_name.ends_with(".part") || file_name.contains(".part-");
+            let is_empty = meta.len() == 0;
             if is_part || is_empty {
                 match std::fs::remove_file(&path) {
                     Ok(()) => removed += 1,
@@ -564,5 +615,41 @@ mod cleanup_tests {
         assert!(!file_path.exists());
 
         set_track_cache_dir(None);
+    }
+
+    #[test]
+    fn cache_stem_avoids_collision_for_non_ascii_ids() {
+        let make = |id: &str| TrackRef {
+            provider: ProviderKind::YandexMusic,
+            id: id.to_string(),
+            title: "T".to_string(),
+            artists: vec!["A".to_string()],
+            duration_ms: None,
+            artwork_url: None,
+            web_url: url::Url::parse("https://music.yandex.ru/track/1").unwrap(),
+            capability: PlaybackCapability::Full,
+            genres: Vec::new(),
+            explicit: false,
+            drm: false,
+            isrc: None,
+            origin: crate::model::TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
+        };
+        let s1 = cache_stem(&make("привет"));
+        let s2 = cache_stem(&make("мир"));
+        assert_ne!(s1, "ya_");
+        assert_ne!(s2, "ya_");
+        assert_ne!(s1, s2);
+        assert!(s1.starts_with("ya_h"));
+        assert!(s1.is_ascii());
+    }
+
+    #[test]
+    fn h11_is_truncated_duration_never_overflows() {
+        assert!(!is_truncated_duration(u64::MAX, u64::MAX));
+        assert!(!is_truncated_duration(u64::MAX - 1, u64::MAX));
+        assert!(is_truncated_duration(10_000, 180_000));
+        assert!(!is_truncated_duration(170_000, 180_000));
     }
 }

@@ -100,6 +100,8 @@ pub fn is_forbidden_ip(ip: std::net::IpAddr, allow_loopback: bool) -> bool {
             let octets = v4.octets();
             let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
             let is_benchmark = octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
+            let is_ietf_protocol = octets[0] == 192 && octets[1] == 0 && octets[2] == 0;
+            let is_reserved_class_e = octets[0] >= 240;
             v4.is_private()
                 || v4.is_link_local()
                 || v4.is_broadcast()
@@ -109,6 +111,8 @@ pub fn is_forbidden_ip(ip: std::net::IpAddr, allow_loopback: bool) -> bool {
                 || octets[0] == 0
                 || is_cgnat
                 || is_benchmark
+                || is_ietf_protocol
+                || is_reserved_class_e
         }
         std::net::IpAddr::V6(v6) => {
             if let Some(mapped_v4) = v6.to_ipv4_mapped() {
@@ -117,20 +121,163 @@ pub fn is_forbidden_ip(ip: std::net::IpAddr, allow_loopback: bool) -> bool {
             if v6.is_loopback() {
                 return !allow_loopback;
             }
-            let seg0 = v6.segments()[0];
+            let segs = v6.segments();
+            let seg0 = segs[0];
+            // Deprecated IPv4-compatible IPv6 (::w.x.y.z)
+            if segs[0..6] == [0, 0, 0, 0, 0, 0] && (segs[6] != 0 || segs[7] > 1) {
+                let v4 = std::net::Ipv4Addr::new(
+                    (segs[6] >> 8) as u8,
+                    segs[6] as u8,
+                    (segs[7] >> 8) as u8,
+                    segs[7] as u8,
+                );
+                return is_forbidden_ip(std::net::IpAddr::V4(v4), allow_loopback);
+            }
+            // IPv4-translated SIIT (::ffff:0:0:0/96)
+            if segs[0..4] == [0, 0, 0, 0] && segs[4] == 0xffff && segs[5] == 0 {
+                return true;
+            }
+            // NAT64 Local-Use Prefix (64:ff9b:1::/48, RFC 8215) — всегда приватный
+            if seg0 == 0x0064 && segs[1] == 0xff9b && segs[2] == 0x0001 {
+                return true;
+            }
+            // NAT64 Well-Known Prefix (64:ff9b::/96)
+            if seg0 == 0x0064 && segs[1] == 0xff9b && segs[2..6] == [0, 0, 0, 0] {
+                let v4 = std::net::Ipv4Addr::new(
+                    (segs[6] >> 8) as u8,
+                    segs[6] as u8,
+                    (segs[7] >> 8) as u8,
+                    segs[7] as u8,
+                );
+                return is_forbidden_ip(std::net::IpAddr::V4(v4), allow_loopback);
+            }
+            // 6to4 (2002::/16) — встраивает IPv4 в segs[1..=2]
+            if seg0 == 0x2002 {
+                let v4 = std::net::Ipv4Addr::new(
+                    (segs[1] >> 8) as u8,
+                    segs[1] as u8,
+                    (segs[2] >> 8) as u8,
+                    segs[2] as u8,
+                );
+                return is_forbidden_ip(std::net::IpAddr::V4(v4), allow_loopback);
+            }
+            // Discard-Only (100::/64)
+            let is_discard = segs[0..4] == [0x0100, 0, 0, 0];
+            // IETF Protocol Assignments (2001::/23, включая Teredo 2001:0::/32 и Benchmarking 2001:2::/48)
+            let is_ietf_protocol = seg0 == 0x2001 && (segs[1] & 0xfe00) == 0;
+            let is_benchmark = seg0 == 0x2001 && segs[1] == 0x0002 && segs[2] == 0;
+            let is_doc = seg0 == 0x2001 && segs[1] == 0x0db8;
             let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
             let is_link_local = (seg0 & 0xffc0) == 0xfe80;
-            v6.is_unspecified() || v6.is_multicast() || is_unique_local || is_link_local
+            // Deprecated Site-Local (fec0::/10)
+            let is_site_local = (seg0 & 0xffc0) == 0xfec0;
+            v6.is_unspecified()
+                || v6.is_multicast()
+                || is_unique_local
+                || is_link_local
+                || is_site_local
+                || is_discard
+                || is_ietf_protocol
+                || is_benchmark
+                || is_doc
         }
     }
 }
 
-/// Проверяет URL на безопасность против SSRF (схема, запрещённые хосты и DNS-резолв всех IP).
-pub async fn validate_public_url(
+/// DNS-резолвер для `reqwest`, исключающий DNS-rebinding TOCTOU:
+/// проверяет КАЖДЫЙ IP-адрес непосредственно в момент установления TCP-соединения
+/// и отклоняет весь запрос, если хотя бы один адрес принадлежит запрещённой сети.
+#[derive(Clone, Copy, Debug)]
+pub struct PublicOnlyDnsResolver {
+    allow_loopback: bool,
+}
+
+impl PublicOnlyDnsResolver {
+    pub const fn strict() -> Self {
+        Self {
+            allow_loopback: false,
+        }
+    }
+
+    pub const fn new(allow_loopback: bool) -> Self {
+        Self { allow_loopback }
+    }
+
+    pub async fn resolve_host(&self, host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+        let lower = host.trim().trim_end_matches('.').to_ascii_lowercase();
+        if lower.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "пустой DNS-хост",
+            ));
+        }
+        if (lower == "localhost" || lower.ends_with(".localhost")) && !self.allow_loopback {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "подключение к localhost запрещено",
+            ));
+        }
+        if lower.ends_with(".local") || lower.ends_with(".internal") || lower.ends_with(".arpa") {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "подключение к внутренним доменам запрещено",
+            ));
+        }
+
+        let clean_ip = lower.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(ip) = clean_ip.parse::<std::net::IpAddr>() {
+            if is_forbidden_ip(ip, self.allow_loopback) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    format!("подключение к запрещённому IP {ip} заблокировано"),
+                ));
+            }
+            return Ok(vec![std::net::SocketAddr::new(ip, 0)]);
+        }
+
+        let resolved = tokio::net::lookup_host((lower.as_str(), 0u16)).await?;
+        let mut safe = Vec::new();
+        for sock in resolved {
+            if is_forbidden_ip(sock.ip(), self.allow_loopback) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    format!("хост {lower} разрешается в запрещённый IP {}", sock.ip()),
+                ));
+            }
+            safe.push(sock);
+        }
+        if safe.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AddrNotAvailable,
+                format!("DNS не вернул адресов для {lower}"),
+            ));
+        }
+        Ok(safe)
+    }
+}
+
+impl reqwest::dns::Resolve for PublicOnlyDnsResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let resolver = *self;
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let safe = resolver
+                .resolve_host(&host)
+                .await
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?;
+            let addrs: reqwest::dns::Addrs = Box::new(safe.into_iter());
+            Ok(addrs)
+        })
+    }
+}
+
+/// Проверяет URL на безопасность против SSRF и возвращает разрешённые публичные `SocketAddr`
+/// для последующего IP-pinning (`reqwest::ClientBuilder::resolve_to_addrs`), исключая DNS-rebinding TOCTOU.
+pub async fn validate_public_url_resolved(
     raw_url: &str,
     require_https: bool,
     allow_loopback: bool,
-) -> anyhow::Result<url::Url> {
+) -> anyhow::Result<(url::Url, Vec<std::net::SocketAddr>)> {
     let parsed = url::Url::parse(raw_url.trim())
         .map_err(|_| anyhow::anyhow!("некорректный URL"))?;
     let scheme = parsed.scheme();
@@ -166,28 +313,41 @@ pub async fn validate_public_url(
         anyhow::bail!("подключение к внутренним доменам запрещено");
     }
 
+    let port = parsed
+        .port_or_known_default()
+        .unwrap_or(if scheme == "https" { 443 } else { 80 });
+
     let clean_ip_host = lower.trim_start_matches('[').trim_end_matches(']');
     if let Ok(ip) = clean_ip_host.parse::<std::net::IpAddr>() {
         if is_forbidden_ip(ip, allow_loopback) {
             anyhow::bail!("подключение к приватным, link-local или локальным IP запрещено");
         }
-        return Ok(parsed);
+        return Ok((parsed, vec![std::net::SocketAddr::new(ip, port)]));
     }
 
-    let port = parsed.port_or_known_default().unwrap_or(443);
     let addrs = tokio::net::lookup_host((lower.as_str(), port))
         .await
         .map_err(|e| anyhow::anyhow!("не удалось разрешить хост {lower}: {e}"))?;
-    let mut saw_any = false;
+    let mut verified_addrs = Vec::new();
     for sock in addrs {
-        saw_any = true;
         if is_forbidden_ip(sock.ip(), allow_loopback) {
             anyhow::bail!("хост {lower} разрешается в запрещённый приватный или локальный IP");
         }
+        verified_addrs.push(sock);
     }
-    if !saw_any {
+    if verified_addrs.is_empty() {
         anyhow::bail!("DNS не вернул адресов для {lower}");
     }
+    Ok((parsed, verified_addrs))
+}
+
+/// Проверяет URL на безопасность против SSRF (схема, запрещённые хосты и DNS-резолв всех IP).
+pub async fn validate_public_url(
+    raw_url: &str,
+    require_https: bool,
+    allow_loopback: bool,
+) -> anyhow::Result<url::Url> {
+    let (parsed, _) = validate_public_url_resolved(raw_url, require_https, allow_loopback).await?;
     Ok(parsed)
 }
 
@@ -279,6 +439,11 @@ fn probe_http_client() -> Option<&'static reqwest::Client> {
         return Some(client);
     }
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(std::sync::Arc::new(PublicOnlyDnsResolver::new(cfg!(any(
+            test,
+            debug_assertions
+        )))))
         .connect_timeout(OFFICIAL_PROBE_CONNECT_TIMEOUT)
         .timeout(OFFICIAL_PROBE_TOTAL_TIMEOUT)
         .build()
@@ -422,7 +587,12 @@ async fn probe_official_health(client: &reqwest::Client, base_url: &str) -> bool
     if !resp.status().is_success() {
         return false;
     }
-    let Ok(body) = resp.json::<serde_json::Value>().await else {
+    let Some(bytes) =
+        crate::provider::download::read_response_bytes_capped(resp, 16 * 1024).await
+    else {
+        return false;
+    };
+    let Ok(body) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
         return false;
     };
     body.get("ok").and_then(|v| v.as_bool()).unwrap_or(false)
@@ -1306,5 +1476,31 @@ mod tests {
         assert!(validate_public_url("file:///etc/passwd", false, false).await.is_err());
         assert!(validate_public_url("https://user:pass@1.1.1.1", true, false).await.is_err());
         assert!(validate_public_url("https://1.1.1.1/image.png", true, false).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn h9_public_only_dns_resolver_and_expanded_ip_blocklist() {
+        use std::net::IpAddr;
+        // Expanded IPv4 & IPv6 SSRF ranges
+        for addr in [
+            "240.0.0.1",
+            "192.0.0.1",
+            "fec0::1",
+            "::ffff:0:1.1.1.1",
+            "100::1",
+            "2001:2::1",
+            "2001:100::1",
+            "64:ff9b:1::1.1.1.1",
+        ] {
+            let ip: IpAddr = addr.parse().unwrap();
+            assert!(is_forbidden_ip(ip, false), "must block {addr}");
+        }
+
+        let strict = PublicOnlyDnsResolver::strict();
+        assert!(strict.resolve_host("127.0.0.1").await.is_err());
+        assert!(strict.resolve_host("localhost").await.is_err());
+        assert!(strict.resolve_host("internal.local").await.is_err());
+        assert!(strict.resolve_host("169.254.169.254").await.is_err());
+        assert!(strict.resolve_host("1.1.1.1").await.is_ok());
     }
 }

@@ -22,6 +22,7 @@ pub struct ProviderSetup {
 /// Собирает учётные данные пользователя из SecretStore клиента — их клиент
 /// передаёт Vessel Server заголовком, чтобы сервер работал под аккаунтом
 /// пользователя, а не под своими сохранёнными аккаунтами.
+/// Чисто локальные refresh-токены Spotify никогда не передаются на удалённый сервер.
 pub fn collect_credentials(secrets: &SecretStore) -> UserCredentials {
     UserCredentials {
         soundcloud_client_id: load_secret(
@@ -42,12 +43,7 @@ pub fn collect_credentials(secrets: &SecretStore) -> UserCredentials {
             .filter(|value| !value.trim().is_empty()),
         spotify_sp_dc: load_secret(secrets, SecretKey::SpotifySpDc, &mut Vec::new())
             .filter(|value| !value.trim().is_empty()),
-        spotify_oauth_refresh: load_secret(
-            secrets,
-            SecretKey::SpotifyOAuthRefreshToken,
-            &mut Vec::new(),
-        )
-        .filter(|value| !value.trim().is_empty()),
+        spotify_oauth_refresh: None,
         youtube_cookie: load_secret(secrets, SecretKey::YouTubeCookie, &mut Vec::new())
             .filter(|value| !value.trim().is_empty()),
         youtube_oauth_refresh: load_secret(
@@ -57,6 +53,58 @@ pub fn collect_credentials(secrets: &SecretStore) -> UserCredentials {
         )
         .filter(|value| !value.trim().is_empty()),
     }
+}
+
+/// Собирает учётные данные с учётом целевого URL сервера:
+/// высокочувствительные локальные секреты (`youtube_cookie`, `youtube_oauth_refresh`)
+/// передаются ТОЛЬКО на скомпилированный официальный сервер (`is_official_server_url`),
+/// и никогда не утекают на произвольные/dev URL из `config.toml`.
+pub fn collect_credentials_for_target(secrets: &SecretStore, target_base: &str) -> UserCredentials {
+    let mut creds = collect_credentials(secrets);
+    if !crate::config::is_official_server_url(target_base) {
+        creds.youtube_cookie = None;
+        creds.youtube_oauth_refresh = None;
+        creds.spotify_oauth_refresh = None;
+    }
+    creds
+}
+
+/// Собирает учётные данные ТОЛЬКО для одного явно маршрутизированного провайдера
+/// при обращении к стороннему (не официальному) серверу Vessel.
+/// Высокочувствительные локальные токены (`YouTubeCookie`, OAuth refresh) никогда
+/// не отправляются на сторонние серверы.
+pub fn collect_credentials_for_custom_server(
+    secrets: &SecretStore,
+    kind: ProviderKind,
+) -> UserCredentials {
+    let mut creds = UserCredentials::default();
+    match kind {
+        ProviderKind::SoundCloud => {
+            creds.soundcloud_client_id = load_secret(
+                secrets,
+                SecretKey::SoundCloudClientIdOverride,
+                &mut Vec::new(),
+            )
+            .filter(|value| !value.trim().is_empty());
+            creds.soundcloud_oauth_token =
+                load_secret(secrets, SecretKey::SoundCloudOAuthToken, &mut Vec::new())
+                    .filter(|value| !value.trim().is_empty());
+        }
+        ProviderKind::YandexMusic => {
+            creds.yandex_token = load_secret(secrets, SecretKey::YandexToken, &mut Vec::new())
+                .filter(|value| !value.trim().is_empty());
+        }
+        ProviderKind::Deezer => {
+            creds.deezer_arl = load_secret(secrets, SecretKey::DeezerArl, &mut Vec::new())
+                .filter(|value| !value.trim().is_empty());
+        }
+        ProviderKind::Spotify => {
+            creds.spotify_sp_dc = load_secret(secrets, SecretKey::SpotifySpDc, &mut Vec::new())
+                .filter(|value| !value.trim().is_empty());
+        }
+        ProviderKind::YouTubeMusic | ProviderKind::Local => {}
+    }
+    creds
 }
 
 /// Собирает одного провайдера из учётных данных (для Vessel Server: каждый
@@ -275,7 +323,7 @@ fn apply_provider_routing(
         let client_res = if is_official {
             ServerClient::official_with_secrets(&server_url, &token, Some(secrets.clone()))
         } else {
-            ServerClient::with_secrets(&server_url, &token, Some(secrets.clone()))
+            ServerClient::custom_for_provider(&server_url, &token, Some(secrets.clone()), kind)
         };
         match client_res {
             Ok(client) => {

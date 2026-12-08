@@ -259,6 +259,11 @@ impl AudioEngine {
     }
 
     pub fn seek_to(&self, position_ms: u64) -> Result<()> {
+        const MAX_SEEK_POSITION_MS: u64 = 24 * 3600 * 1000;
+        let duration = self.duration_ms.load(Ordering::Acquire);
+        let max_pos = duration.max(MAX_SEEK_POSITION_MS);
+        let position_ms = position_ms.min(max_pos);
+
         let source = self
             .source
             .lock()
@@ -273,10 +278,11 @@ impl AudioEngine {
             .and_then(|guard| guard.as_ref().map(|s| Arc::clone(&s.buffer)));
 
         if let Some(buf) = &shared_buffer {
-            let duration = self.duration_ms.load(Ordering::Acquire);
             let total_len = buf.total_length().unwrap_or(0);
             if duration > 0 && total_len > 0 {
-                let est_offset = (position_ms.saturating_mul(total_len)) / duration;
+                let est_offset = ((u128::from(position_ms) * u128::from(total_len))
+                    / u128::from(duration))
+                .min(u128::from(u64::MAX)) as u64;
                 buf.set_playback_offset(est_offset);
             }
         }
@@ -383,13 +389,12 @@ impl AudioEngine {
         preserve_pause: bool,
     ) {
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-        self.played_samples.store(
-            position_ms
-                .saturating_mul(u64::from(self.output_rate))
-                .saturating_mul(self.output_channels as u64)
-                / 1000,
-            Ordering::Release,
-        );
+        let initial_samples = ((u128::from(position_ms)
+            * u128::from(self.output_rate)
+            * u128::from(self.output_channels as u64))
+            / 1000)
+            .min(u128::from(u64::MAX)) as u64;
+        self.played_samples.store(initial_samples, Ordering::Release);
         self.buffered_samples.store(0, Ordering::Release);
         self.paused.store(preserve_pause, Ordering::Release);
         self.drain_stale_events();
@@ -447,7 +452,8 @@ fn samples_to_ms(samples: u64, samples_per_second: u64) -> u64 {
     if samples_per_second == 0 {
         0
     } else {
-        samples.saturating_mul(1000) / samples_per_second
+        ((u128::from(samples) * 1000) / u128::from(samples_per_second))
+            .min(u128::from(u64::MAX)) as u64
     }
 }
 

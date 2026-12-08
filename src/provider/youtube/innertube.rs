@@ -19,7 +19,15 @@ fn http_client() -> std::sync::Arc<Client> {
 }
 
 fn new_client() -> Client {
-    Client::builder().build().expect("innertube http client")
+    Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
+        .dns_resolver(std::sync::Arc::new(
+            crate::config::PublicOnlyDnsResolver::strict(),
+        ))
+        .build()
+        .expect("innertube http client")
 }
 
 /// `Authorization: SAPISIDHASH <ts>_<sha1(ts " " SAPISID " " origin)>`.
@@ -221,10 +229,14 @@ pub async fn browse_continuation_maybe_auth(
     let body = json!({
         "context": { "client": context, "user": { "lockedSafetyMode": false } },
     });
+    let mut url = url::Url::parse(&format!("{ORIGIN_YOUTUBE_MUSIC}/youtubei/v1/browse"))
+        .context("invalid innertube browse url")?;
+    url.query_pairs_mut()
+        .append_pair("ctoken", continuation)
+        .append_pair("continuation", continuation)
+        .append_pair("prettyPrint", "false");
     let mut req = http_client()
-        .post(format!(
-            "{ORIGIN_YOUTUBE_MUSIC}/youtubei/v1/browse?ctoken={continuation}&continuation={continuation}&prettyPrint=false"
-        ))
+        .post(url)
         .header(USER_AGENT, client.user_agent)
         .header(CONTENT_TYPE, "application/json")
         .header("X-Goog-Api-Format-Version", "1")

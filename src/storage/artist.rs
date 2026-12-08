@@ -4,6 +4,19 @@ use url::Url;
 
 use crate::model::{FollowedArtist, ProviderKind};
 
+fn sanitize_artist_media_url(url: Option<&Url>) -> Option<String> {
+    url.filter(|u| {
+        u.scheme() == "https" && u.username().is_empty() && u.password().is_none()
+    })
+    .map(ToString::to_string)
+}
+
+fn parse_safe_artist_media_url(raw: Option<String>) -> Option<Url> {
+    raw.and_then(|u| Url::parse(&u).ok()).filter(|u| {
+        u.scheme() == "https" && u.username().is_empty() && u.password().is_none()
+    })
+}
+
 pub struct FollowedArtistsRepository;
 
 impl FollowedArtistsRepository {
@@ -14,8 +27,7 @@ impl FollowedArtistsRepository {
                 id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
             )
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-            ON CONFLICT(id) DO UPDATE SET
-                provider = excluded.provider,
+            ON CONFLICT(provider, id) DO UPDATE SET
                 name = excluded.name,
                 avatar_url = excluded.avatar_url,
                 header_image_url = excluded.header_image_url,
@@ -27,8 +39,8 @@ impl FollowedArtistsRepository {
                 artist.id,
                 artist.provider.as_str(),
                 artist.name,
-                artist.avatar_url.as_ref().map(ToString::to_string),
-                artist.header_image_url.as_ref().map(ToString::to_string),
+                sanitize_artist_media_url(artist.avatar_url.as_ref()),
+                sanitize_artist_media_url(artist.header_image_url.as_ref()),
                 artist.monthly_listeners.map(|v| v as i64),
                 if artist.verified { 1 } else { 0 },
                 artist.added_at_ms,
@@ -39,6 +51,18 @@ impl FollowedArtistsRepository {
 
     pub fn delete(connection: &Connection, id: &str) -> Result<bool> {
         let changed = connection.execute("DELETE FROM followed_artists WHERE id = ?1", [id])?;
+        Ok(changed > 0)
+    }
+
+    pub fn delete_by_provider(
+        connection: &Connection,
+        provider: ProviderKind,
+        id: &str,
+    ) -> Result<bool> {
+        let changed = connection.execute(
+            "DELETE FROM followed_artists WHERE provider = ?1 AND id = ?2",
+            params![provider.as_str(), id],
+        )?;
         Ok(changed > 0)
     }
 
@@ -61,8 +85,8 @@ impl FollowedArtistsRepository {
             _ => ProviderKind::Spotify,
         };
 
-        let avatar_url = avatar_url_str.and_then(|u| Url::parse(&u).ok());
-        let header_image_url = header_image_url_str.and_then(|u| Url::parse(&u).ok());
+        let avatar_url = parse_safe_artist_media_url(avatar_url_str);
+        let header_image_url = parse_safe_artist_media_url(header_image_url_str);
 
         Ok(FollowedArtist {
             id,
@@ -82,10 +106,32 @@ impl FollowedArtistsRepository {
             SELECT id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
             FROM followed_artists
             WHERE id = ?1
+            ORDER BY added_at_ms DESC
+            LIMIT 1
             ",
         )?;
         let mut rows = statement.query_map([id], Self::map_row)?;
 
+        if let Some(row) = rows.next() {
+            Ok(Some(row?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn get_by_provider(
+        connection: &Connection,
+        provider: ProviderKind,
+        id: &str,
+    ) -> Result<Option<FollowedArtist>> {
+        let mut statement = connection.prepare(
+            "
+            SELECT id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
+            FROM followed_artists
+            WHERE provider = ?1 AND id = ?2
+            ",
+        )?;
+        let mut rows = statement.query_map(params![provider.as_str(), id], Self::map_row)?;
         if let Some(row) = rows.next() {
             Ok(Some(row?))
         } else {
@@ -202,6 +248,19 @@ impl FollowedArtistsRepository {
         let count: i64 = connection.query_row(
             "SELECT COUNT(1) FROM followed_artists WHERE id = ?1",
             [id],
+            |row| row.get(0),
+        )?;
+        Ok(count > 0)
+    }
+
+    pub fn is_followed_by_provider(
+        connection: &Connection,
+        provider: ProviderKind,
+        id: &str,
+    ) -> Result<bool> {
+        let count: i64 = connection.query_row(
+            "SELECT COUNT(1) FROM followed_artists WHERE provider = ?1 AND id = ?2",
+            params![provider.as_str(), id],
             |row| row.get(0),
         )?;
         Ok(count > 0)
@@ -380,6 +439,60 @@ mod tests {
             FollowedArtistsRepository::find(&conn, "deezer_other_id", Some("Playboi Carti"))
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn m12_followed_artists_allow_same_numeric_id_across_providers_and_migrates_legacy() {
+        // 1. Legacy single-PK table migrates safely without losing rows
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE followed_artists (
+                id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                name TEXT NOT NULL,
+                avatar_url TEXT,
+                header_image_url TEXT,
+                monthly_listeners INTEGER,
+                verified INTEGER NOT NULL DEFAULT 0,
+                added_at_ms INTEGER NOT NULL
+            );
+            INSERT INTO followed_artists (id, provider, name, verified, added_at_ms)
+            VALUES ('12345', 'deezer', 'Deezer Artist', 1, 100);
+            ",
+        )
+        .unwrap();
+        initialize_schema(&conn).unwrap();
+
+        // 2. Saving same numeric ID under Yandex Music does NOT overwrite Deezer artist
+        let yandex_artist = FollowedArtist {
+            id: "12345".to_string(),
+            provider: ProviderKind::YandexMusic,
+            name: "Yandex Artist".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: false,
+            added_at_ms: 200,
+        };
+        FollowedArtistsRepository::save(&conn, &yandex_artist).unwrap();
+
+        let all = FollowedArtistsRepository::list(&conn).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(
+            FollowedArtistsRepository::get_by_provider(&conn, ProviderKind::Deezer, "12345")
+                .unwrap()
+                .unwrap()
+                .name,
+            "Deezer Artist"
+        );
+        assert_eq!(
+            FollowedArtistsRepository::get_by_provider(&conn, ProviderKind::YandexMusic, "12345")
+                .unwrap()
+                .unwrap()
+                .name,
+            "Yandex Artist"
         );
     }
 }

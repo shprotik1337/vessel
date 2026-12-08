@@ -54,7 +54,10 @@ pub fn build_http_client(cookie: &str, proxy: Option<&str>) -> Result<Client> {
             for part in cookie.split(';') {
                 let pair = part.trim();
                 if pair.contains('=') {
-                    jar.add_cookie_str(&format!("{pair}; Domain=.spotify.com; Path=/"), &parsed);
+                    jar.add_cookie_str(
+                        &format!("{pair}; Domain=.spotify.com; Path=/; Secure; HttpOnly"),
+                        &parsed,
+                    );
                 }
             }
         }
@@ -62,14 +65,19 @@ pub fn build_http_client(cookie: &str, proxy: Option<&str>) -> Result<Client> {
     let mut builder = Client::builder()
         .user_agent(BROWSER_UA)
         .cookie_provider(jar.clone())
+        .redirect(reqwest::redirect::Policy::none())
         // Без таймаутов «Вся музыка» в карточке артиста висит вечно
         // при мёртвом соединении (прокси/сеть) — ни один запрос не
-        // может висеть дольше 30с, соединение — дольше 10с.
+        // может висеть дольше 20с, соединение — дольше 10с.
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(30));
+        .timeout(Duration::from_secs(20));
     if let Some(proxy) = proxy {
         builder = builder
             .proxy(reqwest::Proxy::all(proxy).context("не удалось разобрать прокси Spotify")?);
+    } else {
+        builder = builder.dns_resolver(std::sync::Arc::new(
+            crate::config::PublicOnlyDnsResolver::strict(),
+        ));
     }
     builder
         .build()
@@ -149,7 +157,6 @@ pub async fn pathfinder(
             .await
             .context("Pathfinder не ответил")?;
         let status = response.status();
-        let text = response.text().await.unwrap_or_default();
 
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS && attempts <= 3 {
             let delay_ms = 600 * (attempts as u64);
@@ -161,12 +168,18 @@ pub async fn pathfinder(
         }
 
         if !status.is_success() {
-            bail!("Pathfinder отклонил запрос ({status}): {text}")
+            bail!("Pathfinder отклонил запрос ({status})")
         }
-        let value: Value = serde_json::from_str(&text)
-            .with_context(|| format!("Pathfinder вернул непонятный JSON: {text}"))?;
-        if let Some(errors) = value.get("errors") {
-            bail!("Pathfinder: {errors}")
+        let raw_bytes = crate::provider::download::read_response_bytes_capped(
+            response,
+            16 * 1024 * 1024,
+        )
+        .await
+        .context("Pathfinder вернул слишком большой или оборванный ответ")?;
+        let value: Value =
+            serde_json::from_slice(&raw_bytes).context("Pathfinder вернул непонятный JSON")?;
+        if value.get("errors").is_some() {
+            bail!("Pathfinder вернул ошибку GraphQL для {operation}")
         }
         return Ok(value);
     }

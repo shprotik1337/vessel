@@ -9,17 +9,21 @@ use url::Url;
 
 use crate::model::{PlaybackCapability, PlaybackSource};
 
-/// Проверяет, что `track_id` безопасен для формирования имени файла (защита от path traversal).
+/// Проверяет, что `track_id` безопасен для формирования имени файла (защита от path traversal и reserved names Windows).
 pub fn is_valid_track_id(track_id: &str) -> bool {
     !track_id.is_empty()
         && track_id.len() <= 64
         && track_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && !crate::provider::download::is_windows_reserved_device_name(track_id)
 }
 
 pub fn deezer_cache_dir() -> PathBuf {
-    std::env::temp_dir().join("vessel").join("deezer-cache")
+    directories::ProjectDirs::from("dev", "vessel", "vessel")
+        .map(|dirs| dirs.cache_dir().to_path_buf())
+        .unwrap_or_else(|| std::env::temp_dir().join("vessel"))
+        .join("deezer-cache")
 }
 
 pub fn cache_track_path(track_id: &str, extension: &str) -> Result<PathBuf> {
@@ -43,33 +47,104 @@ pub fn get_cached_track(track_id: &str) -> Option<PathBuf> {
     }
     let cached_mp3 = cache_track_path(track_id, "mp3").ok()?;
     let cached_flac = cache_track_path(track_id, "flac").ok()?;
-    if cached_mp3
-        .metadata()
-        .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
+    if fs::symlink_metadata(&cached_mp3)
+        .is_ok_and(|metadata| !metadata.file_type().is_symlink() && metadata.is_file() && metadata.len() > 0)
     {
         return Some(cached_mp3);
     }
-    if cached_flac
-        .metadata()
-        .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
+    if fs::symlink_metadata(&cached_flac)
+        .is_ok_and(|metadata| !metadata.file_type().is_symlink() && metadata.is_file() && metadata.len() > 0)
     {
         return Some(cached_flac);
     }
     None
 }
 
+const MAX_DEEZER_CACHE_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB
+
 pub fn write_cache(path: &Path, bytes: &[u8]) -> Result<()> {
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         bail!("недопустимый путь кэша Deezer");
     }
     let parent = path.parent().context("повреждённый путь кэша Deezer")?;
-    fs::create_dir_all(parent).context("не удалось создать кэш Deezer")?;
-    let temporary = path.with_extension("part");
-    fs::write(&temporary, bytes).context("не удалось записать кэш Deezer")?;
-    if path.exists() {
-        fs::remove_file(path).context("не удалось обновить кэш Deezer")?;
+    if fs::symlink_metadata(parent).is_ok_and(|m| m.file_type().is_symlink()) {
+        bail!("символические ссылки в каталоге кэша Deezer запрещены");
     }
-    fs::rename(temporary, path).context("не удалось завершить кэш Deezer")
+    fs::create_dir_all(parent).context("не удалось создать кэш Deezer")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+    }
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        bail!("символическая ссылка в целевом файле кэша Deezer запрещена");
+    }
+    let mut temp_name = path
+        .file_name()
+        .context("пустое имя файла кэша Deezer")?
+        .to_os_string();
+    temp_name.push(format!(".part-{}", uuid::Uuid::new_v4().simple()));
+    let temporary = parent.join(temp_name);
+    let write_res: Result<()> = (|| {
+        use std::io::Write;
+        let mut f = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&temporary)
+            .context("не удалось создать временный файл кэша Deezer")?;
+        f.write_all(bytes).context("не удалось записать кэш Deezer")?;
+        let _ = f.sync_all();
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&temporary);
+        return Err(err);
+    }
+    if let Err(err) = crate::secrets::replace_file_atomic(&temporary, path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(err).context("не удалось завершить кэш Deezer");
+    }
+    enforce_cache_quota(parent, path, MAX_DEEZER_CACHE_BYTES);
+    Ok(())
+}
+
+fn enforce_cache_quota(dir: &Path, keep_path: &Path, max_bytes: u64) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            continue;
+        }
+        let len = meta.len();
+        total = total.saturating_add(len);
+        let mtime = meta
+            .modified()
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        files.push((path, len, mtime));
+    }
+    if total <= max_bytes {
+        return;
+    }
+    // LRU/oldest-mtime eviction
+    files.sort_by_key(|(_, _, mtime)| *mtime);
+    for (path, len, _) in files {
+        if total <= max_bytes {
+            break;
+        }
+        if path == keep_path {
+            continue;
+        }
+        if fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
 }
 
 pub fn full_cache_source(path: &Path) -> Result<PlaybackSource> {

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useApp, usePlaybackProgress } from "../store";
 import { useCustomization } from "../customization";
-import { isFavorite } from "../lib/utils";
+import { isFavorite, resolveArtworkUrl } from "../lib/utils";
 import * as api from "../api/commands";
 import {
   FullscreenHeader,
@@ -251,7 +251,7 @@ function FullscreenPlayerInner({
       onAnimationEnd={handleAnimationEnd}
     >
       {/* Living fluid animated background from album artwork */}
-      <KawarpBackground coverUrl={config.theme?.customTrackArt || track?.artwork_url} />
+      <KawarpBackground coverUrl={resolveArtworkUrl(config.theme?.customTrackArt || track?.artwork_url)} />
       <div className="fs-backdrop-scrim" />
 
       {/* Top Header Bar */}

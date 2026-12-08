@@ -6,8 +6,15 @@ import type {
   BlockAlign,
   BlockCanvasPos,
   ThemeColors,
+  ThemePreset,
 } from "./types";
 import { DEFAULT_CUSTOMIZATION } from "./defaults";
+import { sanitizeHexColor } from "./colorUtils";
+import { resolveArtworkUrl } from "../lib/utils";
+
+function isForbiddenProtoKey(key: string): boolean {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
 
 export function hasLegacyCustomizationFields(raw: any): boolean {
   if (!raw || typeof raw !== "object") return false;
@@ -103,7 +110,7 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
   };
   if (typeof raw.home?.blockWidths === "object" && raw.home.blockWidths !== null) {
     for (const [k, v] of Object.entries(raw.home.blockWidths)) {
-      if (typeof v === "string" && validWidths.includes(v as BlockWidth)) {
+      if (!isForbiddenProtoKey(k) && typeof v === "string" && validWidths.includes(v as BlockWidth)) {
         blockWidths[k] = v as BlockWidth;
       }
     }
@@ -137,7 +144,7 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
   const canvasPositions: Record<string, BlockCanvasPos> = { ...defaultCanvasPositions };
   if (typeof raw.home?.canvasPositions === "object" && raw.home?.canvasPositions !== null) {
     for (const [k, v] of Object.entries(raw.home.canvasPositions)) {
-      if (typeof v === "object" && v !== null) {
+      if (!isForbiddenProtoKey(k) && typeof v === "object" && v !== null) {
         const item = v as any;
         canvasPositions[k] = {
           x: typeof item.x === "number" ? item.x : 0,
@@ -163,17 +170,26 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
 
   const theme: ThemeColors = {
     themeMode,
-    accentColor: typeof raw.theme?.accentColor === "string" ? raw.theme.accentColor : "#ffffff",
-    appBgColor: typeof raw.theme?.appBgColor === "string" ? raw.theme.appBgColor : "#000000",
-    sidebarBgColor: typeof raw.theme?.sidebarBgColor === "string" ? raw.theme.sidebarBgColor : "#000000",
-    playerBgColor: typeof raw.theme?.playerBgColor === "string" ? raw.theme.playerBgColor : "#000000",
-    cardBgColor: typeof raw.theme?.cardBgColor === "string" ? raw.theme.cardBgColor : "#000000",
-    textColor: typeof raw.theme?.textColor === "string" ? raw.theme.textColor : "#ffffff",
-    wallpaperData: typeof raw.theme?.wallpaperData === "string" ? raw.theme.wallpaperData : null,
-    wallpaperBlur: typeof raw.theme?.wallpaperBlur === "number" ? raw.theme.wallpaperBlur : 0,
-    wallpaperDim: typeof raw.theme?.wallpaperDim === "number" ? raw.theme.wallpaperDim : 0,
+    accentColor: sanitizeHexColor(raw.theme?.accentColor, "#ffffff"),
+    appBgColor: sanitizeHexColor(raw.theme?.appBgColor, "#000000"),
+    sidebarBgColor: sanitizeHexColor(raw.theme?.sidebarBgColor, "#000000"),
+    playerBgColor: sanitizeHexColor(raw.theme?.playerBgColor, "#000000"),
+    cardBgColor: sanitizeHexColor(raw.theme?.cardBgColor, "#000000"),
+    textColor: sanitizeHexColor(raw.theme?.textColor, "#ffffff"),
+    wallpaperData:
+      typeof raw.theme?.wallpaperData === "string"
+        ? (resolveArtworkUrl(raw.theme.wallpaperData) ?? null)
+        : null,
+    wallpaperBlur: typeof raw.theme?.wallpaperBlur === "number" && Number.isFinite(raw.theme.wallpaperBlur)
+      ? Math.max(0, Math.min(40, raw.theme.wallpaperBlur))
+      : 0,
+    wallpaperDim: typeof raw.theme?.wallpaperDim === "number" && Number.isFinite(raw.theme.wallpaperDim)
+      ? Math.max(0, Math.min(90, raw.theme.wallpaperDim))
+      : 0,
     glassMode: raw.theme?.glassMode !== undefined ? Boolean(raw.theme.glassMode) : true,
-    glassOpacity: typeof raw.theme?.glassOpacity === "number" ? raw.theme.glassOpacity : 0.35,
+    glassOpacity: typeof raw.theme?.glassOpacity === "number" && Number.isFinite(raw.theme.glassOpacity)
+      ? Math.max(0.1, Math.min(0.95, raw.theme.glassOpacity))
+      : 0.35,
     trackRowOpacity: typeof raw.theme?.trackRowOpacity === "number" ? Math.max(0, Math.min(1, raw.theme.trackRowOpacity)) : 0,
     trackRowStyle: raw.theme?.trackRowStyle === "glass" ? "glass" : "none",
     trackRowActiveOpacity: typeof raw.theme?.trackRowActiveOpacity === "number" ? Math.max(0, Math.min(1, raw.theme.trackRowActiveOpacity)) : 0.08,
@@ -184,7 +200,10 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
     windowOpacity: typeof raw.theme?.windowOpacity === "number" ? Math.max(0, Math.min(100, raw.theme.windowOpacity)) : 35,
     glassForce: typeof raw.theme?.glassForce === "number" ? Math.max(0, Math.min(100, raw.theme.glassForce)) : 55,
     backdropBlur: typeof raw.theme?.backdropBlur === "number" ? Math.max(0, Math.min(40, raw.theme.backdropBlur)) : 10,
-    customTrackArt: typeof raw.theme?.customTrackArt === "string" ? raw.theme.customTrackArt : null,
+    customTrackArt:
+      typeof raw.theme?.customTrackArt === "string"
+        ? (resolveArtworkUrl(raw.theme.customTrackArt) ?? null)
+        : null,
   };
 
   const validAligns: BlockAlign[] = ["left", "center", "right"];
@@ -197,7 +216,7 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
   };
   if (typeof raw.home?.blockAligns === "object" && raw.home.blockAligns !== null) {
     for (const [k, v] of Object.entries(raw.home.blockAligns)) {
-      if (typeof v === "string" && validAligns.includes(v as BlockAlign)) {
+      if (!isForbiddenProtoKey(k) && typeof v === "string" && validAligns.includes(v as BlockAlign)) {
         blockAligns[k] = v as BlockAlign;
       }
     }
@@ -277,9 +296,89 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
           .filter((item: any) => item && typeof item.id === "string" && typeof item.url === "string")
           .map((item: any) => ({
             id: item.id,
-            url: item.url,
+            url: resolveArtworkUrl(item.url) ?? "",
             name: typeof item.name === "string" ? item.name : "Изображение",
           }))
+          .filter((item: any) => Boolean(item.url))
       : [],
   };
+}
+
+export function sanitizeThemePreset(raw: any): ThemePreset | null {
+  if (!raw || typeof raw !== "object") return null;
+
+  const validThemeModes = ["system", "light", "dark", "custom"] as const;
+  const themeMode = validThemeModes.includes(raw.themeMode) ? raw.themeMode : undefined;
+  const validRadii: BorderRadiusPreset[] = ["sharp", "small", "medium", "round"];
+  const borderRadius = validRadii.includes(raw.borderRadius) ? raw.borderRadius : "medium";
+  const validAmbient = ["off", "dynamic", "theme"] as const;
+  const ambientMode = validAmbient.includes(raw.ambientMode) ? raw.ambientMode : undefined;
+
+  const safeId =
+    typeof raw.id === "string" && raw.id.trim()
+      ? raw.id.trim().slice(0, 64)
+      : "user_slot";
+  const safeName =
+    typeof raw.name === "string" && raw.name.trim()
+      ? raw.name.trim().slice(0, 64)
+      : "Пользовательский пресет";
+  const safeDesc =
+    typeof raw.desc === "string"
+      ? raw.desc.trim().slice(0, 120)
+      : "";
+
+  return {
+    id: safeId,
+    name: safeName,
+    desc: safeDesc,
+    ...(themeMode ? { themeMode } : {}),
+    accentColor: sanitizeHexColor(raw.accentColor, "#ffffff"),
+    ...(typeof raw.secondaryColor === "string"
+      ? { secondaryColor: sanitizeHexColor(raw.secondaryColor, "#888888") }
+      : {}),
+    appBgColor: sanitizeHexColor(raw.appBgColor, "#000000"),
+    sidebarBgColor: sanitizeHexColor(raw.sidebarBgColor, "#000000"),
+    playerBgColor: sanitizeHexColor(raw.playerBgColor, "#000000"),
+    cardBgColor: sanitizeHexColor(raw.cardBgColor, "#000000"),
+    textColor: sanitizeHexColor(raw.textColor, "#ffffff"),
+    glassMode: raw.glassMode !== undefined ? Boolean(raw.glassMode) : true,
+    glassOpacity:
+      typeof raw.glassOpacity === "number" && Number.isFinite(raw.glassOpacity)
+        ? Math.max(0.1, Math.min(0.95, raw.glassOpacity))
+        : 0.35,
+    ...(typeof raw.windowOpacity === "number" && Number.isFinite(raw.windowOpacity)
+      ? { windowOpacity: Math.max(0, Math.min(100, raw.windowOpacity)) }
+      : {}),
+    ...(typeof raw.glassForce === "number" && Number.isFinite(raw.glassForce)
+      ? { glassForce: Math.max(0, Math.min(100, raw.glassForce)) }
+      : {}),
+    ...(typeof raw.backdropBlur === "number" && Number.isFinite(raw.backdropBlur)
+      ? { backdropBlur: Math.max(0, Math.min(40, raw.backdropBlur)) }
+      : {}),
+    wallpaperData:
+      typeof raw.wallpaperData === "string"
+        ? (resolveArtworkUrl(raw.wallpaperData) ?? null)
+        : null,
+    ...(typeof raw.wallpaperBlur === "number" && Number.isFinite(raw.wallpaperBlur)
+      ? { wallpaperBlur: Math.max(0, Math.min(40, raw.wallpaperBlur)) }
+      : {}),
+    ...(typeof raw.wallpaperDim === "number" && Number.isFinite(raw.wallpaperDim)
+      ? { wallpaperDim: Math.max(0, Math.min(90, raw.wallpaperDim)) }
+      : {}),
+    borderRadius,
+    ...(ambientMode ? { ambientMode } : {}),
+    customTrackArt:
+      typeof raw.customTrackArt === "string"
+        ? (resolveArtworkUrl(raw.customTrackArt) ?? null)
+        : null,
+  };
+}
+
+export function sanitizeUserPresets(raw: any): (ThemePreset | null)[] {
+  if (!Array.isArray(raw)) return [null, null, null];
+  const slots: (ThemePreset | null)[] = [null, null, null];
+  for (let i = 0; i < 3; i++) {
+    slots[i] = sanitizeThemePreset(raw[i]);
+  }
+  return slots;
 }

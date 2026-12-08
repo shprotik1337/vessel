@@ -1,4 +1,8 @@
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock},
+};
 use tauri::State;
 use vessel_core::{
     credentials::CredentialKind,
@@ -11,6 +15,363 @@ pub type CoreState<'a> = State<'a, Arc<Mutex<GuiCore>>>;
 
 pub fn lock<'a>(core: &'a CoreState<'a>) -> std::sync::MutexGuard<'a, GuiCore> {
     core.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Строгая проверка магических байтов растровых изображений.
+/// Категорически отклоняет `text/html`, `image/svg+xml`, `application/xhtml+xml` и любые не-растровые форматы.
+pub fn detect_safe_raster_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() < 4 {
+        return None;
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.starts_with(b"BM") && bytes.len() >= 14 {
+        return Some("image/bmp");
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        return Some("image/x-icon");
+    }
+    if bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && (&bytes[8..12] == b"avif" || &bytes[8..12] == b"avis" || &bytes[8..12] == b"mif1")
+    {
+        return Some("image/avif");
+    }
+    None
+}
+
+// ---------- Реестр путей, явно выбранных пользователем в нативных диалогах ----------
+
+#[derive(Default)]
+struct ApprovedPickerRegistry {
+    files: HashSet<PathBuf>,
+    folders: HashSet<PathBuf>,
+    local_tracks: HashSet<PathBuf>,
+}
+
+static APPROVED_PICKER_PATHS: OnceLock<Mutex<ApprovedPickerRegistry>> = OnceLock::new();
+
+fn picker_registry() -> &'static Mutex<ApprovedPickerRegistry> {
+    APPROVED_PICKER_PATHS.get_or_init(|| Mutex::new(ApprovedPickerRegistry::default()))
+}
+
+/// Снимает Windows verbatim-префикс `\\?\` с обычного дискового пути (`\\?\C:\...` -> `C:\...`),
+/// НЕ трогая `\\?\UNC\...`, чтобы сетевые пути не могли маскироваться под локальные.
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        if !rest.to_ascii_uppercase().starts_with("UNC\\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
+}
+
+/// Проверяет, что путь является безопасным локальным путём (отклоняет UNC/SMB `\\server\share`,
+/// `//server/share`, DeviceNS `\\.\`, Verbatim-префиксы, NTFS ADS `file:stream` и нулевые байты)
+/// ДО любых обращений к ФС.
+pub fn is_safe_local_path(path: &Path) -> bool {
+    let raw = path.to_string_lossy();
+    if raw.is_empty() || raw.contains('\0') || raw.starts_with(r"\\") || raw.starts_with("//") {
+        return false;
+    }
+    for comp in path.components() {
+        match comp {
+            std::path::Component::Prefix(p) => match p.kind() {
+                std::path::Prefix::Disk(_) => {}
+                std::path::Prefix::UNC(_, _)
+                | std::path::Prefix::VerbatimUNC(_, _)
+                | std::path::Prefix::DeviceNS(_)
+                | std::path::Prefix::Verbatim(_)
+                | std::path::Prefix::VerbatimDisk(_) => return false,
+            },
+            std::path::Component::Normal(part) => {
+                // Отклоняем NTFS Alternate Data Streams (`foo.mp3:hidden`, `dir::$INDEX_ALLOCATION`)
+                if part.to_string_lossy().contains(':') {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Лексическая нормализация пути без обращения к диску: сворачивает `.` и `..`
+/// так, чтобы `..` не могли обойти проверку границ для несуществующих путей.
+pub fn normalize_lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => out.push(comp.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                }
+            }
+            Component::Normal(part) => out.push(part),
+        }
+    }
+    out
+}
+
+/// Возвращает `true`, если трек является локальным файлом или ссылается на `file://`.
+pub fn is_local_or_file_track(track: &vessel_core::model::TrackRef) -> bool {
+    track.provider == ProviderKind::Local || track.web_url.scheme().eq_ignore_ascii_case("file")
+}
+
+fn normalize_for_registry(raw: &Path) -> Option<PathBuf> {
+    if !is_safe_local_path(raw) {
+        return None;
+    }
+    let meta = std::fs::symlink_metadata(raw).ok()?;
+    if meta.file_type().is_symlink() {
+        return None;
+    }
+    std::fs::canonicalize(raw).ok()
+}
+
+pub fn approve_picked_file(raw: &str) {
+    if let Some(canon) = normalize_for_registry(Path::new(raw)) {
+        if let Ok(mut reg) = picker_registry().lock() {
+            if reg.files.len() > 256 {
+                reg.files.clear();
+            }
+            reg.files.insert(canon);
+        }
+    }
+}
+
+pub fn approve_picked_folder(raw: &str) {
+    if let Some(canon) = normalize_for_registry(Path::new(raw)) {
+        if let Ok(mut reg) = picker_registry().lock() {
+            if reg.folders.len() > 256 {
+                reg.folders.clear();
+            }
+            reg.folders.insert(canon);
+        }
+    }
+}
+
+pub fn verify_approved_picked_file(raw: &str) -> Result<PathBuf, String> {
+    let canon = normalize_for_registry(Path::new(raw))
+        .ok_or_else(|| "Недопустимый файл (сетевые UNC-пути и симлинки запрещены)".to_string())?;
+    let approved = picker_registry()
+        .lock()
+        .map(|reg| reg.files.contains(&canon))
+        .unwrap_or(false);
+    if !approved {
+        return Err("Доступ разрешён только к файлам, выбранным пользователем через диалог выбора".to_string());
+    }
+    Ok(canon)
+}
+
+pub fn verify_approved_picked_folder(raw: &str) -> Result<PathBuf, String> {
+    let path = Path::new(raw);
+    if !path.is_absolute() {
+        return Err("Путь к папке должен быть абсолютным".to_string());
+    }
+    let canon = normalize_for_registry(path)
+        .ok_or_else(|| "Недопустимая папка (сетевые UNC-пути, ADS и симлинки запрещены)".to_string())?;
+    let approved = picker_registry()
+        .lock()
+        .map(|reg| reg.folders.contains(&canon))
+        .unwrap_or(false);
+    if !approved {
+        return Err(
+            "Выберите папку через нативный диалог выбора («Обзор»)".to_string(),
+        );
+    }
+    Ok(strip_verbatim_prefix(&canon))
+}
+
+pub fn approve_local_track_path(raw: &Path) {
+    if !raw.is_absolute() {
+        return;
+    }
+    if let Some(canon) = normalize_for_registry(raw) {
+        if let Ok(mut reg) = picker_registry().lock() {
+            if reg.local_tracks.len() > 2048 {
+                reg.local_tracks.clear();
+            }
+            reg.local_tracks.insert(canon);
+        }
+    }
+}
+
+pub fn verify_approved_local_track_path(raw: &str) -> Result<PathBuf, String> {
+    let path = Path::new(raw);
+    if !path.is_absolute() || !is_safe_local_path(path) {
+        return Err("Недопустимый локальный путь".to_string());
+    }
+    let canon = normalize_for_registry(path)
+        .ok_or_else(|| "Недопустимый локальный файл или папка".to_string())?;
+    let approved = picker_registry()
+        .lock()
+        .map(|reg| reg.local_tracks.contains(&canon))
+        .unwrap_or(false);
+    if !approved {
+        return Err(
+            "Доступ разрешён только к аудиофайлам, выбранным через диалог или перетащенным в окно"
+                .to_string(),
+        );
+    }
+    Ok(strip_verbatim_prefix(&canon))
+}
+
+fn canonicalize_nearest_existing_ancestor(path: &Path) -> Result<PathBuf, String> {
+    let lex = normalize_lexical(path);
+    let mut cur = lex.as_path();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        if cur.exists() {
+            let meta = std::fs::symlink_metadata(cur)
+                .map_err(|e| format!("Не удалось проверить каталог: {e}"))?;
+            if tail.is_empty() && (meta.file_type().is_symlink() || !meta.is_dir()) {
+                return Err("Указанный путь не является обычной директорией".to_string());
+            }
+            let mut resolved = std::fs::canonicalize(cur)
+                .map_err(|e| format!("Не удалось разрешить путь к папке: {e}"))?;
+            for part in tail.into_iter().rev() {
+                resolved.push(part);
+            }
+            return Ok(resolved);
+        }
+        let Some(name) = cur.file_name() else {
+            return Err("Указанный диск или корневой каталог не существует".to_string());
+        };
+        tail.push(name.to_os_string());
+        let Some(parent) = cur.parent() else {
+            return Err("Указанный диск или корневой каталог не существует".to_string());
+        };
+        cur = parent;
+    }
+}
+
+fn normalized_lower_path(path: &Path) -> String {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| normalize_lexical(path));
+    resolved
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .trim_end_matches(['\\', '/'])
+        .to_ascii_lowercase()
+}
+
+/// Проверяет, что директория для кэша или загрузок безопасна:
+/// запрещены относительные пути, UNC/сетевые диски, ADS, симлинки, корни дисков (`C:\`),
+/// системные каталоги Windows (в т.ч. через 8.3 short paths), Startup, служебные каталоги Vessel
+/// (`data_dir`, `config_dir`) и прямые корни профиля пользователя (`Desktop`, `Documents`, `%USERPROFILE%`).
+pub fn validate_safe_storage_dir(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control()) {
+        return Err("Некорректный путь к папке".to_string());
+    }
+    if trimmed.starts_with(r"\\") || trimmed.starts_with("//") {
+        return Err("Сетевые UNC-пути не допускаются".to_string());
+    }
+    let path = PathBuf::from(trimmed);
+    if !is_safe_local_path(&path) {
+        return Err("Сетевые UNC-пути, ADS и служебные префиксы не допускаются".to_string());
+    }
+    if !path.is_absolute() {
+        return Err("Путь к папке должен быть абсолютным".to_string());
+    }
+    if path.exists() {
+        let meta = std::fs::symlink_metadata(&path)
+            .map_err(|e| format!("Не удалось проверить папку: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err("Указанный путь не является обычной директорией".to_string());
+        }
+    }
+
+    // Канонизируем ближайшего существующего предка, чтобы заблокировать 8.3 short paths (`C:\PROGRA~1\sub`) и junctions.
+    let check_path = canonicalize_nearest_existing_ancestor(&path)?;
+    // Требуем минимум 2 компонента вложенности после корня диска (нельзя `C:\` и системные корни)
+    let normal_count = check_path
+        .components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .count();
+    if normal_count < 1 || check_path.parent().and_then(|p| p.parent()).is_none() {
+        return Err("Нельзя использовать корень диска для кэша или загрузок — выберите отдельную подпапку".to_string());
+    }
+
+    let lower = check_path
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .trim_end_matches(['\\', '/'])
+        .to_ascii_lowercase();
+
+    let is_inside_or_eq = |denied: &str| -> bool {
+        !denied.is_empty()
+            && (lower == denied
+                || lower.starts_with(&format!(r"{denied}\"))
+                || lower.starts_with(&format!("{denied}/")))
+    };
+
+    for sys_env in ["WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemRoot"] {
+        if let Ok(val) = std::env::var(sys_env) {
+            let sys_lower = normalized_lower_path(Path::new(&val));
+            if is_inside_or_eq(&sys_lower) {
+                return Err("Системные папки Windows запрещены для хранения кэша и загрузок".to_string());
+            }
+        }
+    }
+
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let startup_dir = PathBuf::from(&appdata)
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+            .join("Startup");
+        let startup_lower = normalized_lower_path(&startup_dir);
+        if is_inside_or_eq(&startup_lower) {
+            return Err("Папка автозагрузки Windows запрещена для хранения кэша и загрузок".to_string());
+        }
+    }
+
+    if let Ok(app_paths) = vessel_core::config::AppPaths::discover() {
+        let data_lower = normalized_lower_path(&app_paths.data_dir);
+        let config_lower = normalized_lower_path(&app_paths.config_dir);
+        if is_inside_or_eq(&data_lower) || is_inside_or_eq(&config_lower) {
+            return Err(
+                "Служебные каталоги данных и конфигурации Vessel запрещены для хранения кэша и загрузок"
+                    .to_string(),
+            );
+        }
+    }
+
+    for root_env in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+        if let Ok(val) = std::env::var(root_env) {
+            let r_lower = normalized_lower_path(Path::new(&val));
+            if !r_lower.is_empty() {
+                if lower == r_lower
+                    || lower == format!(r"{r_lower}\desktop")
+                    || lower == format!(r"{r_lower}\documents")
+                {
+                    return Err(
+                        "Выберите отдельную подпапку (например, Music\\Vessel), а не корень профиля, Рабочий стол или Документы"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    Ok(strip_verbatim_prefix(&check_path))
 }
 
 pub fn provider_kind_from_str(value: &str) -> Result<ProviderKind, String> {
@@ -60,34 +421,50 @@ pub fn now_ms() -> i64 {
         .unwrap_or_default()
 }
 
-/// Общий JS-хук входа: Google OAuth и прочие «продолжить через…» открываются
-/// всплывающими окнами, которые WebView блокирует — перенаправляем их в то же
-/// окно, чтобы вход через аккаунт Google работал.
+/// Общий JS-хук входа: разрешает переход только на HTTPS-ссылки (блокирует кастомные схемы).
 pub const POPUP_HOOK_JS: &str = r#"(function(){
   if (window.__vesselPopupHook) return;
   window.__vesselPopupHook = true;
+  var safeNav = function(raw){
+    try {
+      var u = new URL(raw, window.location.href);
+      if (u.protocol === 'https:' && !u.hostname.endsWith('.localhost') && u.hostname !== 'localhost') {
+        window.location.href = u.href;
+      }
+    } catch (e) {}
+  };
   window.open = function(url){
-    try { if (url) { window.location.href = url; } } catch (e) {}
+    if (url) safeNav(url);
     return null;
   };
   document.addEventListener('click', function(e){
     try {
       var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
-      if (a && a.href) { e.preventDefault(); window.location.href = a.href; }
+      if (a && a.href) { e.preventDefault(); safeNav(a.href); }
     } catch (err) {}
   }, true);
 })();"#;
 
-/// JS-хук SoundCloud: перехватывает client_id и oauth_token (токен авторизованного аккаунта).
-/// Токен появляется в заголовке Authorization: OAuth ... либо в cookie oauth_token
-/// после реального входа пользователя в свой аккаунт на soundcloud.com.
+/// JS-хук SoundCloud: работает СТРОГО на доменах soundcloud.com (не выполняется на Google/Apple SSO),
+/// перехватывает Authorization только к api-v2.soundcloud.com / api.soundcloud.com,
+/// сохраняет эфемерную Secure SameSite=Strict cookie максимум на 5 минут.
 pub const SOUNDCLOUD_HOOK_JS: &str = r#"(function(){
+  var host = (window.location && window.location.hostname || '').toLowerCase();
+  if (host !== 'soundcloud.com' && !host.endsWith('.soundcloud.com')) return;
   if (window.__vesselScHook) return;
   window.__vesselScHook = true;
 
+  var isScApiUrl = function(raw){
+    try {
+      var u = new URL(raw, window.location.href);
+      var h = u.hostname.toLowerCase();
+      return u.protocol === 'https:' && (h === 'api-v2.soundcloud.com' || h === 'api.soundcloud.com');
+    } catch (e) { return false; }
+  };
+
   var applyClientId = function(id){
     if (id && /^[a-zA-Z0-9_-]{24,40}$/.test(id)) {
-      document.cookie = 'vessel_sc_client_id=' + id + '; path=/; max-age=86400';
+      document.cookie = 'vessel_sc_client_id=' + id + '; path=/; max-age=60; Secure; SameSite=Strict';
     }
   };
 
@@ -95,14 +472,22 @@ pub const SOUNDCLOUD_HOOK_JS: &str = r#"(function(){
     if (!token) return;
     var clean = token.replace(/^OAuth\s+/i, '').replace(/^Bearer\s+/i, '').trim();
     if (clean && clean.length > 10) {
-      document.cookie = 'vessel_sc_oauth_token=' + encodeURIComponent(clean) + '; path=/; max-age=86400';
+      document.cookie = 'vessel_sc_oauth_token=' + encodeURIComponent(clean) + '; path=/; max-age=60; Secure; SameSite=Strict';
       document.title = 'SC_AUTH_OK';
     }
   };
 
+  var clearEphemeralCookies = function(){
+    try {
+      document.cookie = 'vessel_sc_oauth_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict';
+      document.cookie = 'vessel_sc_client_id=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict';
+    } catch (e) {}
+  };
+  window.addEventListener('pagehide', clearEphemeralCookies);
+
   var extract = function(u){
     try {
-      if (typeof u === 'string') {
+      if (typeof u === 'string' && isScApiUrl(u)) {
         if (u.indexOf('client_id=') !== -1) {
           applyClientId(u.split('client_id=')[1].split('&')[0]);
         }
@@ -113,7 +498,8 @@ pub const SOUNDCLOUD_HOOK_JS: &str = r#"(function(){
     } catch (e) {}
   };
 
-  var checkHeaders = function(headers){
+  var checkHeaders = function(headers, urlStr){
+    if (!isScApiUrl(urlStr)) return;
     try {
       if (!headers) return;
       if (typeof headers.get === 'function') {
@@ -131,21 +517,23 @@ pub const SOUNDCLOUD_HOOK_JS: &str = r#"(function(){
     try {
       var input = arguments[0];
       var init = arguments[1];
-      extract((input && input.url) ? input.url : input);
-      if (init && init.headers) checkHeaders(init.headers);
+      var urlStr = (input && input.url) ? input.url : String(input || '');
+      extract(urlStr);
+      if (init && init.headers) checkHeaders(init.headers, urlStr);
     } catch (e) {}
     return origFetch.apply(this, arguments);
   };
 
   var origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function(m, u){
-    extract(u);
+    this.__vesselTargetUrl = String(u || '');
+    extract(this.__vesselTargetUrl);
     return origOpen.apply(this, arguments);
   };
 
   var origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.setRequestHeader = function(header, value) {
-    if (header && header.toLowerCase() === 'authorization' && value) {
+    if (header && header.toLowerCase() === 'authorization' && value && isScApiUrl(this.__vesselTargetUrl || '')) {
       applyOAuthToken(value);
     }
     return origSetHeader.apply(this, arguments);

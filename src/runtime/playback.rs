@@ -399,10 +399,26 @@ impl Runtime {
             self.playback_resolver.source().as_str()
         );
 
-        // Локальные файлы (на устройстве или скачанные file:// треки) играются напрямую с диска.
-        if track.provider == ProviderKind::Local || track.web_url.scheme() == "file" {
+        // Защита от SMB/Net-NTLMv2 утечек: удалённый трек никогда не может ссылаться на file://.
+        if track.provider != ProviderKind::Local && track.web_url.scheme() == "file" {
+            actions.push(Action::PlaybackFailed(format!(
+                "Недопустимый URL file:// для удалённого трека «{}»",
+                track.title
+            )));
+            return;
+        }
+
+        // Локальные файлы (строго ProviderKind::Local, без UNC/сетевых путей) играются напрямую с диска.
+        if track.provider == ProviderKind::Local {
+            if track.web_url.scheme() != "file" || is_remote_or_unc_file_url(&track.web_url) {
+                actions.push(Action::PlaybackFailed(format!(
+                    "Сетевые и UNC-пути запрещены для локального трека «{}»",
+                    track.title
+                )));
+                return;
+            }
             let file_path = match track.web_url.to_file_path() {
-                Ok(p) if p.is_file() => p,
+                Ok(p) if !is_unc_fs_path(&p) && p.is_file() => p,
                 _ => {
                     actions.push(Action::PlaybackFailed(format!(
                         "Локальный файл для «{}» не найден на диске",
@@ -731,4 +747,33 @@ pub(crate) fn classify_playback_outcome(
         return TelemetryOutcome::EarlySkip;
     }
     TelemetryOutcome::MidSkip
+}
+
+fn is_remote_or_unc_file_url(url: &url::Url) -> bool {
+    if url
+        .host_str()
+        .is_some_and(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"))
+    {
+        return true;
+    }
+    let raw = url.as_str();
+    let path = url.path();
+    path.starts_with("//") || path.contains('\\') || raw.contains(r"\\")
+}
+
+fn is_unc_fs_path(path: &std::path::Path) -> bool {
+    let raw = path.to_string_lossy();
+    if raw.starts_with(r"\\") || raw.starts_with("//") {
+        return true;
+    }
+    matches!(
+        path.components().next(),
+        Some(std::path::Component::Prefix(prefix))
+            if matches!(
+                prefix.kind(),
+                std::path::Prefix::UNC(..)
+                    | std::path::Prefix::VerbatimUNC(..)
+                    | std::path::Prefix::DeviceNS(..)
+            )
+    )
 }

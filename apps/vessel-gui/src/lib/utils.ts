@@ -39,35 +39,53 @@ export function inferProviderFromUrl(url: string): string | null {
   return null;
 }
 
+export const SAFE_RASTER_DATA_RE = /^data:image\/(png|jpeg|jpg|webp|gif|bmp|avif);base64,[A-Za-z0-9+/=]+$/i;
+
 export function resolveArtworkUrl(url: string | null | undefined): string | undefined {
   if (!url || typeof url !== "string") return undefined;
   const trimmed = url.trim();
   if (!trimmed) return undefined;
 
-  // Локальные ассеты, data URI, blob
-  // Внешние обложки (включая avatars.yandex.net — в Украине CDN Яндекса заблокирован)
-  // идут через vessel-img.localhost, который проксирует их через активный сервер с fallback.
+  if (trimmed.startsWith("data:")) {
+    return SAFE_RASTER_DATA_RE.test(trimmed) ? trimmed : undefined;
+  }
+
   if (
-    trimmed.startsWith("data:") ||
     trimmed.startsWith("blob:") ||
-    trimmed.startsWith("/") ||
-    trimmed.startsWith("asset://") ||
-    trimmed.startsWith("http://localhost") ||
-    trimmed.startsWith("http://127.0.0.1") ||
-    trimmed.startsWith("http://vessel-img.localhost") ||
+    (trimmed.startsWith("/") && !trimmed.startsWith("//")) ||
+    trimmed.startsWith("asset:") ||
+    trimmed.startsWith("https://asset.localhost/") ||
+    trimmed.startsWith("http://asset.localhost/") ||
+    trimmed.startsWith("http://vessel-img.localhost/") ||
+    trimmed.startsWith("http://vessel-img.localhost?") ||
     trimmed.startsWith("vessel-img://")
   ) {
     return trimmed;
   }
 
-  // Защита от повторного проксирования
-  if (trimmed.includes("/api/v1/image?")) {
-    return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return `http://vessel-img.localhost/?url=${encodeURIComponent(trimmed)}`;
   }
 
-  // В десктопном приложении Tauri все внешние обложки загружаются через локальный протокол
-  // vessel-img, который безопасно проксирует их через Rust-ядро и Ingress-шлюз с кэшированием в RAM
-  return `http://vessel-img.localhost/?url=${encodeURIComponent(trimmed)}`;
+  return undefined;
+}
+
+/**
+ * Безопасно упаковывает URL для CSS-свойства `background-image: url("...")`,
+ * экранируя кавычки, обратные слеши, скобки и переводы строк (защита от CSS-инъекций).
+ */
+export function safeCssUrl(url: string | null | undefined): string {
+  if (!url || typeof url !== "string") return "none";
+  const trimmed = url.trim();
+  if (!trimmed) return "none";
+  const escaped = trimmed
+    .replace(/[\r\n\0]/g, "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/'/g, "\\'")
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
+  return `url("${escaped}")`;
 }
 
 export function formatTime(ms: number | null | undefined): string {
@@ -569,14 +587,20 @@ export function resolveFontFamily(font: string | null | undefined): string {
   if (font === "Helvetica Neue" || font === "Helvetica") {
     return "'Helvetica Neue', Helvetica, Arial, sans-serif";
   }
-  return `${font}, sans-serif`;
+  const clean = font.trim();
+  if (!/^[A-Za-z0-9 _-]{1,48}$/.test(clean)) {
+    return "Inter, -apple-system, 'Segoe UI', sans-serif";
+  }
+  return `'${clean}', sans-serif`;
 }
+
+export type AccountChangeReason = "logout" | "login" | "guest";
 
 /**
  * Broadcasts account changes so mounted components and module-scoped caches drop stale data.
  */
-export function notifyAccountChanged(): void {
+export function notifyAccountChanged(reason?: AccountChangeReason): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("vessel:account-changed"));
+    window.dispatchEvent(new CustomEvent("vessel:account-changed", { detail: { reason } }));
   }
 }

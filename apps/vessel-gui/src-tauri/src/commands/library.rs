@@ -41,7 +41,7 @@ fn sync_playlist_if_authenticated(core: &GuiCore, playlist_id: uuid::Uuid) {
     if !core.account_state.is_authenticated() {
         return;
     }
-    let Some(playlist) = core
+    let Some(mut playlist) = core
         .app
         .playlists
         .iter()
@@ -50,12 +50,16 @@ fn sync_playlist_if_authenticated(core: &GuiCore, playlist_id: uuid::Uuid) {
     else {
         return;
     };
+    // Локальные файлы (`ProviderKind::Local` / `file://`) никогда не уходят в облако
+    playlist
+        .tracks
+        .retain(|t| !super::common::is_local_or_file_track(t));
     let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
     let Some(token) = secrets.get_named("vessel-user-session").ok().flatten() else {
         return;
     };
     tokio::spawn(async move {
-        if let Ok(client) = super::users::official_client() {
+        if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
             let req = vessel_core::protocol::SavePlaylistRequest { playlist };
             let _ = client.user_playlists_save(&token, &req).await;
         }
@@ -64,22 +68,27 @@ fn sync_playlist_if_authenticated(core: &GuiCore, playlist_id: uuid::Uuid) {
 
 #[tauri::command]
 pub async fn toggle_favorite(core: CoreState<'_>, track: TrackRef) -> Result<bool, String> {
-    let (liked, token_opt) = {
+    let is_local = super::common::is_local_or_file_track(&track);
+    let (liked, auth_ctx) = {
         let mut core = lock(&core);
         let liked = core.app.gui_toggle_like_track(&track);
-        let token = if core.account_state.is_authenticated() {
+        let ctx = if core.account_state.is_authenticated() && !is_local {
             let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
-            secrets.get_named("vessel-user-session").ok().flatten()
+            secrets
+                .get_named("vessel-user-session")
+                .ok()
+                .flatten()
+                .map(|token| (secrets, token))
         } else {
             None
         };
-        (liked, token)
+        (liked, ctx)
     };
 
-    if let Some(token) = token_opt {
+    if let Some((secrets, token)) = auth_ctx {
         let track_clone = track.clone();
         tokio::spawn(async move {
-            if let Ok(client) = super::users::official_client() {
+            if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
                 let req = vessel_core::protocol::ToggleLikeRequest { track: track_clone };
                 let _ = client.user_library_toggle(&token, &req).await;
             }
@@ -130,9 +139,40 @@ pub async fn preview_playlist_url(core: CoreState<'_>, url: String) -> Result<Pl
         .map_err(|e| format!("{e:#}"))
 }
 
+fn validate_http_url(url: &url::Url, label: &str) -> Result<(), String> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(format!("{label}: разрешены только схемы http:// и https://"));
+    }
+    if url.as_str().chars().any(|c| c.is_control()) {
+        return Err(format!("{label}: URL содержит управляющие символы"));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(format!("{label}: URL не должен содержать учётные данные"));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn save_imported_playlist(core: CoreState<'_>, playlist: Playlist) -> Result<(), String> {
     let mut playlist = playlist;
+    if let Some(ref src) = playlist.source_url {
+        validate_http_url(src, "source_url")?;
+    }
+    if let Some(ref cover) = playlist.cover_url {
+        validate_http_url(cover, "cover_url")?;
+    }
+    if playlist
+        .tracks
+        .iter()
+        .any(super::common::is_local_or_file_track)
+    {
+        playlist
+            .tracks
+            .retain(|t| !super::common::is_local_or_file_track(t));
+        if playlist.tracks.is_empty() {
+            return Err("Импортируемый плейлист не может содержать локальные файлы".to_string());
+        }
+    }
     let url_lower = playlist
         .source_url
         .as_ref()
@@ -378,7 +418,7 @@ pub async fn delete_playlist(core: CoreState<'_>, id: String) -> Result<(), Stri
         let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
         if let Some(token) = secrets.get_named("vessel-user-session").ok().flatten() {
             tokio::spawn(async move {
-                if let Ok(client) = super::users::official_client() {
+                if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
                     let req = vessel_core::protocol::DeletePlaylistRequest { id };
                     let _ = client.user_playlists_delete(&token, &req).await;
                 }
@@ -398,7 +438,7 @@ pub async fn add_to_playlist(
     let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     let res = core.app.gui_add_to_playlist(uuid, track.clone());
     if res
-        && track.provider != vessel_core::model::ProviderKind::Local
+        && !super::common::is_local_or_file_track(&track)
         && !core
             .config
             .excluded_recommendation_playlist_ids
@@ -476,13 +516,49 @@ pub async fn set_playlist_cover(
                 return Err("Изображение обложки слишком большое (макс. 1.5 МБ)".to_string());
             }
             let parsed = url::Url::parse(trimmed).map_err(|e| e.to_string())?;
-            let valid_scheme = match parsed.scheme() {
-                "http" | "https" => true,
-                "data" => trimmed.starts_with("data:image/"),
-                _ => false,
-            };
-            if !valid_scheme {
-                return Err("Допустимы только ссылки http(s):// или изображения data:image/".to_string());
+            match parsed.scheme() {
+                "http" | "https" => {
+                    validate_http_url(&parsed, "cover_url")?;
+                }
+                "data" => {
+                    use base64::Engine;
+                    let (header, b64_payload) = trimmed
+                        .split_once(";base64,")
+                        .ok_or_else(|| {
+                            "Допустимы только растровые data:image/(png|jpeg|webp|gif);base64,... изображения"
+                                .to_string()
+                        })?;
+                    let mime_lower = header.to_ascii_lowercase();
+                    let allowed_header = matches!(
+                        mime_lower.as_str(),
+                        "data:image/png"
+                            | "data:image/jpeg"
+                            | "data:image/jpg"
+                            | "data:image/webp"
+                            | "data:image/gif"
+                    );
+                    if !allowed_header {
+                        return Err(
+                            "Неподдерживаемый формат обложки (SVG и нерастровые data URI запрещены)"
+                                .to_string(),
+                        );
+                    }
+                    let decoded = base64::engine::general_purpose::STANDARD
+                        .decode(b64_payload.trim())
+                        .map_err(|_| "Некорректные base64-данные изображения обложки".to_string())?;
+                    if super::common::detect_safe_raster_mime(&decoded).is_none() {
+                        return Err(
+                            "Содержимое обложки не прошло проверку магических байтов растрового изображения"
+                                .to_string(),
+                        );
+                    }
+                }
+                _ => {
+                    return Err(
+                        "Допустимы только ссылки http(s):// или растровые изображения data:image/"
+                            .to_string(),
+                    );
+                }
             }
             Some(parsed)
         }
@@ -613,7 +689,7 @@ pub async fn follow_artist(
     core: CoreState<'_>,
     artist: vessel_core::model::FollowedArtist,
 ) -> Result<(), String> {
-    let (token_opt, user_id_opt) = {
+    let auth_ctx = {
         let core = lock(&core);
         core.storage
             .follow_artist(&artist)
@@ -627,17 +703,20 @@ pub async fn follow_artist(
                 &artist.id,
             );
             let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
-            let token = secrets.get_named("vessel-user-session").ok().flatten();
-            (token, Some(user_id.clone()))
+            secrets
+                .get_named("vessel-user-session")
+                .ok()
+                .flatten()
+                .map(|token| (secrets, token))
         } else {
-            (None, None)
+            None
         }
     };
 
-    if let (Some(token), Some(_)) = (token_opt, user_id_opt) {
+    if let Some((secrets, token)) = auth_ctx {
         let artist_clone = artist.clone();
         tokio::spawn(async move {
-            if let Ok(client) = super::users::official_client() {
+            if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
                 let req = vessel_core::protocol::FollowArtistRequest {
                     artist: artist_clone,
                 };
@@ -658,7 +737,7 @@ pub async fn unfollow_artist(
     provider: Option<String>,
     name: Option<String>,
 ) -> Result<bool, String> {
-    let (deleted_any, targets_to_sync, token_opt, user_id_opt) = {
+    let (deleted_any, targets_to_sync, auth_ctx) = {
         let core = lock(&core);
         let mut targets: Vec<(String, String)> = Vec::new();
         let primary = core
@@ -715,20 +794,24 @@ pub async fn unfollow_artist(
                     .record_pending_artist_deletion(user_id, prov_str, target_id);
             }
             let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
-            let token = secrets.get_named("vessel-user-session").ok().flatten();
-            (deleted_any, targets, token, Some(user_id.clone()))
+            let ctx = secrets
+                .get_named("vessel-user-session")
+                .ok()
+                .flatten()
+                .map(|token| (secrets, token, user_id.clone()));
+            (deleted_any, targets, ctx)
         } else {
-            (deleted_any, targets, None, None)
+            (deleted_any, targets, None)
         }
     };
 
-    if let (Some(token), Some(uid)) = (token_opt, user_id_opt) {
+    if let Some((secrets, token, uid)) = auth_ctx {
         let core_storage = {
             let core = lock(&core);
             core.storage.clone()
         };
         tokio::spawn(async move {
-            if let Ok(client) = super::users::official_client() {
+            if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
                 for (prov_clone, id_clone) in targets_to_sync {
                     let prov_kind = match prov_clone.as_str() {
                         "soundcloud" | "sound_cloud" => {
@@ -770,7 +853,7 @@ pub async fn unfollow_artist(
 pub async fn auth_sync_followed_artists(
     core: CoreState<'_>,
 ) -> Result<Vec<vessel_core::model::FollowedArtist>, String> {
-    let (token, user_id) = {
+    let (secrets, token, user_id) = {
         let core = lock(&core);
         if let vessel_core::user::AccountState::Authenticated { user_id, .. } = &core.account_state
         {
@@ -780,13 +863,13 @@ pub async fn auth_sync_followed_artists(
                 .ok()
                 .flatten()
                 .ok_or_else(|| "Нет активной сессии пользователя".to_string())?;
-            (token, user_id.clone())
+            (secrets, token, user_id.clone())
         } else {
             return Err("Пользователь не авторизован".to_string());
         }
     };
 
-    let client = super::users::official_client()?;
+    let client = super::auth::official_client_with_secrets(secrets).await?;
 
     // 1. Сбрасываем накопленные локальные удаления
     let pending_deletions = {

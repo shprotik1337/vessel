@@ -10,6 +10,43 @@ fn ensure_not_room_guest(community: &CommunityState<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// Проверяет безопасность URL трека перед воспроизведением:
+/// - запрещает сетевые UNC `file://server/...` и небезопасные пути;
+/// - запрещает не-Local трекам указывать произвольный `file://` вне офлайн-кэша треков.
+fn validate_playable_track(track: &TrackRef) -> Result<(), String> {
+    if track.web_url.scheme().eq_ignore_ascii_case("file") {
+        let has_remote_host = track
+            .web_url
+            .host_str()
+            .is_some_and(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"));
+        if has_remote_host {
+            return Err("Сетевые UNC-пути file:// запрещены".to_string());
+        }
+        let path = track
+            .web_url
+            .to_file_path()
+            .map_err(|_| "Некорректный локальный путь трека".to_string())?;
+        if !super::common::is_safe_local_path(&path) {
+            return Err("Недопустимый локальный путь трека".to_string());
+        }
+        if track.provider != vessel_core::model::ProviderKind::Local {
+            let allowed_cache = std::fs::canonicalize(
+                vessel_core::provider::cache::track_cache_dir(),
+            )
+            .ok();
+            let canon = std::fs::canonicalize(&path).ok();
+            let in_cache = match (&allowed_cache, &canon) {
+                (Some(root), Some(target)) => target.starts_with(root),
+                _ => false,
+            };
+            if !in_cache {
+                return Err("Недопустимый URL file:// для сетевого трека".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
 fn parse_telemetry_context(raw: Option<&str>) -> vessel_core::protocol::TelemetryContext {
     use vessel_core::protocol::TelemetryContext;
     match raw.map(str::trim).unwrap_or_default() {
@@ -46,6 +83,7 @@ pub async fn play(
     wave_session_id: Option<String>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    validate_playable_track(&track)?;
     let mut core = lock(&core);
     if !track.capability.can_play() {
         return Err("Этот трек недоступен для воспроизведения".to_string());
@@ -68,6 +106,9 @@ pub async fn play_tracks(
     wave_session_id: Option<String>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    for track in &tracks {
+        validate_playable_track(track)?;
+    }
     let mut core = lock(&core);
     if tracks.is_empty() {
         return Err("нет треков".to_string());
@@ -200,6 +241,7 @@ pub async fn add_to_queue(
     track: TrackRef,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    validate_playable_track(&track)?;
     let mut core = lock(&core);
     core.app.gui_add_to_queue(track);
     Ok(())
@@ -212,6 +254,7 @@ pub async fn play_next(
     track: TrackRef,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    validate_playable_track(&track)?;
     let mut core = lock(&core);
     core.app.gui_play_next(track);
     Ok(())
@@ -255,6 +298,9 @@ pub async fn reorder_queue(
     tracks: Vec<TrackRef>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    for track in &tracks {
+        validate_playable_track(track)?;
+    }
     let mut core = lock(&core);
     if tracks.is_empty() && !core.app.queue.is_empty() {
         return Err("пустой порядок очереди".to_string());
@@ -368,18 +414,22 @@ pub async fn fetch_server_lyrics(
     q: Option<String>,
     search: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let route = {
+    let (route, secrets_file) = {
         let c = lock(&core);
-        c.config
-            .provider_routing
-            .get("lyrics")
-            .cloned()
-            .unwrap_or_else(|| "server:official".to_string())
+        (
+            c.config
+                .provider_routing
+                .get("lyrics")
+                .cloned()
+                .unwrap_or_else(|| "server:official".to_string()),
+            c.paths.secrets_file.clone(),
+        )
     };
 
     if route != "local" {
         // Query through vessel-server (meta-provider "Vessel" included)
-        if let Ok(client) = super::auth::official_client() {
+        let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+        if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
             if let Ok(res) = client
                 .lyrics(
                     track_name.as_deref(),

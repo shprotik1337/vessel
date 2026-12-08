@@ -14,6 +14,17 @@ pub(super) struct SoundCloudClient {
     api_v2: Url,
 }
 
+const MAX_SOUNDCLOUD_JSON_BYTES: usize = 8 * 1024 * 1024;
+
+fn is_soundcloud_oauth_host(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port().is_none()
+        && url.host_str().is_some_and(|h| {
+            h.eq_ignore_ascii_case("api-v2.soundcloud.com")
+                || h.eq_ignore_ascii_case("api.soundcloud.com")
+        })
+}
+
 impl SoundCloudClient {
     pub(super) fn new(client_id: String, oauth_token: Option<String>) -> Result<Self> {
         Self::from_parts(
@@ -84,6 +95,9 @@ impl SoundCloudClient {
     where
         T: DeserializeOwned,
     {
+        if !is_allowed_soundcloud_api_url(&url, &self.api_v2) {
+            anyhow::bail!("запрещённый домен для SoundCloud API запроса");
+        }
         let mut client_id = self.effective_client_id(false).await?;
         const MAX_ATTEMPTS: usize = 3;
 
@@ -97,12 +111,16 @@ impl SoundCloudClient {
                 .query(&[("client_id", client_id.as_str())]);
 
             if let Some(token) = &self.oauth_token {
-                let auth_header = if token.to_ascii_lowercase().starts_with("oauth ") {
-                    token.clone()
-                } else {
-                    format!("OAuth {token}")
-                };
-                req = req.header(reqwest::header::AUTHORIZATION, auth_header);
+                // OAuth-заголовок отправляем СТРОГО на api-v2.soundcloud.com / api.soundcloud.com
+                // (никогда на *.sndcdn.com или сторонние CDN!).
+                if is_soundcloud_oauth_host(&url) {
+                    let auth_header = if token.to_ascii_lowercase().starts_with("oauth ") {
+                        token.clone()
+                    } else {
+                        format!("OAuth {token}")
+                    };
+                    req = req.header(reqwest::header::AUTHORIZATION, auth_header);
+                }
             }
 
             let resp = match req.send().await {
@@ -169,9 +187,13 @@ impl SoundCloudClient {
             let response = resp
                 .error_for_status()
                 .context("SoundCloud отклонил запрос")?;
-            return response
-                .json()
-                .await
+            let bytes = crate::provider::download::read_response_bytes_capped(
+                response,
+                MAX_SOUNDCLOUD_JSON_BYTES,
+            )
+            .await
+            .context("SoundCloud вернул слишком большой или оборванный ответ")?;
+            return serde_json::from_slice(&bytes)
                 .context("SoundCloud вернул непонятный JSON");
         }
 
@@ -183,9 +205,40 @@ pub(super) const SOUNDCLOUD_BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Wi
 
 pub(super) fn build_http(builder: ClientBuilder) -> Result<Client> {
     builder
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
+        .dns_resolver(Arc::new(crate::config::PublicOnlyDnsResolver::new(cfg!(
+            any(test, debug_assertions)
+        ))))
         .user_agent(SOUNDCLOUD_BROWSER_UA)
         .build()
         .context("не удалось создать HTTP-клиент SoundCloud")
+}
+
+pub(super) fn is_allowed_soundcloud_api_url(url: &Url, base: &Url) -> bool {
+    #[cfg(test)]
+    if url.scheme() == base.scheme()
+        && url.host_str() == base.host_str()
+        && url.port_or_known_default() == base.port_or_known_default()
+    {
+        return true;
+    }
+    let _ = base;
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return false;
+    }
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    host == "soundcloud.com"
+        || host.ends_with(".soundcloud.com")
+        || host == "sndcdn.com"
+        || host.ends_with(".sndcdn.com")
 }
 
 fn append_path(mut base: Url, path: &[&str]) -> Result<Url> {

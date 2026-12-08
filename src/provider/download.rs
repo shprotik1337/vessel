@@ -12,7 +12,7 @@ pub fn downloads_dir() -> Result<PathBuf> {
     Ok(base.join("Vessel"))
 }
 
-/// Расширение файла из mime-типа потока.
+/// Расширение файла из mime-типа потока (строгий белый список аудиоформатов).
 pub fn track_file_extension(source: &PlaybackSource) -> String {
     if crate::audio::is_hls(source) {
         return "m4a".to_string();
@@ -24,26 +24,70 @@ pub fn track_file_extension(source: &PlaybackSource) -> String {
         Some("audio/aac") => "aac",
         Some("audio/wav") | Some("audio/x-wav") => "wav",
         Some("audio/ogg") => "ogg",
+        Some("audio/opus") => "opus",
+        Some("audio/webm") => "webm",
         _ => "",
     };
     if !from_mime.is_empty() {
         return from_mime.to_string();
     }
-    // кэш Deezer отдаёт file:// — расширение уже в пути
     let from_url = source
         .url
         .path_segments()
         .and_then(|mut segments| segments.next_back().map(str::to_string))
         .unwrap_or_default();
-    let extension = from_url.rsplit('.').next().unwrap_or("mp3");
-    if from_url.contains('.') && extension.len() <= 5 {
-        extension.to_string()
+    let extension = from_url
+        .rsplit('.')
+        .next()
+        .unwrap_or("mp3")
+        .to_ascii_lowercase();
+    if from_url.contains('.')
+        && matches!(
+            extension.as_str(),
+            "mp3" | "flac" | "m4a" | "mp4" | "aac" | "wav" | "ogg" | "opus" | "webm"
+        )
+    {
+        extension
     } else {
         "mp3".to_string()
     }
 }
 
-/// Имя файла для трека: "Артист - Название.ext" (санитизировано для ФС).
+pub fn is_windows_reserved_device_name(stem: &str) -> bool {
+    let base = stem
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    matches!(
+        base.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+/// Имя файла для трека: "Артист - Название.ext" (санитизировано для ФС и Windows reserved names).
 pub fn track_file_name(track: &TrackRef, source: &PlaybackSource) -> String {
     let artist = track
         .artists
@@ -51,49 +95,172 @@ pub fn track_file_name(track: &TrackRef, source: &PlaybackSource) -> String {
         .cloned()
         .unwrap_or_else(|| "Unknown".to_string());
     let mut name = format!("{artist} - {}", track.title);
-    for ch in ['\\', '/', ':', '*', '?', '"', '<', '>', '|'] {
+    for ch in ['\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0'] {
         name = name.replace(ch, " ");
     }
-    let name = name.trim();
-    format!("{name}.{}", track_file_extension(source))
+    name = name.chars().filter(|c| !c.is_control()).collect();
+    let mut cleaned = name.trim().trim_matches('.').trim().to_string();
+    if cleaned.is_empty() || is_windows_reserved_device_name(&cleaned) {
+        cleaned = format!("track_{}", cleaned);
+    }
+    if cleaned.chars().count() > 160 {
+        cleaned = cleaned.chars().take(160).collect();
+    }
+    format!("{cleaned}.{}", track_file_extension(source))
 }
 
-/// Глобальный HTTP-клиент для скачивания с пулом соединений и keep-alive.
+/// Проверяет, что `file://` URL указывает строго на локальный путь без удалённого хоста/UNC-шары
+/// (предотвращает SMB/NTLM-утечки при открытии/копировании `file://evil/share/...`).
+pub fn validate_safe_local_file_url(url: &url::Url) -> Result<PathBuf> {
+    if url.scheme() != "file" {
+        bail!("ожидалась схема file://");
+    }
+    if let Some(host) = url.host_str() {
+        if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+            bail!("удалённые и сетевые file:// адреса (UNC/SMB) запрещены");
+        }
+    }
+    let path = url
+        .to_file_path()
+        .map_err(|_| anyhow::anyhow!("повреждённый локальный путь"))?;
+    let raw = path.to_string_lossy();
+    if raw.starts_with(r"\\") || raw.starts_with("//") || raw.starts_with(r"\/") || raw.starts_with(r"/\") {
+        bail!("UNC и сетевые пути запрещены");
+    }
+    for comp in path.components() {
+        if let std::path::Component::Prefix(prefix) = comp {
+            if matches!(
+                prefix.kind(),
+                std::path::Prefix::UNC(..)
+                    | std::path::Prefix::VerbatimUNC(..)
+                    | std::path::Prefix::DeviceNS(..)
+            ) {
+                bail!("UNC и device-пути запрещены");
+            }
+        }
+    }
+    Ok(path)
+}
+
+/// Глобальный HTTP-клиент для скачивания с отключёнными авто-редиректами
+/// (редиректы валидируются вручную со снятием секретных заголовков при смене origin,
+/// а `PublicOnlyDnsResolver` исключает DNS-rebinding TOCTOU).
 pub fn shared_download_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(std::sync::Arc::new(
+                crate::config::PublicOnlyDnsResolver::strict(),
+            ))
             .connect_timeout(std::time::Duration::from_secs(15))
             .read_timeout(std::time::Duration::from_secs(20))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
             .tcp_keepalive(std::time::Duration::from_secs(60))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
+            .expect("failed to build shared_download_client")
     })
 }
 
 pub const MAX_IMAGE_BYTES: usize = 15 * 1024 * 1024;
+pub const MAX_DOWNLOAD_TRACK_BYTES: usize = 300 * 1024 * 1024;
+
+pub fn is_sensitive_header_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "authorization"
+        || lower == "cookie"
+        || lower == "proxy-authorization"
+        || lower.starts_with("x-vessel-")
+}
+
+async fn send_download_get_safe_redirects(
+    client: &reqwest::Client,
+    initial_url: &url::Url,
+    headers: &std::collections::BTreeMap<String, String>,
+    range_header: Option<String>,
+) -> Result<reqwest::Response> {
+    let mut current = initial_url.clone();
+    let initial_origin = (
+        current.scheme().to_string(),
+        current.host_str().unwrap_or_default().to_ascii_lowercase(),
+        current.port_or_known_default(),
+    );
+    let mut same_origin = true;
+
+    for _ in 0..=5 {
+        let allow_debug_local = cfg!(any(test, debug_assertions))
+            && current.scheme() == "http"
+            && matches!(
+                current.host_str(),
+                Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+            );
+        crate::config::validate_public_url(current.as_str(), false, allow_debug_local)
+            .await
+            .context("недопустимый URL загрузки трека")?;
+
+        let mut req = client.get(current.clone());
+        for (key, value) in headers {
+            if !same_origin && is_sensitive_header_name(key) {
+                continue;
+            }
+            req = req.header(key, value);
+        }
+        if let Some(ref r) = range_header {
+            req = req.header("Range", r.clone());
+        }
+        let resp = req.send().await.context("сбой сетевого запроса потока")?;
+        if resp.status().is_redirection() {
+            let loc = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .context("пустой Location в редиректе загрузки")?;
+            let next = current
+                .join(loc)
+                .context("некорректный Location в редиректе загрузки")?;
+            let next_origin = (
+                next.scheme().to_string(),
+                next.host_str().unwrap_or_default().to_ascii_lowercase(),
+                next.port_or_known_default(),
+            );
+            if next_origin != initial_origin {
+                same_origin = false;
+            }
+            current = next;
+            continue;
+        }
+        return Ok(resp);
+    }
+    bail!("превышено допустимое число редиректов при загрузке трека")
+}
 
 /// Безопасно вычитывает тело HTTP-ответа с жёстким ограничением размера (защита от OOM).
+/// При любом сетевом обрыве или превышении лимита возвращает `None` (никогда не усекает молча).
 pub async fn read_response_bytes_capped(
     mut resp: reqwest::Response,
     max_bytes: usize,
 ) -> Option<Vec<u8>> {
     if let Some(len) = resp.content_length() {
-        if len as usize > max_bytes {
+        if len > max_bytes as u64 {
             return None;
         }
     }
     let mut out = Vec::with_capacity(
         resp.content_length()
-            .map(|n| (n as usize).min(max_bytes).min(256 * 1024))
+            .map(|n| usize::try_from(n).unwrap_or(max_bytes).min(max_bytes).min(256 * 1024))
             .unwrap_or(0),
     );
-    while let Ok(Some(chunk)) = resp.chunk().await {
-        if out.len().saturating_add(chunk.len()) > max_bytes {
-            return None;
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                if out.len().saturating_add(chunk.len()) > max_bytes {
+                    return None;
+                }
+                out.extend_from_slice(&chunk);
+            }
+            Ok(None) => break,
+            Err(_) => return None,
         }
-        out.extend_from_slice(&chunk);
     }
     Some(out)
 }
@@ -113,12 +280,15 @@ fn shared_image_proxy_client() -> &'static reqwest::Client {
             .timeout(std::time::Duration::from_secs(8))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
             .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(std::sync::Arc::new(
+                crate::config::PublicOnlyDnsResolver::new(cfg!(any(test, debug_assertions))),
+            ))
             .build()
             .unwrap_or_else(|_| shared_download_client().clone())
     })
 }
 
-/// HTTP-клиент для прямого скачивания обложек без авто-редиректов (каждый 3xx-хоп валидируется против SSRF).
+/// HTTP-клиент для прямого скачивания обложек без авто-редиректов и с zero-TOCTOU DNS-проверкой.
 pub fn shared_image_direct_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -127,6 +297,9 @@ pub fn shared_image_direct_client() -> &'static reqwest::Client {
             .timeout(std::time::Duration::from_secs(8))
             .pool_idle_timeout(std::time::Duration::from_secs(90))
             .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(std::sync::Arc::new(
+                crate::config::PublicOnlyDnsResolver::strict(),
+            ))
             .build()
             .unwrap_or_else(|_| shared_download_client().clone())
     })
@@ -224,10 +397,7 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
     match source.url.scheme() {
         // Кэш Deezer — уже готовый расшифрованный файл на диске
         "file" => {
-            let cached = source
-                .url
-                .to_file_path()
-                .map_err(|_| anyhow::anyhow!("повреждённый путь кэша"))?;
+            let cached = validate_safe_local_file_url(&source.url)?;
             if cached == dest {
                 return Ok(());
             }
@@ -238,7 +408,7 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
         "http" | "https" => {
             let temporary = {
                 let mut name = dest.file_name().unwrap_or_default().to_os_string();
-                name.push(".download");
+                name.push(format!(".download-{}", uuid::Uuid::new_v4().simple()));
                 dest.with_file_name(name)
             };
 
@@ -246,7 +416,7 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                 let url = source.url.clone();
                 let headers = source.headers.clone();
                 let temporary_clone = temporary.clone();
-                tokio::task::spawn_blocking(move || -> Result<()> {
+                let hls_res = tokio::task::spawn_blocking(move || -> Result<()> {
                     use std::io::{Read, Write};
                     let mut hls = crate::audio::HlsSource::open(&url, &headers, 0)?;
                     let mut file = std::fs::File::create(&temporary_clone).with_context(|| {
@@ -259,8 +429,11 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                         if read == 0 {
                             break;
                         }
+                        total_bytes = total_bytes.saturating_add(read);
+                        if total_bytes > MAX_DOWNLOAD_TRACK_BYTES {
+                            anyhow::bail!("превышен максимальный размер HLS-аудиофайла");
+                        }
                         file.write_all(&buffer[..read])?;
-                        total_bytes += read;
                     }
                     file.flush()?;
                     if total_bytes == 0 {
@@ -269,11 +442,16 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                     Ok(())
                 })
                 .await
-                .context("сбой фоновой задачи скачивания HLS")??;
+                .context("сбой фоновой задачи скачивания HLS")?;
+
+                if let Err(err) = hls_res {
+                    let _ = tokio::fs::remove_file(&temporary).await;
+                    return Err(err);
+                }
 
                 tokio::fs::rename(&temporary, dest)
                     .await
-                    .with_context(|| format!("не удалось завершить скачивание HLS"))?;
+                    .with_context(|| "не удалось завершить скачивание HLS")?;
                 return Ok(());
             }
 
@@ -292,15 +470,13 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                     let mut retries = 0;
 
                     loop {
-                        let mut req = client.get(source.url.clone());
-                        for (key, value) in &source.headers {
-                            req = req.header(key, value);
-                        }
-                        // Открытый диапазон bytes={start}- позволяет серверу (и VPS-relay)
-                        // отдавать файл на полной скорости потоком без дробления на искусственные чанки
-                        req = req.header("Range", format!("bytes={start}-"));
-
-                        let resp = req.send().await.context("сбой сетевого запроса потока")?;
+                        let resp = send_download_get_safe_redirects(
+                            client,
+                            &source.url,
+                            &source.headers,
+                            Some(format!("bytes={start}-")),
+                        )
+                        .await?;
                         let status = resp.status();
 
                         if status == reqwest::StatusCode::PARTIAL_CONTENT {
@@ -312,6 +488,9 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                                 {
                                     if let Some(pos) = cr.rfind('/') {
                                         if let Ok(tot) = cr[pos + 1..].trim().parse::<u64>() {
+                                            if tot as usize > MAX_DOWNLOAD_TRACK_BYTES {
+                                                bail!("размер трека превышает допустимый лимит");
+                                            }
                                             total_expected = Some(tot);
                                         }
                                     }
@@ -325,8 +504,11 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                                 if chunk.is_empty() {
                                     break;
                                 }
+                                downloaded = downloaded.saturating_add(chunk.len());
+                                if downloaded > MAX_DOWNLOAD_TRACK_BYTES {
+                                    bail!("размер трека превысил допустимый лимит (300 МиБ)");
+                                }
                                 file.write_all(&chunk).await.context("сбой записи чанка")?;
-                                downloaded += chunk.len();
                                 start += chunk.len() as u64;
                                 read_in_stream += chunk.len();
                             }
@@ -355,7 +537,10 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                                 .await
                                 .context("сбой при загрузке аудиоданных")?
                             {
-                                downloaded += chunk.len();
+                                downloaded = downloaded.saturating_add(chunk.len());
+                                if downloaded > MAX_DOWNLOAD_TRACK_BYTES {
+                                    bail!("размер трека превысил допустимый лимит (300 МиБ)");
+                                }
                                 file.write_all(&chunk).await.context("ошибка записи")?;
                             }
                             break;
@@ -373,23 +558,25 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                     }
                     Ok(())
                 } else {
-                    let mut request = client.get(source.url.clone());
-                    for (key, value) in &source.headers {
-                        request = request.header(key, value);
-                    }
-                    let mut response = request
-                        .send()
-                        .await
-                        .context("сервер не ответил на запрос скачивания")?
-                        .error_for_status()
-                        .context("сервер отказал в скачивании трека")?;
+                    let mut response = send_download_get_safe_redirects(
+                        client,
+                        &source.url,
+                        &source.headers,
+                        None,
+                    )
+                    .await?
+                    .error_for_status()
+                    .context("сервер отказал в скачивании трека")?;
                     let mut total_bytes = 0usize;
                     while let Some(chunk) = response
                         .chunk()
                         .await
                         .context("сбой при загрузке аудиоданных")?
                     {
-                        total_bytes += chunk.len();
+                        total_bytes = total_bytes.saturating_add(chunk.len());
+                        if total_bytes > MAX_DOWNLOAD_TRACK_BYTES {
+                            bail!("размер трека превысил допустимый лимит (300 МиБ)");
+                        }
                         file.write_all(&chunk)
                             .await
                             .with_context(|| format!("ошибка записи в {}", temporary.display()))?;
@@ -416,5 +603,68 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
             Ok(())
         }
         other => bail!("схема {other} не поддерживается для скачивания"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn h9_read_response_bytes_capped_returns_none_on_truncated_stream_or_oversize() {
+        // 1. Mid-stream abrupt disconnect (Content-Length: 100, sends only 5 bytes) -> MUST return None!
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut req = [0u8; 512];
+                let _ = sock.read(&mut req).await;
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello")
+                    .await;
+                let _ = sock.shutdown().await;
+            }
+        });
+
+        let client = reqwest::Client::new();
+        let resp = client.get(format!("http://{addr}/trunc")).send().await.unwrap();
+        let res = read_response_bytes_capped(resp, 1024).await;
+        assert!(
+            res.is_none(),
+            "abruptly truncated stream must return None, never partial bytes"
+        );
+        server.await.unwrap();
+
+        // 2. Normal response within cap succeeds, response above cap returns None
+        let listener2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr2 = listener2.local_addr().unwrap();
+        let server2 = tokio::spawn(async move {
+            for _ in 0..2 {
+                if let Ok((mut sock, _)) = listener2.accept().await {
+                    let mut req = [0u8; 512];
+                    let _ = sock.read(&mut req).await;
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n0123456789")
+                        .await;
+                    let _ = sock.shutdown().await;
+                }
+            }
+        });
+
+        let ok_resp = client.get(format!("http://{addr2}/ok")).send().await.unwrap();
+        assert_eq!(
+            read_response_bytes_capped(ok_resp, 10).await.as_deref(),
+            Some(b"0123456789".as_slice())
+        );
+        let big_resp = client.get(format!("http://{addr2}/big")).send().await.unwrap();
+        assert!(read_response_bytes_capped(big_resp, 5).await.is_none());
+        server2.await.unwrap();
+    }
+
+    #[test]
+    fn h9_validate_safe_local_file_url_rejects_remote_unc() {
+        let remote_unc = url::Url::parse("file://evil.example/share/track.mp3").unwrap();
+        assert!(validate_safe_local_file_url(&remote_unc).is_err());
     }
 }

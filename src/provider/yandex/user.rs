@@ -141,13 +141,17 @@ pub(crate) fn extract_owner_from_profile_input(raw: &str) -> Option<String> {
                 .filter(|s| !s.is_empty())
                 .collect();
             if let Some(idx) = parts.iter().position(|p| *p == "users") {
-                return parts.get(idx + 1).map(|s| s.to_string());
+                return parts
+                    .get(idx + 1)
+                    .copied()
+                    .filter(|s| super::playlist_url::is_safe_yandex_path_segment(s))
+                    .map(str::to_string);
             }
         }
         return None;
     }
     let clean = trimmed.trim_start_matches('@').trim_matches('/');
-    if clean.is_empty() || clean.contains('/') || clean.contains(' ') {
+    if !super::playlist_url::is_safe_yandex_path_segment(clean) || clean.contains(' ') {
         return None;
     }
     Some(clean.to_string())
@@ -155,6 +159,9 @@ pub(crate) fn extract_owner_from_profile_input(raw: &str) -> Option<String> {
 
 pub(super) async fn resolve_user_id(client: &YandexMusicClient, login: &str) -> Result<u64> {
     let clean_login = login.trim();
+    if !super::playlist_url::is_safe_yandex_path_segment(clean_login) {
+        bail!("некорректный логин профиля Yandex Music");
+    }
     if let Ok(uid) = clean_login.parse::<u64>() {
         if uid > 0 {
             return Ok(uid);

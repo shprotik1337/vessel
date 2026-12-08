@@ -81,12 +81,34 @@ pub(super) async fn poluchit_istochnik(
         .max_by_key(|v| v.bitrate_in_kbps)
         .context("Yandex Music не вернул полный вариант загрузки")?;
     let codec = best.codec.clone();
-    let http = reqwest::Client::new();
+    let (validated_info_url, pinned_addrs) =
+        crate::config::validate_public_url_resolved(&best.download_info_url, true, false)
+            .await
+            .context("небезопасный download_info_url Yandex Music")?;
+    let mut http_builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
+        .dns_resolver(std::sync::Arc::new(
+            crate::config::PublicOnlyDnsResolver::strict(),
+        ));
+    if let Some(host) = validated_info_url.host_str() {
+        http_builder = http_builder.resolve_to_addrs(host, &pinned_addrs);
+    }
+    let http = http_builder
+        .build()
+        .context("не удалось создать HTTP-клиент загрузки Yandex Music")?;
     let direct = best
         .get_direct_link(&http)
         .await
         .context("не удалось получить прямую ссылку Yandex Music")?;
-    let url = Url::parse(&direct).context("некорректный URL аудио Yandex Music")?;
+    let url = crate::config::validate_public_url(&direct, true, false)
+        .await
+        .context("некорректный или небезопасный URL аудио Yandex Music")?;
+    ensure!(
+        url.scheme() == "https",
+        "Yandex Music вернул небезопасный URL аудио (требуется HTTPS)"
+    );
 
     Ok(PlaybackSource {
         url,

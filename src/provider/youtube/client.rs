@@ -64,6 +64,12 @@ impl Clone for YoutubeClient {
 impl YoutubeClient {
     pub fn new() -> Result<Self> {
         let http = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(20))
+            .dns_resolver(std::sync::Arc::new(
+                crate::config::PublicOnlyDnsResolver::new(cfg!(any(test, debug_assertions))),
+            ))
             .user_agent(BROWSER_UA)
             .build()
             .context("не удалось создать HTTP-клиент YouTube")?;
@@ -100,11 +106,41 @@ impl YoutubeClient {
         self.cookie.lock().unwrap().clone()
     }
 
-    /// Задаёт URL potoken-провайдера. Полный стрим возможен только с ним.
+    /// Задаёт URL potoken-провайдера. Разрешены только публичные HTTPS-адреса (или loopback в debug).
     pub fn set_potoken_provider(&self, url: Option<String>) {
-        *self.potoken_provider.lock().unwrap() = url
+        let validated = url
             .map(|value| value.trim().trim_end_matches('/').to_string())
-            .filter(|value| !value.is_empty());
+            .filter(|value| !value.is_empty())
+            .and_then(|value| {
+                let parsed = url::Url::parse(&value).ok()?;
+                if !parsed.username().is_empty() || parsed.password().is_some() {
+                    return None;
+                }
+                let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+                if host.is_empty()
+                    || host.ends_with(".local")
+                    || host.ends_with(".internal")
+                    || host.ends_with(".arpa")
+                {
+                    return None;
+                }
+                let allow_debug_local = cfg!(any(test, debug_assertions));
+                if (host == "localhost" || host.ends_with(".localhost")) && !allow_debug_local {
+                    return None;
+                }
+                let clean_ip = host.trim_start_matches('[').trim_end_matches(']');
+                if let Ok(ip) = clean_ip.parse::<std::net::IpAddr>() {
+                    if crate::config::is_forbidden_ip(ip, allow_debug_local) {
+                        return None;
+                    }
+                }
+                let ok_https = parsed.scheme() == "https";
+                let ok_debug_local = allow_debug_local
+                    && parsed.scheme() == "http"
+                    && matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]" | "::1");
+                (ok_https || ok_debug_local).then_some(value)
+            });
+        *self.potoken_provider.lock().unwrap() = validated;
     }
 
     /// Получает актуальный visitorData.
@@ -131,17 +167,12 @@ impl YoutubeClient {
             .await
             .context("TV страница повреждена")?;
 
-        // Извлекаем client_id из base.js скрипта
-        let script_url = yttv
-            .split("base-js")
-            .nth(1)
-            .and_then(|s| s.split("src=\"").nth(1))
-            .and_then(|s| s.split('"').next())
-            .map(|s| format!("https://www.youtube.com{s}"))
-            .context("не найден base-js URL")?;
+        // Извлекаем client_id из base.js скрипта (строго относительный путь /... на www.youtube.com)
+        let script_url = extract_youtube_tv_base_js_url(&yttv)
+            .context("не найден безопасный base-js URL")?;
         let script = self
             .http
-            .get(&script_url)
+            .get(script_url)
             .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA))
             .send()
             .await
@@ -190,7 +221,11 @@ impl YoutubeClient {
             .and_then(Value::as_str)
             .context("нет device_code")?
             .to_string();
-        let interval = dev.get("interval").and_then(Value::as_u64).unwrap_or(5);
+        let interval = dev
+            .get("interval")
+            .and_then(Value::as_u64)
+            .unwrap_or(5)
+            .clamp(1, 60);
 
         *self.oauth.lock().unwrap() = Some(OAuthPending {
             device_code,
@@ -198,8 +233,16 @@ impl YoutubeClient {
             client_id,
             client_secret,
         });
-        // Открываем страницу активации с кодом
-        let _ = open::that(format!("https://www.youtube.com/activate?code={user_code}"));
+        // Открываем страницу активации с валидированным и percent-encoded кодом
+        if user_code.len() <= 32
+            && user_code
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && let Ok(act_url) =
+                url::Url::parse_with_params("https://www.youtube.com/activate", &[("code", &user_code)])
+        {
+            let _ = open::that(act_url.as_str());
+        }
         Ok((user_code, verification_url))
     }
 
@@ -216,7 +259,8 @@ impl YoutubeClient {
             if tokio::time::Instant::now() >= deadline {
                 bail!("OAuth-подтверждение не получено за 10 минут")
             }
-            tokio::time::sleep(tokio::time::Duration::from_secs(pending.interval)).await;
+            let poll_secs = pending.interval.clamp(1, 60);
+            tokio::time::sleep(tokio::time::Duration::from_secs(poll_secs)).await;
             let resp = self
                 .http
                 .post("https://www.youtube.com/o/oauth2/token")
@@ -275,16 +319,11 @@ impl YoutubeClient {
             .text()
             .await
             .context("TV страница повреждена при refresh")?;
-        let script_url = yttv
-            .split("base-js")
-            .nth(1)
-            .and_then(|s| s.split("src=\"").nth(1))
-            .and_then(|s| s.split('"').next())
-            .map(|s| format!("https://www.youtube.com{s}"))
-            .context("не найден base-js URL при refresh")?;
+        let script_url = extract_youtube_tv_base_js_url(&yttv)
+            .context("не найден безопасный base-js URL при refresh")?;
         let script = self
             .http
-            .get(&script_url)
+            .get(script_url)
             .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA))
             .send()
             .await
@@ -549,14 +588,17 @@ impl YoutubeClient {
             body["videoId"] = Value::String(video_id.to_string());
             self.call(MUSIC_BASE, "player", body).await?
         };
-        // potoken-провайдер: подставляем pot= в URL всех форматов
+        // potoken-провайдер: подставляем pot= в URL всех форматов через Url::query_pairs_mut
         if let Some(token) = self.fetch_po_token(video_id).await {
             if let Some(formats) = result.pointer_mut("/streamingData/adaptiveFormats") {
                 if let Some(items) = formats.as_array_mut() {
                     for item in items {
                         if let Some(url_val) = item.get_mut("url") {
                             if let Some(url_str) = url_val.as_str() {
-                                *url_val = Value::String(format!("{url_str}&pot={token}"));
+                                if let Ok(mut parsed) = url::Url::parse(url_str) {
+                                    parsed.query_pairs_mut().append_pair("pot", &token);
+                                    *url_val = Value::String(parsed.into());
+                                }
                             }
                         }
                     }
@@ -564,7 +606,10 @@ impl YoutubeClient {
             }
             if let Some(url_val) = result.pointer_mut("/streamingData/hlsManifestUrl") {
                 if let Some(url_str) = url_val.as_str() {
-                    *url_val = Value::String(format!("{url_str}&pot={token}"));
+                    if let Ok(mut parsed) = url::Url::parse(url_str) {
+                        parsed.query_pairs_mut().append_pair("pot", &token);
+                        *url_val = Value::String(parsed.into());
+                    }
                 }
             }
         }
@@ -577,7 +622,12 @@ impl YoutubeClient {
     /// (стабильнее локального BotGuard-mint на серверных IP).
     pub(crate) async fn fetch_po_token(&self, video_id: &str) -> Option<String> {
         let provider = self.potoken_provider.lock().unwrap().clone()?;
-        let url = format!("{provider}/get_pot");
+        let allow_debug_local = cfg!(any(test, debug_assertions));
+        let base_url =
+            crate::config::validate_public_url(&provider, !allow_debug_local, allow_debug_local)
+                .await
+                .ok()?;
+        let url = format!("{}/get_pot", base_url.as_str().trim_end_matches('/'));
         let response = self
             .http
             .post(&url)
@@ -591,7 +641,9 @@ impl YoutubeClient {
             crate::dlog!("[youtube] potoken provider HTTP {}", response.status());
             return None;
         }
-        let value: Value = response.json().await.ok()?;
+        let bytes =
+            crate::provider::download::read_response_bytes_capped(response, 64 * 1024).await?;
+        let value: Value = serde_json::from_slice(&bytes).ok()?;
         let token = value
             .get("poToken")
             .and_then(Value::as_str)
@@ -611,6 +663,31 @@ impl YoutubeClient {
     pub fn http(&self) -> &Client {
         &self.http
     }
+}
+
+/// Извлекает и строго валидирует относительный URL `base-js` на `https://www.youtube.com`.
+fn extract_youtube_tv_base_js_url(html: &str) -> Result<url::Url> {
+    let raw = html
+        .split("base-js")
+        .nth(1)
+        .and_then(|s| s.split("src=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .context("атрибут src для base-js не найден")?
+        .trim();
+    if !raw.starts_with('/') || raw.starts_with("//") || raw.contains("..") || raw.contains('\\') {
+        bail!("недопустимый путь base-js: {raw}");
+    }
+    let parsed = url::Url::parse(&format!("https://www.youtube.com{raw}"))
+        .context("некорректный URL base-js")?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("www.youtube.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        bail!("URL base-js выходит за пределы https://www.youtube.com");
+    }
+    Ok(parsed)
 }
 
 /// Достаёт значение из ytcfg-объекта в HTML: `"KEY": "value"`.

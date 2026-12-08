@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../store";
 import { Artwork } from "../components/Artwork";
 import { UserAvatar, formatDurationBadge, formatPlays } from "./Community";
-import { artistLabel, resolveArtworkUrl, trackKey } from "../lib/utils";
+import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
 import * as api from "../api/commands";
 import type { CommunityUserProfileResponse } from "../api/types";
 
@@ -203,7 +203,7 @@ export function UserProfile({ userId }: { userId: string }) {
         {bannerImg && (
           <div
             className="user-prof-banner-bg"
-            style={{ backgroundImage: `url("${bannerImg}")` }}
+            style={{ backgroundImage: safeCssUrl(bannerImg) }}
           />
         )}
         <div className="user-prof-hero-scrim" />

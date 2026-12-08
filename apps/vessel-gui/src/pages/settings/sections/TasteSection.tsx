@@ -213,14 +213,17 @@ export function TasteSection() {
               >
                 <div className="taste-summary-left">
                   <div className="taste-summary-mini">
-                    {cluster.artists[0]?.artwork_url ? (
-                      <img
-                        src={resolveArtworkUrl(cluster.artists[0].artwork_url) ?? ""}
-                        alt={cluster.artists[0].display_name}
-                      />
-                    ) : (
-                      <span>♪</span>
-                    )}
+                    {(() => {
+                      const miniArt = resolveArtworkUrl(cluster.artists[0]?.artwork_url);
+                      return miniArt ? (
+                        <img
+                          src={miniArt}
+                          alt={cluster.artists[0].display_name}
+                        />
+                      ) : (
+                        <span>♪</span>
+                      );
+                    })()}
                   </div>
                   <span className="taste-summary-names">
                     {formatClusterLabel(cluster, lang, 2)}

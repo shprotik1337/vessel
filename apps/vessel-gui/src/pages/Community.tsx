@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../store";
-import { resolveArtworkUrl } from "../lib/utils";
+import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
 import * as api from "../api/commands";
 import type {
   CommunityOverviewResponse,
@@ -48,17 +48,35 @@ function userDisplayName(u: CommunityUser): string {
   return (u.display_name || u.username || "User").trim();
 }
 
+export function resolveRoomMemberAvatar(
+  user: CommunityUser | null | undefined,
+  members?: Array<{ user: CommunityUser }> | null,
+): string | null | undefined {
+  if (user?.avatar_url && user.avatar_url.trim().length > 0) {
+    return user.avatar_url;
+  }
+  if (!user?.id || !members?.length) {
+    return user?.avatar_url;
+  }
+  const member = members.find((m) => m.user.id === user.id);
+  return member?.user.avatar_url ?? user.avatar_url;
+}
+
 export function UserAvatar({
   user,
   size = 36,
   showOnline = false,
+  members,
 }: {
   user: CommunityUser;
   size?: number;
   showOnline?: boolean;
+  members?: Array<{ user: CommunityUser }> | null;
 }) {
+  const { activeRoom } = useApp();
   const [imgErr, setImgErr] = useState(false);
-  const url = resolveArtworkUrl(user.avatar_url);
+  const rawAvatarUrl = resolveRoomMemberAvatar(user, members ?? activeRoom?.members);
+  const url = resolveArtworkUrl(rawAvatarUrl);
   const letter = userDisplayName(user).slice(0, 1).toUpperCase() || "?";
 
   useEffect(() => {
@@ -457,7 +475,7 @@ export function Community() {
         {cover && (
           <div
             className="comm-room-card-glow"
-            style={{ backgroundImage: `url("${cover}")` }}
+            style={{ backgroundImage: safeCssUrl(cover) }}
           />
         )}
         <div className="comm-room-card-inner">

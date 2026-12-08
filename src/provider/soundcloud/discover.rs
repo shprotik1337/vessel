@@ -8,38 +8,46 @@ use super::client::build_http;
 /// собирает ссылки на JS-ассеты веб-плеера и сканирует их код с конца.
 /// Использует браузерный User-Agent для обхода Cloudflare.
 pub async fn discover_client_id() -> Result<String> {
-    let http = build_http(Client::builder().timeout(std::time::Duration::from_secs(15)))?;
+    let http = build_http(
+        Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none()),
+    )?;
 
-    let html = http
-        .get("https://soundcloud.com")
+    let resp = http
+        .get("https://soundcloud.com/")
         .send()
         .await
         .context("SoundCloud homepage request failed")?
         .error_for_status()
-        .context("SoundCloud homepage returned error status")?
-        .text()
-        .await
-        .context("SoundCloud homepage body read failed")?;
+        .context("SoundCloud homepage returned error status")?;
+    let html_bytes =
+        crate::provider::download::read_response_bytes_capped(resp, 8 * 1024 * 1024)
+            .await
+            .context("SoundCloud homepage body exceeds 8 MiB or truncated")?;
+    let html = String::from_utf8_lossy(&html_bytes).into_owned();
 
     let mut scripts = Vec::new();
     for chunk in html.split("<script") {
         if let Some(src) = extract_attr(chunk, "src") {
-            if src.contains("sndcdn.com/assets/") && src.ends_with(".js") {
-                scripts.push(src.to_string());
+            if let Some(validated_url) = validate_soundcloud_asset_url(src) {
+                scripts.push(validated_url);
             }
         }
     }
 
     // Сканируем с конца (новые бандлы первыми)
     for src in scripts.iter().rev() {
-        let resp = match http.get(src).send().await {
-            Ok(r) => r,
-            Err(_) => continue,
+        let resp = match http.get(src.clone()).send().await {
+            Ok(r) if r.status().is_success() => r,
+            _ => continue,
         };
-        let js = match resp.text().await {
-            Ok(t) => t,
-            Err(_) => continue,
+        let Some(js_bytes) =
+            crate::provider::download::read_response_bytes_capped(resp, 8 * 1024 * 1024).await
+        else {
+            continue;
         };
+        let js = String::from_utf8_lossy(&js_bytes);
         for id in find_all_client_ids(&js) {
             if client_id_works(&http, &id).await {
                 crate::dlog!("[SoundCloud] найден рабочий client_id: {id}");
@@ -49,6 +57,26 @@ pub async fn discover_client_id() -> Result<String> {
     }
 
     bail!("не удалось автоматически найти client_id SoundCloud — укажи его вручную в Настройках")
+}
+
+fn validate_soundcloud_asset_url(raw: &str) -> Option<Url> {
+    let parsed = Url::parse(raw.trim()).ok()?;
+    if parsed.scheme() != "https"
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return None;
+    }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    if host != "sndcdn.com" && !host.ends_with(".sndcdn.com") {
+        return None;
+    }
+    let path = parsed.path();
+    if !path.starts_with("/assets/") || !path.ends_with(".js") || path.contains("..") {
+        return None;
+    }
+    Some(parsed)
 }
 
 fn extract_attr<'a>(chunk: &'a str, attr: &str) -> Option<&'a str> {

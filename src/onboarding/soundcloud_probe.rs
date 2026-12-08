@@ -23,7 +23,7 @@ pub async fn probe_soundcloud() -> SoundCloudAccess {
 async fn probe_url(url: Url, timeout: Duration) -> SoundCloudAccess {
     let client = match Client::builder()
         .user_agent(format!("vessel/{}", crate::APP_VERSION))
-        .redirect(Policy::limited(3))
+        .redirect(Policy::none())
         .timeout(timeout)
         .build()
     {

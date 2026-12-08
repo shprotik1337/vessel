@@ -127,12 +127,6 @@ pub async fn official_client_async() -> Result<ServerClient, String> {
         .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
 }
 
-pub fn official_client() -> Result<ServerClient, String> {
-    let (url, token) = resolve_official_credentials_sync(None);
-    ServerClient::official(&url, &token)
-        .map_err(|e| format!("Не удалось инициализировать клиент сервера: {e}"))
-}
-
 pub async fn official_client_with_secrets(secrets: SecretStore) -> Result<ServerClient, String> {
     let best = vessel_core::config::resolve_best_official_server_url().await;
     let (url, token) = resolve_official_credentials_sync(Some(best));
@@ -148,9 +142,11 @@ pub async fn auth_get_captcha() -> Result<CaptchaChallenge, String> {
 
 #[tauri::command]
 pub async fn auth_register(
+    app: tauri::AppHandle,
     core: CoreState<'_>,
     mut req: RegisterRequest,
 ) -> Result<AuthResult, String> {
+    super::providers::cleanup_all_login_webviews(&app);
     let secrets_file_init = {
         let core = lock(&core);
         core.paths.secrets_file.clone()
@@ -171,26 +167,38 @@ pub async fn auth_register(
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
-        let prev_user_id = match &core.account_state {
-            AccountState::Authenticated { user_id, .. } if user_id != &resp.user.id => {
-                Some(user_id.clone())
-            }
-            _ => None,
-        };
-        if let Some(old_uid) = prev_user_id {
+        let was_guest = matches!(core.account_state, AccountState::Guest);
+        if !was_guest {
             let secrets = SecretStore::new(core.paths.secrets_file.clone());
-            vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
-            clear_session_data(&mut core);
-        } else if matches!(core.account_state, AccountState::Authenticated { .. }) {
+            let prev_user_id = match &core.account_state {
+                AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
+                AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
+                AccountState::Guest => None,
+            };
+            if let Some(old_uid) = prev_user_id {
+                if old_uid != resp.user.id {
+                    vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
+                    core.config.customization = None;
+                    core.config.user_presets = None;
+                    core.app.config_dirty = true;
+                }
+            }
             clear_session_data(&mut core);
         }
 
-        let has_local_data = !core.storage.library_tracks().unwrap_or_default().is_empty()
-            || !core.storage.list_playlists().unwrap_or_default().is_empty();
+        let has_local_data = was_guest
+            && (!core.storage.library_tracks().unwrap_or_default().is_empty()
+                || !core.storage.list_playlists().unwrap_or_default().is_empty()
+                || !core
+                    .storage
+                    .list_followed_artists()
+                    .unwrap_or_default()
+                    .is_empty());
         if !has_local_data {
-            core.app.gui_reset_session();
+            clear_session_data(&mut core);
         }
 
+        core.migration_pending = has_local_data;
         core.account_state = AccountState::Authenticated {
             username: resp.user.username.clone(),
             user_id: resp.user.id.clone(),
@@ -220,7 +228,12 @@ pub async fn auth_register(
 }
 
 #[tauri::command]
-pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<AuthResult, String> {
+pub async fn auth_login(
+    app: tauri::AppHandle,
+    core: CoreState<'_>,
+    mut req: LoginRequest,
+) -> Result<AuthResult, String> {
+    super::providers::cleanup_all_login_webviews(&app);
     let secrets_file_init = {
         let core = lock(&core);
         core.paths.secrets_file.clone()
@@ -243,51 +256,64 @@ pub async fn auth_login(core: CoreState<'_>, mut req: LoginRequest) -> Result<Au
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
-        let prev_user_id = match &core.account_state {
-            AccountState::Authenticated { user_id, .. } if user_id != &resp.user.id => {
-                Some(user_id.clone())
-            }
-            _ => None,
-        };
-        if let Some(old_uid) = prev_user_id {
+        let was_guest = matches!(core.account_state, AccountState::Guest);
+        if !was_guest {
             let secrets = SecretStore::new(core.paths.secrets_file.clone());
-            vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
-            clear_session_data(&mut core);
-        } else if matches!(core.account_state, AccountState::Authenticated { .. }) {
+            let prev_user_id = match &core.account_state {
+                AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
+                AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
+                AccountState::Guest => None,
+            };
+            if let Some(old_uid) = prev_user_id {
+                if old_uid != resp.user.id {
+                    vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
+                    core.config.customization = None;
+                    core.config.user_presets = None;
+                    core.app.config_dirty = true;
+                }
+            }
             clear_session_data(&mut core);
         }
 
-        let has_local_data = !core.storage.library_tracks().unwrap_or_default().is_empty()
-            || !core.storage.list_playlists().unwrap_or_default().is_empty()
-            || !core
-                .storage
-                .list_followed_artists()
-                .unwrap_or_default()
-                .is_empty();
+        let has_local_data = was_guest
+            && (!core.storage.library_tracks().unwrap_or_default().is_empty()
+                || !core.storage.list_playlists().unwrap_or_default().is_empty()
+                || !core
+                    .storage
+                    .list_followed_artists()
+                    .unwrap_or_default()
+                    .is_empty());
 
-        if !has_local_data {
-            core.app.gui_reset_session();
-        }
-
+        core.migration_pending = has_local_data;
         core.account_state = AccountState::Authenticated {
             username: resp.user.username.clone(),
             user_id: resp.user.id.clone(),
         };
 
-        if let Some(lib) = lib {
-            core.app.library = lib.tracks;
-        }
-        if let Some(mut pl) = pl {
-            let local_db = core.storage.list_playlists().unwrap_or_default();
-            for p in &mut pl.playlists {
-                enrich_playlist_metadata(p, &core.app.playlists, &local_db);
-                let _ = core.storage.save_playlist(p);
+        // Если переходим из Guest с локальными данными — НЕ смешиваем облачные данные
+        // поверх гостевой SQLite до ответа пользователя в модалке миграции.
+        // Иначе чисто сбрасываем гостевую БД и загружаем облачное состояние аккаунта.
+        if !has_local_data {
+            clear_session_data(&mut core);
+            if let Some(lib) = lib {
+                let now = now_ms();
+                for track in &lib.tracks {
+                    let _ = core.storage.like_track(track, now);
+                }
+                core.app.library = lib.tracks;
             }
-            core.app.playlists = pl.playlists;
-        }
-        if let Some(artists) = cloud_artists {
-            for a in artists.artists {
-                let _ = core.storage.follow_artist(&a);
+            if let Some(mut pl) = pl {
+                let local_db = core.storage.list_playlists().unwrap_or_default();
+                for p in &mut pl.playlists {
+                    enrich_playlist_metadata(p, &core.app.playlists, &local_db);
+                    let _ = core.storage.save_playlist(p);
+                }
+                core.app.playlists = pl.playlists;
+            }
+            if let Some(artists) = cloud_artists {
+                for a in artists.artists {
+                    let _ = core.storage.follow_artist(&a);
+                }
             }
         }
 
@@ -355,21 +381,29 @@ pub async fn auth_logout(
     core: CoreState<'_>,
     community: tauri::State<'_, std::sync::Arc<crate::community::CommunityManager>>,
 ) -> Result<(), String> {
+    super::providers::cleanup_all_login_webviews(&app);
     community.clear_room(Some(&app));
     let (token_opt, user_id_opt) = {
         let mut core = lock(&core);
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        let prev_was_guest = matches!(core.account_state, AccountState::Guest);
         let user_id = match &core.account_state {
             AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
-            _ => None,
+            AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
+            AccountState::Guest => None,
         };
         core.account_state = AccountState::Guest;
-        if user_id.is_some() {
+        core.migration_pending = false;
+        core.config.customization = None;
+        core.config.user_presets = None;
+        let _ = core.config.save(&core.paths);
+        core.app.config_dirty = true;
+        if !prev_was_guest {
             clear_session_data(&mut core);
         } else {
             core.app.library = core.storage.library_tracks().unwrap_or_default();
             core.app.playlists = core.storage.list_playlists().unwrap_or_default();
         }
-        let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets.get_named("vessel-user-session").ok().flatten();
         secrets.clear_user_auth_tokens();
         (token, user_id)
@@ -395,7 +429,7 @@ pub async fn auth_logout(
     }
 
     // Сохраняем и обновляем публичные гостевые провайдеры (Deezer, SoundCloud, Yandex Music)
-    if let Ok(client) = official_client() {
+    if let Ok(client) = official_client_async().await {
         if let Ok(info) = client.info().await {
             let mut core = lock(&core);
             apply_guest_providers(&mut core, info.guest_providers, false);
@@ -404,7 +438,7 @@ pub async fn auth_logout(
 
     if let Some(token) = token_opt {
         tokio::spawn(async move {
-            if let Ok(client) = official_client() {
+            if let Ok(client) = official_client_async().await {
                 let _ = client.auth_logout(&token).await;
             }
         });
@@ -417,16 +451,17 @@ pub async fn auth_logout(
 pub async fn auth_list_sessions(
     core: CoreState<'_>,
 ) -> Result<Vec<vessel_core::protocol::ActiveSessionInfo>, String> {
-    let token = {
+    let (secrets, token) = {
         let core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets
+        let token = secrets
             .get_named("vessel-user-session")
             .ok()
             .flatten()
-            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?;
+        (secrets, token)
     };
-    let client = official_client_async().await?;
+    let client = official_client_with_secrets(secrets).await?;
     let resp = client
         .auth_sessions(&token)
         .await
@@ -439,16 +474,17 @@ pub async fn auth_revoke_session(
     core: CoreState<'_>,
     session_id: String,
 ) -> Result<bool, String> {
-    let token = {
+    let (secrets, token) = {
         let core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets
+        let token = secrets
             .get_named("vessel-user-session")
             .ok()
             .flatten()
-            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?;
+        (secrets, token)
     };
-    let client = official_client_async().await?;
+    let client = official_client_with_secrets(secrets).await?;
     client
         .auth_revoke_session(&token, &session_id)
         .await
@@ -461,13 +497,14 @@ pub async fn auth_logout_all(
     core: CoreState<'_>,
     community: tauri::State<'_, std::sync::Arc<crate::community::CommunityManager>>,
 ) -> Result<(), String> {
-    let token_opt = {
+    let (secrets, token_opt) = {
         let core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets.get_named("vessel-user-session").ok().flatten()
+        let token = secrets.get_named("vessel-user-session").ok().flatten();
+        (secrets, token)
     };
     if let Some(token) = token_opt {
-        if let Ok(client) = official_client_async().await {
+        if let Ok(client) = official_client_with_secrets(secrets).await {
             let _ = client.auth_logout_all(&token).await;
         }
     }
@@ -475,18 +512,35 @@ pub async fn auth_logout_all(
 }
 
 #[tauri::command]
-pub async fn auth_continue_guest(core: CoreState<'_>) -> Result<(), String> {
+pub async fn auth_continue_guest(
+    app: tauri::AppHandle,
+    core: CoreState<'_>,
+) -> Result<(), String> {
+    super::providers::cleanup_all_login_webviews(&app);
     let _ = vessel_core::vault_sync::next_account_generation();
     {
         let mut core = lock(&core);
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        let prev_was_guest = matches!(core.account_state, AccountState::Guest);
+        if !prev_was_guest {
+            let prev_uid = match &core.account_state {
+                AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
+                AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
+                AccountState::Guest => None,
+            };
+            if let Some(old_uid) = prev_uid {
+                vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
+            }
+            clear_session_data(&mut core);
+        }
         core.account_state = AccountState::Guest;
+        core.migration_pending = false;
         core.app.library = core.storage.library_tracks().unwrap_or_default();
         core.app.playlists = core.storage.list_playlists().unwrap_or_default();
-        let secrets = SecretStore::new(core.paths.secrets_file.clone());
         secrets.clear_user_auth_tokens();
     }
 
-    if let Ok(client) = official_client() {
+    if let Ok(client) = official_client_async().await {
         if let Ok(info) = client.info().await {
             let mut core = lock(&core);
             apply_guest_providers(&mut core, info.guest_providers, false);
@@ -498,17 +552,18 @@ pub async fn auth_continue_guest(core: CoreState<'_>) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn auth_get_profile(core: CoreState<'_>) -> Result<UserInfo, String> {
-    let token = {
+    let (secrets, token) = {
         let core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets
+        let token = secrets
             .get_named("vessel-user-session")
             .ok()
             .flatten()
-            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?;
+        (secrets, token)
     };
 
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
     client.user_profile(&token).await.map_err(|e| e.to_string())
 }
 
@@ -517,17 +572,18 @@ pub async fn auth_update_profile(
     core: CoreState<'_>,
     req: UpdateProfileRequest,
 ) -> Result<UserInfo, String> {
-    let token = {
+    let (secrets, token) = {
         let core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets
+        let token = secrets
             .get_named("vessel-user-session")
             .ok()
             .flatten()
-            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?;
+        (secrets, token)
     };
 
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
     let updated = client
         .user_update_profile(&token, &req)
         .await
@@ -547,18 +603,33 @@ pub async fn auth_update_profile(
 
 #[tauri::command]
 pub async fn auth_migrate_data(core: CoreState<'_>) -> Result<(), String> {
-    let (secrets_file, local_library, local_playlists, local_history) = {
+    let (secrets_file, local_library, local_playlists, local_history, local_artists) = {
         let core = lock(&core);
         (
             core.paths.secrets_file.clone(),
-            core.storage.library_tracks().unwrap_or_default(),
-            core.storage.list_playlists().unwrap_or_default(),
+            core.storage
+                .library_tracks()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|t| !super::common::is_local_or_file_track(t))
+                .collect::<Vec<_>>(),
+            core.storage
+                .list_playlists()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|mut p| {
+                    p.tracks.retain(|t| !super::common::is_local_or_file_track(t));
+                    p
+                })
+                .collect::<Vec<_>>(),
             core.storage
                 .recent_history(100)
                 .unwrap_or_default()
                 .into_iter()
                 .map(|h| h.track)
+                .filter(|t| !super::common::is_local_or_file_track(t))
                 .collect::<Vec<_>>(),
+            core.storage.list_followed_artists().unwrap_or_default(),
         )
     };
 
@@ -568,10 +639,10 @@ pub async fn auth_migrate_data(core: CoreState<'_>) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "Нет активной сессии пользователя".to_string())?;
 
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
     let req = MigrateDataRequest {
         library: local_library,
-        playlists: local_playlists,
+        playlists: local_playlists.clone(),
         history: local_history,
     };
 
@@ -580,10 +651,6 @@ pub async fn auth_migrate_data(core: CoreState<'_>) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
 
-    let local_artists = {
-        let core = lock(&core);
-        core.storage.list_followed_artists().unwrap_or_default()
-    };
     if !local_artists.is_empty() {
         let sync_req = vessel_core::protocol::SyncArtistsRequest {
             artists: local_artists,
@@ -599,16 +666,85 @@ pub async fn auth_migrate_data(core: CoreState<'_>) -> Result<(), String> {
         .user_playlists(&token)
         .await
         .map_err(|e| e.to_string())?;
+    let cloud_artists = client.user_followed_artists(&token).await.ok();
 
     {
         let mut core = lock(&core);
+        let prev_app_playlists = core.app.playlists.clone();
+        // Чисто очищаем гостевые данные перед записью объединённого облачного состояния
+        clear_session_data(&mut core);
+        core.migration_pending = false;
+        let now = now_ms();
+        for track in &lib.tracks {
+            let _ = core.storage.like_track(track, now);
+        }
         core.app.library = lib.tracks;
-        let local_db = core.storage.list_playlists().unwrap_or_default();
         let mut playlists = pl.playlists;
         for p in &mut playlists {
-            enrich_playlist_metadata(p, &core.app.playlists, &local_db);
+            enrich_playlist_metadata(p, &prev_app_playlists, &local_playlists);
+            let _ = core.storage.save_playlist(p);
         }
         core.app.playlists = playlists;
+        if let Some(artists) = cloud_artists {
+            for a in artists.artists {
+                let _ = core.storage.follow_artist(&a);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Пропуск миграции гостевых данных после входа/регистрации:
+/// загружает облачные данные аккаунта и ТОЛЬКО после успеха очищает гостевую SQLite
+/// (при обрыве сети локальные данные не теряются).
+#[tauri::command]
+pub async fn auth_skip_migration(core: CoreState<'_>) -> Result<(), String> {
+    let (secrets, token) = {
+        let mut core = lock(&core);
+        if !core.account_state.is_authenticated() {
+            core.migration_pending = false;
+            return Ok(());
+        }
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        let token = secrets
+            .get_named("vessel-user-session")
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Нет активной сессии пользователя".to_string())?;
+        (secrets, token)
+    };
+
+    let client = official_client_with_secrets(secrets).await?;
+    let lib = client
+        .user_library(&token)
+        .await
+        .map_err(|e| format!("Не удалось загрузить библиотеку из облака: {e}"))?;
+    let mut pl = client
+        .user_playlists(&token)
+        .await
+        .map_err(|e| format!("Не удалось загрузить плейлисты из облака: {e}"))?;
+    let cloud_artists = client
+        .user_followed_artists(&token)
+        .await
+        .map_err(|e| format!("Не удалось загрузить подписки на артистов из облака: {e}"))?;
+
+    {
+        let mut core = lock(&core);
+        clear_session_data(&mut core);
+        core.migration_pending = false;
+        let now = now_ms();
+        for track in &lib.tracks {
+            let _ = core.storage.like_track(track, now);
+        }
+        core.app.library = lib.tracks;
+        for p in &mut pl.playlists {
+            enrich_playlist_metadata(p, &[], &[]);
+            let _ = core.storage.save_playlist(p);
+        }
+        core.app.playlists = pl.playlists;
+        for a in cloud_artists.artists {
+            let _ = core.storage.follow_artist(&a);
+        }
     }
 
     Ok(())
@@ -622,17 +758,17 @@ pub struct CloudSyncResult {
 
 #[tauri::command]
 pub async fn auth_download_cloud_data(core: CoreState<'_>) -> Result<CloudSyncResult, String> {
-    let (_secrets_file, token) = {
+    let (secrets, token) = {
         let core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets
             .get_named("vessel-user-session")
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "Нет активной сессии пользователя".to_string())?;
-        (core.paths.secrets_file.clone(), token)
+        (secrets, token)
     };
 
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
     let lib = client
         .user_library(&token)
         .await
@@ -677,7 +813,7 @@ pub async fn auth_get_account_state(core: CoreState<'_>) -> Result<AccountState,
 pub async fn auth_get_user_settings(
     core: CoreState<'_>,
 ) -> Result<vessel_core::protocol::UserSettingsResponse, String> {
-    let token = {
+    let (secrets, token) = {
         let core = lock(&core);
         if matches!(core.account_state, AccountState::Guest) {
             return Ok(vessel_core::protocol::UserSettingsResponse {
@@ -687,14 +823,15 @@ pub async fn auth_get_user_settings(
             });
         }
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets
+        let token = secrets
             .get_named("vessel-user-session")
             .ok()
             .flatten()
-            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?;
+        (secrets, token)
     };
 
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
     client
         .user_settings(&token)
         .await
@@ -706,20 +843,21 @@ pub async fn auth_save_user_settings(
     core: CoreState<'_>,
     req: vessel_core::protocol::SaveUserSettingsRequest,
 ) -> Result<vessel_core::protocol::SaveUserSettingsResponse, String> {
-    let token = {
+    let (secrets, token) = {
         let core = lock(&core);
         if matches!(core.account_state, AccountState::Guest) {
             return Err("Гостевой режим: сохранение в облако отключено".to_string());
         }
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        secrets
+        let token = secrets
             .get_named("vessel-user-session")
             .ok()
             .flatten()
-            .ok_or_else(|| "Пользователь не авторизован".to_string())?
+            .ok_or_else(|| "Пользователь не авторизован".to_string())?;
+        (secrets, token)
     };
 
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
     client
         .user_settings_save(&token, &req)
         .await
@@ -731,12 +869,12 @@ pub async fn auth_sync_settings(
     core: CoreState<'_>,
     local_settings: Option<vessel_core::protocol::SyncedUserSettings>,
 ) -> Result<vessel_core::protocol::UserSettingsResponse, String> {
-    let (token_opt, is_guest) = {
+    let (secrets, token_opt, is_guest) = {
         let core = lock(&core);
         let is_guest = matches!(core.account_state, AccountState::Guest);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets.get_named("vessel-user-session").ok().flatten();
-        (token, is_guest)
+        (secrets, token, is_guest)
     };
 
     if is_guest || token_opt.is_none() {
@@ -748,7 +886,7 @@ pub async fn auth_sync_settings(
     }
 
     let token = token_opt.unwrap();
-    let client = official_client()?;
+    let client = official_client_with_secrets(secrets).await?;
 
     let remote = client
         .user_settings(&token)

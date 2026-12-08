@@ -367,21 +367,27 @@ fn runs_text(value: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Парсит длительность вида "3:45" или "1:02:30" в миллисекунды.
-fn parse_duration(value: &str) -> Option<u64> {
+/// Парсит длительность вида "3:45" или "1:02:30" в миллисекунды (без арифметического переполнения).
+pub(crate) fn parse_duration(value: &str) -> Option<u64> {
     let mut parts = value
         .split(':')
         .filter_map(|part| part.trim().parse::<u64>().ok());
     let seconds = parts.next_back()?;
     let minutes = parts.next_back().unwrap_or(0);
     let hours = parts.next_back().unwrap_or(0);
-    Some(((hours * 3600) + (minutes * 60) + seconds) * 1000)
+    Some(
+        hours
+            .saturating_mul(3600)
+            .saturating_add(minutes.saturating_mul(60))
+            .saturating_add(seconds)
+            .saturating_mul(1000),
+    )
 }
 
 /// Парсит длительность из accessibility-лейбла вида
 /// "Video • WTFMusic HD • 254 thousand views • 5 minutes, 19 seconds".
 /// Длительность всегда в конце после последнего "•".
-fn parse_duration_label(label: &str) -> Option<u64> {
+pub(crate) fn parse_duration_label(label: &str) -> Option<u64> {
     let part = label
         .rsplit_once('•')
         .map(|(_, rest)| rest)
@@ -406,7 +412,12 @@ fn parse_duration_label(label: &str) -> Option<u64> {
     if lower.contains("hour") || lower.contains("час") {
         let hours = nums.first().copied().unwrap_or(0);
         let minutes = nums.get(1).copied().unwrap_or(0);
-        Some((hours * 3600 + minutes * 60) * 1000)
+        Some(
+            hours
+                .saturating_mul(3600)
+                .saturating_add(minutes.saturating_mul(60))
+                .saturating_mul(1000),
+        )
     } else if lower.contains("minute")
         || lower.contains("min ")
         || lower.contains(" min")
@@ -415,10 +426,34 @@ fn parse_duration_label(label: &str) -> Option<u64> {
     {
         let minutes = nums.first().copied().unwrap_or(0);
         let seconds = nums.get(1).copied().unwrap_or(0);
-        Some((minutes * 60 + seconds) * 1000)
+        Some(
+            minutes
+                .saturating_mul(60)
+                .saturating_add(seconds)
+                .saturating_mul(1000),
+        )
     } else if lower.contains("second") || lower.contains("секунд") || lower.contains("сек") {
-        Some(nums.first().copied().unwrap_or(0) * 1000)
+        Some(nums.first().copied().unwrap_or(0).saturating_mul(1000))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn h11_duration_parsers_never_overflow_on_extreme_input() {
+        assert_eq!(parse_duration("3:45"), Some(225_000));
+        assert_eq!(parse_duration("99999999999999999:59:59"), Some(u64::MAX));
+        assert_eq!(
+            parse_duration_label("Video • 99999999999999999 hours, 59 minutes"),
+            Some(u64::MAX)
+        );
+        assert_eq!(
+            parse_duration_label("Video • 18446744073709551615 seconds"),
+            Some(u64::MAX)
+        );
     }
 }

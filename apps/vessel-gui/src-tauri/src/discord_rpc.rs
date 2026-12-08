@@ -14,9 +14,84 @@ use vessel_core::{
 const DEFAULT_CLIENT_ID: &str = "1575313641517883463"; // Registered as "Vessel"
 const VESSEL_RELEASES_URL: &str = "https://github.com/shprotik1337/vessel/releases/latest";
 const MAX_IMAGE_URL_LENGTH: usize = 256;
+const IPC_IO_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
 type IpcStream = std::fs::File;
+
+#[cfg(windows)]
+mod win_pipe {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::time::{Duration, Instant};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn PeekNamedPipe(
+            hNamedPipe: *mut c_void,
+            lpBuffer: *mut c_void,
+            nBufferSize: u32,
+            lpBytesRead: *mut u32,
+            lpTotalBytesAvail: *mut u32,
+            lpBytesLeftThisMessage: *mut u32,
+        ) -> i32;
+    }
+
+    pub fn check_alive(file: &std::fs::File) -> std::io::Result<()> {
+        let mut avail: u32 = 0;
+        let ok = unsafe {
+            PeekNamedPipe(
+                file.as_raw_handle(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                &mut avail,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Ждёт появления хотя бы `min_bytes` в Windows named pipe с ограниченным таймаутом,
+    /// чтобы зависший канал не блокировал поток Discord RPC бесконечно.
+    pub fn wait_readable(
+        file: &std::fs::File,
+        min_bytes: usize,
+        timeout: Duration,
+    ) -> std::io::Result<()> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let mut avail: u32 = 0;
+            let ok = unsafe {
+                PeekNamedPipe(
+                    file.as_raw_handle(),
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut(),
+                    &mut avail,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if (avail as usize) >= min_bytes {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "Discord IPC pipe read timed out",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+}
 
 #[cfg(unix)]
 type IpcStream = std::os::unix::net::UnixStream;
@@ -250,12 +325,17 @@ impl DiscordRpc {
 fn connect_ipc(client_id: &str) -> std::io::Result<IpcStream> {
     #[cfg(windows)]
     let mut stream = {
+        use std::os::windows::fs::OpenOptionsExt;
+        // SECURITY_SQOS_PRESENT (0x0010_0000) | SECURITY_ANONYMOUS (0x0000_0000):
+        // запрещает серверу именованного канала олицетворение (impersonation) клиента.
+        const SECURITY_SQOS_ANONYMOUS: u32 = 0x0010_0000;
         let mut found = None;
         for i in 0..10 {
             let path = format!(r"\\.\pipe\discord-ipc-{}", i);
             if let Ok(file) = std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
+                .custom_flags(SECURITY_SQOS_ANONYMOUS)
                 .open(&path)
             {
                 found = Some(file);
@@ -269,6 +349,8 @@ fn connect_ipc(client_id: &str) -> std::io::Result<IpcStream> {
 
     #[cfg(unix)]
     let mut stream = {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+        let my_uid = std::fs::metadata("/proc/self").ok().map(|m| m.uid());
         let dirs = [
             std::env::var("XDG_RUNTIME_DIR").ok(),
             std::env::var("TMPDIR").ok(),
@@ -280,7 +362,20 @@ fn connect_ipc(client_id: &str) -> std::io::Result<IpcStream> {
         for dir in dirs.into_iter().flatten() {
             for i in 0..10 {
                 let path = std::path::Path::new(&dir).join(format!("discord-ipc-{}", i));
-                if let Ok(s) = std::os::unix::net::UnixStream::connect(path) {
+                let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                    continue;
+                };
+                if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                    continue;
+                }
+                if let Some(uid) = my_uid {
+                    if meta.uid() != uid {
+                        continue;
+                    }
+                }
+                if let Ok(s) = std::os::unix::net::UnixStream::connect(&path) {
+                    let _ = s.set_read_timeout(Some(IPC_IO_TIMEOUT));
+                    let _ = s.set_write_timeout(Some(IPC_IO_TIMEOUT));
                     found = Some(s);
                     break;
                 }
@@ -309,6 +404,8 @@ fn connect_ipc(client_id: &str) -> std::io::Result<IpcStream> {
 }
 
 fn write_frame(stream: &mut IpcStream, opcode: u32, payload: &[u8]) -> std::io::Result<()> {
+    #[cfg(windows)]
+    win_pipe::check_alive(stream)?;
     let mut header = [0u8; 8];
     header[0..4].copy_from_slice(&opcode.to_le_bytes());
     header[4..8].copy_from_slice(&(payload.len() as u32).to_le_bytes());
@@ -318,9 +415,40 @@ fn write_frame(stream: &mut IpcStream, opcode: u32, payload: &[u8]) -> std::io::
     Ok(())
 }
 
+fn read_exact_with_timeout(stream: &mut IpcStream, buf: &mut [u8]) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let deadline = Instant::now() + IPC_IO_TIMEOUT;
+        let mut offset = 0;
+        while offset < buf.len() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "Discord IPC pipe read timed out",
+                ));
+            }
+            win_pipe::wait_readable(stream, 1, remaining)?;
+            let n = stream.read(&mut buf[offset..])?;
+            if n == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "Discord IPC pipe closed",
+                ));
+            }
+            offset += n;
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        stream.read_exact(buf)
+    }
+}
+
 fn read_frame(stream: &mut IpcStream) -> std::io::Result<(u32, Vec<u8>)> {
     let mut header = [0u8; 8];
-    stream.read_exact(&mut header)?;
+    read_exact_with_timeout(stream, &mut header)?;
     let opcode = u32::from_le_bytes(header[0..4].try_into().unwrap());
     const MAX_IPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
     let length = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
@@ -332,7 +460,9 @@ fn read_frame(stream: &mut IpcStream) -> std::io::Result<(u32, Vec<u8>)> {
     }
 
     let mut body = vec![0u8; length];
-    stream.read_exact(&mut body)?;
+    if length > 0 {
+        read_exact_with_timeout(stream, &mut body)?;
+    }
     Ok((opcode, body))
 }
 
@@ -366,11 +496,22 @@ fn sanitize_discord_text(text: &str, max_chars: usize) -> Option<String> {
 
 fn to_discord_image_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_IMAGE_URL_LENGTH {
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_IMAGE_URL_LENGTH
+        || trimmed.chars().any(|c| c.is_control())
+    {
         return None;
     }
-    if trimmed.starts_with("https://") {
-        Some(trimmed.to_string())
+    let parsed = url::Url::parse(trimmed).ok()?;
+    let host_ok = parsed
+        .host_str()
+        .is_some_and(|h| !h.is_empty() && h.contains('.'));
+    if parsed.scheme() == "https"
+        && host_ok
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+    {
+        Some(parsed.to_string())
     } else {
         None
     }

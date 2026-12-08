@@ -11,7 +11,7 @@ use vessel_core::model::{ProviderKind, TrackRef};
 use super::common::{lock, CoreState};
 use crate::GuiCore;
 
-fn resolve_download_dir(core: &GuiCore) -> String {
+pub(crate) fn resolve_download_dir(core: &GuiCore) -> String {
     if let Some(dir) = core
         .config
         .download_dir
@@ -34,13 +34,29 @@ pub async fn get_download_dir(core: CoreState<'_>) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn set_download_dir(core: CoreState<'_>, path: Option<String>) -> Result<(), String> {
+    let current_dir = {
+        let core = lock(&core);
+        resolve_download_dir(&core)
+    };
+    let validated = match path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
+        Some(raw) => {
+            // Если пользователь нажал «Сохранить» без изменения текущей папки — no-op.
+            if !current_dir.is_empty() && raw.eq_ignore_ascii_case(current_dir.trim()) {
+                return Ok(());
+            }
+            let approved = super::common::verify_approved_picked_folder(&raw)?;
+            let safe = super::common::validate_safe_storage_dir(&approved.to_string_lossy())?;
+            Some(safe.display().to_string())
+        }
+        None => None,
+    };
     let mut core = lock(&core);
-    core.config.download_dir = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+    core.config.download_dir = validated;
     core.app.config_dirty = true;
     Ok(())
 }
 
-fn resolve_track_cache_dir(core: &GuiCore) -> String {
+pub(crate) fn resolve_track_cache_dir(core: &GuiCore) -> String {
     core.config
         .track_cache_dir
         .as_deref()
@@ -62,8 +78,22 @@ pub async fn get_cache_dir(core: CoreState<'_>) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn set_cache_dir(core: CoreState<'_>, path: Option<String>) -> Result<(), String> {
+    let current_dir = {
+        let core = lock(&core);
+        resolve_track_cache_dir(&core)
+    };
+    let value = match path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
+        Some(raw) => {
+            if !current_dir.is_empty() && raw.eq_ignore_ascii_case(current_dir.trim()) {
+                return Ok(());
+            }
+            let approved = super::common::verify_approved_picked_folder(&raw)?;
+            let safe = super::common::validate_safe_storage_dir(&approved.to_string_lossy())?;
+            Some(safe.display().to_string())
+        }
+        None => None,
+    };
     let mut core = lock(&core);
-    let value = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
     core.config.track_cache_dir = value.clone();
     vessel_core::provider::cache::set_track_cache_dir(value.map(PathBuf::from));
     core.app.config_dirty = true;
@@ -79,17 +109,30 @@ pub struct StorageStats {
     pub total_bytes: u64,
 }
 
+const MAX_DIR_RECURSION_DEPTH: usize = 16;
+
 fn dir_recursive_size(path: &Path) -> u64 {
+    dir_recursive_size_inner(path, 0)
+}
+
+fn dir_recursive_size_inner(path: &Path, depth: usize) -> u64 {
+    if depth >= MAX_DIR_RECURSION_DEPTH {
+        return 0;
+    }
     let mut total = 0u64;
     if let Ok(entries) = std::fs::read_dir(path) {
         for entry in entries.flatten() {
             let p = entry.path();
-            if let Ok(meta) = entry.metadata() {
-                if meta.is_file() {
-                    total += meta.len();
-                } else if meta.is_dir() {
-                    total += dir_recursive_size(&p);
-                }
+            let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_file() {
+                total = total.saturating_add(meta.len());
+            } else if meta.is_dir() {
+                total = total.saturating_add(dir_recursive_size_inner(&p, depth + 1));
             }
         }
     }
@@ -135,10 +178,10 @@ pub async fn get_storage_stats(core: CoreState<'_>) -> Result<StorageStats, Stri
     let mut tracks_count = 0usize;
     if let Ok(entries) = std::fs::read_dir(&track_cache) {
         for entry in entries.flatten() {
-            if let Ok(meta) = entry.metadata() {
-                if meta.is_file() {
+            if let Ok(meta) = std::fs::symlink_metadata(entry.path()) {
+                if !meta.file_type().is_symlink() && meta.is_file() {
                     tracks_count += 1;
-                    tracks_bytes += meta.len();
+                    tracks_bytes = tracks_bytes.saturating_add(meta.len());
                 }
             }
         }
@@ -195,7 +238,31 @@ pub async fn clear_storage_cache(
         if let Ok(entries) = std::fs::read_dir(&track_cache) {
             for entry in entries.flatten() {
                 let p = entry.path();
-                if p.is_file() {
+                let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                    continue;
+                };
+                if meta.file_type().is_symlink() || !meta.is_file() {
+                    continue;
+                }
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_ascii_lowercase())
+                    .unwrap_or_default();
+                let stem = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default();
+                let is_vessel_cache_file = matches!(
+                    ext.as_str(),
+                    "mp3" | "m4a" | "mp4" | "aac" | "flac" | "ogg" | "wav" | "opus" | "webm" | "part"
+                ) && stem
+                    .split_once('_')
+                    .is_some_and(|(prefix, id)| {
+                        !id.is_empty()
+                            && vessel_core::provider::cache::provider_from_prefix(prefix).is_some()
+                    });
+                if is_vessel_cache_file {
                     let _ = std::fs::remove_file(p);
                 }
             }
@@ -213,8 +280,10 @@ pub async fn clear_storage_cache(
                 if let Ok(entries) = std::fs::read_dir(&webview_cache) {
                     for entry in entries.flatten() {
                         let p = entry.path();
-                        if p.is_file() {
-                            let _ = std::fs::remove_file(p);
+                        if let Ok(meta) = std::fs::symlink_metadata(&p) {
+                            if !meta.file_type().is_symlink() && meta.is_file() {
+                                let _ = std::fs::remove_file(p);
+                            }
                         }
                     }
                 }
@@ -336,6 +405,8 @@ async fn transcode_to_mp3_locally(input: &Path) -> Result<PathBuf, String> {
     let mut cmd = tokio::process::Command::new(ffmpeg);
     cmd.args([
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         input.to_str().unwrap_or_default(),
         "-vn",
@@ -683,8 +754,23 @@ pub async fn get_downloaded_tracks(core: CoreState<'_>) -> Result<Vec<TrackRef>,
                 found.clone()
             } else {
                 let meta = vessel_core::provider::cache::probe_audio_metadata(&entry.path);
-                let Ok(web_url) = url::Url::from_file_path(&entry.path) else {
-                    continue;
+                // Для удалённых провайдеров НИКОГДА не ставим file:// (отклоняется в runtime/playback.rs),
+                // воспроизведение и удаление таких кэш-треков идут через cache::cached_source / delete_cached_track.
+                let web_url = if entry.provider == ProviderKind::Local {
+                    let Ok(u) = url::Url::from_file_path(&entry.path) else {
+                        continue;
+                    };
+                    u
+                } else {
+                    let prefix = vessel_core::provider::cache::provider_prefix(entry.provider);
+                    let encoded_id: String =
+                        url::form_urlencoded::byte_serialize(entry.id_part.as_bytes()).collect();
+                    let Ok(u) = url::Url::parse(&format!(
+                        "https://vessel.invalid/cached/{prefix}/{encoded_id}"
+                    )) else {
+                        continue;
+                    };
+                    u
                 };
                 let fallback_title = entry
                     .path
@@ -758,18 +844,52 @@ pub async fn get_downloaded_tracks(core: CoreState<'_>) -> Result<Vec<TrackRef>,
 #[tauri::command]
 pub async fn remove_downloaded_track(core: CoreState<'_>, track: TrackRef) -> Result<(), String> {
     if track.web_url.scheme() == "file" {
+        let has_remote_host = track
+            .web_url
+            .host_str()
+            .is_some_and(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"));
+        if has_remote_host {
+            return Err("Сетевые UNC-пути запрещены".to_string());
+        }
         if let Ok(path) = track.web_url.to_file_path() {
-            let canonical_target = std::fs::canonicalize(&path).unwrap_or(path);
-            let allowed_cache = std::fs::canonicalize(vessel_core::provider::cache::track_cache_dir())
-                .unwrap_or_else(|_| vessel_core::provider::cache::track_cache_dir());
-            let dl_dir_str = {
-                let core = lock(&core);
-                resolve_download_dir(&core)
-            };
-            let allowed_dl = std::fs::canonicalize(&dl_dir_str).unwrap_or_else(|_| PathBuf::from(dl_dir_str));
-            if canonical_target.starts_with(&allowed_cache) || canonical_target.starts_with(&allowed_dl) {
-                let _ = std::fs::remove_file(&canonical_target);
-                return Ok(());
+            if !super::common::is_safe_local_path(&path) {
+                return Err("Недопустимый локальный путь".to_string());
+            }
+            if let Ok(meta) = std::fs::symlink_metadata(&path) {
+                if !meta.file_type().is_symlink() && meta.is_file() {
+                    let ext = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.to_ascii_lowercase())
+                        .unwrap_or_default();
+                    let is_audio = matches!(
+                        ext.as_str(),
+                        "mp3" | "m4a" | "mp4" | "aac" | "flac" | "ogg" | "wav" | "opus" | "webm"
+                    );
+                    if is_audio {
+                        if let Ok(canonical_target) = std::fs::canonicalize(&path) {
+                            let allowed_cache = std::fs::canonicalize(
+                                vessel_core::provider::cache::track_cache_dir(),
+                            )
+                            .ok();
+                            let dl_dir_str = {
+                                let core = lock(&core);
+                                resolve_download_dir(&core)
+                            };
+                            let allowed_dl = std::fs::canonicalize(&dl_dir_str).ok();
+                            let in_cache = allowed_cache
+                                .as_ref()
+                                .is_some_and(|c| canonical_target.starts_with(c));
+                            let in_dl = allowed_dl
+                                .as_ref()
+                                .is_some_and(|d| canonical_target.starts_with(d));
+                            if in_cache || in_dl {
+                                let _ = std::fs::remove_file(&canonical_target);
+                                return Ok(());
+                            }
+                        }
+                    }
+                }
             }
         }
     }

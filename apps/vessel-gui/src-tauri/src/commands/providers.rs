@@ -8,11 +8,11 @@ use super::common::{
 };
 use crate::GuiCore;
 
-async fn vault_client() -> Option<vessel_core::provider::remote::ServerClient> {
-    match super::auth::official_client_async().await {
-        Ok(client) => Some(client),
-        Err(_) => super::auth::official_client().ok(),
-    }
+async fn vault_client(
+    secrets_file: &std::path::Path,
+) -> Option<vessel_core::provider::remote::ServerClient> {
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file.to_path_buf());
+    super::auth::official_client_with_secrets(secrets).await.ok()
 }
 
 /// Текущий источник аудио для Spotify-треков ("youtube_music" | "deezer" | "").
@@ -70,11 +70,170 @@ pub async fn get_spotify_proxy(core: CoreState<'_>) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn set_spotify_proxy(core: CoreState<'_>, path: Option<String>) -> Result<(), String> {
+    let cleaned = match path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
+        Some(raw) => {
+            if raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                return Err("URL прокси содержит недопустимые символы".to_string());
+            }
+            let parsed = url::Url::parse(&raw)
+                .map_err(|_| "Некорректный URL прокси (ожидается http://, https:// или socks5://)".to_string())?;
+            if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h") {
+                return Err("Поддерживаются только схемы http, https, socks5 и socks5h".to_string());
+            }
+            if parsed.host_str().unwrap_or_default().is_empty() || parsed.port().is_none() {
+                return Err("В адресе прокси должны быть указаны хост и порт".to_string());
+            }
+            Some(raw)
+        }
+        None => None,
+    };
     let mut core = lock(&core);
-    core.config.spotify_proxy = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+    core.config.spotify_proxy = cleaned;
     core.app.config_dirty = true;
     let config_clone = core.config.clone();
     core.runtime.sync_config(&config_clone);
+    Ok(())
+}
+
+const COMMON_SSO_DOMAINS: &[&str] = &[
+    "google.com",
+    "gstatic.com",
+    "apple.com",
+    "icloud.com",
+    "facebook.com",
+    "fbcdn.net",
+];
+
+fn is_allowed_login_navigation(url: &url::Url, provider_domains: &[&str]) -> bool {
+    if url.scheme() == "about" && url.path() == "blank" {
+        return true;
+    }
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    if h.is_empty() || h == "localhost" || h.ends_with(".localhost") {
+        return false;
+    }
+    let matches_suffix = |domain: &str| h == domain || h.ends_with(&format!(".{domain}"));
+    provider_domains.iter().any(|d| matches_suffix(d))
+        || COMMON_SSO_DOMAINS.iter().any(|d| matches_suffix(d))
+}
+
+fn login_profiles_root_path(app: &AppHandle) -> std::path::PathBuf {
+    let base = app
+        .path()
+        .app_cache_dir()
+        .ok()
+        .or_else(|| vessel_core::config::AppPaths::discover().ok().map(|p| p.cache_dir))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("login-profiles")
+}
+
+fn ensure_login_profiles_root(app: &AppHandle) -> std::path::PathBuf {
+    let root = login_profiles_root_path(app);
+    let _ = std::fs::create_dir_all(&root);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700));
+    }
+    root
+}
+
+/// Удаляет осиротевшие каталоги `login-profiles/` при старте приложения (до открытия окон входа).
+pub fn sweep_orphaned_login_profiles(cache_dir: &std::path::Path) {
+    let root = cache_dir.join("login-profiles");
+    if let Ok(meta) = std::fs::symlink_metadata(&root) {
+        if !meta.file_type().is_symlink() && meta.is_dir() {
+            if let Err(err) = std::fs::remove_dir_all(&root) {
+                vessel_core::dlog!("[login-profiles] startup sweep error: {err}");
+            }
+        }
+    }
+}
+
+fn spawn_retry_remove_dir(path: std::path::PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..3 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            if !path.exists() {
+                break;
+            }
+            if tokio::fs::remove_dir_all(&path).await.is_ok() {
+                break;
+            }
+        }
+    });
+}
+
+fn close_and_scrub_login_window(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.clear_all_browsing_data();
+        let _ = window.close();
+    }
+}
+
+pub fn cleanup_all_login_webviews(app: &AppHandle) {
+    for label in [
+        "spotify_login",
+        "soundcloud_login",
+        "deezer_login",
+        "yandex_login",
+    ] {
+        close_and_scrub_login_window(app, label);
+    }
+    let root = login_profiles_root_path(app);
+    if root.exists() && std::fs::remove_dir_all(&root).is_err() {
+        // WebView2 на Windows может держать файловые дескрипторы несколько сотен миллисекунд после close()
+        spawn_retry_remove_dir(root);
+    }
+}
+
+fn build_isolated_login_window(
+    app: &AppHandle,
+    label: &str,
+    title: &str,
+    target_url: &str,
+    size: (f64, f64),
+    min_size: (f64, f64),
+    allowed_domains: &'static [&'static str],
+    extra_init_script: Option<&str>,
+) -> Result<(), String> {
+    let parsed = url::Url::parse(target_url).map_err(|e| e.to_string())?;
+    let profile_dir = ensure_login_profiles_root(app).join(format!(
+        "{label}-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let _ = std::fs::create_dir_all(&profile_dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&profile_dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let profile_for_cleanup = profile_dir.clone();
+
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(min_size.0, min_size.1)
+        .data_directory(profile_dir)
+        .initialization_script(POPUP_HOOK_JS)
+        .on_navigation(move |nav_url| is_allowed_login_navigation(nav_url, allowed_domains));
+    if let Some(script) = extra_init_script {
+        builder = builder.initialization_script(script);
+    }
+    let win = builder.build().map_err(|e| e.to_string())?;
+
+    win.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            spawn_retry_remove_dir(profile_for_cleanup.clone());
+        }
+    });
+
     Ok(())
 }
 
@@ -96,16 +255,16 @@ pub async fn spotify_browser_login(app: AppHandle, core: CoreState<'_>) -> Resul
         window.set_focus().map_err(|e| e.to_string())?;
         return Ok(());
     }
-    let url = WebviewUrl::External(
-        url::Url::parse("https://accounts.spotify.com/en/login?continue=https://open.spotify.com/")
-            .map_err(|e| e.to_string())?,
-    );
-    WebviewWindowBuilder::new(&app, "spotify_login", url)
-        .title("Spotify — вход")
-        .inner_size(900.0, 700.0)
-        .min_inner_size(600.0, 500.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+    build_isolated_login_window(
+        &app,
+        "spotify_login",
+        "Spotify — вход",
+        "https://accounts.spotify.com/en/login?continue=https://open.spotify.com/",
+        (900.0, 700.0),
+        (600.0, 500.0),
+        &["spotify.com", "scdn.co", "spotifycdn.com"],
+        None,
+    )?;
     spawn_spotify_cookie_watcher(app, core);
     Ok(())
 }
@@ -128,8 +287,6 @@ fn spawn_spotify_cookie_watcher(app: AppHandle, core: CoreState<'_>) {
             if window.is_visible().unwrap_or(false) == false {
                 continue;
             }
-            // Всплывающие окна (вход через Google и т.п.) редиректим в это же окно
-            let _ = window.eval(POPUP_HOOK_JS);
             let cookie = match tauri::async_runtime::spawn_blocking({
                 let app = app.clone();
                 move || crate::webview_cookies::collect_spotify_cookies(&app)
@@ -176,8 +333,8 @@ fn spawn_spotify_cookie_watcher(app: AppHandle, core: CoreState<'_>) {
                 (core.account_state.clone(), core.paths.secrets_file.clone(), token)
             };
 
+            let client = vault_client(&secrets_file).await;
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -188,9 +345,7 @@ fn spawn_spotify_cookie_watcher(app: AppHandle, core: CoreState<'_>) {
             )
             .await;
 
-            if let Some(window) = app.get_webview_window("spotify_login") {
-                let _ = window.close();
-            }
+            close_and_scrub_login_window(&app, "spotify_login");
             vessel_core::dlog!("[spotify] authenticated: credential saved, window closed");
             return;
         }
@@ -207,9 +362,7 @@ pub async fn spotify_login_window_open(app: AppHandle) -> Result<bool, String> {
 /// Отменяет вход в Spotify: закрывает окно, мониторинг остановится сам.
 #[tauri::command]
 pub async fn spotify_auth_cancel(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("spotify_login") {
-        let _ = window.close();
-    }
+    close_and_scrub_login_window(&app, "spotify_login");
     vessel_core::dlog!("[spotify] auth cancelled by user");
     Ok(())
 }
@@ -258,8 +411,8 @@ pub async fn spotify_capture_cookies(
         (core.account_state.clone(), core.paths.secrets_file.clone(), token)
     };
 
+    let client = vault_client(&secrets_file).await;
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-    let client = vault_client().await;
     let _ = vessel_core::vault_sync::sync_save_credential(
         client.as_ref(),
         session_token.as_deref(),
@@ -270,30 +423,27 @@ pub async fn spotify_capture_cookies(
     )
     .await;
 
-    if let Some(window) = app.get_webview_window("spotify_login") {
-        let _ = window.close();
-    }
+    close_and_scrub_login_window(&app, "spotify_login");
     Ok("sp_dc сохранён".to_string())
 }
 
-/// Открывает окно браузера на странице входа в SoundCloud (https://soundcloud.com/signin).
-/// Окно НЕ закрывается до тех пор, пока пользователь не войдёт в свой реальный аккаунт
-/// (получение cookie `oauth_token`).
+/// Открывает изолированное окно браузера на странице входа в SoundCloud (https://soundcloud.com/signin).
 #[tauri::command]
 pub async fn soundcloud_browser_login(app: AppHandle, core: CoreState<'_>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("soundcloud_login") {
         window.set_focus().map_err(|e| e.to_string())?;
         return Ok(());
     }
-    let url = WebviewUrl::External(
-        url::Url::parse("https://soundcloud.com/signin").map_err(|e| e.to_string())?,
-    );
-    WebviewWindowBuilder::new(&app, "soundcloud_login", url)
-        .title("SoundCloud — вход в аккаунт")
-        .inner_size(1000.0, 720.0)
-        .min_inner_size(600.0, 500.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+    build_isolated_login_window(
+        &app,
+        "soundcloud_login",
+        "SoundCloud — вход в аккаунт",
+        "https://soundcloud.com/signin",
+        (1000.0, 720.0),
+        (600.0, 500.0),
+        &["soundcloud.com", "sndcdn.com"],
+        Some(SOUNDCLOUD_HOOK_JS),
+    )?;
     spawn_soundcloud_auth_watcher(app, core);
     Ok(())
 }
@@ -315,8 +465,6 @@ fn spawn_soundcloud_auth_watcher(app: AppHandle, core: CoreState<'_>) {
             if window.is_visible().unwrap_or(false) == false {
                 continue;
             }
-            let _ = window.eval(POPUP_HOOK_JS);
-            let _ = window.eval(SOUNDCLOUD_HOOK_JS);
 
             let auth_res = tauri::async_runtime::spawn_blocking({
                 let app = app.clone();
@@ -329,6 +477,15 @@ fn spawn_soundcloud_auth_watcher(app: AppHandle, core: CoreState<'_>) {
             let Some((oauth_token, client_id_from_cookie)) = auth_res else {
                 continue;
             };
+
+            // Немедленно стираем эфемерные cookies токена из WebView до любых сетевых запросов
+            let _ = window.eval(
+                "try { \
+                    document.cookie = 'vessel_sc_oauth_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict'; \
+                    document.cookie = 'vessel_sc_client_id=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict'; \
+                 } catch (e) {}",
+            );
+            let _ = window.clear_all_browsing_data();
 
             vessel_core::dlog!(
                 "[soundcloud] user login detected (oauth_token {} bytes) — saving",
@@ -361,8 +518,8 @@ fn spawn_soundcloud_auth_watcher(app: AppHandle, core: CoreState<'_>) {
                 (core.account_state.clone(), core.paths.secrets_file.clone(), token)
             };
 
+            let client = vault_client(&secrets_file).await;
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -373,9 +530,7 @@ fn spawn_soundcloud_auth_watcher(app: AppHandle, core: CoreState<'_>) {
             )
             .await;
 
-            if let Some(window) = app.get_webview_window("soundcloud_login") {
-                let _ = window.close();
-            }
+            close_and_scrub_login_window(&app, "soundcloud_login");
             vessel_core::dlog!("[soundcloud] user account authenticated, window closed");
             return;
         }
@@ -392,30 +547,28 @@ pub async fn soundcloud_login_window_open(app: AppHandle) -> Result<bool, String
 /// Отменяет вход в SoundCloud: закрывает окно, мониторинг остановится сам.
 #[tauri::command]
 pub async fn soundcloud_auth_cancel(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("soundcloud_login") {
-        let _ = window.close();
-    }
+    close_and_scrub_login_window(&app, "soundcloud_login");
     vessel_core::dlog!("[soundcloud] auth cancelled by user");
     Ok(())
 }
 
-/// Открывает окно WebView со страницей входа Deezer. После логина сайт ставит
-/// cookie `arl` — watcher перехватит её, сохранит и закроет окно.
+/// Открывает изолированное окно WebView со страницей входа Deezer.
 #[tauri::command]
 pub async fn deezer_browser_login(app: AppHandle, core: CoreState<'_>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("deezer_login") {
         window.set_focus().map_err(|e| e.to_string())?;
         return Ok(());
     }
-    let url = WebviewUrl::External(
-        url::Url::parse("https://www.deezer.com/login").map_err(|e| e.to_string())?,
-    );
-    WebviewWindowBuilder::new(&app, "deezer_login", url)
-        .title("Deezer — вход")
-        .inner_size(1000.0, 720.0)
-        .min_inner_size(600.0, 500.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+    build_isolated_login_window(
+        &app,
+        "deezer_login",
+        "Deezer — вход",
+        "https://www.deezer.com/login",
+        (1000.0, 720.0),
+        (600.0, 500.0),
+        &["deezer.com", "dzcdn.net"],
+        None,
+    )?;
     spawn_deezer_arl_watcher(app, core);
     Ok(())
 }
@@ -436,8 +589,6 @@ fn spawn_deezer_arl_watcher(app: AppHandle, core: CoreState<'_>) {
             if window.is_visible().unwrap_or(false) == false {
                 continue;
             }
-            // Всплывающие окна (вход через Google и т.п.) редиректим в это же окно
-            let _ = window.eval(POPUP_HOOK_JS);
             let arl = match tauri::async_runtime::spawn_blocking({
                 let app = app.clone();
                 move || crate::webview_cookies::collect_deezer_arl(&app)
@@ -463,8 +614,8 @@ fn spawn_deezer_arl_watcher(app: AppHandle, core: CoreState<'_>) {
                 (core.account_state.clone(), core.paths.secrets_file.clone(), token)
             };
 
+            let client = vault_client(&secrets_file).await;
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -475,9 +626,7 @@ fn spawn_deezer_arl_watcher(app: AppHandle, core: CoreState<'_>) {
             )
             .await;
 
-            if let Some(window) = app.get_webview_window("deezer_login") {
-                let _ = window.close();
-            }
+            close_and_scrub_login_window(&app, "deezer_login");
             vessel_core::dlog!("[deezer] authenticated: credential saved, window closed");
             return;
         }
@@ -494,31 +643,37 @@ pub async fn deezer_login_window_open(app: AppHandle) -> Result<bool, String> {
 /// Отменяет вход в Deezer: закрывает окно, мониторинг остановится сам.
 #[tauri::command]
 pub async fn deezer_auth_cancel(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("deezer_login") {
-        let _ = window.close();
-    }
+    close_and_scrub_login_window(&app, "deezer_login");
     vessel_core::dlog!("[deezer] auth cancelled by user");
     Ok(())
 }
 
 const YANDEX_OAUTH_URL: &str = "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d";
 
-/// Открывает встроенный браузер для OAuth-входа в Яндекс Музыку.
+/// Открывает изолированный встроенный браузер для OAuth-входа в Яндекс Музыку.
 #[tauri::command]
 pub async fn yandex_browser_login(app: AppHandle, core: CoreState<'_>) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("yandex_login") {
-        let _ = window.close();
+    if app.get_webview_window("yandex_login").is_some() {
+        close_and_scrub_login_window(&app, "yandex_login");
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
-    let url = WebviewUrl::External(
-        url::Url::parse(YANDEX_OAUTH_URL).map_err(|e| e.to_string())?,
-    );
-    WebviewWindowBuilder::new(&app, "yandex_login", url)
-        .title("Yandex Music — вход")
-        .inner_size(960.0, 720.0)
-        .min_inner_size(560.0, 480.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+    build_isolated_login_window(
+        &app,
+        "yandex_login",
+        "Yandex Music — вход",
+        YANDEX_OAUTH_URL,
+        (960.0, 720.0),
+        (560.0, 480.0),
+        &[
+            "yandex.ru",
+            "yandex.com",
+            "yandex.by",
+            "yandex.kz",
+            "ya.ru",
+            "yastatic.net",
+        ],
+        None,
+    )?;
     spawn_yandex_oauth_watcher(app, core);
     Ok(())
 }
@@ -536,10 +691,27 @@ fn spawn_yandex_oauth_watcher(app: AppHandle, core: CoreState<'_>) {
             if !window.is_visible().unwrap_or(false) {
                 continue;
             }
-            let _ = window.eval(POPUP_HOOK_JS);
             let Ok(current_url) = window.url() else {
                 continue;
             };
+            if current_url.scheme() != "https" {
+                continue;
+            }
+            let is_yandex_host = current_url.host_str().is_some_and(|h| {
+                let lower = h.to_ascii_lowercase();
+                [
+                    "yandex.ru",
+                    "yandex.com",
+                    "yandex.by",
+                    "yandex.kz",
+                    "ya.ru",
+                ]
+                .iter()
+                .any(|d| lower == *d || lower.ends_with(&format!(".{d}")))
+            });
+            if !is_yandex_host {
+                continue;
+            }
             let url_str = current_url.as_str();
             if !url_str.contains("access_token=") {
                 continue;
@@ -563,8 +735,8 @@ fn spawn_yandex_oauth_watcher(app: AppHandle, core: CoreState<'_>) {
                 (core.account_state.clone(), core.paths.secrets_file.clone(), session)
             };
 
+            let client = vault_client(&secrets_file).await;
             let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-            let client = vault_client().await;
             let _ = vessel_core::vault_sync::sync_save_credential(
                 client.as_ref(),
                 session_token.as_deref(),
@@ -575,9 +747,7 @@ fn spawn_yandex_oauth_watcher(app: AppHandle, core: CoreState<'_>) {
             )
             .await;
 
-            if let Some(window) = app.get_webview_window("yandex_login") {
-                let _ = window.close();
-            }
+            close_and_scrub_login_window(&app, "yandex_login");
             vessel_core::dlog!("[yandex] authenticated: credential saved, window closed");
             return;
         }
@@ -592,9 +762,7 @@ pub async fn yandex_login_window_open(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn yandex_auth_cancel(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("yandex_login") {
-        let _ = window.close();
-    }
+    close_and_scrub_login_window(&app, "yandex_login");
     vessel_core::dlog!("[yandex] auth cancelled by user");
     Ok(())
 }
@@ -648,8 +816,8 @@ pub async fn save_credential(
         (core.account_state.clone(), core.paths.secrets_file.clone(), token)
     };
 
+    let client = vault_client(&secrets_file).await;
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-    let client = vault_client().await;
     if let Err(err) = vessel_core::vault_sync::sync_save_credential(
         client.as_ref(),
         session_token.as_deref(),
@@ -868,8 +1036,8 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
         (core.account_state.clone(), core.paths.secrets_file.clone(), token)
     };
 
+    let client = vault_client(&secrets_file).await;
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-    let client = vault_client().await;
     if let Err(err) = vessel_core::vault_sync::sync_delete_credential(
         client.as_ref(),
         session_token.as_deref(),

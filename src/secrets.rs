@@ -1,10 +1,23 @@
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    sync::{Mutex, OnceLock},
+};
 
 use anyhow::{Context, Result};
 use ed25519_dalek::{Signer, SigningKey};
 use keyring::Entry;
 use rand_core::RngCore;
 use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, Zeroizing};
+
+/// Единый процессный мьютекс для сериализации read-modify-write операций над `secrets.json`.
+static SECRET_FILE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn secret_file_lock() -> &'static Mutex<()> {
+    SECRET_FILE_LOCK.get_or_init(|| Mutex::new(()))
+}
 
 const SERVICE_NAME: &str = "vessel";
 #[cfg(windows)]
@@ -35,6 +48,21 @@ pub enum SecretKey {
 }
 
 impl SecretKey {
+    pub const ALL: &'static [SecretKey] = &[
+        Self::SessionToken,
+        Self::InstallationId,
+        Self::InstallationPrivateKey,
+        Self::SoundCloudClientId,
+        Self::SoundCloudClientIdOverride,
+        Self::SoundCloudOAuthToken,
+        Self::YandexToken,
+        Self::DeezerArl,
+        Self::SpotifySpDc,
+        Self::SpotifyOAuthRefreshToken,
+        Self::YouTubeCookie,
+        Self::YouTubeOAuthRefresh,
+    ];
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::SessionToken => "session-token",
@@ -87,13 +115,16 @@ impl SecretStore {
     }
 
     pub fn set(&self, key: SecretKey, value: &str) -> Result<SecretBackend> {
-        if self.system_enabled
-            && Entry::new(SERVICE_NAME, key.name())
-                .and_then(|entry| entry.set_password(value))
-                .is_ok()
-        {
-            let _ = self.remove_file_value(key);
-            return Ok(SecretBackend::System);
+        if self.system_enabled {
+            if let Ok(entry) = Entry::new(SERVICE_NAME, key.name()) {
+                if entry.set_password(value).is_ok() {
+                    let _ = self.remove_file_value(key);
+                    return Ok(SecretBackend::System);
+                }
+                // Если запись в keyring не удалась (например, лимит 2560 байт в Windows Credential Manager),
+                // обязательно удаляем устаревшее значение в keyring, чтобы оно не перекрывало новый файл.
+                let _ = entry.delete_credential();
+            }
         }
         self.set_file_value(key, value)?;
         Ok(SecretBackend::File)
@@ -137,8 +168,12 @@ impl SecretStore {
     pub fn ensure_device_keypair(&self) -> (String, [u8; 32], String) {
         let device_id = self.ensure_installation_id();
         if let Ok(Some(existing_hex)) = self.get(SecretKey::InstallationPrivateKey) {
+            let existing_hex = Zeroizing::new(existing_hex);
             if let Ok(bytes) = hex::decode(existing_hex.trim()) {
-                if let Ok(seed) = <[u8; 32]>::try_from(bytes) {
+                let bytes = Zeroizing::new(bytes);
+                if bytes.len() == 32 {
+                    let mut seed = [0u8; 32];
+                    seed.copy_from_slice(&bytes);
                     let sk = SigningKey::from_bytes(&seed);
                     let pk_hex = hex::encode(sk.verifying_key().to_bytes());
                     return (device_id, seed, pk_hex);
@@ -147,7 +182,8 @@ impl SecretStore {
         }
         let mut seed = [0u8; 32];
         rand_core::OsRng.fill_bytes(&mut seed);
-        let _ = self.set(SecretKey::InstallationPrivateKey, &hex::encode(seed));
+        let seed_hex = Zeroizing::new(hex::encode(seed));
+        let _ = self.set(SecretKey::InstallationPrivateKey, &seed_hex);
         let sk = SigningKey::from_bytes(&seed);
         let pk_hex = hex::encode(sk.verifying_key().to_bytes());
         (device_id, seed, pk_hex)
@@ -155,8 +191,9 @@ impl SecretStore {
 
     /// Подписывает произвольное сообщение ключом устройства и возвращает `(device_id, public_key_hex, signature_hex)`.
     pub fn sign_device_message(&self, message: &[u8]) -> (String, String, String) {
-        let (device_id, seed, pk_hex) = self.ensure_device_keypair();
+        let (device_id, mut seed, pk_hex) = self.ensure_device_keypair();
         let sk = SigningKey::from_bytes(&seed);
+        seed.zeroize();
         let sig_hex = hex::encode(sk.sign(message).to_bytes());
         (device_id, pk_hex, sig_hex)
     }
@@ -240,13 +277,15 @@ impl SecretStore {
     /// файловая копия удаляется, чтобы не хранить секреты в открытом файле.
     /// Если системный keyring недоступен, данные сохраняются в DPAPI-зашифрованный fallback-файл.
     pub fn set_named(&self, name: &str, value: &str) -> Result<SecretBackend> {
-        if self.system_enabled
-            && Entry::new(SERVICE_NAME, name)
-                .and_then(|entry| entry.set_password(value))
-                .is_ok()
-        {
-            let _ = self.remove_named_file_value(name);
-            return Ok(SecretBackend::System);
+        if self.system_enabled {
+            if let Ok(entry) = Entry::new(SERVICE_NAME, name) {
+                if entry.set_password(value).is_ok() {
+                    let _ = self.remove_named_file_value(name);
+                    return Ok(SecretBackend::System);
+                }
+                // Удаляем устаревшую запись в keyring при откате на файловый DPAPI-бэкенд
+                let _ = entry.delete_credential();
+            }
         }
         self.set_named_file_value(name, value)?;
         Ok(SecretBackend::File)
@@ -260,7 +299,8 @@ impl SecretStore {
                 return Ok(Some(value));
             }
         }
-        let file = self.load_file()?;
+        let _guard = secret_file_lock().lock().unwrap_or_else(|p| p.into_inner());
+        let file = self.load_file_unlocked()?;
         if let Some(val) = file.values.get(name).filter(|v| !v.trim().is_empty()) {
             return Ok(Some(val.clone()));
         }
@@ -277,40 +317,49 @@ impl SecretStore {
     }
 
     fn set_named_file_value(&self, name: &str, value: &str) -> Result<()> {
-        let mut file = self.load_file()?;
+        let _guard = secret_file_lock().lock().unwrap_or_else(|p| p.into_inner());
+        let mut file = self.load_file_unlocked()?;
         file.values.insert(name.to_string(), value.to_string());
-        self.save_file(&file)
+        self.save_file_unlocked(&file)
     }
 
     fn remove_named_file_value(&self, name: &str) -> Result<()> {
+        let _guard = secret_file_lock().lock().unwrap_or_else(|p| p.into_inner());
         if !self.fallback_file.exists() {
             return Ok(());
         }
-        let mut file = self.load_file()?;
+        let mut file = self.load_file_unlocked()?;
         if file.values.remove(name).is_some() {
-            self.save_file(&file)?;
+            self.save_file_unlocked(&file)?;
         }
         Ok(())
     }
 
     fn load_file(&self) -> Result<SecretFile> {
+        let _guard = secret_file_lock().lock().unwrap_or_else(|p| p.into_inner());
+        self.load_file_unlocked()
+    }
+
+    fn load_file_unlocked(&self) -> Result<SecretFile> {
         if !self.fallback_file.exists() {
             return Ok(SecretFile::default());
         }
-        let raw = fs::read(&self.fallback_file).with_context(|| {
+        let raw = Zeroizing::new(fs::read(&self.fallback_file).with_context(|| {
             format!(
                 "Не удалось прочитать локальные секреты {}",
                 self.fallback_file.display()
             )
-        })?;
+        })?);
         if raw.is_empty() {
             return Ok(SecretFile::default());
         }
 
         #[cfg(windows)]
         if let Some(encrypted) = raw.strip_prefix(DPAPI_MAGIC) {
-            let decrypted = dpapi::unprotect(encrypted)
-                .context("Не удалось расшифровать локальные секреты через Windows DPAPI")?;
+            let decrypted = Zeroizing::new(
+                dpapi::unprotect(encrypted)
+                    .context("Не удалось расшифровать локальные секреты через Windows DPAPI")?,
+            );
             return serde_json::from_slice(&decrypted).context("Локальные секреты повреждены");
         }
 
@@ -320,31 +369,33 @@ impl SecretStore {
         // Прозрачная миграция старого открытого secrets.json в DPAPI-формат на Windows.
         #[cfg(windows)]
         {
-            let _ = self.save_file(&parsed);
+            let _ = self.save_file_unlocked(&parsed);
         }
 
         Ok(parsed)
     }
 
     fn set_file_value(&self, key: SecretKey, value: &str) -> Result<()> {
-        let mut file = self.load_file()?;
+        let _guard = secret_file_lock().lock().unwrap_or_else(|p| p.into_inner());
+        let mut file = self.load_file_unlocked()?;
         file.values
             .insert(key.name().to_string(), value.to_string());
-        self.save_file(&file)
+        self.save_file_unlocked(&file)
     }
 
     fn remove_file_value(&self, key: SecretKey) -> Result<()> {
+        let _guard = secret_file_lock().lock().unwrap_or_else(|p| p.into_inner());
         if !self.fallback_file.exists() {
             return Ok(());
         }
-        let mut file = self.load_file()?;
+        let mut file = self.load_file_unlocked()?;
         if file.values.remove(key.name()).is_some() {
-            self.save_file(&file)?;
+            self.save_file_unlocked(&file)?;
         }
         Ok(())
     }
 
-    fn save_file(&self, value: &SecretFile) -> Result<()> {
+    fn save_file_unlocked(&self, value: &SecretFile) -> Result<()> {
         if value.values.is_empty() {
             if self.fallback_file.exists() {
                 let _ = fs::remove_file(&self.fallback_file);
@@ -356,8 +407,9 @@ impl SecretStore {
                 format!("Не удалось создать каталог секретов {}", parent.display())
             })?;
         }
-        let json_bytes =
-            serde_json::to_vec(value).context("Не удалось собрать локальные секреты")?;
+        let json_bytes = Zeroizing::new(
+            serde_json::to_vec(value).context("Не удалось собрать локальные секреты")?,
+        );
 
         #[cfg(windows)]
         let payload = {
@@ -372,7 +424,7 @@ impl SecretStore {
         #[cfg(not(windows))]
         let payload = json_bytes;
 
-        write_private(&self.fallback_file, &payload)
+        write_private_atomic(&self.fallback_file, &payload)
     }
 }
 
@@ -419,6 +471,7 @@ mod dpapi {
     }
 
     pub fn protect(plaintext: &[u8]) -> Result<Vec<u8>> {
+        use zeroize::Zeroize;
         let mut input = plaintext.to_vec();
         let in_blob = DataBlob {
             cb_data: u32::try_from(input.len()).unwrap_or(u32::MAX),
@@ -439,6 +492,7 @@ mod dpapi {
                 &mut out_blob,
             )
         };
+        input.zeroize();
         if ok == 0 || out_blob.pb_data.is_null() {
             bail!("CryptProtectData failed");
         }
@@ -476,8 +530,10 @@ mod dpapi {
             bail!("CryptUnprotectData failed");
         }
         let out = unsafe {
-            let slice = std::slice::from_raw_parts(out_blob.pb_data, out_blob.cb_data as usize);
+            let slice =
+                std::slice::from_raw_parts_mut(out_blob.pb_data, out_blob.cb_data as usize);
             let vec = slice.to_vec();
+            std::ptr::write_bytes(out_blob.pb_data, 0, out_blob.cb_data as usize);
             LocalFree(out_blob.pb_data as *mut std::ffi::c_void);
             vec
         };
@@ -485,24 +541,114 @@ mod dpapi {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn replace_file_atomic(
+    src: &std::path::Path,
+    dst: &std::path::Path,
+) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn MoveFileExW(
+            lp_existing_file_name: *const u16,
+            lp_new_file_name: *const u16,
+            dw_flags: u32,
+        ) -> i32;
+    }
+    let mut src_w: Vec<u16> = src.as_os_str().encode_wide().collect();
+    src_w.push(0);
+    let mut dst_w: Vec<u16> = dst.as_os_str().encode_wide().collect();
+    dst_w.push(0);
+    let ok = unsafe {
+        MoveFileExW(
+            src_w.as_ptr(),
+            dst_w.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok != 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn replace_file_atomic(
+    src: &std::path::Path,
+    dst: &std::path::Path,
+) -> std::io::Result<()> {
+    fs::rename(src, dst)
+}
+
+fn unique_atomic_temp_path(path: &std::path::Path) -> PathBuf {
+    let mut name = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("secrets.json"));
+    name.push(format!(".tmp-{}", uuid::Uuid::new_v4().simple()));
+    path.with_file_name(name)
+}
+
 #[cfg(unix)]
-fn write_private(path: &std::path::Path, value: &[u8]) -> Result<()> {
+fn write_private_atomic(path: &std::path::Path, value: &[u8]) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
 
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(path)
-        .with_context(|| format!("Не удалось открыть {}", path.display()))?;
-    std::io::Write::write_all(&mut file, value)
-        .with_context(|| format!("Не удалось сохранить {}", path.display()))
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        anyhow::bail!("символические ссылки в хранилище секретов запрещены");
+    }
+    let tmp = unique_atomic_temp_path(path);
+    let write_res: Result<()> = (|| {
+        let mut file = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&tmp)
+            .with_context(|| format!("Не удалось открыть {}", tmp.display()))?;
+        std::io::Write::write_all(&mut file, value)
+            .with_context(|| format!("Не удалось записать {}", tmp.display()))?;
+        let _ = file.sync_all();
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = replace_file_atomic(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err).with_context(|| format!("Не удалось обновить {}", path.display()));
+    }
+    Ok(())
 }
 
 #[cfg(not(unix))]
-fn write_private(path: &std::path::Path, value: &[u8]) -> Result<()> {
-    fs::write(path, value).with_context(|| format!("Не удалось сохранить {}", path.display()))
+fn write_private_atomic(path: &std::path::Path, value: &[u8]) -> Result<()> {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        anyhow::bail!("символические ссылки в хранилище секретов запрещены");
+    }
+    let tmp = unique_atomic_temp_path(path);
+    let write_res: Result<()> = (|| {
+        let mut file = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&tmp)
+            .with_context(|| format!("Не удалось создать {}", tmp.display()))?;
+        std::io::Write::write_all(&mut file, value)
+            .with_context(|| format!("Не удалось записать {}", tmp.display()))?;
+        let _ = file.sync_all();
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = replace_file_atomic(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err).with_context(|| format!("Не удалось обновить {}", path.display()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

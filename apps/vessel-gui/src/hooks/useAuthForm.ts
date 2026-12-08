@@ -140,6 +140,7 @@ export function useAuthForm({
         if (cleanNickname) {
           await api.authUpdateProfile({ display_name: cleanNickname }).catch(() => {});
         }
+        setPassword("");
         onSuccess(res.has_local_data, true);
       } else {
         const sendCaptcha = loginNeedsCaptcha && challenge !== null;
@@ -151,6 +152,7 @@ export function useAuthForm({
             ? { captcha_id: challenge.id, captcha_clicks: selectedClicks }
             : {}),
         });
+        setPassword("");
         onSuccess(res.has_local_data, false);
       }
       return true;

@@ -1,5 +1,12 @@
-import { useEffect } from "react";
-import { UpdateInfo, openExternal } from "../services/updater";
+import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import {
+  UpdateInfo,
+  UpdateProgressEvent,
+  installVerifiedUpdate,
+  isAllowedReleasePageUrl,
+  openExternal,
+} from "../services/updater";
 
 interface UpdateModalProps {
   isOpen: boolean;
@@ -27,6 +34,10 @@ const DOWNLOAD_ICON = (
     <line x1="12" y1="15" x2="12" y2="3" />
   </svg>
 );
+
+function formatMegabytes(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1);
+}
 
 /**
  * Простой и безопасный рендерер для Markdown заметок релиза
@@ -84,7 +95,6 @@ function renderMarkdownNotes(rawNotes: string) {
 }
 
 function renderFormattedText(text: string) {
-  // Разделение по **жирному тексту**
   const parts = text.split(/(\*\*.*?\*\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
@@ -95,47 +105,110 @@ function renderFormattedText(text: string) {
 }
 
 export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
-  // Закрытие по Escape
+  const [installing, setInstalling] = useState(false);
+  const [progress, setProgress] = useState<UpdateProgressEvent | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setInstalling(false);
+      setProgress(null);
+      setInstallError(null);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !installing) {
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, installing, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let unlisten: (() => void) | null = null;
+    let active = true;
+
+    void listen<UpdateProgressEvent>("vessel://update-progress", (ev) => {
+      if (active) {
+        setProgress(ev.payload);
+      }
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, [isOpen]);
 
   if (!isOpen || !updateInfo) return null;
 
-  const handleDownload = () => {
-    if (updateInfo.downloadUrl) {
-      void openExternal(updateInfo.downloadUrl);
-    } else {
-      void openExternal(updateInfo.releaseUrl);
+  const handleInstall = async () => {
+    if (installing) return;
+    setInstalling(true);
+    setInstallError(null);
+    setProgress({
+      downloaded: 0,
+      total: updateInfo.installerSize ?? null,
+      percent: 0,
+      stage: "downloading",
+    });
+    try {
+      await installVerifiedUpdate(updateInfo);
+    } catch (err: any) {
+      setInstallError(String(err?.message ?? err ?? "Не удалось установить обновление"));
+      setInstalling(false);
     }
   };
 
   const handleOpenReleasePage = () => {
-    void openExternal(updateInfo.releaseUrl);
+    if (isAllowedReleasePageUrl(updateInfo.releaseUrl)) {
+      void openExternal(updateInfo.releaseUrl);
+    }
   };
 
+  const percentValue =
+    progress?.percent != null ? Math.max(0, Math.min(100, Math.round(progress.percent))) : 0;
+
+  const progressLabel = (() => {
+    if (!progress) return "";
+    if (progress.stage === "launching") {
+      return "Подпись и SHA-256 подтверждены — запуск установщика…";
+    }
+    if (progress.stage === "verifying") {
+      return "Проверка контрольной суммы SHA-256…";
+    }
+    if (progress.total && progress.total > 0) {
+      return `Загрузка обновления… ${percentValue}% (${formatMegabytes(progress.downloaded)} / ${formatMegabytes(progress.total)} МБ)`;
+    }
+    return `Загрузка обновления… ${formatMegabytes(progress.downloaded)} МБ`;
+  })();
+
   return (
-    <div className="update-modal-backdrop" onClick={onClose}>
+    <div
+      className="update-modal-backdrop"
+      onClick={() => {
+        if (!installing) onClose();
+      }}
+    >
       <div className="update-modal-card" onClick={(e) => e.stopPropagation()}>
-        {/* Кнопка закрытия */}
         <button
           className="update-modal-close"
-          onClick={onClose}
+          onClick={() => {
+            if (!installing) onClose();
+          }}
+          disabled={installing}
           title="Закрыть"
           aria-label="Закрыть"
         >
           {CLOSE_ICON}
         </button>
 
-        {/* Верхний блок заголовка */}
         <div className="update-modal-header">
           <div className="update-modal-title-row">
             <span className="update-modal-app-name">Vessel {updateInfo.latestVersion}</span>
@@ -171,7 +244,6 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
           )}
         </div>
 
-        {/* Блок «ЧТО НОВОГО» */}
         <div className="update-changelog-box">
           <div className="update-changelog-header">ЧТО НОВОГО</div>
           <div className="update-changelog-content">
@@ -179,16 +251,89 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
           </div>
         </div>
 
-        {/* Нижний ряд кнопок */}
+        {installing && progress && (
+          <div
+            style={{
+              marginBottom: 14,
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: "var(--elev)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: 12,
+                color: "var(--text2)",
+                marginBottom: 8,
+              }}
+            >
+              <span>{progressLabel}</span>
+              <span style={{ color: "var(--text)", fontWeight: 600 }}>{percentValue}%</span>
+            </div>
+            <div
+              style={{
+                width: "100%",
+                height: 6,
+                borderRadius: 999,
+                background: "var(--card-bg)",
+                border: "1px solid var(--border)",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${percentValue}%`,
+                  height: "100%",
+                  borderRadius: 999,
+                  background: "var(--accent)",
+                  transition: "width 0.15s ease",
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {installError && (
+          <div
+            style={{
+              marginBottom: 14,
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: "var(--elev)",
+              border: "1px solid var(--border)",
+              color: "var(--text)",
+              fontSize: 12.5,
+              lineHeight: 1.45,
+            }}
+          >
+            {installError}
+          </div>
+        )}
+
         <div className="update-modal-actions">
-          <button className="update-modal-btn-primary" onClick={handleDownload}>
+          <button
+            className="update-modal-btn-primary"
+            onClick={() => void handleInstall()}
+            disabled={installing || !updateInfo.signatureVerified}
+          >
             {DOWNLOAD_ICON}
-            <span>Обновить</span>
+            <span>
+              {installing
+                ? `Обновление (${percentValue}%)…`
+                : installError
+                  ? "Повторить"
+                  : "Обновить"}
+            </span>
           </button>
 
           <button
             className="update-modal-btn-secondary"
             onClick={handleOpenReleasePage}
+            disabled={installing}
             title="Открыть страницу релиза на GitHub"
           >
             {GITHUB_ICON}

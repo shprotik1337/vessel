@@ -1,6 +1,7 @@
 import React, { useState, useRef } from "react";
 import { useAuthForm } from "../../hooks/useAuthForm";
 import { TopographyCanvas, TopographyCanvasHandle } from "./TopographyCanvas";
+import { resolveArtworkUrl } from "../../lib/utils";
 import "./auth.css";
 
 export interface AuthFormProps {
@@ -344,23 +345,23 @@ export const AuthForm: React.FC<AuthFormProps> = ({
                           </button>
                         </div>
                       </div>
-                      {challenge?.prompt_svg && (
+                      {resolveArtworkUrl(challenge?.prompt_svg) && (
                         <img
                           className="auth-captcha-prompt"
-                          src={challenge.prompt_svg}
+                          src={resolveArtworkUrl(challenge?.prompt_svg)}
                           alt="Порядок символов"
                           draggable={false}
                         />
                       )}
-                      {challenge?.board_svg ? (
+                      {resolveArtworkUrl(challenge?.board_svg) ? (
                         <div className="auth-captcha-board">
                           <img
                             className="auth-captcha-board-img"
-                            src={challenge.board_svg}
+                            src={resolveArtworkUrl(challenge?.board_svg)}
                             alt="Поле выбора символов"
                             draggable={false}
                           />
-                          {challenge.items.map((item) => {
+                          {challenge!.items.map((item) => {
                             const order = selectedClicks.indexOf(item.id);
                             return (
                               <button
@@ -585,23 +586,23 @@ export const AuthForm: React.FC<AuthFormProps> = ({
                         </button>
                       </div>
                     </div>
-                    {challenge?.prompt_svg && (
+                    {resolveArtworkUrl(challenge?.prompt_svg) && (
                       <img
                         className="auth-captcha-prompt"
-                        src={challenge.prompt_svg}
+                        src={resolveArtworkUrl(challenge?.prompt_svg)}
                         alt="Порядок символов"
                         draggable={false}
                       />
                     )}
-                    {challenge?.board_svg ? (
+                    {resolveArtworkUrl(challenge?.board_svg) ? (
                       <div className="auth-captcha-board">
                         <img
                           className="auth-captcha-board-img"
-                          src={challenge.board_svg}
+                          src={resolveArtworkUrl(challenge?.board_svg)}
                           alt="Поле выбора символов"
                           draggable={false}
                         />
-                        {challenge.items.map((item) => {
+                        {challenge!.items.map((item) => {
                           const order = selectedClicks.indexOf(item.id);
                           return (
                             <button

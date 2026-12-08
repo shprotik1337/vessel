@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 
 use super::{
     DeezerProvider,
-    auth::{gateway_has_error, gateway_has_invalid_token, text_at},
+    auth::{authenticated_user_id, gateway_has_error, gateway_has_invalid_token, text_at},
     cache::{cache_track_path, get_cached_track, is_valid_track_id, write_cache},
-    client::{MEDIA, deezer_headers},
+    client::{BROWSER_UA, MEDIA, deezer_headers},
     crypto::{decrypt_audio, legacy_urls},
 };
 
@@ -16,9 +16,8 @@ pub async fn prepare_full_track(provider: &DeezerProvider, track_id: &str) -> Re
     if !is_valid_track_id(track_id) {
         bail!("некорректный идентификатор трека Deezer");
     }
-    if let Some(cached) = get_cached_track(track_id) {
-        return Ok(cached);
-    }
+    // КРИТИЧНО: сначала подтверждаем авторизацию ARL через deezer.getUserData,
+    // и только после успешной проверки допускаем чтение расшифрованного кэша с диска.
     let user = provider
         .gateway("deezer.getUserData", "", json!({}))
         .await?;
@@ -28,6 +27,12 @@ pub async fn prepare_full_track(provider: &DeezerProvider, track_id: &str) -> Re
     let mut license = text_at(&user, &["results", "USER", "OPTIONS", "license_token"])
         .context("ARL не авторизован: Deezer не выдал license_token")?
         .to_string();
+    if authenticated_user_id(&user).is_none() {
+        bail!("ARL не авторизован: отсутствует валидный USER_ID Deezer (гостевая сессия)");
+    }
+    if let Some(cached) = get_cached_track(track_id) {
+        return Ok(cached);
+    }
     let mut raw = provider
         .gateway("song.getListData", &token, json!({ "SNG_IDS": [track_id] }))
         .await?;
@@ -62,9 +67,34 @@ pub async fn prepare_full_track(provider: &DeezerProvider, track_id: &str) -> Re
     }
     let mut last_error = None;
     for (media_url, extension) in candidates {
-        let response = match provider
-            .http
-            .get(media_url)
+        let (validated_url, pinned_addrs) =
+            match crate::config::validate_public_url_resolved(&media_url, true, false).await {
+                Ok(v) => v,
+                Err(error) => {
+                    last_error = Some(format!("небезопасный media_url Deezer: {error}"));
+                    continue;
+                }
+            };
+        let Some(host) = validated_url.host_str() else {
+            last_error = Some("пустой хост media_url Deezer".to_string());
+            continue;
+        };
+        let pinned_client = match Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(BROWSER_UA)
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
+            .resolve_to_addrs(host, &pinned_addrs)
+            .build()
+        {
+            Ok(c) => c,
+            Err(error) => {
+                last_error = Some(error.to_string());
+                continue;
+            }
+        };
+        let response = match pinned_client
+            .get(validated_url)
             .headers(deezer_headers())
             .send()
             .await
@@ -79,10 +109,15 @@ pub async fn prepare_full_track(provider: &DeezerProvider, track_id: &str) -> Re
             last_error = Some(format!("HTTP {}", response.status().as_u16()));
             continue;
         }
-        let bytes = response
-            .bytes()
-            .await
-            .context("не удалось прочитать полный трек Deezer")?;
+        let Some(bytes) = crate::provider::download::read_response_bytes_capped(
+            response,
+            150 * 1024 * 1024,
+        )
+        .await
+        else {
+            last_error = Some("превышен лимит размера трека Deezer (150 МиБ)".to_string());
+            continue;
+        };
         let decrypted = decrypt_audio(&bytes, track_id)?;
         let path = cache_track_path(track_id, extension)?;
         write_cache(&path, &decrypted)?;

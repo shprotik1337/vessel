@@ -205,15 +205,138 @@ pub async fn artist_all_tracks(
         .map_err(|e| format!("{e:#}"))
 }
 
+fn percent_encode_wiki_segment(input: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(input.len() * 2);
+    for &b in input.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
+}
+
+/// Загружает краткую биографию артиста из Wikipedia REST API на стороне Rust
+/// (обходит CSP `connect-src` WebView, с жёстким лимитом размера 256 КиБ и без произвольных редиректов).
+#[tauri::command]
+pub async fn fetch_wikipedia_artist_bio(
+    lang: String,
+    artist_name: String,
+) -> Result<Option<String>, String> {
+    let wiki_lang = match lang.trim().to_ascii_lowercase().as_str() {
+        "ru" => "ru",
+        "en" => "en",
+        _ => return Err("Неподдерживаемый язык Wikipedia (разрешены только ru и en)".to_string()),
+    };
+    let name = artist_name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.chars().count() > 200
+        || name.chars().any(|c| c.is_control())
+    {
+        return Ok(None);
+    }
+
+    let expected_host = format!("{wiki_lang}.wikipedia.org");
+    let encoded = percent_encode_wiki_segment(name);
+    let initial_url = format!("https://{expected_host}/api/rest_v1/page/summary/{encoded}");
+    let mut current = url::Url::parse(&initial_url).map_err(|_| "Некорректный URL Wikipedia".to_string())?;
+
+    // shared_image_direct_client уже сконфигурирован с Policy::none() и 8s timeout.
+    let client = vessel_core::provider::download::shared_image_direct_client();
+    let user_agent = format!(
+        "VesselDesktop/{} (https://github.com/shprotik1337/vessel)",
+        vessel_core::APP_VERSION
+    );
+
+    const MAX_WIKI_SUMMARY_BYTES: usize = 256 * 1024;
+    let mut resp = None;
+    for _ in 0..=2 {
+        let Ok(r) = client
+            .get(current.clone())
+            .header("User-Agent", &user_agent)
+            .header("Accept", "application/json")
+            .timeout(std::time::Duration::from_secs(8))
+            .send()
+            .await
+        else {
+            return Ok(None);
+        };
+        if r.status().is_redirection() {
+            let Some(loc) = r.headers().get("location").and_then(|v| v.to_str().ok()) else {
+                return Ok(None);
+            };
+            let Ok(next) = current.join(loc) else {
+                return Ok(None);
+            };
+            let same_wiki = next.scheme() == "https"
+                && next
+                    .host_str()
+                    .is_some_and(|h| h.eq_ignore_ascii_case(&expected_host))
+                && next.port().is_none()
+                && next.username().is_empty()
+                && next.password().is_none()
+                && next.path().starts_with("/api/rest_v1/page/summary/");
+            if !same_wiki {
+                return Ok(None);
+            }
+            current = next;
+            continue;
+        }
+        resp = Some(r);
+        break;
+    }
+
+    let Some(r) = resp else {
+        return Ok(None);
+    };
+    if !r.status().is_success() {
+        return Ok(None);
+    }
+
+    let Some(bytes) = vessel_core::provider::download::read_response_bytes_capped(
+        r,
+        MAX_WIKI_SUMMARY_BYTES,
+    )
+    .await
+    else {
+        return Ok(None);
+    };
+
+    #[derive(serde::Deserialize)]
+    struct WikiSummaryResponse {
+        #[serde(rename = "type")]
+        kind: Option<String>,
+        extract: Option<String>,
+    }
+
+    let Ok(parsed) = serde_json::from_slice::<WikiSummaryResponse>(&bytes) else {
+        return Ok(None);
+    };
+    if parsed.kind.as_deref() == Some("disambiguation") {
+        return Ok(None);
+    }
+    Ok(parsed.extract.filter(|s| !s.trim().is_empty()))
+}
+
 #[tauri::command]
 pub async fn get_artist_extras(
+    core: CoreState<'_>,
     name: String,
 ) -> Result<Option<vessel_core::protocol::GeniusArtistResponse>, String> {
     let name = name.trim();
     if name.is_empty() {
         return Ok(None);
     }
-    let client = match super::auth::official_client() {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = match super::auth::official_client_with_secrets(secrets).await {
         Ok(c) => c,
         Err(_) => return Ok(None),
     };
@@ -503,16 +626,25 @@ pub async fn get_explore_content(
     let force = force_refresh.unwrap_or(false);
 
     // 1) Основной путь: серверный Explore с графом co_listens и 4ч/24ч кэшем
-    let mut liked_tracks = storage.library_tracks().unwrap_or_default();
+    let mut liked_tracks: Vec<TrackRef> = storage
+        .library_tracks()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| !super::common::is_local_or_file_track(t))
+        .collect();
     if liked_tracks.is_empty() {
-        liked_tracks = library.clone();
+        liked_tracks = library
+            .iter()
+            .filter(|t| !super::common::is_local_or_file_track(t))
+            .cloned()
+            .collect();
     }
     liked_tracks.truncate(60);
 
     let mut seed_tracks = Vec::new();
     if let Ok(history) = storage.recent_history(40) {
         for entry in history {
-            if !entry.skipped {
+            if !entry.skipped && !super::common::is_local_or_file_track(&entry.track) {
                 seed_tracks.push(entry.track);
                 if seed_tracks.len() >= 30 {
                     break;
@@ -589,16 +721,24 @@ pub async fn get_home_recommendations(
             ]
         });
 
-    let mut liked_tracks = storage.library_tracks().unwrap_or_default();
+    let mut liked_tracks: Vec<TrackRef> = storage
+        .library_tracks()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| !super::common::is_local_or_file_track(t))
+        .collect();
     if liked_tracks.is_empty() {
-        liked_tracks = app_library;
+        liked_tracks = app_library
+            .into_iter()
+            .filter(|t| !super::common::is_local_or_file_track(t))
+            .collect();
     }
     liked_tracks.truncate(60);
 
     let mut seed_tracks = Vec::new();
     if let Ok(history) = storage.recent_history(40) {
         for entry in history {
-            if !entry.skipped {
+            if !entry.skipped && !super::common::is_local_or_file_track(&entry.track) {
                 seed_tracks.push(entry.track);
                 if seed_tracks.len() >= 30 {
                     break;
@@ -699,6 +839,11 @@ pub async fn apply_smart_shuffle(
     .await
     .map_err(|e| e.to_string())?;
 
+    // Повторно проверяем роль в комнате ПОСЛЕ `.await` (защита от TOCTOU при входе в комнату)
+    if community.is_guest_in_room() {
+        return Err("В комнате воспроизведением управляет создатель".to_string());
+    }
+
     // Синхронизируем очередь в core.app ТОЛЬКО если за время сетевого запроса
     // пользователь не успел запустить другой трек/плейлист.
     {
@@ -735,11 +880,19 @@ pub async fn apply_smart_shuffle(
 
 #[tauri::command]
 pub async fn report_now_playing(
-    _core: CoreState<'_>,
+    core: CoreState<'_>,
     track: TrackRef,
 ) -> Result<(), String> {
+    if super::common::is_local_or_file_track(&track) {
+        return Ok(());
+    }
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
     tokio::spawn(async move {
-        if let Ok(client) = super::auth::official_client() {
+        let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+        if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
             let _ = client.report_now_playing(&track).await;
         }
     });
@@ -748,9 +901,14 @@ pub async fn report_now_playing(
 
 #[tauri::command]
 pub async fn get_platform_now_playing(
-    _core: CoreState<'_>,
+    core: CoreState<'_>,
 ) -> Result<Vec<TrackRef>, String> {
-    let client = super::auth::official_client()?;
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
     client
         .platform_now_playing()
         .await
@@ -804,16 +962,24 @@ pub async fn start_server_wave(
             ]
         });
 
-    let mut liked_tracks = storage.library_tracks().unwrap_or_default();
+    let mut liked_tracks: Vec<TrackRef> = storage
+        .library_tracks()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| !super::common::is_local_or_file_track(t))
+        .collect();
     if liked_tracks.is_empty() {
-        liked_tracks = app_library;
+        liked_tracks = app_library
+            .into_iter()
+            .filter(|t| !super::common::is_local_or_file_track(t))
+            .collect();
     }
     liked_tracks.truncate(60);
 
     let mut seed_tracks = Vec::new();
     if let Ok(history) = storage.recent_history(40) {
         for entry in history {
-            if !entry.skipped {
+            if !entry.skipped && !super::common::is_local_or_file_track(&entry.track) {
                 seed_tracks.push(entry.track);
                 if seed_tracks.len() >= 30 {
                     break;
@@ -874,7 +1040,11 @@ pub async fn next_server_wave(
 
     let batch = storage.peek_telemetry_batch(20).unwrap_or_default();
     let ack_ids: Vec<i64> = batch.iter().map(|(id, _)| *id).collect();
-    let recent_events: Vec<_> = batch.into_iter().map(|(_, ev)| ev).collect();
+    let recent_events: Vec<_> = batch
+        .into_iter()
+        .map(|(_, ev)| ev)
+        .filter(|ev| !super::common::is_local_or_file_track(&ev.track))
+        .collect();
 
     let req = vessel_core::protocol::ServerWaveNextRequest {
         session_id,
@@ -953,6 +1123,9 @@ pub async fn exclude_track_from_taste(
     core: CoreState<'_>,
     track: TrackRef,
 ) -> Result<vessel_core::protocol::ExcludeTrackResponse, String> {
+    if super::common::is_local_or_file_track(&track) {
+        return Err("Локальные треки не отправляются на сервер рекомендаций".to_string());
+    }
     let secrets_file = {
         let core = lock(&core);
         core.paths.secrets_file.clone()
@@ -968,6 +1141,9 @@ pub async fn unexclude_track_from_taste(
     core: CoreState<'_>,
     track: TrackRef,
 ) -> Result<(), String> {
+    if super::common::is_local_or_file_track(&track) {
+        return Ok(());
+    }
     let secrets_file = {
         let core = lock(&core);
         core.paths.secrets_file.clone()
@@ -1005,6 +1181,9 @@ pub async fn start_track_station(
     providers: Option<String>,
     exclude_canonical_keys: Option<Vec<String>>,
 ) -> Result<vessel_core::protocol::ServerWaveChunkResponse, String> {
+    if super::common::is_local_or_file_track(&seed_track) {
+        return Err("Станция по треку недоступна для локальных файлов".to_string());
+    }
     let (secrets_file, wave_providers_cfg, rec_providers_cfg) = {
         let core = lock(&core);
         (

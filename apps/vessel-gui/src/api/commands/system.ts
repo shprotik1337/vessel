@@ -78,8 +78,10 @@ export async function saveFileAs(
   });
 }
 
-export async function openPath(path: string): Promise<void> {
-  return invoke("open_path", { path });
+export type AppFolderKind = "downloads" | "cache" | "data";
+
+export async function openAppFolder(folder: AppFolderKind): Promise<void> {
+  return invoke("open_app_folder", { folder });
 }
 
 export async function openUrl(url: string): Promise<void> {
@@ -94,12 +96,35 @@ export async function getDatabasePath(): Promise<string> {
   return invoke<string>("get_database_path");
 }
 
-export async function writeTextFile(path: string, content: string): Promise<void> {
-  return invoke("write_text_file", { path, content });
+export interface VerifiedUpdateInfoDto {
+  has_update: boolean;
+  current_version: string;
+  latest_version: string;
+  release_name: string;
+  release_notes: string;
+  release_url: string;
+  published_at: string;
+  download_url: string;
+  installer_name: string;
+  installer_size: number;
+  signature_verified: boolean;
+  installer_sha256: string;
 }
 
-export async function readTextFile(path: string): Promise<string> {
-  return invoke<string>("read_text_file", { path });
+export async function checkAppUpdate(): Promise<VerifiedUpdateInfoDto | null> {
+  return invoke<VerifiedUpdateInfoDto | null>("check_app_update");
+}
+
+export async function installVerifiedUpdateCmd(
+  downloadUrl: string,
+  installerName: string,
+  expectedSha256: string,
+): Promise<void> {
+  return invoke("install_verified_update", {
+    downloadUrl,
+    installerName,
+    expectedSha256,
+  });
 }
 
 export async function windowMinimize(): Promise<void> {
@@ -220,6 +245,10 @@ export async function authContinueGuest(): Promise<void> {
 
 export async function authMigrateData(): Promise<void> {
   return invoke("auth_migrate_data");
+}
+
+export async function authSkipMigration(): Promise<void> {
+  return invoke("auth_skip_migration");
 }
 
 export async function authDownloadCloudData(): Promise<CloudSyncResult> {

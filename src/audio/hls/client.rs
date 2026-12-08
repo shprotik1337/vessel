@@ -25,13 +25,10 @@ impl HlsClient {
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
-            .redirect(Policy::custom(|attempt| {
-                if attempt.previous().len() >= 5 || validate_url(attempt.url()).is_err() {
-                    attempt.stop()
-                } else {
-                    attempt.follow()
-                }
-            }))
+            .redirect(Policy::none())
+            .dns_resolver(std::sync::Arc::new(
+                crate::config::PublicOnlyDnsResolver::strict(),
+            ))
             .build()?;
         Ok(Self { client, headers })
     }

@@ -79,10 +79,10 @@ pub(super) fn decode_source(
 
     // Длительность от декодера: треки без duration_ms в метаданных (например,
     // импортированные плейлисты) иначе теряют ползунок.
-    // Duration хранится в timebase-единицах — конвертируем через time_base.
+    // Duration хранится в timebase-единицах — конвертируем через time_base в u128 без переполнения.
     let track_duration_ms = match (&track.duration, &track.time_base) {
-        (Some(dur), Some(tb)) if tb.denom.get() > 0 => {
-            (dur.get() as u64 * u64::from(tb.numer.get()) * 1000) / u64::from(tb.denom.get())
+        (Some(dur), Some(tb)) => {
+            duration_ms_from_timebase(dur.get(), tb.numer.get(), tb.denom.get()).unwrap_or(0)
         }
         _ => 0,
     };
@@ -199,4 +199,25 @@ pub(super) fn decode_source(
         chunk_count += 1;
     }
     Ok(())
+}
+
+pub(crate) fn duration_ms_from_timebase(duration: u64, numer: u32, denom: u32) -> Option<u64> {
+    if denom == 0 {
+        return None;
+    }
+    let ms = (u128::from(duration) * u128::from(numer) * 1000) / u128::from(denom);
+    u64::try_from(ms).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duration_ms_from_timebase_handles_overflow_safely() {
+        assert_eq!(duration_ms_from_timebase(48_000 * 180, 1, 48_000), Some(180_000));
+        assert_eq!(duration_ms_from_timebase(u64::MAX, u32::MAX, 1), None);
+        assert_eq!(duration_ms_from_timebase(u64::MAX, 1, 1000), Some(u64::MAX));
+        assert_eq!(duration_ms_from_timebase(1000, 1, 0), None);
+    }
 }

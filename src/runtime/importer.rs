@@ -18,7 +18,12 @@ pub(super) fn spawn_import(
     tokio::spawn(async move {
         let result = import_playlist(&providers, &storage, &source)
             .await
-            .map_err(|error| format!("{error:#}"));
+            .map_err(|error| {
+                crate::sanitize_log_line(&format!("{error:#}"))
+                    .chars()
+                    .take(300)
+                    .collect()
+            });
         let _ = sender.send(RuntimeMessage::PlaylistImported { generation, result });
     })
 }
@@ -29,6 +34,19 @@ async fn import_playlist(
     source: &str,
 ) -> Result<crate::model::Playlist> {
     let url = Url::parse(source.trim()).context("ссылка повреждена")?;
+    anyhow::ensure!(
+        url.scheme() == "https",
+        "для импорта плейлиста поддерживаются только HTTPS-ссылки"
+    );
+    anyhow::ensure!(
+        url.port().is_none(),
+        "нестандартные порты в ссылке импорта запрещены"
+    );
+    anyhow::ensure!(
+        url.username().is_empty() && url.password().is_none(),
+        "ссылка импорта не должна содержать учётные данные"
+    );
+    anyhow::ensure!(url.host_str().is_some(), "в ссылке импорта отсутствует хост");
     let _provider_kind = ProviderKind::from_url(url.as_str());
     let now_ms = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)

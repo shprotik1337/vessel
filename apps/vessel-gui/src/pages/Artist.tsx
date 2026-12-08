@@ -257,21 +257,15 @@ function ArtistHeroSkeleton({
 
 async function fetchArtistBioFallback(name: string, lang: Lang): Promise<string | null> {
   try {
-    const wikiLang = lang === "ru" ? "ru" : "en";
-    const res = await fetch(`https://${wikiLang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.extract && data.type !== "disambiguation") {
-        return data.extract;
-      }
+    const wikiLang: "ru" | "en" = lang === "ru" ? "ru" : "en";
+    const primary = await api.fetchWikipediaArtistBio(wikiLang, name);
+    if (primary) {
+      return primary;
     }
     if (wikiLang !== "en") {
-      const resEn = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name)}`);
-      if (resEn.ok) {
-        const dataEn = await resEn.json();
-        if (dataEn.extract && dataEn.type !== "disambiguation") {
-          return dataEn.extract;
-        }
+      const fallbackEn = await api.fetchWikipediaArtistBio("en", name);
+      if (fallbackEn) {
+        return fallbackEn;
       }
     }
   } catch {}

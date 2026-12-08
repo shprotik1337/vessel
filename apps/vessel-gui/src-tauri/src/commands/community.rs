@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 use vessel_core::{
     app::PlaybackStatus,
-    model::{ProviderKind, TrackRef},
+    model::TrackRef,
     protocol::{
         CommunityOverviewResponse, CommunityUserProfileResponse, CommunityUsersSearchResponse,
         CreateRoomRequest, JoinRoomRequest, RoomChatMessage, RoomDetail, RoomResponse,
@@ -11,8 +11,11 @@ use vessel_core::{
     },
 };
 
-use super::common::{CoreState, lock};
-use crate::community::{CommunityManager, client_with_secrets_from_core};
+use super::common::{is_local_or_file_track, lock, CoreState};
+use crate::community::{
+    CommunityManager, client_with_secrets_from_core, sanitize_community_overview,
+    sanitize_community_user_profile, sanitize_room_detail,
+};
 
 pub type CommunityState<'a> = State<'a, Arc<CommunityManager>>;
 
@@ -25,10 +28,11 @@ pub async fn community_overview(
     let core_arc = Arc::clone(&*core);
     let mgr_arc = Arc::clone(&*community);
     let (client, my_uid) = client_with_secrets_from_core(&core_arc).await?;
-    let overview = client
+    let mut overview = client
         .community_overview()
         .await
         .map_err(|e| e.to_string())?;
+    sanitize_community_overview(&mut overview);
 
     if let (Some(my_room), Some(uid)) = (&overview.my_room, my_uid) {
         mgr_arc.set_active_room(
@@ -127,7 +131,7 @@ pub async fn community_room_create(
             .app
             .now_playing
             .clone()
-            .filter(|t| t.provider != ProviderKind::Local);
+            .filter(|t| !is_local_or_file_track(t));
         let playing = matches!(
             core_g.app.player.status,
             PlaybackStatus::Playing | PlaybackStatus::Buffering
@@ -137,7 +141,7 @@ pub async fn community_room_create(
 
     let (client, my_uid) = client_with_secrets_from_core(&core_arc).await?;
     let uid = my_uid.ok_or_else(|| "Войдите в аккаунт Vessel, чтобы создать комнату".to_string())?;
-    let resp = client
+    let mut resp = client
         .community_room_create(&CreateRoomRequest {
             title,
             max_members: max_members.clamp(2, 5),
@@ -148,6 +152,7 @@ pub async fn community_room_create(
         })
         .await
         .map_err(|e| e.to_string())?;
+    sanitize_room_detail(&mut resp.room);
 
     mgr_arc.set_active_room(
         resp.room.clone(),
@@ -171,10 +176,11 @@ pub async fn community_room_join(
     let mgr_arc = Arc::clone(&*community);
     let (client, my_uid) = client_with_secrets_from_core(&core_arc).await?;
     let uid = my_uid.ok_or_else(|| "Войдите в аккаунт Vessel, чтобы войти в комнату".to_string())?;
-    let resp = client
+    let mut resp = client
         .community_room_join(&JoinRoomRequest { code, room_id })
         .await
         .map_err(|e| e.to_string())?;
+    sanitize_room_detail(&mut resp.room);
 
     mgr_arc.set_active_room(
         resp.room.clone(),
@@ -265,7 +271,7 @@ pub async fn community_room_suggest(
     room_id: String,
     track: TrackRef,
 ) -> Result<(), String> {
-    if track.provider == ProviderKind::Local {
+    if is_local_or_file_track(&track) {
         return Err("Локальные файлы с диска нельзя предложить в комнату".to_string());
     }
     if community.send_ws(RoomWsClientMsg::SuggestTrack {
@@ -291,12 +297,36 @@ pub async fn community_room_decide_suggestion(
     play_immediately: bool,
 ) -> Result<(), String> {
     let mgr_arc = Arc::clone(&*community);
+    let my_uid = {
+        let core_g = lock(&core);
+        match &core_g.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => {
+                Some(user_id.clone())
+            }
+            _ => None,
+        }
+    };
+    let active_room = mgr_arc.current_room();
+    let is_host = active_room
+        .as_ref()
+        .zip(my_uid.as_deref())
+        .is_some_and(|(r, uid)| r.summary.id == room_id && r.summary.owner.id == uid);
+    if !is_host {
+        return Err(
+            "Только создатель комнаты может одобрять или отклонять предложения".to_string(),
+        );
+    }
 
     // Если одобряем — находим трек в текущем снэпшоте комнаты и сразу ставим в очередь ведущего
     if approve {
-        if let Some(room) = mgr_arc.current_room() {
+        if let Some(room) = active_room {
             if let Some(item) = room.suggestions.iter().find(|s| s.id == suggestion_id) {
                 if item.status == "pending" {
+                    if is_local_or_file_track(&item.track) {
+                        return Err(
+                            "Локальные файлы не допускаются в предложениях комнаты".to_string(),
+                        );
+                    }
                     let tr = item.track.clone();
                     mgr_arc.mark_locally_approved(&tr.provider_key());
                     let mut core_g = lock(&core);
@@ -337,10 +367,11 @@ pub async fn community_room_kick(
     let core_arc = Arc::clone(&*core);
     let mgr_arc = Arc::clone(&*community);
     let (client, _) = client_with_secrets_from_core(&core_arc).await?;
-    let resp = client
+    let mut resp = client
         .community_room_kick(&room_id, &user_id)
         .await
         .map_err(|e| e.to_string())?;
+    sanitize_room_detail(&mut resp.room);
     mgr_arc.update_room_snapshot(resp.room.clone(), &app);
     Ok(resp)
 }
@@ -356,10 +387,11 @@ pub async fn community_room_transfer(
     let core_arc = Arc::clone(&*core);
     let mgr_arc = Arc::clone(&*community);
     let (client, _) = client_with_secrets_from_core(&core_arc).await?;
-    let resp = client
+    let mut resp = client
         .community_room_transfer(&room_id, &user_id)
         .await
         .map_err(|e| e.to_string())?;
+    sanitize_room_detail(&mut resp.room);
     mgr_arc.update_room_snapshot(resp.room.clone(), &app);
     Ok(resp)
 }
@@ -372,8 +404,10 @@ pub async fn community_user_profile(
 ) -> Result<CommunityUserProfileResponse, String> {
     let core_arc = Arc::clone(&*core);
     let (client, _) = client_with_secrets_from_core(&core_arc).await?;
-    client
+    let mut profile = client
         .community_user_profile(&user_id, period.as_deref())
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    sanitize_community_user_profile(&mut profile);
+    Ok(profile)
 }

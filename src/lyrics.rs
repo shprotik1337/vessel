@@ -32,24 +32,85 @@ fn get_mxm_cache() -> &'static RwLock<Option<(String, Instant)>> {
     MXM_TOKEN_CACHE.get_or_init(|| RwLock::new(None))
 }
 
-fn get_token_file_path() -> std::path::PathBuf {
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        let p = std::path::PathBuf::from(appdata).join("vessel").join("vessel").join("data");
-        let _ = std::fs::create_dir_all(&p);
-        return p.join("musixmatch_token.txt");
+const MXM_SECRET_NAME: &str = "musixmatch-user-token";
+const MAX_LYRICS_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
+#[cfg(unix)]
+pub(crate) fn unix_o_nofollow_flag() -> i32 {
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
+    {
+        0x20000
     }
-    let p = std::path::PathBuf::from("/opt/vessel/data");
-    if p.exists() {
-        return p.join("musixmatch_token.txt");
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x8000
     }
-    std::env::temp_dir().join("vessel_musixmatch_token.txt")
+    #[cfg(target_os = "macos")]
+    {
+        0x0100
+    }
+    #[cfg(not(any(
+        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64", target_arch = "arm")),
+        target_os = "macos"
+    )))]
+    {
+        0
+    }
+}
+
+async fn read_json_capped<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Option<T> {
+    let bytes =
+        crate::provider::download::read_response_bytes_capped(resp, MAX_LYRICS_RESPONSE_BYTES)
+            .await?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn persisted_token_file_path() -> Option<std::path::PathBuf> {
+    if let Ok(paths) = crate::config::AppPaths::discover() {
+        return Some(paths.data_dir.join("musixmatch_token.txt"));
+    }
+    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
+        return Some(dirs.data_dir().join("musixmatch_token.txt"));
+    }
+    #[cfg(unix)]
+    {
+        let p = std::path::PathBuf::from("/opt/vessel/data");
+        if std::fs::symlink_metadata(&p)
+            .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_dir())
+        {
+            return Some(p.join("musixmatch_token.txt"));
+        }
+    }
+    // Никогда не откатываемся в /tmp — при отсутствии каталога данных токен живёт только в памяти.
+    None
 }
 
 fn load_persisted_token() -> Option<String> {
-    let path = get_token_file_path();
+    #[cfg(windows)]
+    if let Ok(paths) = crate::config::AppPaths::discover() {
+        let store = crate::secrets::SecretStore::new(paths.secrets_file);
+        if let Ok(Some(tok)) = store.get_named(MXM_SECRET_NAME) {
+            let tok = tok.trim().to_string();
+            if tok.len() >= 20 && !tok.chars().all(|c| c == '0') {
+                return Some(tok);
+            }
+        }
+    }
+
+    let path = persisted_token_file_path()?;
+    if std::fs::symlink_metadata(&path)
+        .is_ok_and(|meta| meta.file_type().is_symlink() || !meta.is_file())
+    {
+        return None;
+    }
     if let Ok(content) = std::fs::read_to_string(&path) {
         let tok = content.trim().to_string();
         if tok.len() >= 20 && !tok.chars().all(|c| c == '0') {
+            #[cfg(windows)]
+            {
+                persist_token(&tok);
+                let _ = std::fs::remove_file(&path);
+            }
             return Some(tok);
         }
     }
@@ -57,15 +118,60 @@ fn load_persisted_token() -> Option<String> {
 }
 
 fn persist_token(token: &str) {
-    let path = get_token_file_path();
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    #[cfg(windows)]
+    if let Ok(paths) = crate::config::AppPaths::discover() {
+        let store = crate::secrets::SecretStore::new(paths.secrets_file);
+        if store.set_named(MXM_SECRET_NAME, trimmed).is_ok() {
+            if let Some(legacy_path) = persisted_token_file_path() {
+                let _ = std::fs::remove_file(legacy_path);
+            }
+            return;
+        }
+    }
+
+    let Some(path) = persisted_token_file_path() else {
+        return;
+    };
+    if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return;
+    }
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let _ = std::fs::write(path, token.trim());
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(unix_o_nofollow_flag())
+            .open(&path)
+        {
+            let _ = f.write_all(trimmed.as_bytes());
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = std::fs::write(path, trimmed);
+    }
 }
 
 fn clear_persisted_token() {
-    let _ = std::fs::remove_file(get_token_file_path());
+    #[cfg(windows)]
+    if let Ok(paths) = crate::config::AppPaths::discover() {
+        let store = crate::secrets::SecretStore::new(paths.secrets_file);
+        let _ = store.remove_named(MXM_SECRET_NAME);
+    }
+    if let Some(path) = persisted_token_file_path() {
+        let _ = std::fs::remove_file(path);
+    }
     if let Ok(mut cache) = get_mxm_cache().write() {
         *cache = None;
     }
@@ -109,7 +215,7 @@ async fn get_musixmatch_user_token(http: &reqwest::Client) -> Option<String> {
         .await
         .ok()?;
 
-    let json: serde_json::Value = resp.json().await.ok()?;
+    let json: serde_json::Value = read_json_capped(resp).await?;
     let user_token = json
         .get("message")?
         .get("body")?
@@ -165,7 +271,7 @@ pub async fn fetch_musixmatch(
             .send()
             .await
         {
-            if let Ok(json) = resp.json::<serde_json::Value>().await {
+            if let Some(json) = read_json_capped::<serde_json::Value>(resp).await {
                 if json.get("message").and_then(|m| m.get("header")).and_then(|h| h.get("status_code")).and_then(|s| s.as_i64()) == Some(401) {
                     clear_persisted_token();
                 }
@@ -274,7 +380,7 @@ pub async fn fetch_musixmatch(
             .send()
             .await
         {
-            if let Ok(json) = resp.json::<serde_json::Value>().await {
+            if let Some(json) = read_json_capped::<serde_json::Value>(resp).await {
                 if let Some(track_list) = json
                     .get("message")
                     .and_then(|m| m.get("body"))
@@ -310,7 +416,9 @@ pub async fn fetch_musixmatch(
                                     .send()
                                     .await
                                 {
-                                    if let Ok(rs_json) = rs_resp.json::<serde_json::Value>().await {
+                                    if let Some(rs_json) =
+                                        read_json_capped::<serde_json::Value>(rs_resp).await
+                                    {
                                         if let Some(rs_body) = rs_json
                                             .get("message")
                                             .and_then(|m| m.get("body"))
@@ -350,7 +458,9 @@ pub async fn fetch_musixmatch(
                                     .send()
                                     .await
                                 {
-                                    if let Ok(sub_json) = sub_resp.json::<serde_json::Value>().await {
+                                    if let Some(sub_json) =
+                                        read_json_capped::<serde_json::Value>(sub_resp).await
+                                    {
                                         if let Some(sub_body) = sub_json
                                             .get("message")
                                             .and_then(|m| m.get("body"))
@@ -428,7 +538,7 @@ pub async fn fetch_lrclib(
         .ok()?;
 
     if resp.status().is_success() {
-        if let Ok(json) = resp.json::<serde_json::Value>().await {
+        if let Some(json) = read_json_capped::<serde_json::Value>(resp).await {
             if let Some(synced) = json.get("syncedLyrics").and_then(|s| s.as_str()) {
                 if !synced.trim().is_empty() {
                     return Some(LyricsCandidate {
@@ -470,7 +580,7 @@ pub async fn fetch_lrclib(
         .ok()?;
 
     if s_resp.status().is_success() {
-        if let Ok(list) = s_resp.json::<Vec<serde_json::Value>>().await {
+        if let Some(list) = read_json_capped::<Vec<serde_json::Value>>(s_resp).await {
             if let Some(first_match) = list.into_iter().find(|item| {
                 item.get("syncedLyrics").and_then(|s| s.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false)
             }) {
@@ -538,7 +648,7 @@ pub async fn fetch_wordly(
             _ => continue,
         };
 
-        if let Ok(data) = resp.json::<serde_json::Value>().await {
+        if let Some(data) = read_json_capped::<serde_json::Value>(resp).await {
             if let Some(lyrics_arr) = data.get("lyrics").and_then(|v| v.as_array()) {
                 if lyrics_arr.is_empty() {
                     continue;
@@ -621,6 +731,7 @@ pub async fn resolve_multi_default(
     include_vessel_meta: bool,
 ) -> LyricsMultiResponse {
     let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(8))
         .build()
         .unwrap_or_default();

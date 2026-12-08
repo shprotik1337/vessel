@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import type {
   ThemeColors,
   ImageLibraryItem,
@@ -13,7 +13,12 @@ import type {
 } from "./types";
 import { DEFAULT_CUSTOMIZATION, STORAGE_KEY, USER_PRESETS_KEY } from "./defaults";
 import { DARK_THEME_PRESET, LIGHT_THEME_PRESET } from "./builtinThemes";
-import { sanitizeConfig, hasLegacyCustomizationFields } from "./configSanitizer";
+import {
+  sanitizeConfig,
+  sanitizeThemePreset,
+  sanitizeUserPresets,
+  hasLegacyCustomizationFields,
+} from "./configSanitizer";
 
 function notifySettingsDirty() {
   if (typeof window !== "undefined") {
@@ -68,8 +73,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     try {
       const item = localStorage.getItem(USER_PRESETS_KEY);
       if (item) {
-        const parsed = JSON.parse(item);
-        if (Array.isArray(parsed)) return parsed.slice(0, 3);
+        return sanitizeUserPresets(JSON.parse(item));
       }
     } catch {}
     return [null, null, null];
@@ -82,6 +86,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   // Fullscreen theme preview state
   const [previewPreset, setPreviewPreset] = useState<ThemePreset | null>(null);
   const [prePreviewConfig, setPrePreviewConfig] = useState<CustomizationConfig | null>(null);
+  const loadGenRef = useRef(0);
 
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
@@ -126,7 +131,9 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
 
   // Загружаем сохраненную кастомизацию из Rust config.toml как надежный первоисточник
   useEffect(() => {
+    const gen = ++loadGenRef.current;
     api.getCustomization().then((rustConfig) => {
+      if (loadGenRef.current !== gen) return;
       if (rustConfig) {
         const hadLegacy = hasLegacyCustomizationFields(rustConfig);
         const sanitized = sanitizeConfig(rustConfig);
@@ -143,11 +150,12 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     }).catch(() => {});
 
     api.getUserPresets().then((presets) => {
+      if (loadGenRef.current !== gen) return;
       if (Array.isArray(presets) && presets.length > 0) {
-        const sliced = presets.slice(0, 3);
-        setUserPresets(sliced);
+        const sanitizedPresets = sanitizeUserPresets(presets);
+        setUserPresets(sanitizedPresets);
         try {
-          localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(sliced));
+          localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(sanitizedPresets));
         } catch {}
       }
     }).catch(() => {});
@@ -159,7 +167,11 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       const customEvent = event as CustomEvent<any>;
       const remote = customEvent.detail;
       if (!remote) return;
+      loadGenRef.current += 1;
       let migratedRemote = false;
+      const sanitizedPresets = Array.isArray(remote.user_presets)
+        ? sanitizeUserPresets(remote.user_presets)
+        : undefined;
       if (remote.customization) {
         migratedRemote = hasLegacyCustomizationFields(remote.customization);
         const sanitized = sanitizeConfig(remote.customization);
@@ -168,12 +180,12 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
         } catch {}
-        void api.saveCustomization(sanitized, remote.user_presets).catch(() => {});
+        void api.saveCustomization(sanitized, sanitizedPresets).catch(() => {});
       }
-      if (Array.isArray(remote.user_presets)) {
-        setUserPresets(remote.user_presets.slice(0, 3));
+      if (sanitizedPresets) {
+        setUserPresets(sanitizedPresets);
         try {
-          localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(remote.user_presets.slice(0, 3)));
+          localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(sanitizedPresets));
         } catch {}
       }
       if (remote.font) {
@@ -188,6 +200,62 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("vessel:cloud-settings-synced", handleRemoteSettings);
     return () => window.removeEventListener("vessel:cloud-settings-synced", handleRemoteSettings);
+  }, []);
+
+  // Сбрасываем/перезагружаем in-memory кастомизацию и пресеты при смене аккаунта (logout/login/guest)
+  useEffect(() => {
+    const handleAccountChanged = (event: Event) => {
+      const customEvent = event as CustomEvent<{ reason?: string }>;
+      const reason = customEvent.detail?.reason;
+      const gen = ++loadGenRef.current;
+      const def = sanitizeConfig(DEFAULT_CUSTOMIZATION);
+
+      setIsEditMode(false);
+      setPreviewPreset(null);
+      setPrePreviewConfig(null);
+
+      if (reason === "logout") {
+        setSavedConfig(def);
+        setDraftConfig(def);
+        setUserPresets([null, null, null]);
+        if (typeof document !== "undefined") {
+          document.body.style.fontFamily = resolveFontFamily("Inter");
+          document.documentElement.style.setProperty("--custom-font", "Inter");
+        }
+        return;
+      }
+
+      // При входе или переключении на гостя сбрасываем прежнее состояние в памяти и перечитываем из Rust
+      setSavedConfig(def);
+      setDraftConfig(def);
+      setUserPresets([null, null, null]);
+
+      void api.getCustomization().then((rustConfig) => {
+        if (loadGenRef.current !== gen) return;
+        if (rustConfig) {
+          const sanitized = sanitizeConfig(rustConfig);
+          setSavedConfig(sanitized);
+          setDraftConfig(sanitized);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+          } catch {}
+        }
+      }).catch(() => {});
+
+      void api.getUserPresets().then((presets) => {
+        if (loadGenRef.current !== gen) return;
+        if (Array.isArray(presets) && presets.length > 0) {
+          const sanitizedPresets = sanitizeUserPresets(presets);
+          setUserPresets(sanitizedPresets);
+          try {
+            localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(sanitizedPresets));
+          } catch {}
+        }
+      }).catch(() => {});
+    };
+
+    window.addEventListener("vessel:account-changed", handleAccountChanged);
+    return () => window.removeEventListener("vessel:account-changed", handleAccountChanged);
   }, []);
 
   const enterEditMode = () => {
@@ -859,22 +927,24 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   };
 
   const applyPreset = (preset: ThemePreset) => {
+    const safePreset = sanitizeThemePreset(preset);
+    if (!safePreset) return;
     updateThemeDirectly({
-      themeMode: preset.themeMode ?? "custom",
-      accentColor: preset.accentColor,
-      secondaryColor: preset.secondaryColor,
-      appBgColor: preset.appBgColor,
-      sidebarBgColor: preset.sidebarBgColor,
-      playerBgColor: preset.playerBgColor,
-      cardBgColor: preset.cardBgColor,
-      textColor: preset.textColor,
-      ...(preset.wallpaperData !== undefined ? { wallpaperData: preset.wallpaperData } : {}),
-      ...(preset.wallpaperBlur !== undefined ? { wallpaperBlur: preset.wallpaperBlur } : {}),
-      ...(preset.wallpaperDim !== undefined ? { wallpaperDim: preset.wallpaperDim } : {}),
-      ...(preset.ambientMode !== undefined ? { ambientMode: preset.ambientMode } : {}),
+      themeMode: safePreset.themeMode ?? "custom",
+      accentColor: safePreset.accentColor,
+      secondaryColor: safePreset.secondaryColor,
+      appBgColor: safePreset.appBgColor,
+      sidebarBgColor: safePreset.sidebarBgColor,
+      playerBgColor: safePreset.playerBgColor,
+      cardBgColor: safePreset.cardBgColor,
+      textColor: safePreset.textColor,
+      ...(safePreset.wallpaperData !== undefined ? { wallpaperData: safePreset.wallpaperData } : {}),
+      ...(safePreset.wallpaperBlur !== undefined ? { wallpaperBlur: safePreset.wallpaperBlur } : {}),
+      ...(safePreset.wallpaperDim !== undefined ? { wallpaperDim: safePreset.wallpaperDim } : {}),
+      ...(safePreset.ambientMode !== undefined ? { ambientMode: safePreset.ambientMode } : {}),
     });
-    if (preset.borderRadius) {
-      setBorderRadius(preset.borderRadius);
+    if (safePreset.borderRadius) {
+      setBorderRadius(safePreset.borderRadius);
     }
   };
 
@@ -892,23 +962,23 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       ? sanitizeConfig({ ...savedConfig, theme: mergedTheme })
       : savedConfig;
 
-    const newPreset: ThemePreset = {
+    const newPreset = sanitizeThemePreset({
       id: `user_slot_${slotIndex + 1}`,
       name: slotName,
       desc: `Сохранено ${new Date().toLocaleDateString()}`,
-      accentColor: mergedTheme.accentColor,
-      appBgColor: mergedTheme.appBgColor,
-      sidebarBgColor: mergedTheme.sidebarBgColor,
-      playerBgColor: mergedTheme.playerBgColor,
-      cardBgColor: mergedTheme.cardBgColor,
-      textColor: mergedTheme.textColor,
-      glassMode: mergedTheme.glassMode,
-      glassOpacity: mergedTheme.glassOpacity,
-      wallpaperData: mergedTheme.wallpaperData,
-      wallpaperBlur: mergedTheme.wallpaperBlur,
-      wallpaperDim: mergedTheme.wallpaperDim,
+      accentColor: nextConfig.theme.accentColor,
+      appBgColor: nextConfig.theme.appBgColor,
+      sidebarBgColor: nextConfig.theme.sidebarBgColor,
+      playerBgColor: nextConfig.theme.playerBgColor,
+      cardBgColor: nextConfig.theme.cardBgColor,
+      textColor: nextConfig.theme.textColor,
+      glassMode: nextConfig.theme.glassMode,
+      glassOpacity: nextConfig.theme.glassOpacity,
+      wallpaperData: nextConfig.theme.wallpaperData,
+      wallpaperBlur: nextConfig.theme.wallpaperBlur,
+      wallpaperDim: nextConfig.theme.wallpaperDim,
       borderRadius: nextConfig.borderRadius,
-    };
+    });
 
     const nextPresets = [...userPresets];
     nextPresets[slotIndex] = newPreset;

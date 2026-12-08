@@ -25,6 +25,7 @@ interface Layer {
   id: number;
   src: string | null;
   isTheme?: boolean;
+  isLibraryFallback?: boolean;
   palette?: [string, string] | null;
 }
 
@@ -47,17 +48,17 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
   const isOff = hasWallpaper || ambientMode === "off" || (disableInLight && isLightTheme);
   const isTheme = ambientMode === "theme";
 
-  const effectiveSrc = isTheme
-    ? null
-    : (url || (!isLightTheme && fallbackClass === "page-ambient-glow-fav" ? LIBRARY_AMBIENT_SVG : null));
-  const paletteKey = !isTheme && !effectiveSrc && fallbackColors
+  const isLibraryFallback =
+    !isTheme && !url && !isLightTheme && fallbackClass === "page-ambient-glow-fav";
+  const effectiveSrc = isTheme ? null : (resolveArtworkUrl(url) ?? null);
+  const paletteKey = !isTheme && !effectiveSrc && !isLibraryFallback && fallbackColors
     ? `${fallbackColors[0]}|${fallbackColors[1]}`
     : "";
 
   const [layers, setLayers] = useState<Layer[]>(() =>
     isOff
       ? []
-      : [{ id: nextLayerId++, src: effectiveSrc, isTheme, palette: paletteKey ? fallbackColors : null }]
+      : [{ id: nextLayerId++, src: effectiveSrc, isTheme, isLibraryFallback, palette: paletteKey ? fallbackColors : null }]
   );
   const [visibleId, setVisibleId] = useState<number | null>(layers[0]?.id ?? null);
   const cleanupTimerRef = useRef<number | null>(null);
@@ -85,6 +86,7 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
       current &&
       current.src === effectiveSrc &&
       current.isTheme === isTheme &&
+      Boolean(current.isLibraryFallback) === isLibraryFallback &&
       currentPaletteKey === paletteKey
     ) {
       setVisibleId(current.id);
@@ -95,6 +97,7 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
       id: nextLayerId++,
       src: effectiveSrc,
       isTheme,
+      isLibraryFallback,
       palette: paletteKey ? fallbackColors : null,
     };
 
@@ -110,14 +113,12 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
     return () => {
       if (cleanupTimerRef.current) clearTimeout(cleanupTimerRef.current);
     };
-  }, [effectiveSrc, isOff, isTheme, paletteKey]);
+  }, [effectiveSrc, isOff, isTheme, isLibraryFallback, paletteKey]);
 
   if (!mounted || typeof document === "undefined" || isOff) return null;
   const container = document.getElementById("vessel-glow-root");
   if (!container) return null;
 
-  const isLibraryFallback =
-    !isTheme && !url && !isLightTheme && fallbackClass === "page-ambient-glow-fav";
   const containerClasses = [
     "page-ambient-container",
     isLibraryFallback ? "page-ambient-library" : "",
@@ -143,8 +144,23 @@ export const PageAmbientBackdrop = memo(function PageAmbientBackdrop({
               />
             );
           }
+          if (layer.isLibraryFallback) {
+            return (
+              <div
+                key={layer.id}
+                className={`page-ambient-layer-palette ${isVisible ? "visible" : ""}`}
+                style={{
+                  background:
+                    "radial-gradient(circle 380px at 24% 22%, rgba(37, 99, 235, 0.72) 0%, transparent 72%), radial-gradient(circle 390px at 72% 24%, rgba(79, 70, 229, 0.62) 0%, transparent 72%), radial-gradient(circle 360px at 48% 54%, rgba(29, 78, 216, 0.58) 0%, transparent 72%), #0b1536",
+                  opacity: isVisible ? (isLightTheme ? 0.34 : 0.6) : 0,
+                  transition: `opacity ${FADE_MS}ms ease-out`,
+                }}
+              />
+            );
+          }
           if (layer.src) {
-            const safeSrc = resolveArtworkUrl(layer.src) ?? layer.src;
+            const safeSrc = resolveArtworkUrl(layer.src);
+            if (!safeSrc) return null;
             return (
               <img
                 key={layer.id}

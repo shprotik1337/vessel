@@ -41,8 +41,13 @@ pub(crate) fn stable_file_id(prefix: &str, canonical_path: &Path) -> String {
 }
 
 pub(crate) fn build_local_track_from_path(path: &Path, id_prefix: &str) -> Result<(String, TrackRef), String> {
-    if !path.is_file() {
-        return Err(format!("Файл не найден: {}", path.display()));
+    if !super::common::is_safe_local_path(path) {
+        return Err("Сетевые UNC-пути и служебные пути не допускаются".to_string());
+    }
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|_| format!("Файл не найден: {}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(format!("Симлинки и нестандартные файлы не поддерживаются: {}", path.display()));
     }
     let ext = path
         .extension()
@@ -51,7 +56,8 @@ pub(crate) fn build_local_track_from_path(path: &Path, id_prefix: &str) -> Resul
     if !is_supported_audio_ext(ext) {
         return Err(format!("Неподдерживаемый формат файла: {}", path.display()));
     }
-    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|_| format!("Не удалось разрешить путь к файлу: {}", path.display()))?;
     let path_str = canonical.to_string_lossy().into_owned();
     let web_url = Url::from_file_path(&canonical)
         .map_err(|_| format!("Некорректный путь к файлу: {}", canonical.display()))?;
@@ -86,14 +92,23 @@ pub(crate) fn build_local_track_from_path(path: &Path, id_prefix: &str) -> Resul
 }
 
 fn collect_audio_paths_recursive(input: &Path, out: &mut Vec<PathBuf>, depth: usize) {
-    if input.is_file() {
+    if !super::common::is_safe_local_path(input) {
+        return;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(input) else {
+        return;
+    };
+    if meta.file_type().is_symlink() {
+        return;
+    }
+    if meta.is_file() {
         let ext = input.extension().and_then(|e| e.to_str()).unwrap_or_default();
         if is_supported_audio_ext(ext) {
             out.push(input.to_path_buf());
         }
         return;
     }
-    if input.is_dir() && depth < 3 {
+    if meta.is_dir() && depth < 3 {
         if let Ok(entries) = std::fs::read_dir(input) {
             for entry in entries.flatten() {
                 collect_audio_paths_recursive(&entry.path(), out, depth + 1);
@@ -114,13 +129,29 @@ pub async fn add_local_track_paths(
     paths: Vec<String>,
 ) -> Result<Vec<TrackRef>, String> {
     let mut expanded = Vec::new();
+    let mut non_empty_count = 0usize;
+    let mut approved_count = 0usize;
     for raw in paths {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
             continue;
         }
+        non_empty_count += 1;
         let p = PathBuf::from(trimmed);
-        collect_audio_paths_recursive(&p, &mut expanded, 0);
+        if !p.is_absolute() || !super::common::is_safe_local_path(&p) {
+            continue;
+        }
+        let Ok(approved_path) = super::common::verify_approved_local_track_path(trimmed) else {
+            continue;
+        };
+        approved_count += 1;
+        collect_audio_paths_recursive(&approved_path, &mut expanded, 0);
+    }
+    if non_empty_count > 0 && approved_count == 0 {
+        return Err(
+            "Доступ разрешён только к аудиофайлам, выбранным через диалог или перетащенным в окно"
+                .to_string(),
+        );
     }
 
     let prepared = tauri::async_runtime::spawn_blocking(move || {
@@ -168,6 +199,9 @@ pub async fn pick_and_add_local_tracks(
     if picked.is_empty() {
         let core = lock(&core);
         return core.storage.list_local_tracks().map_err(|e| e.to_string());
+    }
+    for p in &picked {
+        super::common::approve_local_track_path(Path::new(p));
     }
     add_local_track_paths(core, picked).await
 }

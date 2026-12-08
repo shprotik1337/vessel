@@ -28,7 +28,7 @@ import {
   useCustomization,
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
-import { resolveArtworkUrl } from "./lib/utils";
+import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
 import { AuthPage } from "./pages/AuthPage";
 import { MigrationModal } from "./components/MigrationModal";
 
@@ -148,6 +148,7 @@ function AppContent() {
     refresh,
     continueGuest,
     resetSessionCaches,
+    syncCloudSettings,
     goBack,
     goForward,
     activeRoom,
@@ -283,7 +284,8 @@ function AppContent() {
     }
   };
 
-  const hasWallpaper = Boolean(config.theme?.wallpaperData);
+  const safeWallpaperUrl = resolveArtworkUrl(config.theme?.wallpaperData);
+  const hasWallpaper = Boolean(safeWallpaperUrl);
   const isGlass = Boolean(config.theme?.glassMode) || (config.theme?.glassOpacity ?? 1) < 0.98 || ((config.theme?.windowOpacity ?? 100) < 100);
   const isSidebarRight = config.sidebar?.position === "right";
   const isSidebarTop = config.sidebar?.position === "top";
@@ -331,11 +333,11 @@ function AppContent() {
         isGlass ? "glass-active" : ""
       } ${!showBottomPlayer ? "no-player" : ""}`}
     >
-      {hasWallpaper && view !== "auth" && (
+      {safeWallpaperUrl && view !== "auth" && (
         <div
           className="vessel-wallpaper-layer"
           style={{
-            backgroundImage: `url("${String(config.theme?.wallpaperData ?? "").replace(/"/g, '\\"')}")`,
+            backgroundImage: safeCssUrl(safeWallpaperUrl),
             filter: `blur(var(--wp-blur, 14px))`,
             opacity: `calc(1 - var(--wp-dim, 0.45))`,
           }}
@@ -350,7 +352,7 @@ function AppContent() {
         ) : globalAmbientArt ? (
           <div
             className="app-ambient-backdrop app-ambient-backdrop-fs"
-            style={{ backgroundImage: `url("${globalAmbientArt}")` }}
+            style={{ backgroundImage: safeCssUrl(globalAmbientArt) }}
           />
         ) : (
           <div className="app-ambient-backdrop-fallback app-ambient-backdrop-fs" />
@@ -396,9 +398,9 @@ function AppContent() {
       {view === "auth" ? (
         <AuthPage
           onSuccess={(hasLocalData, isRegister) => {
-            resetSessionCaches();
-            void refresh();
-            if (isRegister && hasLocalData) {
+            resetSessionCaches("login");
+            void refresh().then(() => syncCloudSettings());
+            if (hasLocalData) {
               setIsMigrationModalOpen(true);
             } else {
               showToast(isRegister ? "Аккаунт успешно создан" : "Вход выполнен успешно");
@@ -449,7 +451,10 @@ function AppContent() {
       {state?.needs_user_selection && <UserSelector />}
       <MigrationModal
         isOpen={isMigrationModalOpen}
-        onClose={() => setIsMigrationModalOpen(false)}
+        onClose={() => {
+          setIsMigrationModalOpen(false);
+          void refresh();
+        }}
         onSuccess={() => {
           setIsMigrationModalOpen(false);
           void refresh();

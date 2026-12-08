@@ -129,10 +129,14 @@ impl MusicProvider for SoundCloudProvider {
                         clean.pop();
                     }
 
+                    let parsed_profile = Url::parse(&clean)
+                        .context("некорректный URL профиля SoundCloud")?;
+                    proverit_soundcloud_url(&parsed_profile)?;
+
                     let resolve_url = self.client.v2_url(&["resolve"])?;
                     let user: models::ScUser = self
                         .client
-                        .get_json(resolve_url, &[("url", clean)])
+                        .get_json(resolve_url, &[("url", parsed_profile.to_string())])
                         .await
                         .context("SoundCloud не нашёл профиль по указанной ссылке. Проверь правильность ссылки на профиль.")?;
 

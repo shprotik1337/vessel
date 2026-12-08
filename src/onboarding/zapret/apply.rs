@@ -24,11 +24,12 @@ pub fn apply_plan(plan: &ZapretPlan) -> Result<ZapretApplyResult> {
             added: Vec::new(),
         });
     }
+    ensure_safe_zapret_path(&plan.install.list_path)?;
     let current = read_current(&plan.install.list_path)?;
     if current != plan.original_contents() {
         bail!("список Zapret изменился после показа diff, собери план заново")
     }
-    let backup_path = if plan.install.list_path.exists() {
+    let backup_path = if fs::symlink_metadata(&plan.install.list_path).is_ok() {
         Some(create_backup(&plan.install.list_path)?)
     } else {
         None
@@ -39,6 +40,27 @@ pub fn apply_plan(plan: &ZapretPlan) -> Result<ZapretApplyResult> {
         backup_path,
         added: plan.additions.clone(),
     })
+}
+
+fn ensure_safe_zapret_path(path: &Path) -> Result<()> {
+    let parent = path
+        .parent()
+        .context("у списка Zapret нет родительской папки")?;
+    let parent_meta = fs::symlink_metadata(parent)
+        .map_err(|error| with_permission_hint(error, parent, "проверить каталог"))?;
+    if parent_meta.file_type().is_symlink() || !parent_meta.is_dir() {
+        bail!("родительский каталог списка Zapret не может быть символической ссылкой");
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                bail!("список Zapret не может быть символической ссылкой или каталогом");
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(with_permission_hint(error, path, "проверить")),
+    }
 }
 
 pub fn sudo_command(path: &Path) -> String {
@@ -91,16 +113,49 @@ fn create_backup(path: &Path) -> Result<PathBuf> {
 }
 
 fn write_list(path: &Path, contents: &str) -> Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(path)
-        .map_err(|error| with_permission_hint(error, path, "открыть для записи"))?;
-    file.write_all(contents.as_bytes())
-        .map_err(|error| with_permission_hint(error, path, "записать"))?;
-    file.sync_all()
-        .map_err(|error| with_permission_hint(error, path, "сохранить"))
+    ensure_safe_zapret_path(path)?;
+    let parent = path
+        .parent()
+        .context("у списка Zapret нет родительской папки")?;
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .context("имя списка Zapret не читается")?;
+    let tmp = parent.join(format!(
+        "{name}.vessel-tmp-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+
+    let write_res: Result<()> = (|| {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o644)
+                .custom_flags(crate::lyrics::unix_o_nofollow_flag());
+        }
+        let mut file = opts
+            .open(&tmp)
+            .map_err(|error| with_permission_hint(error, path, "создать временный файл"))?;
+        file.write_all(contents.as_bytes())
+            .map_err(|error| with_permission_hint(error, path, "записать"))?;
+        file.sync_all()
+            .map_err(|error| with_permission_hint(error, path, "сохранить"))?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+
+    ensure_safe_zapret_path(path)?;
+    if let Err(err) = crate::secrets::replace_file_atomic(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(with_permission_hint(err, path, "обновить"));
+    }
+    Ok(())
 }
 
 fn with_permission_hint(error: std::io::Error, path: &Path, action: &str) -> anyhow::Error {

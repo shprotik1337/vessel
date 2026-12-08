@@ -47,6 +47,13 @@ export async function getArtistExtras(name: string): Promise<GeniusArtistInfo | 
   return invoke<GeniusArtistInfo | null>("get_artist_extras", { name });
 }
 
+export async function fetchWikipediaArtistBio(
+  lang: "ru" | "en",
+  artistName: string,
+): Promise<string | null> {
+  return invoke<string | null>("fetch_wikipedia_artist_bio", { lang, artistName });
+}
+
 export async function getRelated(
   track: TrackRef,
   limit?: number,

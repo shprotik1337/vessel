@@ -4,11 +4,12 @@ import {
   useCustomization,
   LIGHT_THEME_PRESET,
   DARK_THEME_PRESET,
+  sanitizeHexColor,
   type ThemeColors,
 } from "../../../customization";
 import { IconBackground, IconDevice, IconDisc, IconSparkles } from "../../../components/Icons";
 import * as api from "../../../api/commands";
-import { resolveFontFamily } from "../../../lib/utils";
+import { resolveArtworkUrl, resolveFontFamily } from "../../../lib/utils";
 
 interface AppearanceSectionProps {
   scale: number;
@@ -377,7 +378,7 @@ export function AppearanceSection({
                     <span
                       className="sett-custom-chip-swatch"
                       style={{
-                        background: `linear-gradient(135deg, ${preset.appBgColor} 50%, ${preset.accentColor} 50%)`,
+                        background: `linear-gradient(135deg, ${sanitizeHexColor(preset.appBgColor, "#000000")} 50%, ${sanitizeHexColor(preset.accentColor, "#ffffff")} 50%)`,
                       }}
                     />
                     <span className="sett-custom-chip-name">{preset.name}</span>
@@ -578,8 +579,8 @@ export function AppearanceSection({
         <div className="sett-row">
           <div className="sett-wallpaper-row-left">
             <div className="sett-wallpaper-thumb">
-              {customTrackArt ? (
-                <img src={customTrackArt} alt="Track Artwork" />
+              {resolveArtworkUrl(customTrackArt) ? (
+                <img src={resolveArtworkUrl(customTrackArt)} alt="Track Artwork" />
               ) : (
                 <IconDisc size={20} />
               )}
@@ -622,8 +623,8 @@ export function AppearanceSection({
         <div className="sett-row">
           <div className="sett-wallpaper-row-left">
             <div className="sett-wallpaper-thumb">
-              {config.theme?.wallpaperData ? (
-                <img src={config.theme.wallpaperData} alt="Wallpaper" />
+              {resolveArtworkUrl(config.theme?.wallpaperData) ? (
+                <img src={resolveArtworkUrl(config.theme?.wallpaperData)} alt="Wallpaper" />
               ) : (
                 <IconBackground size={20} />
               )}

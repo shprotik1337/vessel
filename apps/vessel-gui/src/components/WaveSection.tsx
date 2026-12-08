@@ -5,7 +5,7 @@ import { WaveTuneButton } from "./WaveTunePopover";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
 import { useCustomization } from "../customization/CustomizationContext";
 import { isLightColor } from "../customization/colorUtils";
-import { artistLabel, resolveArtworkUrl, trackKey } from "../lib/utils";
+import { artistLabel, resolveArtworkUrl, SAFE_RASTER_DATA_RE, trackKey } from "../lib/utils";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 
@@ -80,17 +80,25 @@ function corsSafeArtworkUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl) return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
-  if (
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("http://vessel-img.localhost") ||
-    trimmed.startsWith("http://localhost") ||
-    trimmed.startsWith("http://127.0.0.1")
-  ) {
+  if (trimmed.startsWith("data:")) {
+    return SAFE_RASTER_DATA_RE.test(trimmed) ? trimmed : null;
+  }
+  if (trimmed.startsWith("blob:")) {
     return trimmed;
   }
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    return `http://vessel-img.localhost/?url=${encodeURIComponent(trimmed)}`;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname === "vessel-img.localhost"
+    ) {
+      return trimmed;
+    }
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return `http://vessel-img.localhost/?url=${encodeURIComponent(trimmed)}`;
+    }
+  } catch {
+    return resolveArtworkUrl(trimmed) ?? null;
   }
   return resolveArtworkUrl(trimmed) ?? null;
 }

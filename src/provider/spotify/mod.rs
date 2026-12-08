@@ -20,6 +20,8 @@ use crate::{
     },
 };
 
+const MAX_SPOTIFY_PAGES: usize = 50;
+
 pub struct SpotifyProvider {
     pub(crate) http: Client,
     pub(crate) auth: auth::AuthManager,
@@ -116,7 +118,9 @@ impl SpotifyProvider {
             .and_then(Value::as_u64)
             .unwrap_or(tracks.len() as u64);
         let mut offset = 50usize;
-        while (offset as u64) < total {
+        let mut pages = 0usize;
+        while (offset as u64) < total && pages < MAX_SPOTIFY_PAGES {
+            pages += 1;
             let variables = serde_json::json!({
                 "uri": format!("spotify:album:{id}"),
                 "locale": "",
@@ -241,7 +245,12 @@ impl MusicProvider for SpotifyProvider {
 
         let mut tracks = Vec::new();
         let mut offset = 0usize;
+        let mut pages = 0usize;
         loop {
+            if pages >= MAX_SPOTIFY_PAGES {
+                break;
+            }
+            pages += 1;
             let variables = serde_json::json!({ "limit": PAGE, "offset": offset });
             let value = self
                 .pathfinder("fetchLibraryTracks", client::LIBRARY_TRACKS_HASH, variables)
@@ -327,7 +336,12 @@ impl MusicProvider for SpotifyProvider {
         let mut tracks = mapping::extract_playlist_tracks(&value);
         // Догружаем остальные страницы плейлиста
         let mut offset = 50usize;
+        let mut pages = 0usize;
         loop {
+            if pages >= MAX_SPOTIFY_PAGES {
+                break;
+            }
+            pages += 1;
             let variables = serde_json::json!({
                 "uri": format!("spotify:playlist:{id}"),
                 "offset": offset,

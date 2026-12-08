@@ -277,9 +277,10 @@ export function DiscordSection() {
   }
 
   const resolvedTrackArtwork = resolveArtworkUrl(track?.artwork_url);
+  const resolvedCustomArtwork = resolveArtworkUrl(settings.custom_artwork_url);
   const previewArtworkUrl = settings.show_artwork
-    ? (settings.custom_artwork_url.trim() && !customArtError
-        ? settings.custom_artwork_url.trim()
+    ? (resolvedCustomArtwork && !customArtError
+        ? resolvedCustomArtwork
         : resolvedTrackArtwork || null)
     : null;
 
@@ -492,9 +493,9 @@ export function DiscordSection() {
             </div>
             <div className="sett-inline-form">
               <div className="sett-discord-custom-thumb">
-                {settings.custom_artwork_url && !customArtError ? (
+                {resolvedCustomArtwork && !customArtError ? (
                   <img
-                    src={settings.custom_artwork_url}
+                    src={resolvedCustomArtwork}
                     alt="Custom Discord cover"
                     onError={() => setCustomArtError(true)}
                   />
