@@ -14,20 +14,7 @@ use sha1::{Digest, Sha1};
 use super::clients::{ORIGIN_YOUTUBE_MUSIC, WEB_REMIX, YouTubeClient};
 
 fn http_client() -> std::sync::Arc<Client> {
-    static CLIENT: std::sync::OnceLock<std::sync::Arc<Client>> = std::sync::OnceLock::new();
-    std::sync::Arc::clone(CLIENT.get_or_init(|| std::sync::Arc::new(new_client())))
-}
-
-fn new_client() -> Client {
-    Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(20))
-        .dns_resolver(std::sync::Arc::new(
-            crate::config::PublicOnlyDnsResolver::strict(),
-        ))
-        .build()
-        .expect("innertube http client")
+    super::clients::clients_http()
 }
 
 /// `Authorization: SAPISIDHASH <ts>_<sha1(ts " " SAPISID " " origin)>`.

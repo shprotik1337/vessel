@@ -66,20 +66,22 @@ async fn read_json_capped<T: serde::de::DeserializeOwned>(resp: reqwest::Respons
 }
 
 fn persisted_token_file_path() -> Option<std::path::PathBuf> {
-    if let Ok(paths) = crate::config::AppPaths::discover() {
-        return Some(paths.data_dir.join("musixmatch_token.txt"));
-    }
-    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
-        return Some(dirs.data_dir().join("musixmatch_token.txt"));
-    }
     #[cfg(unix)]
     {
+        // На Linux-сервере под systemd ProtectHome=true домашний каталог read-only,
+        // поэтому приоритетно используем серверный каталог данных /opt/vessel/data.
         let p = std::path::PathBuf::from("/opt/vessel/data");
         if std::fs::symlink_metadata(&p)
             .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_dir())
         {
             return Some(p.join("musixmatch_token.txt"));
         }
+    }
+    if let Ok(paths) = crate::config::AppPaths::discover() {
+        return Some(paths.data_dir.join("musixmatch_token.txt"));
+    }
+    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
+        return Some(dirs.data_dir().join("musixmatch_token.txt"));
     }
     // Никогда не откатываемся в /tmp — при отсутствии каталога данных токен живёт только в памяти.
     None

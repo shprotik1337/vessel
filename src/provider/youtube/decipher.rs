@@ -34,9 +34,10 @@ const WEB_UA: &str =
 const ALLOWED_JS_HOSTS: &[&str] = &["www.youtube.com", "music.youtube.com", "s.ytimg.com"];
 const MAX_PLAYER_JS_BYTES: usize = 8 * 1024 * 1024;
 const V8_SOLVE_TIMEOUT: Duration = Duration::from_secs(15);
-const V8_HEAP_INITIAL_BYTES: usize = 4 * 1024 * 1024;
-const V8_HEAP_MAX_BYTES: usize = 64 * 1024 * 1024;
-const V8_HEAP_UNWIND_HEADROOM_BYTES: usize = 16 * 1024 * 1024;
+const V8_HEAP_INITIAL_BYTES: usize = 8 * 1024 * 1024;
+const V8_HEAP_MAX_BYTES: usize = 256 * 1024 * 1024;
+const V8_HEAP_UNWIND_HEADROOM_BYTES: usize = 32 * 1024 * 1024;
+const V8_THREAD_STACK_BYTES: usize = 8 * 1024 * 1024;
 
 // ---- base.js (player JS) fetch + signatureTimestamp cache -----------------
 
@@ -108,26 +109,68 @@ async fn fetch_player_js(
     _video_id: &str,
     cookie: Option<&str>,
 ) -> Result<CachedPlayerJs> {
-    let mut req = http
-        .get(super::clients::ORIGIN_YOUTUBE_MUSIC)
-        .header("User-Agent", WEB_UA)
-        .header("Accept-Language", "en-US,en;q=0.9");
-    if let Some(c) = cookie.filter(|c| !c.is_empty()) {
-        req = req.header("Cookie", c);
-    }
-    let home_resp = req
-        .send()
+    let mut current = url::Url::parse(super::clients::ORIGIN_YOUTUBE_MUSIC)
+        .context("music.youtube.com invalid origin")?;
+    let mut music_home = None;
+    for _hop in 0..=4 {
+        let host = current
+            .host_str()
+            .unwrap_or_default()
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        let mut req = http
+            .get(current.clone())
+            .header("User-Agent", WEB_UA)
+            .header("Accept-Language", "en-US,en;q=0.9");
+        if host != "consent.youtube.com" {
+            let cookie_header = match cookie.filter(|c| !c.is_empty()) {
+                Some(c) if c.contains("SOCS=") => c.to_string(),
+                Some(c) => format!("{c}; SOCS=CAI"),
+                None => "SOCS=CAI".to_string(),
+            };
+            req = req.header("Cookie", cookie_header);
+        }
+        let home_resp = req
+            .send()
+            .await
+            .context("music.youtube.com fetch")?;
+        if home_resp.status().is_redirection() {
+            let Some(loc) = home_resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+            else {
+                bail!("music.youtube.com redirect without Location");
+            };
+            let next = current
+                .join(loc.trim())
+                .context("music.youtube.com invalid redirect Location")?;
+            let next_host = next
+                .host_str()
+                .unwrap_or_default()
+                .trim_end_matches('.')
+                .to_ascii_lowercase();
+            if next.scheme() != "https"
+                || (next_host != "youtube.com" && !next_host.ends_with(".youtube.com"))
+            {
+                bail!("music.youtube.com redirect to untrusted host");
+            }
+            current = next;
+            continue;
+        }
+        let home_resp = home_resp
+            .error_for_status()
+            .context("music.youtube.com HTTP status")?;
+        let home_bytes = crate::provider::download::read_response_bytes_capped(
+            home_resp,
+            MAX_PLAYER_JS_BYTES,
+        )
         .await
-        .context("music.youtube.com fetch")?
-        .error_for_status()
-        .context("music.youtube.com HTTP status")?;
-    let home_bytes = crate::provider::download::read_response_bytes_capped(
-        home_resp,
-        MAX_PLAYER_JS_BYTES,
-    )
-    .await
-    .context("music.youtube.com body too large or truncated")?;
-    let music_home = String::from_utf8(home_bytes).context("music.youtube.com utf8")?;
+        .context("music.youtube.com body too large or truncated")?;
+        music_home = Some(String::from_utf8(home_bytes).context("music.youtube.com utf8")?);
+        break;
+    }
+    let music_home = music_home.context("music.youtube.com too many redirects")?;
 
     let raw = str_between(&music_home, "\"jsUrl\":\"", "\"")
         .context("no jsUrl in music home")?
@@ -297,32 +340,51 @@ fn query_param(url: &str, key: &str) -> Option<String> {
 }
 
 fn replace_query_value(url: &str, key: &str, _old: &str, new: &str) -> String {
-    let Ok(mut parsed) = Url::parse(url) else {
-        return url.to_string();
+    // Заменяем ТОЛЬКО нужный параметр, не перекодируя остальные подписанные параметры
+    // (sparams, sig, lsig и т.д.), при этом строго percent-кодируя новое значение.
+    let encoded_new = pct_encode(new);
+    let (base_and_query, fragment) = match url.split_once('#') {
+        Some((before, frag)) => (before, Some(frag)),
+        None => (url, None),
+    };
+    let Some((base, query)) = base_and_query.split_once('?') else {
+        let mut out = format!("{base_and_query}?{key}={encoded_new}");
+        if let Some(frag) = fragment {
+            out.push('#');
+            out.push_str(frag);
+        }
+        return out;
     };
     let mut replaced = false;
-    let pairs: Vec<(String, String)> = parsed
-        .query_pairs()
-        .map(|(k, v)| {
-            if !replaced && k == key {
-                replaced = true;
-                (k.into_owned(), new.to_string())
-            } else {
-                (k.into_owned(), v.into_owned())
-            }
-        })
-        .collect();
-    {
-        let mut qp = parsed.query_pairs_mut();
-        qp.clear();
-        for (k, v) in pairs {
-            qp.append_pair(&k, &v);
+    let mut out = String::with_capacity(url.len() + encoded_new.len() + 8);
+    out.push_str(base);
+    out.push('?');
+    for (idx, part) in query.split('&').enumerate() {
+        if idx > 0 {
+            out.push('&');
         }
-        if !replaced {
-            qp.append_pair(key, new);
+        if !replaced && let Some((k, _)) = part.split_once('=') && k == key {
+            replaced = true;
+            out.push_str(key);
+            out.push('=');
+            out.push_str(&encoded_new);
+        } else {
+            out.push_str(part);
         }
     }
-    parsed.into()
+    if !replaced {
+        if !query.is_empty() {
+            out.push('&');
+        }
+        out.push_str(key);
+        out.push('=');
+        out.push_str(&encoded_new);
+    }
+    if let Some(frag) = fragment {
+        out.push('#');
+        out.push_str(frag);
+    }
+    out
 }
 
 fn pct_decode(s: &str) -> String {
@@ -356,7 +418,6 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-#[cfg(test)]
 fn pct_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for &b in s.as_bytes() {
@@ -387,6 +448,7 @@ impl V8SolverEngine {
             let (tx, rx) = mpsc::channel::<SolveJob>(16);
             std::thread::Builder::new()
                 .name("vessel-yt-decipher".into())
+                .stack_size(V8_THREAD_STACK_BYTES)
                 .spawn(move || run_v8_solver_loop(rx))
                 .expect("spawn vessel-yt-decipher V8 thread");
             tx
@@ -636,10 +698,14 @@ mod tests {
 
     #[test]
     fn replace_n_and_lookup() {
-        let url = "https://r1.googlevideo.com/videoplayback?n=OLD&mime=audio";
+        let url = "https://r1.googlevideo.com/videoplayback?n=OLD&mime=audio%2Fmp4&sparams=expire%2Cei%2Cip&sig=ABC%3D%3D";
         assert_eq!(
             replace_query_value(url, "n", "OLD", "NEW"),
-            "https://r1.googlevideo.com/videoplayback?n=NEW&mime=audio"
+            "https://r1.googlevideo.com/videoplayback?n=NEW&mime=audio%2Fmp4&sparams=expire%2Cei%2Cip&sig=ABC%3D%3D"
+        );
+        assert_eq!(
+            replace_query_value(url, "n", "OLD", "A&evil=1#x"),
+            "https://r1.googlevideo.com/videoplayback?n=A%26evil%3D1%23x&mime=audio%2Fmp4&sparams=expire%2Cei%2Cip&sig=ABC%3D%3D"
         );
         let responses = json!([
             { "type": "result", "data": { "OLD": "NEW" } },

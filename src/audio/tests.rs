@@ -306,11 +306,12 @@ fn test_seek_backward_and_forward_uses_shared_cache() {
 
     let mut source = HttpRangeSource::from_shared_buffer(Arc::clone(&buffer));
 
-    // Seek вперед на 1.5 MB (чанк 3)
-    source.seek(SeekFrom::Start(1_500_000)).unwrap();
+    // Seek вперед в 3-й чанк (символическое смещение независимо от HTTP_CHUNK_BYTES)
+    let forward_pos = (3 * HTTP_CHUNK_BYTES) - 50_000;
+    source.seek(SeekFrom::Start(forward_pos as u64)).unwrap();
     let mut read_buf = vec![0u8; 100];
     source.read_exact(&mut read_buf).unwrap();
-    assert_eq!(&read_buf[..], &dummy_data[1_500_000..1_500_100]);
+    assert_eq!(&read_buf[..], &dummy_data[forward_pos..forward_pos + 100]);
 
     // Seek назад на 100 KB (чанк 0)
     source.seek(SeekFrom::Start(100_000)).unwrap();

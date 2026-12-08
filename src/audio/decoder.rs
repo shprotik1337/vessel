@@ -115,7 +115,15 @@ pub(super) fn decode_source(
                     track_id: Some(track.id),
                 },
             )
-            .context("источник не поддерживает перемотку")?;
+            .map_err(|err| match err {
+                SymphoniaError::Unsupported(_) => {
+                    anyhow::anyhow!("источник не поддерживает перемотку")
+                }
+                SymphoniaError::IoError(io_err) => {
+                    anyhow::anyhow!("ошибка загрузки при перемотке: {io_err}")
+                }
+                other => anyhow::anyhow!("не удалось перемотать трек: {other}"),
+            })?;
         decoder.reset();
     } else if position_ms > 0 {
         crate::dlog!(

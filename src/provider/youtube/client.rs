@@ -377,6 +377,62 @@ impl YoutubeClient {
         }
     }
 
+    /// Загружает главную страницу `music.youtube.com` с cookie `SOCS=CAI` (обход EU-редиректа
+    /// на consent.youtube.com) и безопасным до 4 хопов следованием редиректов строго внутри `https://*.youtube.com`.
+    async fn fetch_music_homepage_html(&self) -> Result<String> {
+        const MAX_HOMEPAGE_BYTES: usize = 8 * 1024 * 1024;
+        let mut current = url::Url::parse(MUSIC_HOMEPAGE).context("некорректный MUSIC_HOMEPAGE")?;
+        for _hop in 0..=4 {
+            let host = current
+                .host_str()
+                .unwrap_or_default()
+                .trim_end_matches('.')
+                .to_ascii_lowercase();
+            let mut req = self
+                .http
+                .get(current.clone())
+                .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA))
+                .header("Accept-Language", HeaderValue::from_static("en-US,en;q=0.9"));
+            if host != "consent.youtube.com" {
+                req = req.header(reqwest::header::COOKIE, HeaderValue::from_static("SOCS=CAI"));
+            }
+            let response = req.send().await.context("YouTube Music не ответил")?;
+            if response.status().is_redirection() {
+                let Some(loc) = response
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                else {
+                    anyhow::bail!("YouTube Music вернул редирект без Location");
+                };
+                let next = current
+                    .join(loc.trim())
+                    .context("некорректный Location от YouTube Music")?;
+                let next_host = next
+                    .host_str()
+                    .unwrap_or_default()
+                    .trim_end_matches('.')
+                    .to_ascii_lowercase();
+                if next.scheme() != "https"
+                    || (next_host != "youtube.com" && !next_host.ends_with(".youtube.com"))
+                {
+                    anyhow::bail!("YouTube Music перенаправил на недоверенный хост");
+                }
+                current = next;
+                continue;
+            }
+            let bytes = crate::provider::download::read_response_bytes_capped(
+                response,
+                MAX_HOMEPAGE_BYTES,
+            )
+            .await
+            .context("не удалось прочитать страницу YouTube Music")?;
+            return String::from_utf8(bytes)
+                .context("страница YouTube Music содержит некорректный UTF-8");
+        }
+        anyhow::bail!("слишком много редиректов от YouTube Music")
+    }
+
     /// Возвращает актуальный Innertube API key, при необходимости получая его с music.youtube.com.
     async fn ensure_api_key(&self) -> Result<String> {
         {
@@ -392,17 +448,7 @@ impl YoutubeClient {
             }
         }
 
-        let response = self
-            .http
-            .get(MUSIC_HOMEPAGE)
-            .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA))
-            .send()
-            .await
-            .context("YouTube Music не ответил")?;
-        let text = response
-            .text()
-            .await
-            .context("не удалось прочитать страницу YouTube Music")?;
+        let text = self.fetch_music_homepage_html().await?;
 
         let key = extract_config(&text, "INNERTUBE_API_KEY")
             .context("YouTube Music не отдал INNERTUBE_API_KEY")?;
@@ -442,17 +488,7 @@ impl YoutubeClient {
             }
         }
 
-        let response = self
-            .http
-            .get(MUSIC_HOMEPAGE)
-            .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA))
-            .send()
-            .await
-            .context("YouTube Music не ответил")?;
-        let text = response
-            .text()
-            .await
-            .context("не удалось прочитать страницу YouTube Music")?;
+        let text = self.fetch_music_homepage_html().await?;
 
         if let Some(key) = extract_config(&text, "INNERTUBE_API_KEY") {
             let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());

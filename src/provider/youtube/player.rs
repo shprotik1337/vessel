@@ -165,7 +165,25 @@ pub async fn resolve_stream(client: &YoutubeClient, video_id: &str) -> Result<Re
         }
     }
 
-    // 2. Аноним / без cookies: ANDROID_VR + POT — основной полноскоростной путь (Kopuz pipeline)
+    // 2. Аноним / сервер: VISIONOS — быстрый (~80ms) direct AAC (itag 140) без cipher,
+    // без BotGuard/V8 задержек и без 1 MiB cap; работает даже на DC/VPS IP, где ANDROID_VR
+    // часто возвращает LOGIN_REQUIRED. Probe на общем keep-alive пуле одновременно проверяет
+    // доступность узла и прогревает TCP+TLS для relay.
+    match try_visionos(&http, client, cookie, video_id).await {
+        Ok(stream) => {
+            crate::dlog!(
+                "[Playback] VISIONOS ok: clen={} range_safe=true",
+                stream.content_length
+            );
+            return Ok(stream);
+        }
+        Err(error) => {
+            crate::dlog!("[Playback] VISIONOS путь не удался: {error:#}");
+        }
+    }
+
+    // 3. Фолбэк: ANDROID_VR + POT (Kopuz pipeline)
+    let mut skip_second_android_vr = false;
     match try_android_vr_pot(
         &http,
         client,
@@ -183,56 +201,50 @@ pub async fn resolve_stream(client: &YoutubeClient, video_id: &str) -> Result<Re
             return Ok(stream);
         }
         Err(error) => {
-            crate::dlog!("[Playback] ANDROID_VR_1_61_48+POT путь не удался: {error:#}");
+            let msg = format!("{error:#}");
+            if msg.contains("LOGIN_REQUIRED") {
+                skip_second_android_vr = true;
+            }
+            crate::dlog!("[Playback] ANDROID_VR_1_61_48+POT путь не удался: {msg}");
         }
     }
-    match try_android_vr_pot(
-        &http,
-        client,
-        cookie,
-        video_id,
-        super::clients::ANDROID_VR_1_43_32,
-    )
-    .await
-    {
-        Ok(stream) => {
-            crate::dlog!(
-                "[Playback] ANDROID_VR_1_43_32+POT ok: clen={} range_safe=true",
-                stream.content_length
-            );
-            return Ok(stream);
-        }
-        Err(error) => {
-            crate::dlog!("[Playback] ANDROID_VR_1_43_32+POT путь не удался: {error:#}");
-        }
-    }
-
-    // 3. VISIONOS: фолбэк direct AAC stream
-    match try_visionos(&http, client, cookie, video_id).await {
-        Ok(stream) => {
-            crate::dlog!(
-                "[Playback] VISIONOS ok: clen={} range_safe=true",
-                stream.content_length
-            );
-            return Ok(stream);
-        }
-        Err(error) => {
-            crate::dlog!("[Playback] VISIONOS путь не удался: {error:#}");
+    if !skip_second_android_vr {
+        match try_android_vr_pot(
+            &http,
+            client,
+            cookie,
+            video_id,
+            super::clients::ANDROID_VR_1_43_32,
+        )
+        .await
+        {
+            Ok(stream) => {
+                crate::dlog!(
+                    "[Playback] ANDROID_VR_1_43_32+POT ok: clen={} range_safe=true",
+                    stream.content_length
+                );
+                return Ok(stream);
+            }
+            Err(error) => {
+                crate::dlog!("[Playback] ANDROID_VR_1_43_32+POT путь не удался: {error:#}");
+            }
         }
     }
 
-    // 4. Фолбэк: WEB_REMIX (нативный decipher n-трансформ + POT)
-    match try_web_remix(&http, client, cookie, video_id).await {
-        Ok(stream) => {
-            crate::dlog!(
-                "[Playback] WEB_REMIX (fallback) ok: clen={} range_safe={}",
-                stream.content_length,
-                stream.range_safe
-            );
-            return Ok(stream);
-        }
-        Err(error) => {
-            crate::dlog!("[Playback] WEB_REMIX fallback не удался: {error:#}");
+    // 4. Фолбэк: WEB_REMIX (нативный decipher n-трансформ + POT) — только если не пробовали в п.1
+    if cookie.is_none() {
+        match try_web_remix(&http, client, cookie, video_id).await {
+            Ok(stream) => {
+                crate::dlog!(
+                    "[Playback] WEB_REMIX (fallback) ok: clen={} range_safe={}",
+                    stream.content_length,
+                    stream.range_safe
+                );
+                return Ok(stream);
+            }
+            Err(error) => {
+                crate::dlog!("[Playback] WEB_REMIX fallback не удался: {error:#}");
+            }
         }
     }
 
@@ -446,40 +458,80 @@ async fn try_android_vr_pot(
     Ok(stream)
 }
 
-async fn is_stream_url_alive(
-    _http: &reqwest::Client,
+fn validate_probe_https_url(url: &url::Url) -> bool {
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower.ends_with(".local")
+        || lower.ends_with(".internal")
+        || lower.ends_with(".arpa")
+    {
+        return false;
+    }
+    let clean = lower.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = clean.parse::<std::net::IpAddr>()
+        && crate::config::is_forbidden_ip(ip, false)
+    {
+        return false;
+    }
+    true
+}
+
+/// Проверяет доступность URL потока через общий keep-alive HTTP-клиент (`PublicOnlyDnsResolver` + `Policy::none`)
+/// и при успехе возвращает финальный URL (после безопасных HTTPS-редиректов), одновременно прогревая TCP+TLS пул.
+async fn probe_stream_url_alive(
+    http: &reqwest::Client,
     url: &url::Url,
     headers: &BTreeMap<String, String>,
-) -> bool {
-    let Ok((validated_url, pinned_addrs)) =
-        crate::config::validate_public_url_resolved(url.as_str(), true, false).await
-    else {
-        return false;
-    };
-    let Some(host) = validated_url.host_str() else {
-        return false;
-    };
-    let Ok(probe_http) = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(std::time::Duration::from_millis(800))
-        .timeout(std::time::Duration::from_millis(800))
-        .resolve_to_addrs(host, &pinned_addrs)
-        .build()
-    else {
-        return false;
-    };
-    let mut builder = probe_http
-        .get(validated_url)
-        .header(reqwest::header::RANGE, "bytes=0-0");
-    for (k, v) in headers {
-        builder = builder.header(k, v);
-    }
-    match builder.send().await {
-        Ok(resp) => {
-            resp.status().is_success() || resp.status() == reqwest::StatusCode::PARTIAL_CONTENT
+) -> Option<url::Url> {
+    let mut current = url.clone();
+    for _hop in 0..=3 {
+        if !validate_probe_https_url(&current) {
+            return None;
         }
-        Err(_) => false,
+        let mut builder = http
+            .get(current.clone())
+            .timeout(std::time::Duration::from_millis(3500))
+            .header(reqwest::header::RANGE, "bytes=0-0");
+        for (k, v) in headers {
+            if !k.eq_ignore_ascii_case("cookie") && !k.eq_ignore_ascii_case("authorization") {
+                builder = builder.header(k, v);
+            }
+        }
+        match builder.send().await {
+            Ok(resp) if resp.status() == reqwest::StatusCode::PARTIAL_CONTENT => {
+                // Полностью дочитываем 1-байтовый ответ (с верхним лимитом), чтобы hyper вернул
+                // прогретый TCP+TLS сокет в keep-alive пул для relay.
+                if resp.content_length().is_some_and(|n| n <= 4096) {
+                    let _ = resp.bytes().await;
+                }
+                return Some(current);
+            }
+            Ok(resp) if resp.status().is_success() => {
+                return Some(current);
+            }
+            Ok(resp) if resp.status().is_redirection() => {
+                let loc = resp
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())?;
+                let next = current.join(loc.trim()).ok()?;
+                if !validate_probe_https_url(&next) {
+                    return None;
+                }
+                current = next;
+            }
+            _ => return None,
+        }
     }
+    None
 }
 
 async fn try_visionos(
@@ -506,7 +558,10 @@ async fn try_visionos(
 
     let mut stream = stream_plain_client(player, VISIONOS.user_agent)?;
     stream.range_safe = true;
-    if is_stream_url_alive(http, &stream.source.url, &stream.source.headers).await {
+    if let Some(final_url) =
+        probe_stream_url_alive(http, &stream.source.url, &stream.source.headers).await
+    {
+        stream.source.url = final_url;
         crate::dlog!("[Playback] VISIONOS stream probe OK");
         return Ok(stream);
     }

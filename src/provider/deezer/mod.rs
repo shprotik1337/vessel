@@ -5,7 +5,7 @@ mod crypto;
 mod mapping;
 mod playback;
 
-pub use cache::deezer_cache_dir;
+pub use cache::{deezer_cache_dir, set_deezer_cache_dir};
 
 #[cfg(test)]
 mod tests;

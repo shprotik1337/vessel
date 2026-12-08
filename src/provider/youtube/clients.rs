@@ -21,11 +21,19 @@ pub struct YouTubeClient {
 
 pub const ORIGIN_YOUTUBE_MUSIC: &str = "https://music.youtube.com";
 
-/// Общий HTTP-клиент для всех innertube/decipher запросов (тёплый TLS).
+static SHARED_YOUTUBE_HTTP: std::sync::OnceLock<std::sync::Arc<reqwest::Client>> =
+    std::sync::OnceLock::new();
+
+/// Регистрирует общий keep-alive HTTP-клиент (например `state.http` из `vessel-server`),
+/// чтобы probe `VISIONOS` прогревал тот же TCP+TLS пул, что и аудио-relay.
+/// Вызывать один раз на старте процесса до первых запросов YouTube.
+pub fn init_shared_http_client(client: reqwest::Client) {
+    let _ = SHARED_YOUTUBE_HTTP.set(std::sync::Arc::new(client));
+}
+
+/// Общий HTTP-клиент для всех innertube/decipher/probe запросов (тёплый TLS + keep-alive).
 pub fn clients_http() -> std::sync::Arc<reqwest::Client> {
-    static CLIENT: std::sync::OnceLock<std::sync::Arc<reqwest::Client>> =
-        std::sync::OnceLock::new();
-    std::sync::Arc::clone(CLIENT.get_or_init(|| std::sync::Arc::new(new_client())))
+    std::sync::Arc::clone(SHARED_YOUTUBE_HTTP.get_or_init(|| std::sync::Arc::new(new_client())))
 }
 
 fn new_client() -> reqwest::Client {
@@ -33,6 +41,9 @@ fn new_client() -> reqwest::Client {
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(10))
         .timeout(std::time::Duration::from_secs(20))
+        .pool_max_idle_per_host(16)
+        .pool_idle_timeout(Some(std::time::Duration::from_secs(90)))
+        .tcp_keepalive(Some(std::time::Duration::from_secs(60)))
         .dns_resolver(std::sync::Arc::new(
             crate::config::PublicOnlyDnsResolver::strict(),
         ))

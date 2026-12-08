@@ -2,12 +2,27 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Component, Path, PathBuf},
+    sync::{Mutex, OnceLock},
 };
 
 use anyhow::{Context, Result, bail};
 use url::Url;
 
 use crate::model::{PlaybackCapability, PlaybackSource};
+
+static DEEZER_CACHE_OVERRIDE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+
+fn deezer_cache_override() -> &'static Mutex<Option<PathBuf>> {
+    DEEZER_CACHE_OVERRIDE.get_or_init(|| Mutex::new(None))
+}
+
+/// Задать каталог кэша расшифрованных треков Deezer вручную (используется `vessel-server`
+/// под systemd `ProtectHome=true` / `ProtectSystem=strict`).
+pub fn set_deezer_cache_dir(dir: Option<PathBuf>) {
+    *deezer_cache_override()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = dir;
+}
 
 /// Проверяет, что `track_id` безопасен для формирования имени файла (защита от path traversal и reserved names Windows).
 pub fn is_valid_track_id(track_id: &str) -> bool {
@@ -20,6 +35,24 @@ pub fn is_valid_track_id(track_id: &str) -> bool {
 }
 
 pub fn deezer_cache_dir() -> PathBuf {
+    if let Some(dir) = deezer_cache_override()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+    {
+        return dir.clone();
+    }
+    #[cfg(unix)]
+    {
+        for server_root in ["/opt/vessel/data/cache", "/opt/vessel/cache"] {
+            let p = Path::new(server_root);
+            if fs::symlink_metadata(p)
+                .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_dir())
+            {
+                return p.join("deezer-cache");
+            }
+        }
+    }
     directories::ProjectDirs::from("dev", "vessel", "vessel")
         .map(|dirs| dirs.cache_dir().to_path_buf())
         .unwrap_or_else(|| std::env::temp_dir().join("vessel"))

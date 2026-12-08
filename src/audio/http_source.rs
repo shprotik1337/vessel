@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
     sync::{
-        Arc, Condvar, Mutex,
+        Arc, Condvar, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::{self, JoinHandle},
@@ -13,14 +13,37 @@ use anyhow::{Context, Result};
 use reqwest::{
     StatusCode,
     blocking::Client,
-    header::{CONTENT_LENGTH, CONTENT_RANGE, HeaderMap, HeaderName, HeaderValue, RANGE},
+    header::{CONTENT_LENGTH, CONTENT_RANGE, HeaderMap, HeaderName, HeaderValue, RANGE, USER_AGENT},
 };
 use symphonia::core::io::MediaSource;
 
-pub(crate) const HTTP_CHUNK_BYTES: usize = 512 * 1024; // 512KB — безопасный размер range-чанка (модель Kopuz)
+pub(crate) const HTTP_CHUNK_BYTES: usize = 256 * 1024; // 256KB — быстрый старт и перемотка по тёплому HTTP/2 keep-alive пулу
 // UA по умолчанию, если источник не задал свой собственный
 const BROWSER_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
+
+/// Общий долгоживущий keep-alive HTTP-клиент для аудиопотоков с защитой от DNS-rebinding
+/// (`PublicOnlyDnsResolver`) на уровне каждого нового TCP-соединения.
+/// Переиспользует тёплые HTTP/2 + TLS коннекты между всеми 512 КБ Range-чанками и треками.
+fn shared_audio_http_client() -> Result<Client> {
+    static CLIENT: OnceLock<Client> = OnceLock::new();
+    if let Some(existing) = CLIENT.get() {
+        return Ok(existing.clone());
+    }
+    let built = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30))
+        .pool_max_idle_per_host(16)
+        .pool_idle_timeout(Duration::from_secs(90))
+        .tcp_keepalive(Duration::from_secs(60))
+        .dns_resolver(Arc::new(crate::config::PublicOnlyDnsResolver::new(cfg!(
+            any(test, debug_assertions)
+        ))))
+        .build()?;
+    let _ = CLIENT.set(built.clone());
+    Ok(CLIENT.get().cloned().unwrap_or(built))
+}
 
 pub(crate) struct ChunkData {
     pub(crate) start: u64,
@@ -40,9 +63,12 @@ pub(crate) struct SharedTrackBuffer {
     in_flight: Mutex<HashSet<u64>>,
     in_flight_cond: Condvar,
     playback_offset: AtomicU64,
+    /// Минимальное смещение, начиная с которого источник вернул постоянный HTTP 403/404/410
+    /// (`u64::MAX` = ограничений нет). Не даёт декодеру бесконечно долбить мёртвый диапазон.
+    blocked_from: AtomicU64,
 }
 
-const MAX_CACHED_TRACK_CHUNKS: usize = 256; // 128 МиБ при чанке 512 КиБ
+const MAX_CACHED_TRACK_CHUNKS: usize = 512; // 128 МиБ при чанке 256 КиБ
 const MAX_FALLBACK_SKIP_BYTES: u64 = 64 * 1024 * 1024;
 
 impl SharedTrackBuffer {
@@ -51,19 +77,11 @@ impl SharedTrackBuffer {
         headers: &BTreeMap<String, String>,
         prefer_range: bool,
     ) -> Result<Arc<Self>> {
-        let ua = headers
-            .get("User-Agent")
-            .or_else(|| headers.get("user-agent"))
-            .map(|s| s.as_str())
-            .unwrap_or(BROWSER_UA);
-
-        let client = Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
-            .user_agent(ua)
-            .build()?;
-        let headers = normalize_headers(headers)?;
+        let client = shared_audio_http_client()?;
+        let mut headers = normalize_headers(headers)?;
+        if !headers.contains_key(USER_AGENT) {
+            headers.insert(USER_AGENT, HeaderValue::from_static(BROWSER_UA));
+        }
 
         Self::from_client_and_headers(client, url.to_string(), headers, prefer_range)
     }
@@ -75,19 +93,11 @@ impl SharedTrackBuffer {
         headers: &BTreeMap<String, String>,
         prefer_range: bool,
     ) -> Result<Arc<Self>> {
-        let ua = headers
-            .get("User-Agent")
-            .or_else(|| headers.get("user-agent"))
-            .map(|s| s.as_str())
-            .unwrap_or(BROWSER_UA);
-
-        let client = Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
-            .user_agent(ua)
-            .build()?;
-        let headers = normalize_headers(headers)?;
+        let client = shared_audio_http_client()?;
+        let mut headers = normalize_headers(headers)?;
+        if !headers.contains_key(USER_AGENT) {
+            headers.insert(USER_AGENT, HeaderValue::from_static(BROWSER_UA));
+        }
         Ok(Arc::new(Self {
             client,
             url: url.to_string(),
@@ -98,6 +108,7 @@ impl SharedTrackBuffer {
             in_flight: Mutex::new(HashSet::new()),
             in_flight_cond: Condvar::new(),
             playback_offset: AtomicU64::new(0),
+            blocked_from: AtomicU64::new(u64::MAX),
         }))
     }
 
@@ -117,6 +128,7 @@ impl SharedTrackBuffer {
             in_flight: Mutex::new(HashSet::new()),
             in_flight_cond: Condvar::new(),
             playback_offset: AtomicU64::new(0),
+            blocked_from: AtomicU64::new(u64::MAX),
         });
 
         // Загружаем первый чанк (0..512KB) синхронно для мгновенного старта воспроизведения
@@ -225,6 +237,13 @@ impl SharedTrackBuffer {
         if let Some(chunk) = self.get_chunk(start) {
             return Ok(chunk);
         }
+        let blocked_from = self.blocked_from.load(Ordering::Acquire);
+        if start >= blocked_from {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
+            ));
+        }
 
         // Если чанк прямо сейчас загружается фоновым preloader'ом — ждём результат
         {
@@ -239,12 +258,20 @@ impl SharedTrackBuffer {
                     .wait_timeout(in_flight, Duration::from_millis(50))
                     .unwrap();
                 in_flight = guard;
-                if self.chunks.lock().unwrap().contains_key(&start) {
+                if self.chunks.lock().unwrap().contains_key(&start)
+                    || start >= self.blocked_from.load(Ordering::Acquire)
+                {
                     break;
                 }
             }
             if let Some(chunk) = self.get_chunk(start) {
                 return Ok(chunk);
+            }
+            if start >= self.blocked_from.load(Ordering::Acquire) {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
+                ));
             }
             in_flight.insert(start);
         }
@@ -276,6 +303,9 @@ impl SharedTrackBuffer {
                     .ok_or_else(|| io::Error::other("чанк не найден после загрузки"))
             }
             Err(err) => {
+                if is_permanent_chunk_error(&err) {
+                    self.blocked_from.fetch_min(start, Ordering::AcqRel);
+                }
                 {
                     let mut in_flight = self.in_flight.lock().unwrap();
                     in_flight.remove(&start);
@@ -365,7 +395,15 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
                 consecutive_errors += 1;
                 crate::dlog!("[preload] error fetching chunk {target_start}: {err}");
                 let err_str = err.to_string();
-                if err_str.contains("403") || err_str.contains("404") || consecutive_errors >= 5 {
+                let permanent = is_permanent_chunk_error(&err)
+                    || err_str.contains("403")
+                    || err_str.contains("404");
+                if permanent {
+                    buffer
+                        .blocked_from
+                        .fetch_min(target_start, Ordering::AcqRel);
+                }
+                if permanent || consecutive_errors >= 5 {
                     crate::dlog!("[preload] unrecoverable HTTP error, stopping preloader");
                     let mut in_flight = buffer.in_flight.lock().unwrap();
                     in_flight.remove(&target_start);
@@ -456,6 +494,25 @@ impl HttpRangeSource {
     }
 }
 
+fn is_permanent_chunk_error(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound | io::ErrorKind::Unsupported
+    )
+}
+
+fn http_status_error(status: StatusCode) -> io::Error {
+    let msg = format!("источник вернул HTTP {status}");
+    match status {
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+            io::Error::new(io::ErrorKind::PermissionDenied, msg)
+        }
+        StatusCode::NOT_FOUND | StatusCode::GONE => io::Error::new(io::ErrorKind::NotFound, msg),
+        StatusCode::RANGE_NOT_SATISFIABLE => io::Error::new(io::ErrorKind::Unsupported, msg),
+        _ => io::Error::other(msg),
+    }
+}
+
 pub(crate) fn fetch_chunk_bytes(
     client: &Client,
     url: &str,
@@ -468,6 +525,14 @@ pub(crate) fn fetch_chunk_bytes(
         match fetch_chunk_once(client, url, headers, range_supported, start) {
             Ok(data) => return Ok(data),
             Err(error) => {
+                // Постоянные ошибки (403/404/410/416, обрезанный fallback-стрим) не ретраим,
+                // чтобы не устраивать шторм из десятков 403-запросов и зависание плеера.
+                let no_retry = is_permanent_chunk_error(&error)
+                    || error.kind() == io::ErrorKind::UnexpectedEof
+                    || error.kind() == io::ErrorKind::InvalidInput;
+                if no_retry {
+                    return Err(error);
+                }
                 last_error = Some(error);
                 if attempt < 2 {
                     thread::sleep(Duration::from_millis(150 * (attempt + 1)));
@@ -478,10 +543,10 @@ pub(crate) fn fetch_chunk_bytes(
     Err(last_error.unwrap_or_else(|| io::Error::other("источник не ответил")))
 }
 
-fn resolve_safe_addrs(
-    url: &url::Url,
-    allow_debug_local: bool,
-) -> io::Result<(String, Vec<std::net::SocketAddr>, bool)> {
+/// Быстрая синхронная проверка схемы/хоста/литерального IP до отправки запроса.
+/// Фактический DNS-резолв и проверка всех возвращённых IP выполняются один раз при открытии
+/// нового TCP-соединения через `PublicOnlyDnsResolver`, сохраняя HTTP/2 и TLS keep-alive пул.
+fn validate_stream_url_syntax(url: &url::Url, allow_debug_local: bool) -> io::Result<()> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -519,9 +584,6 @@ fn resolve_safe_addrs(
             "подключение к локальному или внутреннему хосту запрещено",
         ));
     }
-    let port = url
-        .port_or_known_default()
-        .unwrap_or(if url.scheme() == "https" { 443 } else { 80 });
     let clean = lower.trim_start_matches('[').trim_end_matches(']');
     if let Ok(ip) = clean.parse::<std::net::IpAddr>() {
         if crate::config::is_forbidden_ip(ip, allow_debug_local) {
@@ -530,32 +592,8 @@ fn resolve_safe_addrs(
                 "подключение к приватному IP запрещено",
             ));
         }
-        return Ok((host.to_string(), vec![std::net::SocketAddr::new(ip, port)], true));
     }
-
-    let resolved = std::net::ToSocketAddrs::to_socket_addrs(&(host, port)).map_err(|err| {
-        io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("не удалось разрешить хост потока {host}: {err}"),
-        )
-    })?;
-    let mut safe_addrs = Vec::new();
-    for sock in resolved {
-        if crate::config::is_forbidden_ip(sock.ip(), allow_debug_local) {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "хост потока разрешается в приватный IP",
-            ));
-        }
-        safe_addrs.push(sock);
-    }
-    if safe_addrs.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("DNS не вернул адресов для хоста потока {host}"),
-        ));
-    }
-    Ok((host.to_string(), safe_addrs, false))
+    Ok(())
 }
 
 fn send_blocking_get_safe_redirects(
@@ -572,11 +610,6 @@ fn send_blocking_get_safe_redirects(
     );
     let mut same_origin = true;
 
-    let ua = headers
-        .get(reqwest::header::USER_AGENT)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or(BROWSER_UA);
-
     for _ in 0..=3 {
         let allow_debug_local = cfg!(any(test, debug_assertions))
             && current.scheme() == "http"
@@ -584,7 +617,7 @@ fn send_blocking_get_safe_redirects(
                 current.host_str(),
                 Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
             );
-        let (host, safe_addrs, is_literal_ip) = resolve_safe_addrs(&current, allow_debug_local)?;
+        validate_stream_url_syntax(&current, allow_debug_local)?;
 
         let mut filtered = HeaderMap::new();
         for (name, val) in headers.iter() {
@@ -593,23 +626,11 @@ fn send_blocking_get_safe_redirects(
             }
             filtered.append(name.clone(), val.clone());
         }
+        if !filtered.contains_key(USER_AGENT) {
+            filtered.insert(USER_AGENT, HeaderValue::from_static(BROWSER_UA));
+        }
 
-        let pinned_client = if is_literal_ip {
-            None
-        } else {
-            Some(
-                Client::builder()
-                    .redirect(reqwest::redirect::Policy::none())
-                    .connect_timeout(Duration::from_secs(10))
-                    .timeout(Duration::from_secs(30))
-                    .user_agent(ua)
-                    .resolve_to_addrs(&host, &safe_addrs)
-                    .build()
-                    .map_err(io_error)?,
-            )
-        };
-        let active_client = pinned_client.as_ref().unwrap_or(client);
-        let mut req = active_client.get(current.clone()).headers(filtered);
+        let mut req = client.get(current.clone()).headers(filtered);
         if let Some(ref r) = range_value {
             req = req.header(RANGE, r.clone());
         }
@@ -660,7 +681,7 @@ fn fetch_chunk_once(
         return fetch_without_range(client, url, headers, start);
     }
     if !status.is_success() {
-        return Err(io::Error::other(format!("источник вернул HTTP {status}")));
+        return Err(http_status_error(status));
     }
     let resp_headers = response.headers().clone();
     let partial = status == StatusCode::PARTIAL_CONTENT;
@@ -709,7 +730,7 @@ fn fetch_without_range(
     let response = send_blocking_get_safe_redirects(client, url, headers, None)?;
     let status = response.status();
     if !status.is_success() {
-        return Err(io::Error::other(format!("источник вернул HTTP {status}")));
+        return Err(http_status_error(status));
     }
     let resp_headers = response.headers().clone();
     let length = dlina_iz_range(&resp_headers).or_else(|| {

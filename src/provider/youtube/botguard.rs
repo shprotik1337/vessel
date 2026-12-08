@@ -25,6 +25,7 @@ pub async fn mint_pot(ident: &str) -> Result<String> {
         let (tx, rx) = mpsc::channel::<MintRequest>(BOTGUARD_QUEUE_CAPACITY);
         std::thread::Builder::new()
             .name("vessel-botguard".into())
+            .stack_size(8 * 1024 * 1024)
             .spawn(move || {
                 let rt = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
