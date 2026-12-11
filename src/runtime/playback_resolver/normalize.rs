@@ -99,11 +99,18 @@ pub fn clean_title_query(track: &TrackRef) -> String {
 /// ключ. Каталоги пишут имена в разных алфавитах («Eldzhey» в Spotify,
 /// «Элджей» в Deezer/YT) — сравнивать надо в одном алфавите.
 pub fn normalize_title(raw: &str) -> String {
-    // ё→е до lowercasing: normalize падежей кириллицы в каталогах разный
+    // ё→е, символы градусов (35℃ → 35c) и полноширинная латиница/цифры до lowercasing
     let s: String = raw
         .chars()
         .map(|c| match c {
             'ё' | 'Ё' => 'е',
+            '℃' => 'c',
+            '℉' => 'f',
+            '＆' => '&',
+            '　' => ' ',
+            '\u{FF10}'..='\u{FF19}' => char::from_u32(c as u32 - 0xFF10 + '0' as u32).unwrap_or(c),
+            '\u{FF21}'..='\u{FF3A}' => char::from_u32(c as u32 - 0xFF21 + 'a' as u32).unwrap_or(c),
+            '\u{FF41}'..='\u{FF5A}' => char::from_u32(c as u32 - 0xFF41 + 'a' as u32).unwrap_or(c),
             other => other,
         })
         .collect();

@@ -45,7 +45,7 @@ pub fn deezer_headers() -> HeaderMap {
     );
     headers.insert(
         ACCEPT_LANGUAGE,
-        HeaderValue::from_static("en-US,en;q=0.9,ru;q=0.8"),
+        HeaderValue::from_static("ru-RU,ru;q=0.9,en;q=0.8"),
     );
     headers
 }

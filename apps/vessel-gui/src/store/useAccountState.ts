@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import type { FullState } from "../api/types";
 import * as api from "../api/commands";
 import { resolveFontFamily, type AccountChangeReason } from "../lib/utils";
 
@@ -24,8 +23,6 @@ interface UseAccountStateProps {
   setView: (view: string) => void;
   setIsSettingsOpen: (open: boolean) => void;
   refresh: () => Promise<void>;
-  setState: (state: FullState) => void;
-  triggerAutoplayLast: (state: FullState) => void;
   showToast: (message: string, error?: boolean, durationMs?: number) => void;
   resetSessionCaches: (reason?: AccountChangeReason) => void;
 }
@@ -34,8 +31,6 @@ export function useAccountState({
   setView,
   setIsSettingsOpen,
   refresh,
-  setState,
-  triggerAutoplayLast,
   showToast,
   resetSessionCaches,
 }: UseAccountStateProps) {
@@ -67,20 +62,6 @@ export function useAccountState({
     }
   }, [refresh, resetSessionCaches, setView, showToast]);
 
-  const continueGuest = useCallback(async () => {
-    try {
-      await api.authContinueGuest();
-      resetSessionCaches("guest");
-      setView("home");
-      const fresh = await api.getState();
-      setState(fresh);
-      await refresh();
-      triggerAutoplayLast(fresh);
-    } catch (e: any) {
-      showToast(String(e), true);
-    }
-  }, [showToast, resetSessionCaches, refresh, triggerAutoplayLast, setView, setState]);
-
   return {
     isAuthModalOpen,
     setIsAuthModalOpen,
@@ -89,6 +70,5 @@ export function useAccountState({
     openAuthModal,
     closeAuthModal,
     logoutAccount,
-    continueGuest,
   };
 }

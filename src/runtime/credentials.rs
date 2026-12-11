@@ -59,21 +59,13 @@ impl Runtime {
         match key {
             SecretKey::SoundCloudClientIdOverride
             | SecretKey::SoundCloudClientId
-            | SecretKey::SoundCloudOAuthToken => {
-                // Если доступен гостевой (публичный) доступ через сервер, оставляем сервис активным
-                self.config.soundcloud_enabled =
-                    self.is_guest_provider(ProviderKind::SoundCloud);
-            }
-            SecretKey::YandexToken => {
-                self.config.yandex_enabled = self.is_guest_provider(ProviderKind::YandexMusic);
-            }
-            SecretKey::DeezerArl => {
-                self.config.deezer_enabled = self.is_guest_provider(ProviderKind::Deezer);
-            }
-            SecretKey::SpotifySpDc | SecretKey::SpotifyOAuthRefreshToken => {
-                self.config.spotify_enabled = false;
-            }
-            SecretKey::YouTubeCookie | SecretKey::YouTubeOAuthRefresh => {}
+            | SecretKey::SoundCloudOAuthToken
+            | SecretKey::YandexToken
+            | SecretKey::DeezerArl
+            | SecretKey::SpotifySpDc
+            | SecretKey::SpotifyOAuthRefreshToken
+            | SecretKey::YouTubeCookie
+            | SecretKey::YouTubeOAuthRefresh => {}
             _ => {}
         }
         self.reload_providers();

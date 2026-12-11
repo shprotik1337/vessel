@@ -5,195 +5,11 @@ use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
 use crate::{
     action::Action,
     model::{ProviderKind, TrackRef},
-    provider::{MusicProvider, ProviderRegistry},
+    provider::MusicProvider,
     storage::HistoryEntry,
 };
 
-use super::{
-    Runtime,
-    message::RuntimeMessage,
-    playback_resolver::{PlaybackResolver, PlaybackSourceKind},
-};
-
-pub(super) async fn resolve_and_play_chain(
-    chain: Vec<PlaybackSourceKind>,
-    track: TrackRef,
-    resolver: Arc<PlaybackResolver>,
-    providers: Arc<ProviderRegistry>,
-    sender: UnboundedSender<RuntimeMessage>,
-    generation: u64,
-    auto_cache: bool,
-    session: String,
-    origin_failed_provider: Option<ProviderKind>,
-    preserve_origin_track: bool,
-) {
-    let mut failures: Vec<String> = Vec::new();
-    let mut any_candidates_found = false;
-
-    for source in chain {
-        crate::dlog!("[Playback][{session}] trying provider={}", source.label());
-
-        // Этап 1: матчинг в этом каталоге
-        let (candidates, candidates_from_general) = match resolver
-            .resolve_candidates_in(source, &track)
-            .await
-        {
-            Ok((Some(candidates), stage)) => {
-                crate::dlog!(
-                    "[Playback][{session}] {} {} candidates={}",
-                    stage.describe(),
-                    source.as_str(),
-                    candidates.len()
-                );
-                if !candidates.is_empty() {
-                    any_candidates_found = true;
-                }
-                (candidates, false)
-            }
-            Ok((None, stage)) => {
-                crate::dlog!(
-                    "[Playback][{session}] {} в {}",
-                    stage.describe(),
-                    source.label()
-                );
-                failures.push(format!(
-                    "{}: матча нет ({})",
-                    source.label(),
-                    stage.describe()
-                ));
-                continue;
-            }
-            Err(error) => {
-                crate::dlog!(
-                    "[Playback][{session}] {} resolve failed: {error:#}",
-                    source.label()
-                );
-                failures.push(format!("{}: {error:#}", source.label()));
-                continue;
-            }
-        };
-
-        // Этап 2: перебираем кандидатов, пока какой-нибудь
-        // не отдаст проигрываемый поток
-        let Some(foreign) = providers.get(source.provider_kind()) else {
-            continue;
-        };
-        let video_only_notice = if preserve_origin_track {
-            None
-        } else if let Some(origin) = origin_failed_provider {
-            Some(format!(
-                "Воспроизведение через {} (трек недоступен в {})",
-                source.label(),
-                origin.label()
-            ))
-        } else if candidates_from_general {
-            Some(format!(
-                "Играю клип-версию «{}» с YouTube Music — полная версия недоступна в каталогах",
-                track.title
-            ))
-        } else {
-            None
-        };
-        for (index, foreign_track) in candidates.iter().enumerate() {
-            crate::dlog!(
-                "[Playback][{session}] source resolution candidate {} {} «{}»",
-                index + 1,
-                source.as_str(),
-                foreign_track.title
-            );
-
-            match foreign.playback_source(foreign_track).await {
-                Ok(mut source_stream) => {
-                    if source_stream.duration_ms.is_none() {
-                        source_stream.duration_ms =
-                            track.duration_ms.or(foreign_track.duration_ms);
-                    }
-                    crate::dlog!(
-                        "[Playback][{session}] selected provider={} ({} канд.)",
-                        source.label(),
-                        candidates.len()
-                    );
-
-                    if auto_cache {
-                        let cache_track = foreign_track.clone();
-                        let cache_orig = track.clone();
-                        let cache_source = source_stream.clone();
-                        tokio::spawn(async move {
-                            let _ = crate::provider::cache::download_track_to_cache_with_alias(
-                                &cache_track,
-                                Some(&cache_orig),
-                                &cache_source,
-                            )
-                            .await;
-                        });
-                    }
-
-                    let _ = sender.send(RuntimeMessage::PlaybackReady {
-                        generation,
-                        source: source_stream,
-                        video_only_notice: video_only_notice.clone(),
-                        replaced_track: if preserve_origin_track {
-                            None
-                        } else {
-                            Some(foreign_track.clone())
-                        },
-                    });
-                    return;
-                }
-                Err(error) => {
-                    crate::dlog!(
-                        "[Playback][{session}] {} candidate {} not playable: {error:#}",
-                        source.as_str(),
-                        index + 1
-                    );
-                }
-            }
-        }
-
-        resolver.drop_cache(&track, source);
-        crate::dlog!("[Playback][{session}] {} failed", source.label());
-        failures.push(format!(
-            "{}: не проигрался ({} канд.)",
-            source.label(),
-            candidates.len()
-        ));
-    }
-
-    let err_msg = if let Some(origin) = origin_failed_provider {
-        format!(
-            "Трек «{}» недоступен в {} и не найден на альтернативных платформах",
-            track.title,
-            origin.label()
-        )
-    } else if any_candidates_found {
-        "Не удалось загрузить трек".to_string()
-    } else {
-        "Трек не был найден на доступных платформах".to_string()
-    };
-
-    let _ = sender.send(RuntimeMessage::PlaybackFailed {
-        generation,
-        error: err_msg,
-    });
-}
-
-fn spotify_fallback_chain(
-    resolver: &PlaybackResolver,
-    has_deezer_arl: bool,
-    is_remote_deezer: bool,
-) -> Vec<PlaybackSourceKind> {
-    resolver
-        .source()
-        .chain()
-        .into_iter()
-        .filter(|s| {
-            if *s == PlaybackSourceKind::Deezer && !has_deezer_arl && !is_remote_deezer {
-                return false;
-            }
-            resolver.source_available(*s)
-        })
-        .collect()
-}
+use super::{Runtime, message::RuntimeMessage, playback_resolver::PlaybackSourceKind};
 
 pub(super) fn spawn_playback(
     provider: Arc<dyn MusicProvider>,
@@ -201,11 +17,6 @@ pub(super) fn spawn_playback(
     generation: u64,
     track: TrackRef,
     auto_cache: bool,
-    auto_fallback: bool,
-    resolver: Arc<PlaybackResolver>,
-    providers: Arc<ProviderRegistry>,
-    has_deezer_arl: bool,
-    is_remote_deezer: bool,
     session: String,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
@@ -223,66 +34,14 @@ pub(super) fn spawn_playback(
             return;
         }
 
-        // 2. Получаем сетевой/локальный источник от провайдера
-        let source_result = provider.playback_source(&track).await;
-        let mut source = match source_result {
+        // 2. Получаем поток от серверного провайдера (Spotify/stand-in резолвятся на сервере)
+        let mut source = match provider.playback_source(&track).await {
             Ok(s) => s,
             Err(error) => {
                 crate::dlog!(
-                    "[Playback][{session}] native playback failed for {}: {error}",
+                    "[Playback][{session}] playback failed for {}: {error}",
                     track.provider.label()
                 );
-                // Если родной провайдер не смог отдать поток:
-                // 1) Для Spotify (например, при ошибке ServerProvider) — пробуем локальную цепочку (YTM → Deezer).
-                // 2) Для SoundCloud (DRM cbc/ctr-encrypted-hls, недоступные треки) и других
-                //    не-YouTube провайдеров — ищем точное совпадение на YouTube Music (stand-in),
-                //    сохраняя оригинальные метаданные и обложку трека.
-                let _ = auto_fallback;
-                if track.provider == ProviderKind::Spotify {
-                    let origin = track.provider;
-                    let chain = spotify_fallback_chain(&resolver, has_deezer_arl, is_remote_deezer);
-
-                    if !chain.is_empty() {
-                        resolve_and_play_chain(
-                            chain,
-                            track,
-                            resolver,
-                            providers,
-                            sender,
-                            generation,
-                            auto_cache,
-                            session,
-                            Some(origin),
-                            false,
-                        )
-                        .await;
-                        return;
-                    }
-                } else if track.provider != ProviderKind::YouTubeMusic
-                    && resolver.source_available(PlaybackSourceKind::YouTubeMusic)
-                {
-                    let origin = track.provider;
-                    crate::dlog!(
-                        "[Playback][{session}] {} не отдал поток — ищем YouTube Music stand-in для «{}»",
-                        origin.label(),
-                        track.title
-                    );
-                    resolve_and_play_chain(
-                        vec![PlaybackSourceKind::YouTubeMusic],
-                        track,
-                        resolver,
-                        providers,
-                        sender,
-                        generation,
-                        auto_cache,
-                        session,
-                        Some(origin),
-                        true,
-                    )
-                    .await;
-                    return;
-                }
-
                 let _ = sender.send(RuntimeMessage::PlaybackFailed {
                     generation,
                     error: error.to_string(),
@@ -316,20 +75,14 @@ pub(super) fn spawn_playback(
 }
 
 impl Runtime {
-    /// Резолвер цепочки Deezer/YouTube — единственный путь к аудио Spotify
-    /// (и для проигрывания, и для скачивания в «Скачать в кэш»).
-    pub fn playback_resolver(&self) -> Arc<PlaybackResolver> {
-        Arc::clone(&self.playback_resolver)
-    }
-
     /// Текущий источник аудио для Spotify-треков.
     pub fn spotify_playback_source(&self) -> PlaybackSourceKind {
-        self.playback_resolver.source()
+        self.playback_source
     }
 
     /// Сменить источник аудио для Spotify-треков (сразу, без перезапуска).
     pub fn set_spotify_playback_source(&mut self, source: PlaybackSourceKind) {
-        self.playback_resolver.set_source(source);
+        self.playback_source = source;
         self.config.spotify_playback_source = Some(source.as_str().to_string());
         self.reload_providers();
     }
@@ -396,7 +149,7 @@ impl Runtime {
             track.provider.label(),
             track.title,
             track.id,
-            self.playback_resolver.source().as_str()
+            self.playback_source.as_str()
         );
 
         // Защита от SMB/Net-NTLMv2 утечек: удалённый трек никогда не может ссылаться на file://.
@@ -459,139 +212,52 @@ impl Runtime {
             return;
         }
 
-        // Выбор источника аудио: Spotify-треки играют через цепочку каталогов.
-        // Ручной режим — один источник; «Автоматически» —
-        // Deezer → YouTube Music → YouTube (каждый следующий только если
-        // предыдущий не смог).
-        if track.provider == ProviderKind::Spotify {
-            // Мгновенный офлайн-старт из локального кэша, если трек уже скачан и кэш разрешён
-            if allow_cache
-                && let Some(mut cached_source) = crate::provider::cache::cached_source(&track)
-            {
-                if cached_source.duration_ms.is_none() {
-                    cached_source.duration_ms = track.duration_ms;
-                }
-                crate::dlog!(
-                    "[Playback][{session}] Spotify-трек «{}» уже в кэше — играем напрямую",
-                    track.title
-                );
-                if let Some(audio) = &self.audio {
-                    audio.reset();
-                }
-                self.current_track = Some(track.clone());
-                self.current_track_started = false;
-                actions.push(Action::Audio(crate::audio::AudioEvent::Buffering));
-                let sender = self.sender.clone();
-                let generation = self.playback_generation;
-                self.playback_task = Some(tokio::spawn(async move {
-                    let _ = sender.send(RuntimeMessage::PlaybackReady {
-                        generation,
-                        source: cached_source,
-                        video_only_notice: None,
-                        replaced_track: None,
-                    });
-                }));
-                return;
+        // Мгновенный офлайн-старт из локального кэша для ЛЮБОГО провайдера (YouTube/SC/Yandex/Deezer/Spotify),
+        // даже когда сервер или сеть сейчас недоступны.
+        if allow_cache
+            && let Some(mut cached_source) = crate::provider::cache::cached_source(&track)
+        {
+            if cached_source.duration_ms.is_none() {
+                cached_source.duration_ms = track.duration_ms;
             }
-
-            // Если Spotify переключен на «Сервер», сервер сам сопоставляет метаданные
-            // и возвращает готовый стрим за 1 сетевой вызов через ServerProvider.
-            let is_remote_spotify = self
-                .providers
-                .get(ProviderKind::Spotify)
-                .map_or(false, |p| p.is_remote());
-            if is_remote_spotify {
-                crate::dlog!(
-                    "[Playback][{session}] Spotify в режиме «Сервер» — отдаём резолв серверу"
-                );
-                let Some(provider) = self.providers.get(ProviderKind::Spotify) else {
-                    actions.push(Action::PlaybackFailed("Spotify не настроен".to_string()));
-                    return;
-                };
-                self.start_native_playback(provider, track, actions);
-                return;
-            }
-
-            let requested_source = self.playback_resolver.source();
-            let is_remote_deezer = self
-                .providers
-                .get(ProviderKind::Deezer)
-                .map_or(false, |p| p.is_remote());
-            let has_deezer_arl = self
-                .secrets
-                .get(crate::secrets::SecretKey::DeezerArl)
-                .ok()
-                .flatten()
-                .map(|s| !s.trim().is_empty())
-                .unwrap_or(false);
-            let chain = spotify_fallback_chain(
-                &self.playback_resolver,
-                has_deezer_arl,
-                is_remote_deezer,
+            crate::dlog!(
+                "[Playback][{session}] трек «{}» найден в локальном кэше — играем напрямую",
+                track.title
             );
-            if chain.is_empty() {
-                // Аудио Spotify нативным путём не играется НИКОГДА: только
-                // Deezer / YouTube Music каталоги.
-                actions.push(Action::PlaybackFailed(format!(
-                    "Spotify играет через Deezer/YouTube Music — ни один источник \
-                     не подключён (Настройки → источник аудио для Spotify: {label})",
-                    label = requested_source.label()
-                )));
-                return;
-            }
-
-            // Резолвим матч в фоне, аудио пойдёт из чужого каталога.
-            // playback_generation уже поднят cancel_playback() выше —
-            // дублировать нельзя: poll_actions отбросит PlaybackReady
-            // как устаревшее, и трек повиснет в бесконечной загрузке.
-            let resolver = Arc::clone(&self.playback_resolver);
-            let providers = Arc::clone(&self.providers);
-            let sender = self.sender.clone();
-            let generation = self.playback_generation;
             if let Some(audio) = &self.audio {
                 audio.reset();
             }
             self.current_track = Some(track.clone());
             self.current_track_started = false;
-            // Пока резолвим матч и качаем трек — статус Buffering,
-            // чтобы UI не давал мотать старый источник
             actions.push(Action::Audio(crate::audio::AudioEvent::Buffering));
-            let auto_cache = self.config.auto_cache;
-            let session = self.playback_session_id.clone();
+            let sender = self.sender.clone();
+            let generation = self.playback_generation;
             self.playback_task = Some(tokio::spawn(async move {
-                resolve_and_play_chain(
-                    chain,
-                    track,
-                    resolver,
-                    providers,
-                    sender,
+                let _ = sender.send(RuntimeMessage::PlaybackReady {
                     generation,
-                    auto_cache,
-                    session,
-                    None,
-                    false,
-                )
-                .await;
+                    source: cached_source,
+                    video_only_notice: None,
+                    replaced_track: None,
+                });
             }));
             return;
         }
 
-        // Не-Spotify трек: играем через его родного провайдера
+        // Все стриминговые треки (включая Spotify и stand-in) резолвятся строго на сервере.
         match self.providers.get(track.provider) {
             Some(provider) => {
                 self.start_native_playback(provider, track, actions);
             }
             None => {
                 actions.push(Action::PlaybackFailed(format!(
-                    "{} не настроен",
+                    "{} недоступен без подключения к серверу Vessel",
                     track.provider.label()
                 )));
             }
         }
     }
 
-    /// Родной путь: provider.playback_source(track) без матчинга
-    /// (Spotify-фолбэк, треки уже чужого каталога, YouTube-треки из поиска).
+    /// Запуск потокового воспроизведения через активный (серверный) провайдер.
     pub(super) fn start_native_playback(
         &mut self,
         provider: Arc<dyn MusicProvider>,
@@ -603,20 +269,6 @@ impl Runtime {
         }
         self.current_track = Some(track.clone());
         self.current_track_started = false;
-        let auto_fallback = self.config.auto_fallback;
-        let resolver = Arc::clone(&self.playback_resolver);
-        let providers = Arc::clone(&self.providers);
-        let is_remote_deezer = self
-            .providers
-            .get(ProviderKind::Deezer)
-            .map_or(false, |p| p.is_remote());
-        let has_deezer_arl = self
-            .secrets
-            .get(crate::secrets::SecretKey::DeezerArl)
-            .ok()
-            .flatten()
-            .map(|s| !s.trim().is_empty())
-            .unwrap_or(false);
         let session = self.playback_session_id.clone();
         self.playback_task = Some(spawn_playback(
             provider,
@@ -624,11 +276,6 @@ impl Runtime {
             self.playback_generation,
             track,
             self.config.auto_cache,
-            auto_fallback,
-            resolver,
-            providers,
-            has_deezer_arl,
-            is_remote_deezer,
             session,
         ));
     }
@@ -673,6 +320,7 @@ impl Runtime {
         let active_ms = self.telemetry_tracker.take_active_ms();
         let context = self.telemetry_tracker.context;
         let wave_session_id = self.telemetry_tracker.wave_session_id.clone();
+        let coll = self.telemetry_tracker.collection.clone();
         let duration_ms = track.duration_ms.or_else(|| {
             self.last_audio_status
                 .as_ref()
@@ -693,6 +341,12 @@ impl Runtime {
             duration_ms,
             occurred_at_ms: played_at_ms,
             wave_session_id,
+            context_playlist_id: coll.as_ref().and_then(|c| c.playlist_id.clone()),
+            context_playlist_url: coll.as_ref().and_then(|c| c.playlist_url.clone()),
+            context_playlist_title: coll.as_ref().and_then(|c| c.title.clone()),
+            context_playlist_author: coll.as_ref().and_then(|c| c.author.clone()),
+            context_playlist_cover: coll.as_ref().and_then(|c| c.cover_url.clone()),
+            context_is_album: coll.as_ref().map(|c| c.is_album),
         };
         let storage = self.storage.clone();
         std::thread::spawn(move || {
@@ -776,4 +430,127 @@ fn is_unc_fs_path(path: &std::path::Path) -> bool {
                     | std::path::Prefix::DeviceNS(..)
             )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{PlaybackCapability, TrackOrigin};
+
+    fn dummy_track(provider: ProviderKind, id: &str) -> TrackRef {
+        TrackRef {
+            provider,
+            id: id.to_string(),
+            title: format!("Cached {id}"),
+            artists: vec!["Artist".to_string()],
+            duration_ms: None,
+            artwork_url: None,
+            web_url: url::Url::parse("https://music.youtube.com/watch?v=test").unwrap(),
+            capability: PlaybackCapability::Full,
+            genres: Vec::new(),
+            explicit: false,
+            drm: false,
+            isrc: None,
+            origin: TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn cached_tracks_play_for_all_providers_even_with_empty_registry() {
+        let temp = tempfile::tempdir().unwrap();
+        let cache_dir = temp.path().join("track-cache");
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        crate::provider::cache::set_track_cache_dir(Some(cache_dir.clone()));
+
+        struct CacheDirReset;
+        impl Drop for CacheDirReset {
+            fn drop(&mut self) {
+                crate::provider::cache::set_track_cache_dir(None);
+            }
+        }
+        let _reset = CacheDirReset;
+
+        let yt_track = dummy_track(ProviderKind::YouTubeMusic, "yt_cached_offline_1");
+        let sp_track = dummy_track(ProviderKind::Spotify, "sp_cached_offline_1");
+        let payload = vec![0xAAu8; 70 * 1024];
+        std::fs::write(
+            cache_dir.join(format!(
+                "{}.mp3",
+                crate::provider::cache::cache_stem(&yt_track)
+            )),
+            &payload,
+        )
+        .unwrap();
+        std::fs::write(
+            cache_dir.join(format!(
+                "{}.mp3",
+                crate::provider::cache::cache_stem(&sp_track)
+            )),
+            &payload,
+        )
+        .unwrap();
+
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut runtime = Runtime {
+            providers: Arc::new(crate::provider::ProviderRegistry::default()),
+            playback_source: PlaybackSourceKind::Auto,
+            config: crate::config::AppConfig::default(),
+            secrets: crate::secrets::SecretStore::file_only(temp.path().join("secrets.json")),
+            audio: None,
+            sender,
+            receiver: tokio::sync::mpsc::unbounded_channel().1,
+            search_task: None,
+            playback_task: None,
+            wave_task: None,
+            control_search_task: None,
+            control_wave_task: None,
+            import_task: None,
+            onboarding_task: None,
+            search_generation: 0,
+            playback_generation: 0,
+            playback_session_id: String::new(),
+            playback_session_counter: 0,
+            wave_generation: 0,
+            control_search_generation: 0,
+            control_wave_generation: 0,
+            import_generation: 0,
+            onboarding_generation: 0,
+            search_delay: std::time::Duration::ZERO,
+            last_audio_status: None,
+            notices: Vec::new(),
+            storage: crate::storage::Storage::new(temp.path().join("library.sqlite3")),
+            current_track: None,
+            current_track_started: false,
+            telemetry_tracker: crate::runtime::PlaybackTelemetryTracker::default(),
+        };
+
+        for (i, tr) in [yt_track, sp_track].into_iter().enumerate() {
+            let mut actions = Vec::new();
+            runtime.start_playback_with_cache_flag(tr, true, &mut actions);
+            assert!(
+                actions.iter().all(|a| !matches!(a, Action::PlaybackFailed(_))),
+                "track {i} should not fail offline from cache: {:?}",
+                actions
+            );
+            let msg = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                receiver.recv(),
+            )
+            .await
+            .expect("playback message timeout")
+            .expect("channel closed");
+            assert!(
+                matches!(msg, RuntimeMessage::PlaybackReady { .. }),
+                "expected PlaybackReady for cached track {i}"
+            );
+        }
+
+        // Некешированный трек при пустом реестре падает с явным сообщением вместо локального фолбэка
+        let uncached = dummy_track(ProviderKind::YouTubeMusic, "yt_uncached_offline");
+        let mut actions = Vec::new();
+        runtime.start_playback_with_cache_flag(uncached, true, &mut actions);
+        assert!(actions.iter().any(|a| matches!(a, Action::PlaybackFailed(_))));
+    }
 }

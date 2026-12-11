@@ -66,6 +66,10 @@ pub(crate) struct SharedTrackBuffer {
     /// Минимальное смещение, начиная с которого источник вернул постоянный HTTP 403/404/410
     /// (`u64::MAX` = ограничений нет). Не даёт декодеру бесконечно долбить мёртвый диапазон.
     blocked_from: AtomicU64,
+    /// Защищает от повторных полных рескачиваний через `fetch_without_range` при `range_supported == false`.
+    non_range_fallback_attempted: AtomicBool,
+    /// Идёт ли уже одиночная последовательная дочитка открытого `200 OK` потока без `Range`.
+    non_range_stream_active: AtomicBool,
 }
 
 const MAX_CACHED_TRACK_CHUNKS: usize = 512; // 128 МиБ при чанке 256 КиБ
@@ -109,6 +113,8 @@ impl SharedTrackBuffer {
             in_flight_cond: Condvar::new(),
             playback_offset: AtomicU64::new(0),
             blocked_from: AtomicU64::new(u64::MAX),
+            non_range_fallback_attempted: AtomicBool::new(false),
+            non_range_stream_active: AtomicBool::new(false),
         }))
     }
 
@@ -129,22 +135,34 @@ impl SharedTrackBuffer {
             in_flight_cond: Condvar::new(),
             playback_offset: AtomicU64::new(0),
             blocked_from: AtomicU64::new(u64::MAX),
+            non_range_fallback_attempted: AtomicBool::new(false),
+            non_range_stream_active: AtomicBool::new(false),
         });
 
-        // Загружаем первый чанк (0..512KB) синхронно для мгновенного старта воспроизведения
-        let first_chunk = fetch_chunk_bytes(
+        // Загружаем первый чанк (0..256KB) синхронно для мгновенного старта воспроизведения.
+        let (first_chunk, remaining_stream) = fetch_chunk_bytes_with_stream(
             &buffer.client,
             &buffer.url,
             &buffer.headers,
             buffer.range_supported.load(Ordering::Acquire),
             0,
+            None,
         )?;
+        let chunk_len = first_chunk.bytes.len() as u64;
+        let total_len = first_chunk.length;
         buffer.apply_chunk(
             first_chunk.start,
             first_chunk.bytes,
-            first_chunk.length,
+            total_len,
             first_chunk.range_supported,
         );
+        if let Some(resp) = remaining_stream {
+            buffer
+                .non_range_fallback_attempted
+                .store(true, Ordering::Release);
+            let next_start = first_chunk.start.saturating_add(chunk_len);
+            spawn_non_range_reader(&buffer, next_start, resp, total_len);
+        }
 
         Ok(buffer)
     }
@@ -233,7 +251,10 @@ impl SharedTrackBuffer {
         chunks.insert(start, Arc::new(bytes));
     }
 
-    pub(crate) fn ensure_chunk_foreground(&self, start: u64) -> io::Result<Arc<Vec<u8>>> {
+    pub(crate) fn ensure_chunk_foreground(
+        self: &Arc<Self>,
+        start: u64,
+    ) -> io::Result<Arc<Vec<u8>>> {
         if let Some(chunk) = self.get_chunk(start) {
             return Ok(chunk);
         }
@@ -245,12 +266,18 @@ impl SharedTrackBuffer {
             ));
         }
 
-        // Если чанк прямо сейчас загружается фоновым preloader'ом — ждём результат
+        // Если чанк прямо сейчас загружается фоновым preloader'ом или открытым 200 OK стримом — ждём результат.
         {
             let mut in_flight = self.in_flight.lock().unwrap();
             let start_wait = std::time::Instant::now();
-            while in_flight.contains(&start) {
-                if start_wait.elapsed() > Duration::from_secs(5) {
+            while in_flight.contains(&start) || self.non_range_stream_active.load(Ordering::Acquire)
+            {
+                let max_wait = if self.non_range_stream_active.load(Ordering::Acquire) {
+                    Duration::from_secs(15)
+                } else {
+                    Duration::from_secs(5)
+                };
+                if start_wait.elapsed() > max_wait {
                     break;
                 }
                 let (guard, _) = self
@@ -273,27 +300,45 @@ impl SharedTrackBuffer {
                     "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
                 ));
             }
+            if !self.range_supported.load(Ordering::Acquire)
+                && start > 0
+                && self.non_range_fallback_attempted.load(Ordering::Acquire)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "источник не поддерживает HTTP Range",
+                ));
+            }
             in_flight.insert(start);
         }
 
         // Загружаем чанк синхронно с высоким приоритетом для декодера
         let range_supported = self.range_supported.load(Ordering::Acquire);
-        let result = fetch_chunk_bytes(
+        let result = fetch_chunk_bytes_with_stream(
             &self.client,
             &self.url,
             &self.headers,
             range_supported,
             start,
+            Some(&self.non_range_fallback_attempted),
         );
 
         match result {
-            Ok(chunk_data) => {
+            Ok((chunk_data, remaining_stream)) => {
+                let chunk_len = chunk_data.bytes.len() as u64;
+                let total_len = chunk_data.length;
                 self.apply_chunk(
                     chunk_data.start,
                     chunk_data.bytes,
-                    chunk_data.length,
+                    total_len,
                     chunk_data.range_supported,
                 );
+                if let Some(resp) = remaining_stream {
+                    self.non_range_fallback_attempted
+                        .store(true, Ordering::Release);
+                    let next_start = chunk_data.start.saturating_add(chunk_len);
+                    spawn_non_range_reader(self, next_start, resp, total_len);
+                }
                 {
                     let mut in_flight = self.in_flight.lock().unwrap();
                     in_flight.remove(&start);
@@ -315,6 +360,96 @@ impl SharedTrackBuffer {
             }
         }
     }
+}
+
+fn spawn_non_range_reader(
+    buffer: &Arc<SharedTrackBuffer>,
+    start_pos: u64,
+    mut response: reqwest::blocking::Response,
+    total_len: Option<u64>,
+) {
+    if buffer.non_range_stream_active.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let weak = Arc::downgrade(buffer);
+    let _ = thread::Builder::new()
+        .name("vessel-non-range-reader".to_string())
+        .spawn(move || {
+            struct ActiveGuard(std::sync::Weak<SharedTrackBuffer>);
+            impl Drop for ActiveGuard {
+                fn drop(&mut self) {
+                    if let Some(buf) = self.0.upgrade() {
+                        buf.non_range_stream_active.store(false, Ordering::Release);
+                        let _in_flight = buf.in_flight.lock().unwrap();
+                        buf.in_flight_cond.notify_all();
+                    }
+                }
+            }
+            let _guard = ActiveGuard(weak.clone());
+            let mut pos = start_pos;
+            loop {
+                loop {
+                    let Some(buf) = weak.upgrade() else {
+                        return;
+                    };
+                    if buf.blocked_from.load(Ordering::Acquire) <= pos {
+                        return;
+                    }
+                    let play_chunk = (buf.playback_offset.load(Ordering::Acquire)
+                        / HTTP_CHUNK_BYTES as u64)
+                        * HTTP_CHUNK_BYTES as u64;
+                    let ahead_count = buf
+                        .chunks
+                        .lock()
+                        .unwrap()
+                        .range(play_chunk..)
+                        .count();
+                    drop(buf);
+                    if ahead_count < MAX_CACHED_TRACK_CHUNKS / 2 {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
+
+                let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES);
+                if response
+                    .by_ref()
+                    .take(HTTP_CHUNK_BYTES as u64)
+                    .read_to_end(&mut chunk)
+                    .is_err()
+                {
+                    break;
+                }
+                if chunk.is_empty() {
+                    if let Some(buf) = weak.upgrade() {
+                        let mut tl = buf.total_length.lock().unwrap();
+                        if tl.is_none() {
+                            *tl = Some(pos);
+                        }
+                    }
+                    break;
+                }
+                let read_len = chunk.len() as u64;
+                let eof_reached = read_len < HTTP_CHUNK_BYTES as u64;
+                let Some(buf) = weak.upgrade() else {
+                    break;
+                };
+                let effective_len = if eof_reached {
+                    total_len.or(Some(pos.saturating_add(read_len)))
+                } else {
+                    total_len
+                };
+                buf.apply_chunk(pos, chunk, effective_len, false);
+                {
+                    let _in_flight = buf.in_flight.lock().unwrap();
+                    buf.in_flight_cond.notify_all();
+                }
+                pos = pos.saturating_add(read_len);
+                if eof_reached {
+                    break;
+                }
+            }
+        });
 }
 
 pub(crate) fn spawn_preloader(
@@ -373,23 +508,37 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
         }
 
         let range_supported = buffer.range_supported.load(Ordering::Acquire);
-        let fetch_result = fetch_chunk_bytes(
+        let fetch_result = fetch_chunk_bytes_with_stream(
             &buffer.client,
             &buffer.url,
             &buffer.headers,
             range_supported,
             target_start,
+            Some(&buffer.non_range_fallback_attempted),
         );
 
         match fetch_result {
-            Ok(chunk_data) => {
+            Ok((chunk_data, remaining_stream)) => {
                 consecutive_errors = 0;
+                let chunk_len = chunk_data.bytes.len() as u64;
+                let total_len = chunk_data.length;
                 buffer.apply_chunk(
                     chunk_data.start,
                     chunk_data.bytes,
-                    chunk_data.length,
+                    total_len,
                     chunk_data.range_supported,
                 );
+                if let Some(resp) = remaining_stream {
+                    buffer
+                        .non_range_fallback_attempted
+                        .store(true, Ordering::Release);
+                    let next_start = chunk_data.start.saturating_add(chunk_len);
+                    spawn_non_range_reader(&buffer, next_start, resp, total_len);
+                    let mut in_flight = buffer.in_flight.lock().unwrap();
+                    in_flight.remove(&target_start);
+                    buffer.in_flight_cond.notify_all();
+                    break;
+                }
             }
             Err(err) => {
                 consecutive_errors += 1;
@@ -513,16 +662,17 @@ fn http_status_error(status: StatusCode) -> io::Error {
     }
 }
 
-pub(crate) fn fetch_chunk_bytes(
+fn fetch_chunk_bytes_with_stream(
     client: &Client,
     url: &str,
     headers: &HeaderMap,
     range_supported: bool,
     start: u64,
-) -> io::Result<ChunkData> {
+    fallback_guard: Option<&AtomicBool>,
+) -> io::Result<(ChunkData, Option<reqwest::blocking::Response>)> {
     let mut last_error = None;
     for attempt in 0..3 {
-        match fetch_chunk_once(client, url, headers, range_supported, start) {
+        match fetch_chunk_once(client, url, headers, range_supported, start, fallback_guard) {
             Ok(data) => return Ok(data),
             Err(error) => {
                 // Постоянные ошибки (403/404/410/416, обрезанный fallback-стрим) не ретраим,
@@ -664,10 +814,21 @@ fn fetch_chunk_once(
     headers: &HeaderMap,
     range_supported: bool,
     start: u64,
-) -> io::Result<ChunkData> {
+    fallback_guard: Option<&AtomicBool>,
+) -> io::Result<(ChunkData, Option<reqwest::blocking::Response>)> {
+    if !range_supported && start > 0 {
+        let can_try = fallback_guard.is_some_and(|g| !g.swap(true, Ordering::AcqRel));
+        if can_try {
+            return fetch_without_range(client, url, headers, start);
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "источник не поддерживает HTTP Range",
+        ));
+    }
     let end = start.saturating_add(HTTP_CHUNK_BYTES as u64 - 1);
     crate::dlog!("[http] fetch range {start}-{end} (chunk={HTTP_CHUNK_BYTES})");
-    let range_val = if range_supported || start > 0 {
+    let range_val = if range_supported {
         Some(format!("bytes={start}-{end}"))
     } else {
         None
@@ -675,9 +836,16 @@ fn fetch_chunk_once(
     let response = send_blocking_get_safe_redirects(client, url, headers, range_val)?;
     let status = response.status();
     // YouTube CDN блокирует range-запросы на поздние чанки (403).
-    // Тогда пробуем без Range — отдаст всё с начала, сдвигаемся на start.
+    // Пробуем без Range максимум один раз на трек и дочитываем открытый поток последовательно.
     if status == StatusCode::FORBIDDEN && start > 0 {
         drop(response);
+        let can_try = fallback_guard.is_some_and(|g| !g.swap(true, Ordering::AcqRel));
+        if !can_try {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "повторный fallback без HTTP Range запрещён",
+            ));
+        }
         return fetch_without_range(client, url, headers, start);
     }
     if !status.is_success() {
@@ -701,26 +869,42 @@ fn fetch_chunk_once(
             None
         }
     });
+    let mut response = response;
     let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES);
     response
+        .by_ref()
         .take(HTTP_CHUNK_BYTES as u64)
         .read_to_end(&mut chunk)
         .map_err(io_error)?;
-    Ok(ChunkData {
-        start,
-        bytes: chunk,
-        length,
-        range_supported: partial,
-    })
+    let eof = chunk.len() < HTTP_CHUNK_BYTES;
+    let remaining_stream = if start == 0 && !partial && !eof {
+        Some(response)
+    } else {
+        None
+    };
+    let final_length = if !partial && eof {
+        length.or(Some(chunk.len() as u64))
+    } else {
+        length
+    };
+    Ok((
+        ChunkData {
+            start,
+            bytes: chunk,
+            length: final_length,
+            range_supported: partial,
+        },
+        remaining_stream,
+    ))
 }
 
-/// Range-запрос отклонён: качаем файл без Range и сдвигаемся на start.
+/// Range-запрос отклонён: качаем файл без Range (однократно) и отдаём оставшийся открытый поток.
 fn fetch_without_range(
     client: &Client,
     url: &str,
     headers: &HeaderMap,
     start: u64,
-) -> io::Result<ChunkData> {
+) -> io::Result<(ChunkData, Option<reqwest::blocking::Response>)> {
     if start > MAX_FALLBACK_SKIP_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -754,6 +938,7 @@ fn fetch_without_range(
     }
     let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES);
     response
+        .by_ref()
         .take(HTTP_CHUNK_BYTES as u64)
         .read_to_end(&mut chunk)
         .map_err(io_error)?;
@@ -763,12 +948,22 @@ fn fetch_without_range(
             format!("стрим обрезан сервером на позиции {start}"),
         ));
     }
-    Ok(ChunkData {
-        start,
-        bytes: chunk,
-        length,
-        range_supported: false,
-    })
+    let eof = chunk.len() < HTTP_CHUNK_BYTES;
+    let remaining_stream = if !eof { Some(response) } else { None };
+    let final_length = if eof {
+        length.or(Some(start.saturating_add(chunk.len() as u64)))
+    } else {
+        length
+    };
+    Ok((
+        ChunkData {
+            start,
+            bytes: chunk,
+            length: final_length,
+            range_supported: false,
+        },
+        remaining_stream,
+    ))
 }
 
 impl Read for HttpRangeSource {

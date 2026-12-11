@@ -5,7 +5,7 @@ import { useApp } from "../store";
 import { useCustomization } from "../customization";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
-import { trackKey } from "../lib/utils";
+import { buildCollectionPlaybackOptions, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import type { CollectionItem, TrackRef } from "../api/types";
 import * as api from "../api/commands";
@@ -74,6 +74,8 @@ export function Search() {
     }
   }, [hasActiveQuery]);
 
+  const isOffline = Boolean(state?.server_offline);
+
   // Рекомендации при пустом поиске
   const { recs, recsLoading } = useSearchRecommendations(query, state);
 
@@ -88,7 +90,7 @@ export function Search() {
     loading,
     message,
     error,
-  } = useSearchExecution(query, provider, category, lang);
+  } = useSearchExecution(query, provider, category, lang, isOffline);
 
   const [adding, setAdding] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -121,6 +123,9 @@ export function Search() {
     setPreview({ playlist: null, loading: true, provider: item.provider });
     try {
       const pl = await api.previewPlaylistUrl(item.web_url);
+      if (item.kind === "album") {
+        pl.is_album = true;
+      }
       setPreview({ playlist: pl, loading: false, provider: item.provider });
     } catch (err) {
       showToast(String(err), true);
@@ -131,18 +136,24 @@ export function Search() {
   const playCollection = async (item: CollectionItem) => {
     try {
       const pl = await api.previewPlaylistUrl(item.web_url);
+      if (item.kind === "album") {
+        pl.is_album = true;
+      }
       if (pl.tracks.length === 0) return;
       if (pl.tracks[0]) {
         setSearchPlayingKey(trackKey(pl.tracks[0]));
         setSearchPlayingCover(pl.cover_url || pl.tracks[0]?.artwork_url || null);
       }
-      await playTracks(pl.tracks, 0, true);
+      await playTracks(pl.tracks, 0, true, buildCollectionPlaybackOptions(pl));
     } catch (err) {
       showToast(String(err), true);
     }
   };
 
   if (preview) {
+    const previewPlaybackOpts = preview.playlist
+      ? buildCollectionPlaybackOptions(preview.playlist)
+      : undefined;
     return (
       <SearchCollectionPreview
         preview={preview}
@@ -150,12 +161,14 @@ export function Search() {
         nowKey={nowKey}
         lang={lang}
         adding={adding}
-        onPlayTracks={(tracks: TrackRef[], startIndex: number) => void playTracks(tracks, startIndex, true)}
+        onPlayTracks={(tracks: TrackRef[], startIndex: number) =>
+          void playTracks(tracks, startIndex, true, previewPlaybackOpts)
+        }
         onPlayTrack={(track: TrackRef, tracks: TrackRef[]) => {
           setSearchPlayingKey(trackKey(track));
           setSearchPlayingCover(track.artwork_url || null);
           const idx = tracks.findIndex((x) => trackKey(x) === trackKey(track));
-          void playTracks(tracks, idx < 0 ? 0 : idx);
+          void playTracks(tracks, idx < 0 ? 0 : idx, false, previewPlaybackOpts);
         }}
         onAddToLibrary={(url: string) => void addToLibrary(url)}
         onArtistClick={(name: string, prov?: string) => navigateTo("artist", { artist: name, provider: prov })}
@@ -203,14 +216,77 @@ export function Search() {
 
           {/* Empty query recommendations: horizontal card row */}
           {!hasActiveQuery && (
-            <SearchHeroRecs
-              recs={recs}
-              recsLoading={recsLoading}
-              onPlayRec={(track: TrackRef, list: TrackRef[]) => playOne(track, list)}
-            />
+            <>
+              <SearchHeroRecs
+                recs={recs}
+                recsLoading={recsLoading}
+                onPlayRec={(track: TrackRef, list: TrackRef[]) => playOne(track, list)}
+              />
+              {isOffline && !recsLoading && recs.length === 0 && (
+                <div className="vessel-offline-banner" style={{ marginTop: 12 }}>
+                  <div className="vessel-offline-banner-text">
+                    <div className="vessel-offline-banner-title">
+                      {lang === "ru" ? "Поиск и рекомендации недоступны офлайн" : "Search and recommendations unavailable offline"}
+                    </div>
+                    <div className="vessel-offline-banner-sub">
+                      {lang === "ru"
+                        ? "Нет подключения к серверу Vessel. Вы можете слушать скачанные и локальные треки."
+                        : "No connection to Vessel Server. Downloaded and local tracks remain available."}
+                    </div>
+                  </div>
+                  <div className="vessel-offline-banner-actions">
+                    <button
+                      type="button"
+                      className="vessel-offline-btn"
+                      onClick={() => navigateTo("downloads")}
+                    >
+                      {lang === "ru" ? "Загрузки" : "Downloads"}
+                    </button>
+                    <button
+                      type="button"
+                      className="vessel-offline-btn"
+                      onClick={() => navigateTo("local")}
+                    >
+                      {lang === "ru" ? "Локальные" : "Local files"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
-          {hasActiveQuery && loading && (
+          {hasActiveQuery && isOffline && (
+            <div className="vessel-offline-banner" style={{ marginBottom: 16 }}>
+              <div className="vessel-offline-banner-text">
+                <div className="vessel-offline-banner-title">
+                  {lang === "ru" ? "Поиск недоступен в офлайн-режиме" : "Search is unavailable offline"}
+                </div>
+                <div className="vessel-offline-banner-sub">
+                  {lang === "ru"
+                    ? "Нет подключения к серверу Vessel. Доступны скачанные и локальные треки."
+                    : "No connection to Vessel Server. Downloaded and local tracks remain available."}
+                </div>
+              </div>
+              <div className="vessel-offline-banner-actions">
+                <button
+                  type="button"
+                  className="vessel-offline-btn"
+                  onClick={() => navigateTo("downloads")}
+                >
+                  {lang === "ru" ? "Загрузки" : "Downloads"}
+                </button>
+                <button
+                  type="button"
+                  className="vessel-offline-btn"
+                  onClick={() => navigateTo("local")}
+                >
+                  {lang === "ru" ? "Локальные" : "Local files"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {hasActiveQuery && !isOffline && loading && (
             <div className="tracklist">
               <div className="skel" />
               <div className="skel" />
@@ -220,7 +296,7 @@ export function Search() {
           )}
 
           {/* CATEGORY: ALL */}
-          {!loading && query.trim() && category === "all" && (
+          {!loading && !isOffline && query.trim() && category === "all" && (
             <SearchResultsAll
               allTracks={allTracks}
               allArtists={allArtists}
@@ -246,7 +322,7 @@ export function Search() {
           )}
 
           {/* CATEGORY: TRACKS */}
-          {!loading && query.trim() && category === "tracks" && (
+          {!loading && !isOffline && query.trim() && category === "tracks" && (
             <>
               {results.length === 0 && !error && (
                 <div className="empty">
@@ -280,7 +356,7 @@ export function Search() {
           )}
 
           {/* CATEGORY: ARTISTS */}
-          {!loading && query.trim() && category === "artists" && (
+          {!loading && !isOffline && query.trim() && category === "artists" && (
             <>
               {collections.length === 0 && !error && (
                 <div className="empty">
@@ -314,7 +390,7 @@ export function Search() {
           )}
 
           {/* CATEGORY: PLAYLISTS & ALBUMS */}
-          {!loading && query.trim() && (category === "playlists" || category === "albums") && (
+          {!loading && !isOffline && query.trim() && (category === "playlists" || category === "albums") && (
             <>
               {collections.length === 0 && !error && (
                 <div className="empty">

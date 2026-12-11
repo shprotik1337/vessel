@@ -6,7 +6,6 @@ import "./auth.css";
 
 export interface AuthFormProps {
   onSuccess: (hasLocalData: boolean, isRegister: boolean) => void;
-  onContinueGuest?: () => void;
   requireCaptchaForLogin?: boolean;
 }
 

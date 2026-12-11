@@ -23,7 +23,6 @@ use crate::{
     audio::{AudioEngine, AudioStatus},
     config::AppConfig,
     effect::AppEffect,
-    model::ProviderKind,
     provider::ProviderRegistry,
     secrets::SecretStore,
     storage::{HistoryEntry, Storage},
@@ -31,12 +30,12 @@ use crate::{
 
 use message::RuntimeMessage;
 use onboarding::{spawn_soundcloud_probe, spawn_zapret_apply, spawn_zapret_plan};
-use providers::{build_registry, build_registry_with_guests};
+use providers::build_registry;
 
 pub struct Runtime {
     pub(super) providers: Arc<ProviderRegistry>,
-    /// Резолвер Spotify → YT/Deezer (выбор источника в настройках).
-    pub(super) playback_resolver: Arc<playback_resolver::PlaybackResolver>,
+    /// Предпочитаемый источник звука для Spotify (передаётся на сервер).
+    pub(super) playback_source: playback_resolver::PlaybackSourceKind,
     pub(super) config: AppConfig,
     pub(super) secrets: SecretStore,
     pub(super) audio: Option<AudioEngine>,
@@ -66,9 +65,6 @@ pub struct Runtime {
     pub(super) storage: Storage,
     pub(super) current_track: Option<crate::model::TrackRef>,
     pub(super) current_track_started: bool,
-    /// Проверенные сервером гостевые провайдеры (например `["deezer", "soundcloud"]`),
-    /// активны только для онлайн-аккаунтов Vessel.
-    pub(super) guest_providers: Vec<String>,
     pub(super) telemetry_tracker: PlaybackTelemetryTracker,
 }
 
@@ -76,6 +72,7 @@ pub struct Runtime {
 pub(super) struct PlaybackTelemetryTracker {
     pub context: crate::protocol::TelemetryContext,
     pub wave_session_id: Option<String>,
+    pub collection: Option<crate::protocol::PlaybackCollectionContext>,
     pub active_accumulated_ms: u64,
     pub playing_since: Option<std::time::Instant>,
 }
@@ -126,13 +123,9 @@ impl Runtime {
             .as_deref()
             .and_then(playback_resolver::PlaybackSourceKind::from_str)
             .unwrap_or(playback_resolver::PlaybackSourceKind::Auto);
-        let playback_resolver = Arc::new(playback_resolver::PlaybackResolver::new(
-            Arc::clone(&providers_arc),
-            playback_source,
-        ));
         Self {
             providers: providers_arc,
-            playback_resolver,
+            playback_source,
             config: config.clone(),
             secrets: secrets.clone(),
             audio,
@@ -160,7 +153,6 @@ impl Runtime {
             storage,
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         }
     }
@@ -194,6 +186,7 @@ impl Runtime {
                             .duration_since(SystemTime::UNIX_EPOCH)
                             .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
                             .unwrap_or_default();
+                        let coll = self.telemetry_tracker.collection.as_ref();
                         let event = crate::protocol::TelemetryEventPayload {
                             event_id: uuid::Uuid::new_v4().to_string(),
                             track: (*track).clone(),
@@ -207,6 +200,12 @@ impl Runtime {
                             duration_ms: track.duration_ms,
                             occurred_at_ms,
                             wave_session_id: self.telemetry_tracker.wave_session_id.clone(),
+                            context_playlist_id: coll.and_then(|c| c.playlist_id.clone()),
+                            context_playlist_url: coll.and_then(|c| c.playlist_url.clone()),
+                            context_playlist_title: coll.and_then(|c| c.title.clone()),
+                            context_playlist_author: coll.and_then(|c| c.author.clone()),
+                            context_playlist_cover: coll.and_then(|c| c.cover_url.clone()),
+                            context_is_album: coll.map(|c| c.is_album),
                         };
                         let storage = self.storage.clone();
                         std::thread::spawn(move || {
@@ -470,10 +469,6 @@ impl Runtime {
         actions
     }
 
-    pub fn local_provider_registry(&self) -> ProviderRegistry {
-        providers::build_registry(&self.config, &self.secrets, false).registry
-    }
-
     pub fn provider_registry(&self) -> Arc<ProviderRegistry> {
         Arc::clone(&self.providers)
     }
@@ -482,8 +477,7 @@ impl Runtime {
         self.storage = storage;
     }
 
-    /// Синхронизирует конфиг приложения (маршрутизацию провайдеров, список серверов и настройки)
-    /// и пересобирает реестр провайдеров на лету.
+    /// Синхронизирует конфиг приложения и пересобирает реестр провайдеров на лету.
     pub fn sync_config(&mut self, config: &AppConfig) {
         self.config = config.clone();
         self.search_delay = Duration::from_millis(config.search_debounce_ms);
@@ -492,7 +486,7 @@ impl Runtime {
             .as_deref()
             .and_then(playback_resolver::PlaybackSourceKind::from_str)
         {
-            self.playback_resolver.set_source(source);
+            self.playback_source = source;
         }
         self.reload_providers();
     }
@@ -510,6 +504,19 @@ impl Runtime {
         self.telemetry_tracker.wave_session_id = wave_session_id
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
+        if !matches!(
+            context,
+            crate::protocol::TelemetryContext::Playlist | crate::protocol::TelemetryContext::Album
+        ) {
+            self.telemetry_tracker.collection = None;
+        }
+    }
+
+    pub fn set_playback_collection_context(
+        &mut self,
+        collection: Option<crate::protocol::PlaybackCollectionContext>,
+    ) {
+        self.telemetry_tracker.collection = collection;
     }
 
     pub fn set_auto_fallback(&mut self, enabled: bool) {
@@ -520,74 +527,9 @@ impl Runtime {
         self.config.auto_fallback
     }
 
-    pub fn set_guest_providers(&mut self, guest_providers: Vec<String>) {
-        if self.guest_providers != guest_providers {
-            self.guest_providers = guest_providers;
-            self.reload_providers();
-        }
-    }
-
-    pub fn guest_providers(&self) -> &[String] {
-        &self.guest_providers
-    }
-
-    /// Проверяет, работает ли провайдер в гостевом (публичном) режиме через сервер.
-    /// Возвращает `false`, если у пользователя заданы личные ключи.
-    pub fn is_guest_provider(&self, kind: ProviderKind) -> bool {
-        if !matches!(
-            kind,
-            ProviderKind::Deezer | ProviderKind::SoundCloud | ProviderKind::YandexMusic
-        ) {
-            return false;
-        }
-        let seg = crate::protocol::kind_segment(kind);
-        if !self.guest_providers.iter().any(|g| g == seg) {
-            return false;
-        }
-        let has_personal = match kind {
-            ProviderKind::Deezer => self
-                .secrets
-                .get(crate::secrets::SecretKey::DeezerArl)
-                .ok()
-                .flatten()
-                .is_some_and(|s| !s.trim().is_empty()),
-            ProviderKind::SoundCloud => {
-                self.secrets
-                    .get(crate::secrets::SecretKey::SoundCloudOAuthToken)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|s| !s.trim().is_empty())
-                    || self
-                        .secrets
-                        .get(crate::secrets::SecretKey::SoundCloudClientIdOverride)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|s| !s.trim().is_empty())
-            }
-            ProviderKind::YandexMusic => self
-                .secrets
-                .get(crate::secrets::SecretKey::YandexToken)
-                .ok()
-                .flatten()
-                .is_some_and(|s| !s.trim().is_empty()),
-            _ => true,
-        };
-        !has_personal
-    }
-
     pub fn reload_providers(&mut self) {
-        let setup = build_registry_with_guests(
-            &self.config,
-            &self.secrets,
-            true,
-            &self.guest_providers,
-        );
+        let setup = build_registry(&self.config, &self.secrets, true);
         self.providers = Arc::new(setup.registry);
-        let playback_source = self.playback_resolver.source();
-        self.playback_resolver = Arc::new(playback_resolver::PlaybackResolver::new(
-            Arc::clone(&self.providers),
-            playback_source,
-        ));
         self.notices.extend(setup.notices);
     }
 
@@ -645,10 +587,7 @@ mod tests {
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: AppConfig::default(),
             secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
             audio: None,
@@ -676,7 +615,6 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         sender
@@ -714,10 +652,7 @@ mod tests {
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: AppConfig::default(),
             secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
             audio: None,
@@ -745,7 +680,6 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         let actions = runtime.dispatch(vec![AppEffect::Search {
@@ -764,13 +698,17 @@ mod tests {
     fn saved_credential_rebuilds_provider_without_restart() {
         let temp = tempfile::tempdir().unwrap();
         let (sender, receiver) = mpsc::unbounded_channel();
+        let mut config = AppConfig::default();
+        config.vessel_servers = vec![crate::config::VesselServerConfig {
+            id: crate::config::OFFICIAL_SERVER_ID.to_string(),
+            name: "Vessel".to_string(),
+            url: "https://vessel.example".to_string(),
+        }];
+        config.soundcloud_enabled = true;
         let mut runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
-            config: AppConfig::default(),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
+            config,
             secrets: SecretStore::file_only(temp.path().join("secrets.json")),
             audio: None,
             sender,
@@ -797,7 +735,6 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
@@ -826,10 +763,7 @@ mod tests {
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: AppConfig::default(),
             secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
             audio: None,
@@ -857,7 +791,6 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         let actions = runtime.dispatch(vec![AppEffect::GenerateWave]);
@@ -876,10 +809,7 @@ mod tests {
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: AppConfig::default(),
             secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
             audio: None,
@@ -907,7 +837,6 @@ mod tests {
             storage: storage.clone(),
             current_track: Some(history_track()),
             current_track_started: true,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         runtime.record_current(true, false);
@@ -972,10 +901,7 @@ mod tests {
 
         let runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: AppConfig::default(),
             secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
             audio: None,
@@ -1003,7 +929,6 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
@@ -1018,10 +943,7 @@ mod tests {
         let (sender, receiver) = mpsc::unbounded_channel();
         let runtime = Runtime {
             providers: Arc::new(ProviderRegistry::default()),
-            playback_resolver: Arc::new(playback_resolver::PlaybackResolver::new(
-                Arc::new(ProviderRegistry::default()),
-                playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: AppConfig::default(),
             secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
             audio: None,
@@ -1049,7 +971,6 @@ mod tests {
             storage: storage.clone(),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 

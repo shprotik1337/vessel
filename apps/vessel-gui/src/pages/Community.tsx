@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../store";
 import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
@@ -120,6 +121,7 @@ export function Community() {
   } = useApp();
 
   const isAuth = state?.account_state.kind === "authenticated";
+  const isOffline = Boolean(state?.server_offline);
   const myUserId =
     state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
 
@@ -145,11 +147,23 @@ export function Community() {
   const [searchingUsers, setSearchingUsers] = useState(false);
 
   const createPopoverRef = useRef<HTMLDivElement | null>(null);
-  const friendsPopoverRef = useRef<HTMLDivElement | null>(null);
+  const friendsHeadRef = useRef<HTMLDivElement | null>(null);
+  const friendsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const friendsPopoverElRef = useRef<HTMLDivElement | null>(null);
+  const [friendsPopoverPos, setFriendsPopoverPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+  } | null>(null);
   const codeInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadOverview = useCallback(
     async (silent = false) => {
+      if (isOffline) {
+        if (!silent) setLoading(false);
+        return;
+      }
       if (!silent) setLoading(true);
       try {
         const data = await api.communityOverview();
@@ -165,10 +179,22 @@ export function Community() {
         if (!silent) setLoading(false);
       }
     },
-    [setActiveRoom, showToast],
+    [setActiveRoom, showToast, isOffline],
   );
 
   useEffect(() => {
+    const onReconnected = () => {
+      void loadOverview(false);
+    };
+    window.addEventListener("vessel:server-reconnected", onReconnected);
+
+    if (isOffline) {
+      setLoading(false);
+      return () => {
+        window.removeEventListener("vessel:server-reconnected", onReconnected);
+      };
+    }
+
     void loadOverview(false);
     const timer = window.setInterval(() => {
       void loadOverview(true);
@@ -184,13 +210,14 @@ export function Community() {
       }, 220);
     });
     return () => {
+      window.removeEventListener("vessel:server-reconnected", onReconnected);
       window.clearInterval(timer);
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
       void unlisten.then((fn) => fn());
     };
-  }, [loadOverview, isAuth]);
+  }, [loadOverview, isAuth, isOffline]);
 
   useEffect(() => {
     if (codeOpen) {
@@ -212,12 +239,71 @@ export function Community() {
   useEffect(() => {
     if (!friendsPopoverOpen) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (friendsPopoverRef.current && !friendsPopoverRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        friendsHeadRef.current?.contains(target) ||
+        friendsPopoverElRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setFriendsPopoverOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
         setFriendsPopoverOpen(false);
       }
     };
     window.addEventListener("mousedown", onMouseDown);
-    return () => window.removeEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [friendsPopoverOpen]);
+
+  useLayoutEffect(() => {
+    if (!friendsPopoverOpen) {
+      setFriendsPopoverPos(null);
+      return;
+    }
+    const updatePosition = () => {
+      const anchor = friendsBtnRef.current ?? friendsHeadRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+      const bottomSafe = 96; // Оставляем зазор над плавающим BottomPlayer
+      const width = Math.min(370, Math.round(vw * 0.88));
+      const left = Math.max(margin, Math.min(rect.right - width, vw - width - margin));
+      const spaceBelow = vh - bottomSafe - (rect.bottom + 10);
+      const spaceAbove = rect.top - 10 - margin;
+      const desiredHeight = 360;
+
+      if (spaceBelow < desiredHeight && spaceAbove > spaceBelow) {
+        setFriendsPopoverPos({
+          left,
+          bottom: Math.max(margin, vh - rect.top + 10),
+          maxHeight: Math.min(440, Math.max(200, Math.floor(spaceAbove))),
+        });
+      } else {
+        setFriendsPopoverPos({
+          left,
+          top: Math.max(margin, rect.bottom + 10),
+          maxHeight: Math.min(440, Math.max(200, Math.floor(spaceBelow))),
+        });
+      }
+    };
+
+    updatePosition();
+    const scrollEl = friendsHeadRef.current?.closest(".content");
+    window.addEventListener("resize", updatePosition);
+    scrollEl?.addEventListener("scroll", updatePosition, { passive: true });
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      scrollEl?.removeEventListener("scroll", updatePosition);
+    };
   }, [friendsPopoverOpen]);
 
   useEffect(() => {
@@ -534,7 +620,24 @@ export function Community() {
 
   return (
     <div className="view comm-page">
-      {!isAuth && (
+      {isOffline && (
+        <div className="vessel-offline-banner">
+          <div className="vessel-offline-banner-text">
+            <div className="vessel-offline-banner-title">
+              {lang === "ru"
+                ? "Сообщество недоступно в офлайн-режиме"
+                : "Community is unavailable offline"}
+            </div>
+            <div className="vessel-offline-banner-sub">
+              {lang === "ru"
+                ? "Нет подключения к серверу Vessel. Комнаты, рейтинг слушателей и друзья обновятся автоматически при подключении."
+                : "No connection to Vessel Server. Rooms, leaderboard and friends will reload automatically once reconnected."}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isAuth && !isOffline && (
         <div className="comm-auth-banner">
           <div>
             <div className="comm-auth-banner-title">
@@ -554,241 +657,7 @@ export function Community() {
         </div>
       )}
 
-      {/* 1. Друзья */}
-      <section className="comm-section">
-        <div className="comm-section-head">
-          <button
-            type="button"
-            className="comm-section-title-btn"
-            onClick={() => (isAuth ? setFriendsPopoverOpen((v) => !v) : openAuthModal())}
-          >
-            <span>{lang === "ru" ? "Друзья" : "Friends"}</span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
-            {incoming.length > 0 && (
-              <span className="comm-req-badge">+{incoming.length}</span>
-            )}
-          </button>
-
-          {isAuth && (
-            <div className="comm-friends-add-wrap" ref={friendsPopoverRef}>
-              <button
-                type="button"
-                className={`comm-icon-action${friendsPopoverOpen ? " active" : ""}`}
-                onClick={() => {
-                  setFriendsPopoverOpen((v) => !v);
-                  setCreateOpen(false);
-                  setCodeOpen(false);
-                }}
-                title={lang === "ru" ? "Найти и добавить друзей" : "Find & add friends"}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                  <circle cx="8.5" cy="7" r="4" />
-                  <line x1="20" y1="8" x2="20" y2="14" />
-                  <line x1="23" y1="11" x2="17" y2="11" />
-                </svg>
-              </button>
-
-              {friendsPopoverOpen && (
-                <div className="comm-friends-popover">
-                  <div className="comm-popover-head">
-                    <span>{lang === "ru" ? "Друзья и поиск" : "Friends & search"}</span>
-                    <button
-                      type="button"
-                      className="comm-icon-action"
-                      onClick={() => setFriendsPopoverOpen(false)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  <input
-                    type="text"
-                    className="comm-modal-search"
-                    placeholder={
-                      lang === "ru" ? "Поиск по нику или имени..." : "Search by username..."
-                    }
-                    value={friendSearchQuery}
-                    onChange={(e) => setFriendSearchQuery(e.target.value)}
-                    autoFocus
-                  />
-
-                  <div className="comm-popover-list">
-                    {searchingUsers ? (
-                      <div className="comm-modal-empty">
-                        {lang === "ru" ? "Поиск..." : "Searching..."}
-                      </div>
-                    ) : friendSearchResults.length === 0 ? (
-                      <div className="comm-modal-empty">
-                        {lang === "ru" ? "Пользователи не найдены" : "No users found"}
-                      </div>
-                    ) : (
-                      friendSearchResults.map((u) => {
-                        const isFriend = friendIds.has(u.id);
-                        const isOut = outgoingIds.has(u.id);
-                        const isIn = incomingIds.has(u.id);
-                        return (
-                          <div key={u.id} className="comm-modal-user-row">
-                            <button
-                              type="button"
-                              className="comm-user-hit"
-                              onClick={() => {
-                                setFriendsPopoverOpen(false);
-                                openUserProfile(u.id);
-                              }}
-                            >
-                              <UserAvatar user={u} size={34} showOnline />
-                              <div className="comm-modal-user-meta">
-                                <div className="comm-modal-user-name">{userDisplayName(u)}</div>
-                                <div className="comm-modal-user-sub">@{u.username}</div>
-                              </div>
-                            </button>
-                            {isFriend ? (
-                              <button
-                                type="button"
-                                className="comm-ghost-btn"
-                                onClick={() => void handleRemoveFriend(u.id)}
-                              >
-                                {lang === "ru" ? "Удалить" : "Remove"}
-                              </button>
-                            ) : isIn ? (
-                              <button
-                                type="button"
-                                className="comm-mini-btn accept"
-                                onClick={() => void handleAcceptFriend(u.id)}
-                              >
-                                {lang === "ru" ? "Принять" : "Accept"}
-                              </button>
-                            ) : isOut ? (
-                              <span className="comm-sent-label">
-                                {lang === "ru" ? "Отправлено" : "Sent"}
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="comm-primary-btn"
-                                onClick={() => void handleSendFriendRequest(u.id)}
-                              >
-                                {lang === "ru" ? "Добавить" : "Add"}
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {incoming.length > 0 && (
-          <div className="comm-incoming-strip">
-            {incoming.map((req) => (
-              <div key={req.user.id} className="comm-incoming-pill">
-                <button
-                  type="button"
-                  className="comm-user-hit"
-                  onClick={() => openUserProfile(req.user.id)}
-                >
-                  <UserAvatar user={req.user} size={28} showOnline />
-                  <div className="comm-incoming-meta">
-                    <span className="comm-incoming-name">{userDisplayName(req.user)}</span>
-                    <span className="comm-incoming-hint">
-                      {lang === "ru" ? "хочет добавить вас в друзья" : "sent a friend request"}
-                    </span>
-                  </div>
-                </button>
-                <div className="comm-incoming-actions">
-                  <button
-                    type="button"
-                    className="comm-mini-btn accept"
-                    onClick={() => void handleAcceptFriend(req.user.id)}
-                  >
-                    {lang === "ru" ? "Принять" : "Accept"}
-                  </button>
-                  <button
-                    type="button"
-                    className="comm-mini-btn"
-                    onClick={() => void handleRemoveFriend(req.user.id)}
-                  >
-                    {lang === "ru" ? "Скрыть" : "Decline"}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {friends.length === 0 ? (
-          <div className="comm-empty-state comm-empty-state-friends">
-            <div className="comm-empty-title">
-              {lang === "ru" ? "Пока нет друзей" : "No friends yet"}
-            </div>
-          </div>
-        ) : (
-          <div className="comm-friends-row">
-            {friends.map((f) => (
-              <div
-                key={f.user.id}
-                className="comm-friend-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => openUserProfile(f.user.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openUserProfile(f.user.id);
-                  }
-                }}
-              >
-                <UserAvatar user={f.user} size={42} showOnline />
-                <div className="comm-friend-meta">
-                  <div className="comm-friend-name">{userDisplayName(f.user)}</div>
-                  <div className="comm-friend-track">
-                    {f.user.current_track
-                      ? `${f.user.current_track.title}${
-                          f.user.current_track.artists?.length
-                            ? ` — ${f.user.current_track.artists[0]}`
-                            : ""
-                        }`
-                      : f.user.online
-                        ? lang === "ru"
-                          ? "В сети"
-                          : "Online"
-                        : lang === "ru"
-                          ? "Не в сети"
-                          : "Offline"}
-                  </div>
-                </div>
-                {f.user.current_room_id && (
-                  <button
-                    type="button"
-                    className="comm-mini-btn accept"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void api
-                        .communityRoomJoin({ roomId: f.user.current_room_id! })
-                        .then((r) => {
-                          setActiveRoom(r.room);
-                          navigateTo("room");
-                        })
-                        .catch((err) => showToast(String(err), true));
-                    }}
-                  >
-                    {lang === "ru" ? "В комнату" : "Join"}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 2. Комнаты */}
+      {/* 1. Комнаты */}
       <section className="comm-section">
         <div className="comm-section-head">
           <div className="comm-rooms-title-row">
@@ -966,12 +835,18 @@ export function Community() {
             ) : (
               <div className="comm-empty-state comm-empty-state-rooms">
                 <div className="comm-empty-title">
-                  {lang === "ru" ? "Нет активных комнат" : "No active rooms"}
+                  {isOffline && !overview
+                    ? (lang === "ru" ? "Нет подключения к серверу" : "Server offline")
+                    : (lang === "ru" ? "Нет активных комнат" : "No active rooms")}
                 </div>
                 <div className="comm-empty-sub">
-                  {lang === "ru"
-                    ? "Создайте новую комнату и слушайте музыку вместе с друзьями"
-                    : "Create a new room and listen to music together with friends"}
+                  {isOffline && !overview
+                    ? (lang === "ru"
+                        ? "Список комнат загрузится автоматически после восстановления связи"
+                        : "Rooms will load automatically once reconnected")
+                    : (lang === "ru"
+                        ? "Создайте новую комнату и слушайте музыку вместе с друзьями"
+                        : "Create a new room and listen to music together with friends")}
                 </div>
               </div>
             )
@@ -988,7 +863,7 @@ export function Community() {
         </div>
       </section>
 
-      {/* 3. Слушатели */}
+      {/* 2. Слушатели */}
       <section className="comm-section">
         <div className="comm-section-head">
           <h2 className="comm-section-title">
@@ -1030,6 +905,264 @@ export function Community() {
           </div>
         </div>
       </section>
+
+      {/* 3. Друзья (в самом низу вкладки «Общество») */}
+      <section className="comm-section">
+        <div className="comm-section-head" ref={friendsHeadRef}>
+          <button
+            type="button"
+            className="comm-section-title-btn"
+            onClick={() => {
+              if (!isAuth) {
+                openAuthModal();
+                return;
+              }
+              setFriendsPopoverOpen((v) => !v);
+              setCreateOpen(false);
+              setCodeOpen(false);
+            }}
+          >
+            <span>{lang === "ru" ? "Друзья" : "Friends"}</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+            {incoming.length > 0 && (
+              <span className="comm-req-badge">+{incoming.length}</span>
+            )}
+          </button>
+
+          {isAuth && (
+            <div className="comm-friends-add-wrap">
+              <button
+                ref={friendsBtnRef}
+                type="button"
+                className={`comm-icon-action${friendsPopoverOpen ? " active" : ""}`}
+                onClick={() => {
+                  setFriendsPopoverOpen((v) => !v);
+                  setCreateOpen(false);
+                  setCodeOpen(false);
+                }}
+                title={lang === "ru" ? "Найти и добавить друзей" : "Find & add friends"}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                  <circle cx="8.5" cy="7" r="4" />
+                  <line x1="20" y1="8" x2="20" y2="14" />
+                  <line x1="23" y1="11" x2="17" y2="11" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {incoming.length > 0 && (
+          <div className="comm-incoming-strip">
+            {incoming.map((req) => (
+              <div key={req.user.id} className="comm-incoming-pill">
+                <button
+                  type="button"
+                  className="comm-user-hit"
+                  onClick={() => openUserProfile(req.user.id)}
+                >
+                  <UserAvatar user={req.user} size={28} showOnline />
+                  <div className="comm-incoming-meta">
+                    <span className="comm-incoming-name">{userDisplayName(req.user)}</span>
+                    <span className="comm-incoming-hint">
+                      {lang === "ru" ? "хочет добавить вас в друзья" : "sent a friend request"}
+                    </span>
+                  </div>
+                </button>
+                <div className="comm-incoming-actions">
+                  <button
+                    type="button"
+                    className="comm-mini-btn accept"
+                    onClick={() => void handleAcceptFriend(req.user.id)}
+                  >
+                    {lang === "ru" ? "Принять" : "Accept"}
+                  </button>
+                  <button
+                    type="button"
+                    className="comm-mini-btn"
+                    onClick={() => void handleRemoveFriend(req.user.id)}
+                  >
+                    {lang === "ru" ? "Скрыть" : "Decline"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {friends.length === 0 ? (
+          <div className="comm-empty-state comm-empty-state-friends">
+            <div className="comm-empty-title">
+              {isOffline && !overview
+                ? (lang === "ru" ? "Друзья недоступны в офлайн-режиме" : "Friends unavailable offline")
+                : (lang === "ru" ? "Пока нет друзей" : "No friends yet")}
+            </div>
+          </div>
+        ) : (
+          <div className="comm-friends-row">
+            {friends.map((f) => (
+              <div
+                key={f.user.id}
+                className="comm-friend-card"
+                role="button"
+                tabIndex={0}
+                onClick={() => openUserProfile(f.user.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openUserProfile(f.user.id);
+                  }
+                }}
+              >
+                <UserAvatar user={f.user} size={42} showOnline />
+                <div className="comm-friend-meta">
+                  <div className="comm-friend-name">{userDisplayName(f.user)}</div>
+                  <div className="comm-friend-track">
+                    {f.user.current_track
+                      ? `${f.user.current_track.title}${
+                          f.user.current_track.artists?.length
+                            ? ` — ${f.user.current_track.artists[0]}`
+                            : ""
+                        }`
+                      : f.user.online
+                        ? lang === "ru"
+                          ? "В сети"
+                          : "Online"
+                        : lang === "ru"
+                          ? "Не в сети"
+                          : "Offline"}
+                  </div>
+                </div>
+                {f.user.current_room_id && (
+                  <button
+                    type="button"
+                    className="comm-mini-btn accept"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void api
+                        .communityRoomJoin({ roomId: f.user.current_room_id! })
+                        .then((r) => {
+                          setActiveRoom(r.room);
+                          navigateTo("room");
+                        })
+                        .catch((err) => showToast(String(err), true));
+                    }}
+                  >
+                    {lang === "ru" ? "В комнату" : "Join"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {friendsPopoverOpen &&
+        isAuth &&
+        friendsPopoverPos &&
+        createPortal(
+          <div
+            ref={friendsPopoverElRef}
+            className="comm-friends-popover"
+            style={{
+              left: friendsPopoverPos.left,
+              top: friendsPopoverPos.top,
+              bottom: friendsPopoverPos.bottom,
+              maxHeight: friendsPopoverPos.maxHeight,
+            }}
+          >
+            <div className="comm-popover-head">
+              <span>{lang === "ru" ? "Друзья и поиск" : "Friends & search"}</span>
+              <button
+                type="button"
+                className="comm-icon-action"
+                onClick={() => setFriendsPopoverOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <input
+              type="text"
+              className="comm-modal-search"
+              placeholder={
+                lang === "ru" ? "Поиск по нику или имени..." : "Search by username..."
+              }
+              value={friendSearchQuery}
+              onChange={(e) => setFriendSearchQuery(e.target.value)}
+              autoFocus
+            />
+
+            <div className="comm-popover-list">
+              {searchingUsers ? (
+                <div className="comm-modal-empty">
+                  {lang === "ru" ? "Поиск..." : "Searching..."}
+                </div>
+              ) : friendSearchResults.length === 0 ? (
+                <div className="comm-modal-empty">
+                  {lang === "ru" ? "Пользователи не найдены" : "No users found"}
+                </div>
+              ) : (
+                friendSearchResults.map((u) => {
+                  const isFriend = friendIds.has(u.id);
+                  const isOut = outgoingIds.has(u.id);
+                  const isIn = incomingIds.has(u.id);
+                  return (
+                    <div key={u.id} className="comm-modal-user-row">
+                      <button
+                        type="button"
+                        className="comm-user-hit"
+                        onClick={() => {
+                          setFriendsPopoverOpen(false);
+                          openUserProfile(u.id);
+                        }}
+                      >
+                        <UserAvatar user={u} size={34} showOnline />
+                        <div className="comm-modal-user-meta">
+                          <div className="comm-modal-user-name">{userDisplayName(u)}</div>
+                          <div className="comm-modal-user-sub">@{u.username}</div>
+                        </div>
+                      </button>
+                      {isFriend ? (
+                        <button
+                          type="button"
+                          className="comm-ghost-btn"
+                          onClick={() => void handleRemoveFriend(u.id)}
+                        >
+                          {lang === "ru" ? "Удалить" : "Remove"}
+                        </button>
+                      ) : isIn ? (
+                        <button
+                          type="button"
+                          className="comm-mini-btn accept"
+                          onClick={() => void handleAcceptFriend(u.id)}
+                        >
+                          {lang === "ru" ? "Принять" : "Accept"}
+                        </button>
+                      ) : isOut ? (
+                        <span className="comm-sent-label">
+                          {lang === "ru" ? "Отправлено" : "Sent"}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="comm-primary-btn"
+                          onClick={() => void handleSendFriendRequest(u.id)}
+                        >
+                          {lang === "ru" ? "Добавить" : "Add"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

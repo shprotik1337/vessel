@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useApp } from "../../store";
 import { Artwork } from "../../components/Artwork";
-import { cleanAlbumTitle } from "../../lib/utils";
+import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
 import * as api from "../../api/commands";
 import { ScrollableCardRow, globalArtistAvatars } from "./HomeHelpers";
 
@@ -67,16 +67,18 @@ export function ExploreBlockContent({
   lang: any;
 }) {
   const { state, playTracks, showToast, setExternalPlaylist } = useApp();
+  const isOffline = Boolean(state?.server_offline);
   const [realAlbums, setRealAlbums] = useState<any[]>(() => cachedExploreAlbums || []);
   const [artistsQuadrant, setArtistsQuadrant] = useState<any[]>(() => cachedExploreArtists || []);
   const [artistAvatars] = useState<Record<string, string>>(() => ({ ...globalArtistAvatars }));
   const [loadingExplore, setLoadingExplore] = useState(() => !cachedExploreAlbums && !cachedExploreArtists);
   const [providers, setProviders] = useState<string | null>(() => cachedExploreProvidersKey);
+  const [reloadTick, setReloadTick] = useState(0);
   const inFlightRef = useRef(false);
   const accountKey =
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
-      : state?.account_state?.kind || "guest";
+      : state?.account_state?.kind || "signed_out";
 
   useEffect(() => {
     let cancelled = false;
@@ -102,13 +104,18 @@ export function ExploreBlockContent({
       setArtistsQuadrant([]);
       setLoadingExplore(false);
     };
+    const onServerReconnected = () => {
+      setReloadTick((t) => t + 1);
+    };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
     window.addEventListener("vessel:account-changed", onAccountChanged);
+    window.addEventListener("vessel:server-reconnected", onServerReconnected);
 
     return () => {
       cancelled = true;
       window.removeEventListener("vessel:providers-changed", onProvidersChanged);
       window.removeEventListener("vessel:account-changed", onAccountChanged);
+      window.removeEventListener("vessel:server-reconnected", onServerReconnected);
     };
   }, []);
 
@@ -138,6 +145,11 @@ export function ExploreBlockContent({
       cachedExploreAccountKey = accountKey;
       setRealAlbums(persisted.albums);
       setArtistsQuadrant(persisted.artists);
+      setLoadingExplore(false);
+      return;
+    }
+
+    if (isOffline) {
       setLoadingExplore(false);
       return;
     }
@@ -185,12 +197,25 @@ export function ExploreBlockContent({
       cancelled = true;
       inFlightRef.current = false;
     };
-  }, [providers, accountKey]);
+  }, [providers, accountKey, isOffline, reloadTick]);
 
   const handlePlayRealAlbum = async (alb: any) => {
     try {
+      const albumCover = alb.cover_url || alb.artwork_url || alb.coverUrl || null;
+      const albumAuthor = alb.artist || alb.artist_name || null;
       if (alb.tracks && alb.tracks.length > 0) {
-        await playTracks(alb.tracks, 0, true);
+        const opts = buildCollectionPlaybackOptions(
+          {
+            title: alb.title || "",
+            source_url: alb.web_url || null,
+            cover_url: albumCover,
+            artist_name: albumAuthor,
+            tracks: alb.tracks,
+            is_album: true,
+          },
+          { forceIsAlbum: true },
+        );
+        await playTracks(alb.tracks, 0, true, opts);
         return;
       }
       if (alb.web_url) {
@@ -205,12 +230,32 @@ export function ExploreBlockContent({
           } catch {}
         }
         if (pl && pl.tracks && pl.tracks.length > 0) {
-          await playTracks(pl.tracks, 0, true);
+          const opts = buildCollectionPlaybackOptions(
+            {
+              ...pl,
+              cover_url: pl.cover_url || albumCover,
+              artist_name: pl.artist_name || albumAuthor,
+              is_album: true,
+            },
+            { forceIsAlbum: true },
+          );
+          await playTracks(pl.tracks, 0, true, opts);
           return;
         }
       }
       if (alb.track) {
-        await playTracks([alb.track], 0, true);
+        const opts = buildCollectionPlaybackOptions(
+          {
+            title: alb.title || alb.track.album_title || "",
+            source_url: alb.web_url || null,
+            cover_url: albumCover || alb.track.artwork_url || null,
+            artist_name: albumAuthor,
+            tracks: [alb.track],
+            is_album: true,
+          },
+          { forceIsAlbum: true },
+        );
+        await playTracks([alb.track], 0, true, opts);
         return;
       }
       showToast(lang === "ru" ? "Альбом пуст" : "Album is empty", true);
@@ -341,98 +386,119 @@ export function ExploreBlockContent({
         </div>
       </div>
 
-      <div className="home-explore-grid">
-        {/* ROW 1: ИСПОЛНИТЕЛИ (ровно 12, во всю ширину страницы) */}
-        <div className="home-explore-quadrant">
-          <div className="home-explore-qtitle">{lang === "ru" ? "Исполнители" : "Artists"}</div>
-          <ScrollableCardRow className="home-explore-row" hasMore={false}>
-            {loadingExplore && artistsQuadrant.length === 0 ? (
-              Array.from({ length: 6 }).map((_, i) => (
-                <div key={`skel-art-${i}`} className="home-explore-skeleton-card">
-                  <div className="home-explore-skeleton-cover circle" />
-                  <div className="home-skeleton-title" style={{ margin: "6px auto 0", width: "65%" }} />
-                </div>
-              ))
-            ) : artistsQuadrant.length === 0 ? (
-              <div className="home-empty-notice" style={{ padding: "16px 0", color: "var(--text3)", fontSize: "13px" }}>
-                {lang === "ru" ? "Добавьте больше исполнителей в медиатеку" : "Add more artists to your library"}
-              </div>
-            ) : (
-              artistsQuadrant.map((art, i) => (
-                <div
-                  key={art.name + i}
-                  className="home-artist-card"
-                  onClick={() => navigateTo("artist", { artist: art.name, provider: art.provider })}
-                >
-                  <div className="home-artist-avatar-wrap">
-                    <Artwork
-                      url={artistAvatars[art.name.toLowerCase().trim()] || globalArtistAvatars[art.name.toLowerCase().trim()] || art.avatarUrl}
-                      alt={art.name}
-                      seed={i + 10}
-                      className="home-artist-avatar-img"
-                    />
-                  </div>
-                  <div className="home-artist-name">{art.name}</div>
-                  <div className="home-artist-sub">{lang === "ru" ? "Исполнитель" : "Artist"}</div>
-                </div>
-              ))
-            )}
-          </ScrollableCardRow>
+      {!loadingExplore && isOffline && artistsQuadrant.length === 0 && realAlbums.length === 0 ? (
+        <div className="vessel-offline-banner">
+          <div className="vessel-offline-banner-text">
+            <div className="vessel-offline-banner-title">
+              {lang === "ru"
+                ? "Подборка «Возможно, вам понравится» недоступна офлайн"
+                : "You Might Like is unavailable offline"}
+            </div>
+            <div className="vessel-offline-banner-sub">
+              {lang === "ru"
+                ? "Нет подключения к серверу Vessel — исполнители и альбомы появятся после восстановления связи."
+                : "No connection to Vessel Server — artists and albums will load once reconnected."}
+            </div>
+          </div>
         </div>
-
-        {/* ROW 2: АЛЬБОМЫ (ровно 12, во всю ширину страницы) */}
-        <div className="home-explore-quadrant">
-          <div className="home-explore-qtitle">{lang === "ru" ? "Альбомы" : "Albums"}</div>
-          <ScrollableCardRow className="home-explore-row" hasMore={false}>
-            {loadingExplore && realAlbums.length === 0 ? (
-              Array.from({ length: 6 }).map((_, i) => (
-                <div key={`skel-alb-${i}`} className="home-explore-skeleton-card">
-                  <div className="home-explore-skeleton-cover" />
-                  <div className="home-skeleton-title" />
-                  <div className="home-skeleton-sub" />
+      ) : (
+        <div className="home-explore-grid">
+          {/* ROW 1: ИСПОЛНИТЕЛИ (ровно 12, во всю ширину страницы) */}
+          <div className="home-explore-quadrant">
+            <div className="home-explore-qtitle">{lang === "ru" ? "Исполнители" : "Artists"}</div>
+            <ScrollableCardRow className="home-explore-row" hasMore={false}>
+              {loadingExplore && artistsQuadrant.length === 0 ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <div key={`skel-art-${i}`} className="home-explore-skeleton-card">
+                    <div className="home-explore-skeleton-cover circle" />
+                    <div className="home-skeleton-title" style={{ margin: "6px auto 0", width: "65%" }} />
+                  </div>
+                ))
+              ) : artistsQuadrant.length === 0 ? (
+                <div className="home-empty-notice" style={{ padding: "16px 0", color: "var(--text3)", fontSize: "13px" }}>
+                  {isOffline
+                    ? (lang === "ru" ? "Недоступно в офлайн-режиме" : "Unavailable offline")
+                    : (lang === "ru" ? "Добавьте больше исполнителей в медиатеку" : "Add more artists to your library")}
                 </div>
-              ))
-            ) : realAlbums.length === 0 ? (
-              <div className="home-empty-notice" style={{ padding: "16px 0", color: "var(--text3)", fontSize: "13px" }}>
-                {lang === "ru" ? "Добавьте альбомы в медиатеку" : "Add albums to your library"}
-              </div>
-            ) : (
-              realAlbums.slice(0, 12).map((alb, i) => {
-                const author = alb.subtitle || alb.author || alb.artist || (lang === "ru" ? "Альбом" : "Album");
-                const title = cleanAlbumTitle(alb.title, author);
-                return (
+              ) : (
+                artistsQuadrant.map((art, i) => (
                   <div
-                    key={alb.id || alb.web_url || i}
-                    className="home-explore-card"
-                    onClick={() => handleOpenRealAlbum(alb)}
-                    title={`${title} — ${author}`}
+                    key={art.name + i}
+                    className="home-artist-card"
+                    onClick={() => navigateTo("artist", { artist: art.name, provider: art.provider })}
                   >
-                    <div className="home-explore-card-cover">
-                      <Artwork url={alb.cover_url || alb.artwork_url || alb.coverUrl} alt={title} seed={i + 20} className="home-explore-card-img" />
-                      <div className="home-rec-play-overlay">
-                        <button
-                          type="button"
-                          className="home-rec-play-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePlayRealAlbum(alb);
-                          }}
-                        >
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
-                            <polygon points="6,4 20,12 6,20" />
-                          </svg>
-                        </button>
-                      </div>
+                    <div className="home-artist-avatar-wrap">
+                      <Artwork
+                        url={artistAvatars[art.name.toLowerCase().trim()] || globalArtistAvatars[art.name.toLowerCase().trim()] || art.avatarUrl}
+                        alt={art.name}
+                        seed={i + 10}
+                        className="home-artist-avatar-img"
+                      />
                     </div>
-                    <div className="home-explore-card-title">{title}</div>
-                    <div className="home-explore-card-sub">{author}</div>
+                    <div className="home-artist-name">{art.name}</div>
+                    <div className="home-artist-sub">{lang === "ru" ? "Исполнитель" : "Artist"}</div>
                   </div>
-                );
-              })
-            )}
-          </ScrollableCardRow>
+                ))
+              )}
+            </ScrollableCardRow>
+          </div>
+
+          {/* ROW 2: АЛЬБОМЫ (ровно 12, во всю ширину страницы) */}
+          <div className="home-explore-quadrant">
+            <div className="home-explore-qtitle">{lang === "ru" ? "Альбомы" : "Albums"}</div>
+            <ScrollableCardRow className="home-explore-row" hasMore={false}>
+              {loadingExplore && realAlbums.length === 0 ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <div key={`skel-alb-${i}`} className="home-explore-skeleton-card">
+                    <div className="home-explore-skeleton-cover" />
+                    <div className="home-skeleton-title" />
+                    <div className="home-skeleton-sub" />
+                  </div>
+                ))
+              ) : realAlbums.length === 0 ? (
+                <div className="home-empty-notice" style={{ padding: "16px 0", color: "var(--text3)", fontSize: "13px" }}>
+                  {isOffline
+                    ? (lang === "ru" ? "Недоступно в офлайн-режиме" : "Unavailable offline")
+                    : (lang === "ru" ? "Добавьте альбомы в медиатеку" : "Add albums to your library")}
+                </div>
+              ) : (
+                realAlbums.slice(0, 12).map((alb, i) => {
+                  const author = alb.subtitle || alb.author || alb.artist || (lang === "ru" ? "Альбом" : "Album");
+                  const title = cleanAlbumTitle(alb.title, author);
+                  return (
+                    <div
+                      key={alb.id || alb.web_url || i}
+                      className="home-explore-card"
+                      onClick={() => handleOpenRealAlbum(alb)}
+                      title={`${title} — ${author}`}
+                    >
+                      <div className="home-explore-card-cover">
+                        <Artwork url={alb.cover_url || alb.artwork_url || alb.coverUrl} alt={title} seed={i + 20} className="home-explore-card-img" />
+                        <div className="home-rec-play-overlay">
+                          <button
+                            type="button"
+                            className="home-rec-play-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePlayRealAlbum(alb);
+                            }}
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
+                              <polygon points="6,4 20,12 6,20" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="home-explore-card-title">{title}</div>
+                      <div className="home-explore-card-sub">{author}</div>
+                    </div>
+                  );
+                })
+              )}
+            </ScrollableCardRow>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

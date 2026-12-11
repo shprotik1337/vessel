@@ -579,6 +579,12 @@ mod tests {
                 duration_ms: Some(100_000),
                 occurred_at_ms: 100,
                 wave_session_id: None,
+                context_playlist_id: None,
+                context_playlist_url: None,
+                context_playlist_title: None,
+                context_playlist_author: None,
+                context_playlist_cover: None,
+                context_is_album: None,
             })
             .unwrap();
         storage.set_telemetry_meta("cursor", "user_a_val").unwrap();
@@ -592,5 +598,70 @@ mod tests {
         assert_eq!(storage.get_telemetry_meta("cursor").unwrap(), None);
         assert_eq!(storage.list_local_tracks().unwrap().len(), 1);
         assert_eq!(storage.list_pending_artist_deletions("usr_a").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn migrated_playlists_public_v3_filters_private_titles_and_urls() {
+        let (_temp, storage) = test_storage();
+        let conn = storage.connection().unwrap();
+        conn.execute(
+            "DELETE FROM telemetry_meta WHERE key = 'migrated_playlists_public_v3'",
+            [],
+        )
+        .unwrap();
+        let rows = [
+            ("c-open", "Любимый плейлист Вани", None::<&str>, 0, 0),
+            ("c-likes", "Лайки Spotify", None, 0, 0),
+            ("c-fav", "Любимые", None, 0, 0),
+            ("c-eng", "Liked Songs", None, 0, 0),
+            (
+                "c-ext-liked-title",
+                "Любимые треки 90х",
+                Some("https://open.spotify.com/playlist/123"),
+                0,
+                0,
+            ),
+            (
+                "c-sc",
+                "Private SC",
+                Some("https://soundcloud.com/a/sets/b/s-secret"),
+                0,
+                1,
+            ),
+            (
+                "c-ytm",
+                "Liked Music",
+                Some("https://music.youtube.com/playlist?list=LM"),
+                0,
+                1,
+            ),
+            ("c-album", "Album", Some("https://open.spotify.com/album/1"), 1, 1),
+        ];
+        for (id, title, source_url, is_album, is_public) in rows {
+            conn.execute(
+                "INSERT INTO playlists (id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, position, is_album, artist_name, is_public)
+                 VALUES (?1, ?2, '', ?3, NULL, 10, 10, 0, ?4, NULL, ?5)",
+                rusqlite::params![id, title, source_url, is_album, is_public],
+            )
+            .unwrap();
+        }
+        crate::storage::schema::initialize_schema(&conn).unwrap();
+
+        let is_pub = |id: &str| -> i64 {
+            conn.query_row(
+                "SELECT is_public FROM playlists WHERE id = ?1",
+                rusqlite::params![id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(is_pub("c-open"), 1);
+        assert_eq!(is_pub("c-ext-liked-title"), 1);
+        assert_eq!(is_pub("c-likes"), 0);
+        assert_eq!(is_pub("c-fav"), 0);
+        assert_eq!(is_pub("c-eng"), 0);
+        assert_eq!(is_pub("c-sc"), 0);
+        assert_eq!(is_pub("c-ytm"), 0);
+        assert_eq!(is_pub("c-album"), 0);
     }
 }

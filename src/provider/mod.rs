@@ -9,12 +9,17 @@ use url::Url;
 use crate::model::{PlaybackSource, Playlist, ProviderKind, SearchProvider, TrackRef};
 
 pub mod cache;
+#[cfg(feature = "server-providers")]
 pub mod deezer;
 pub mod download;
 pub mod remote;
+#[cfg(feature = "server-providers")]
 pub mod soundcloud;
+#[cfg(feature = "server-providers")]
 pub mod spotify;
+#[cfg(feature = "server-providers")]
 pub mod yandex;
+#[cfg(feature = "server-providers")]
 pub mod youtube;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -227,6 +232,8 @@ impl ProviderRegistry {
         {
             playlist.is_album = true;
         }
+        playlist.is_public =
+            !playlist.is_album && !crate::model::is_private_external_playlist_url(url);
 
         // Дубли хотели пролезть вдвоём по одному паспорту, но фейс-контроль сегодня не бухой АХАХАХА 🫩
         for track in imported.tracks {
@@ -250,8 +257,25 @@ fn provider_order(kind: ProviderKind) -> u8 {
     }
 }
 
+/// Вырезает чистый OAuth-токен Яндекса из URL или заголовка `OAuth ...`.
+pub fn extract_yandex_oauth_token(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if let Some((_, after)) = trimmed.split_once("access_token=") {
+        let token = after.split('&').next().unwrap_or(after).trim();
+        if !token.is_empty() {
+            return token;
+        }
+    }
+    trimmed
+        .strip_prefix("OAuth ")
+        .or_else(|| trimmed.strip_prefix("oauth "))
+        .unwrap_or(trimmed)
+        .trim()
+}
+
 /// Строит провайдера из сырого ключа (как build_registry) и делает реальный
 /// запрос к сервису, чтобы проверить, что ключ рабочий.
+#[cfg(feature = "server-providers")]
 pub async fn probe_provider(
     kind: ProviderKind,
     credential: &str,

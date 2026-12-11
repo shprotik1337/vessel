@@ -769,7 +769,7 @@ mod tests {
         let res = sync_save_credential(
             None,
             None,
-            &AccountState::Guest,
+            &AccountState::SignedOut,
             CredentialKind::SpotifySpDc,
             "guest_sp_dc_cookie",
             &secrets,
@@ -777,7 +777,7 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(res, None, "Для Guest сетевой ответ должен быть None");
+        assert_eq!(res, None, "Для SignedOut сетевой ответ должен быть None");
         assert_eq!(
             secrets.get(SecretKey::SpotifySpDc).unwrap().as_deref(),
             Some("guest_sp_dc_cookie"),

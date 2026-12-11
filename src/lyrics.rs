@@ -35,28 +35,7 @@ fn get_mxm_cache() -> &'static RwLock<Option<(String, Instant)>> {
 const MXM_SECRET_NAME: &str = "musixmatch-user-token";
 const MAX_LYRICS_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 
-#[cfg(unix)]
-pub(crate) fn unix_o_nofollow_flag() -> i32 {
-    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
-    {
-        0x20000
-    }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-    {
-        0x8000
-    }
-    #[cfg(target_os = "macos")]
-    {
-        0x0100
-    }
-    #[cfg(not(any(
-        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64", target_arch = "arm")),
-        target_os = "macos"
-    )))]
-    {
-        0
-    }
-}
+// unix_o_nofollow_flag moved to crate::unix_o_nofollow_flag so onboarding/secrets work without `server-providers`.
 
 async fn read_json_capped<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Option<T> {
     let bytes =
@@ -153,7 +132,7 @@ fn persist_token(token: &str) {
             .truncate(true)
             .write(true)
             .mode(0o600)
-            .custom_flags(unix_o_nofollow_flag())
+            .custom_flags(crate::unix_o_nofollow_flag())
             .open(&path)
         {
             let _ = f.write_all(trimmed.as_bytes());

@@ -12,31 +12,6 @@ use vessel_core::{
 use super::common::{lock, now_ms, CoreState};
 use crate::GuiCore;
 
-/// Синхронизирует состояние гостевых провайдеров сервера и включает их в конфиге ядра.
-fn apply_guest_providers(core: &mut GuiCore, guest_provs: Vec<String>, preserve_personal_creds: bool) {
-    let has_guest_dz = guest_provs.iter().any(|g| g == "deezer");
-    let has_guest_sc = guest_provs.iter().any(|g| g == "soundcloud");
-    let has_guest_ym = guest_provs.iter().any(|g| g == "yandex_music");
-    if preserve_personal_creds {
-        let creds = core.runtime.credential_state().unwrap_or_default();
-        core.app.spotify_enabled = creds.spotify;
-        core.app.yandex_enabled = creds.yandex || has_guest_ym;
-        core.app.deezer_enabled = creds.deezer || has_guest_dz;
-        core.app.soundcloud_enabled = creds.soundcloud || has_guest_sc;
-    } else {
-        core.app.yandex_enabled = has_guest_ym;
-        core.app.deezer_enabled = has_guest_dz;
-        core.app.soundcloud_enabled = has_guest_sc;
-    }
-    core.config.yandex_enabled = core.app.yandex_enabled;
-    core.config.deezer_enabled = core.app.deezer_enabled;
-    core.config.soundcloud_enabled = core.app.soundcloud_enabled;
-    let cfg = core.config.clone();
-    core.runtime.sync_config(&cfg);
-    core.runtime.set_guest_providers(guest_provs);
-    core.app.config_dirty = true;
-}
-
 /// Полностью очищает локальные пользовательские данные в памяти и SQLite
 /// при выходе из аккаунта или переключении на другой аккаунт.
 fn clear_session_data(core: &mut GuiCore) {
@@ -167,13 +142,13 @@ pub async fn auth_register(
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
-        let was_guest = matches!(core.account_state, AccountState::Guest);
-        if !was_guest {
+        let was_signed_out = matches!(core.account_state, AccountState::SignedOut);
+        if !was_signed_out {
             let secrets = SecretStore::new(core.paths.secrets_file.clone());
             let prev_user_id = match &core.account_state {
                 AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
                 AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
-                AccountState::Guest => None,
+                AccountState::SignedOut => None,
             };
             if let Some(old_uid) = prev_user_id {
                 if old_uid != resp.user.id {
@@ -186,7 +161,7 @@ pub async fn auth_register(
             clear_session_data(&mut core);
         }
 
-        let has_local_data = was_guest
+        let has_local_data = was_signed_out
             && (!core.storage.library_tracks().unwrap_or_default().is_empty()
                 || !core.storage.list_playlists().unwrap_or_default().is_empty()
                 || !core
@@ -199,6 +174,7 @@ pub async fn auth_register(
         }
 
         core.migration_pending = has_local_data;
+        core.server_offline = false;
         core.account_state = AccountState::Authenticated {
             username: resp.user.username.clone(),
             user_id: resp.user.id.clone(),
@@ -210,15 +186,10 @@ pub async fn auth_register(
     let secrets = SecretStore::new(secrets_file);
     secrets.save_auth_response(&resp);
 
-    // Новый онлайн-пользователь сразу получает доступ к проверенным гостевым провайдерам сервера
-    let guest_provs = client
-        .info()
-        .await
-        .map(|info| info.guest_providers)
-        .unwrap_or_default();
-    if !guest_provs.is_empty() {
+    {
         let mut core = lock(&core);
-        apply_guest_providers(&mut core, guest_provs, true);
+        core.runtime.reload_providers();
+        core.last_state_hash = 0;
     }
 
     Ok(AuthResult {
@@ -256,13 +227,13 @@ pub async fn auth_login(
 
     let (has_local_data, secrets_file) = {
         let mut core = lock(&core);
-        let was_guest = matches!(core.account_state, AccountState::Guest);
-        if !was_guest {
+        let was_signed_out = matches!(core.account_state, AccountState::SignedOut);
+        if !was_signed_out {
             let secrets = SecretStore::new(core.paths.secrets_file.clone());
             let prev_user_id = match &core.account_state {
                 AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
                 AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
-                AccountState::Guest => None,
+                AccountState::SignedOut => None,
             };
             if let Some(old_uid) = prev_user_id {
                 if old_uid != resp.user.id {
@@ -275,7 +246,7 @@ pub async fn auth_login(
             clear_session_data(&mut core);
         }
 
-        let has_local_data = was_guest
+        let has_local_data = was_signed_out
             && (!core.storage.library_tracks().unwrap_or_default().is_empty()
                 || !core.storage.list_playlists().unwrap_or_default().is_empty()
                 || !core
@@ -285,14 +256,14 @@ pub async fn auth_login(
                     .is_empty());
 
         core.migration_pending = has_local_data;
+        core.server_offline = false;
         core.account_state = AccountState::Authenticated {
             username: resp.user.username.clone(),
             user_id: resp.user.id.clone(),
         };
 
-        // Если переходим из Guest с локальными данными — НЕ смешиваем облачные данные
-        // поверх гостевой SQLite до ответа пользователя в модалке миграции.
-        // Иначе чисто сбрасываем гостевую БД и загружаем облачное состояние аккаунта.
+        // Если осталась до-аккаунтная локальная БД от старой версии — не затираем её
+        // до ответа пользователя в модалке миграции.
         if !has_local_data {
             clear_session_data(&mut core);
             if let Some(lib) = lib {
@@ -358,15 +329,11 @@ pub async fn auth_login(
     )
     .await;
 
-    // Подключаем проверенные гостевые провайдеры с сервера (Deezer / SoundCloud)
-    let guest_provs = client
-        .info()
-        .await
-        .map(|info| info.guest_providers)
-        .unwrap_or_default();
     {
         let mut core = lock(&core);
-        apply_guest_providers(&mut core, guest_provs, true);
+        core.server_offline = false;
+        core.runtime.reload_providers();
+        core.last_state_hash = 0;
     }
 
     Ok(AuthResult {
@@ -386,24 +353,20 @@ pub async fn auth_logout(
     let (token_opt, user_id_opt) = {
         let mut core = lock(&core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        let prev_was_guest = matches!(core.account_state, AccountState::Guest);
         let user_id = match &core.account_state {
             AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
             AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
-            AccountState::Guest => None,
+            AccountState::SignedOut => None,
         };
-        core.account_state = AccountState::Guest;
+        core.account_state = AccountState::SignedOut;
+        core.server_offline = false;
         core.migration_pending = false;
         core.config.customization = None;
         core.config.user_presets = None;
         let _ = core.config.save(&core.paths);
         core.app.config_dirty = true;
-        if !prev_was_guest {
-            clear_session_data(&mut core);
-        } else {
-            core.app.library = core.storage.library_tracks().unwrap_or_default();
-            core.app.playlists = core.storage.list_playlists().unwrap_or_default();
-        }
+        clear_session_data(&mut core);
+        core.last_state_hash = 0;
         let token = secrets.get_named("vessel-user-session").ok().flatten();
         secrets.clear_user_auth_tokens();
         (token, user_id)
@@ -412,8 +375,7 @@ pub async fn auth_logout(
     // Защита от гонок и инвалидация фоновых сетевых задач
     let _ = vessel_core::vault_sync::next_account_generation();
 
-    // Безопасный logout: очищаем локальное пространство аккаунта и активные секреты,
-    // не удаляя credentials на сервере и не затрагивая Guest/Offline
+    // Безопасный logout: очищаем локальное пространство аккаунта и активные секреты
     if let Some(uid) = user_id_opt {
         let secrets = {
             let core = lock(&core);
@@ -422,18 +384,7 @@ pub async fn auth_logout(
         vessel_core::vault_sync::clear_account_local_secrets(&uid, &secrets);
         let mut core = lock(&core);
         core.runtime.reload_providers();
-        let creds = core.runtime.credential_state().unwrap_or_default();
-        core.app.spotify_enabled = creds.spotify;
-        core.app.yandex_enabled = creds.yandex;
         core.app.config_dirty = true;
-    }
-
-    // Сохраняем и обновляем публичные гостевые провайдеры (Deezer, SoundCloud, Yandex Music)
-    if let Ok(client) = official_client_async().await {
-        if let Ok(info) = client.info().await {
-            let mut core = lock(&core);
-            apply_guest_providers(&mut core, info.guest_providers, false);
-        }
     }
 
     if let Some(token) = token_opt {
@@ -509,45 +460,6 @@ pub async fn auth_logout_all(
         }
     }
     auth_logout(app, core, community).await
-}
-
-#[tauri::command]
-pub async fn auth_continue_guest(
-    app: tauri::AppHandle,
-    core: CoreState<'_>,
-) -> Result<(), String> {
-    super::providers::cleanup_all_login_webviews(&app);
-    let _ = vessel_core::vault_sync::next_account_generation();
-    {
-        let mut core = lock(&core);
-        let secrets = SecretStore::new(core.paths.secrets_file.clone());
-        let prev_was_guest = matches!(core.account_state, AccountState::Guest);
-        if !prev_was_guest {
-            let prev_uid = match &core.account_state {
-                AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
-                AccountState::Restoring => secrets.get_named("vessel-user-id").ok().flatten(),
-                AccountState::Guest => None,
-            };
-            if let Some(old_uid) = prev_uid {
-                vessel_core::vault_sync::clear_account_local_secrets(&old_uid, &secrets);
-            }
-            clear_session_data(&mut core);
-        }
-        core.account_state = AccountState::Guest;
-        core.migration_pending = false;
-        core.app.library = core.storage.library_tracks().unwrap_or_default();
-        core.app.playlists = core.storage.list_playlists().unwrap_or_default();
-        secrets.clear_user_auth_tokens();
-    }
-
-    if let Ok(client) = official_client_async().await {
-        if let Ok(info) = client.info().await {
-            let mut core = lock(&core);
-            apply_guest_providers(&mut core, info.guest_providers, false);
-        }
-    }
-
-    Ok(())
 }
 
 #[tauri::command]
@@ -815,7 +727,7 @@ pub async fn auth_get_user_settings(
 ) -> Result<vessel_core::protocol::UserSettingsResponse, String> {
     let (secrets, token) = {
         let core = lock(&core);
-        if matches!(core.account_state, AccountState::Guest) {
+        if matches!(core.account_state, AccountState::SignedOut) {
             return Ok(vessel_core::protocol::UserSettingsResponse {
                 settings: None,
                 version: 0,
@@ -845,7 +757,7 @@ pub async fn auth_save_user_settings(
 ) -> Result<vessel_core::protocol::SaveUserSettingsResponse, String> {
     let (secrets, token) = {
         let core = lock(&core);
-        if matches!(core.account_state, AccountState::Guest) {
+        if matches!(core.account_state, AccountState::SignedOut) {
             return Err("Гостевой режим: сохранение в облако отключено".to_string());
         }
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
@@ -869,15 +781,15 @@ pub async fn auth_sync_settings(
     core: CoreState<'_>,
     local_settings: Option<vessel_core::protocol::SyncedUserSettings>,
 ) -> Result<vessel_core::protocol::UserSettingsResponse, String> {
-    let (secrets, token_opt, is_guest) = {
+    let (secrets, token_opt, is_signed_out) = {
         let core = lock(&core);
-        let is_guest = matches!(core.account_state, AccountState::Guest);
+        let is_signed_out = matches!(core.account_state, AccountState::SignedOut);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets.get_named("vessel-user-session").ok().flatten();
-        (secrets, token, is_guest)
+        (secrets, token, is_signed_out)
     };
 
-    if is_guest || token_opt.is_none() {
+    if is_signed_out || token_opt.is_none() {
         return Ok(vessel_core::protocol::UserSettingsResponse {
             settings: None,
             version: 0,

@@ -13,6 +13,8 @@ import type {
   TrackRef,
   ExcludeArtistResponse,
   ExcludeTrackResponse,
+  PlatformChartsResponse,
+  PublicPlaylistResponse,
   UserStatsResponse,
   UserTasteResponse,
 } from "../types";
@@ -232,4 +234,12 @@ export async function startTrackStation(params: {
     providers: params.providers ?? null,
     excludeCanonicalKeys: params.excludeCanonicalKeys ?? null,
   });
+}
+
+export async function getPlatformCharts(limit = 10): Promise<PlatformChartsResponse> {
+  return invoke<PlatformChartsResponse>("get_platform_charts", { limit });
+}
+
+export async function getPublicPlaylist(id: string): Promise<PublicPlaylistResponse> {
+  return invoke<PublicPlaylistResponse>("get_public_playlist", { id });
 }

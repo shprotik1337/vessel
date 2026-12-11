@@ -48,6 +48,7 @@ export interface Playlist {
   updated_at_ms: number;
   is_album?: boolean;
   artist_name?: string | null;
+  is_public?: boolean;
 }
 
 export interface HistoryEntry {
@@ -91,6 +92,7 @@ export interface FullState {
   status_message: string;
   user_profile: UserProfile | null;
   account_state: AccountState;
+  server_offline: boolean;
   needs_user_selection: boolean;
   language: string;
   wave_source: string;
@@ -117,7 +119,7 @@ export interface DiscordRpcSettings {
 }
 
 export type AccountState =
-  | { kind: "guest" }
+  | { kind: "signed_out" }
   | { kind: "restoring" }
   | { kind: "authenticated"; username: string; user_id: string };
 
@@ -321,22 +323,6 @@ export interface DownloadBatchResult {
 export interface TrackTime {
   key: string;
   timestamp_ms: number;
-}
-
-export interface VesselServerView {
-  id: string;
-  name: string;
-  url: string;
-  has_token: boolean;
-  providers: string[];
-}
-
-export interface VesselServerProbe {
-  name: string;
-  version: string;
-  api_version: string;
-  providers: string[];
-  capabilities: { processing: boolean; user_storage: boolean; playback_relay: boolean };
 }
 
 export interface CloudSyncResult {
@@ -586,4 +572,77 @@ export interface RoomResponse {
 export interface RoomCurrentState {
   room: RoomDetail | null;
   clock_offset_ms: number;
+}
+
+export interface PlaybackCollectionContext {
+  playlist_id?: string | null;
+  playlist_url?: string | null;
+  title?: string | null;
+  author?: string | null;
+  cover_url?: string | null;
+  is_album: boolean;
+}
+
+export interface PlatformChartTrack {
+  rank: number;
+  rank_delta?: number | null;
+  track: TrackRef;
+  play_count: number;
+  unique_listeners: number;
+}
+
+export interface PlatformChartArtist {
+  rank: number;
+  rank_delta?: number | null;
+  artist_norm: string;
+  name: string;
+  provider?: ProviderKind | null;
+  artist_id?: string | null;
+  avatar_url?: string | null;
+  play_count: number;
+  unique_listeners: number;
+}
+
+export interface PlatformChartAlbum {
+  rank: number;
+  rank_delta?: number | null;
+  album_key: string;
+  title: string;
+  artist_name: string;
+  provider?: ProviderKind | null;
+  artwork_url?: string | null;
+  album_url?: string | null;
+  play_count: number;
+  unique_listeners: number;
+}
+
+export interface PlatformChartPlaylist {
+  rank: number;
+  rank_delta?: number | null;
+  kind: "vessel" | "external" | string;
+  id: string;
+  title: string;
+  author_name?: string | null;
+  provider?: ProviderKind | null;
+  source_url?: string | null;
+  cover_url?: string | null;
+  mosaic_artworks?: string[];
+  track_count: number;
+  play_count: number;
+  unique_listeners: number;
+}
+
+export interface PlatformChartsResponse {
+  tracks: PlatformChartTrack[];
+  playlists: PlatformChartPlaylist[];
+  artists: PlatformChartArtist[];
+  albums: PlatformChartAlbum[];
+  updated_at_ms: number;
+}
+
+export interface PublicPlaylistResponse {
+  playlist: Playlist;
+  author_name?: string | null;
+  author_username?: string | null;
+  author_id?: string | null;
 }

@@ -4,7 +4,11 @@ use reqwest::{
     header::{CONTENT_TYPE, COOKIE, HeaderValue, USER_AGENT},
 };
 use serde_json::{Value, json};
-use std::sync::Mutex;
+use std::sync::{
+    Mutex, RwLock,
+    atomic::{AtomicU64, Ordering},
+};
+use std::time::{Duration, Instant};
 
 /// Состояние активного OAuth-флоу: device code + опрос.
 struct OAuthPending {
@@ -19,10 +23,49 @@ const WWW_BASE: &str = "https://www.youtube.com/youtubei/v1";
 const MUSIC_HOMEPAGE: &str = "https://music.youtube.com/";
 const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
+const VISITOR_DATA_TTL: Duration = Duration::from_secs(25 * 60);
+
+struct CachedVisitorData {
+    value: String,
+    fetched_at: Instant,
+}
+
 static GLOBAL_INNERTUBE_API_KEY: tokio::sync::OnceCell<String> =
     tokio::sync::OnceCell::const_new();
-static GLOBAL_VISITOR_DATA: tokio::sync::OnceCell<String> =
-    tokio::sync::OnceCell::const_new();
+static GLOBAL_VISITOR_DATA: RwLock<Option<CachedVisitorData>> = RwLock::new(None);
+static VISITOR_GEN: AtomicU64 = AtomicU64::new(1);
+static VISITOR_REFRESH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn cached_global_visitor_data_at(now: Instant) -> Option<(String, u64)> {
+    let guard = GLOBAL_VISITOR_DATA.read().unwrap();
+    let entry = guard.as_ref()?;
+    if entry.value.is_empty() || now.saturating_duration_since(entry.fetched_at) >= VISITOR_DATA_TTL {
+        return None;
+    }
+    Some((entry.value.clone(), VISITOR_GEN.load(Ordering::Acquire)))
+}
+
+fn cached_global_visitor_data() -> Option<(String, u64)> {
+    cached_global_visitor_data_at(Instant::now())
+}
+
+fn store_global_visitor_data(value: String) -> u64 {
+    if value.is_empty() {
+        return VISITOR_GEN.load(Ordering::Acquire);
+    }
+    let mut guard = GLOBAL_VISITOR_DATA.write().unwrap();
+    *guard = Some(CachedVisitorData {
+        value,
+        fetched_at: Instant::now(),
+    });
+    VISITOR_GEN.fetch_add(1, Ordering::AcqRel) + 1
+}
+
+/// Инвалидирует анонимный кэш visitorData (например, при 403 / 1 MiB cap на VISIONOS).
+pub(crate) fn invalidate_visitor_data() -> u64 {
+    *GLOBAL_VISITOR_DATA.write().unwrap() = None;
+    VISITOR_GEN.fetch_add(1, Ordering::AcqRel) + 1
+}
 
 /// Версии клиентов Innertube. Постоянно обновляются у Google — держим актуальные.
 const WEB_REMIX_VERSION: &str = "1.20240801.01.00";
@@ -31,8 +74,8 @@ const ANDROID_VERSION: &str = "20.10.30";
 pub struct YoutubeClient {
     http: Client,
     api_key: Mutex<String>,
-    /// visitorData — анонимный ID гостя, с ним поиск отдаёт результаты без логина.
-    visitor_data: Mutex<String>,
+    /// `(visitorData, gen)` — анонимный (или сессионный) ID, с которым поиск и стримы работают стабильнее.
+    visitor_data: Mutex<(String, u64)>,
     /// URL HTTP-провайдера PO token (bgutil-ytdlp-pot-provider). Если задан —
     /// полный стрим, иначе YouTube отдаёт только ~1MB preview.
     potoken_provider: Mutex<Option<String>>,
@@ -76,7 +119,7 @@ impl YoutubeClient {
         Ok(Self {
             http,
             api_key: Mutex::new(String::new()),
-            visitor_data: Mutex::new(String::new()),
+            visitor_data: Mutex::new((String::new(), 0)),
             potoken_provider: Mutex::new(None),
             cookie: Mutex::new(String::new()),
             oauth: Mutex::new(None),
@@ -95,10 +138,24 @@ impl YoutubeClient {
 
     /// Задаёт cookie залогиненного YouTube-аккаунта.
     pub fn set_cookie(&self, cookie: Option<String>) {
-        *self.cookie.lock().unwrap() = cookie
+        let next = cookie
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
             .unwrap_or_default();
+        let mut guard = self.cookie.lock().unwrap();
+        if *guard != next {
+            *guard = next;
+            *self.visitor_data.lock().unwrap() = (String::new(), 0);
+        }
+    }
+
+    /// Сбрасывает локальный (и для анонимных клиентов — глобальный) visitorData,
+    /// чтобы следующий запрос VISIONOS/innertube получил свежую сессию.
+    pub(crate) fn invalidate_local_visitor_data(&self) {
+        *self.visitor_data.lock().unwrap() = (String::new(), 0);
+        if self.cookie_value().is_empty() {
+            invalidate_visitor_data();
+        }
     }
 
     /// Текущий cookie-строку (для Kopuz-пути резолва стрима).
@@ -146,7 +203,7 @@ impl YoutubeClient {
     /// Получает актуальный visitorData.
     pub async fn get_visitor_data(&self) -> String {
         self.ensure_visitor_data().await;
-        self.visitor_data.lock().unwrap().clone()
+        self.visitor_data.lock().unwrap().0.clone()
     }
 
     /// OAuth: начало device code flow. Возвращает user_code и открывает браузер.
@@ -368,11 +425,39 @@ impl YoutubeClient {
         Ok(())
     }
 
-    /// Получает visitorData при первом запросе.
+    /// Получает актуальный visitorData с TTL 25 минут и single-flight защитой.
     async fn ensure_visitor_data(&self) {
-        if self.visitor_data.lock().unwrap().is_empty() {
-            if let Ok(visitor_data) = self.fetch_visitor_data().await {
-                *self.visitor_data.lock().unwrap() = visitor_data;
+        let cookie_raw = self.cookie_value();
+        if cookie_raw.is_empty() {
+            if let Some((cached, generation)) = cached_global_visitor_data() {
+                let mut guard = self.visitor_data.lock().unwrap();
+                if guard.0 != cached || guard.1 != generation {
+                    *guard = (cached, generation);
+                }
+                return;
+            }
+            let _refresh_guard = VISITOR_REFRESH_LOCK.lock().await;
+            if let Some((cached, generation)) = cached_global_visitor_data() {
+                *self.visitor_data.lock().unwrap() = (cached, generation);
+                return;
+            }
+            if let Ok(vid) = self.fetch_visitor_data_uncached(None).await {
+                let generation = store_global_visitor_data(vid.clone());
+                *self.visitor_data.lock().unwrap() = (vid, generation);
+            }
+        } else {
+            let needs_fetch = {
+                let guard = self.visitor_data.lock().unwrap();
+                guard.0.is_empty()
+            };
+            if needs_fetch {
+                if let Ok(vid) = self
+                    .fetch_visitor_data_uncached(Some(cookie_raw.as_str()))
+                    .await
+                {
+                    let generation = VISITOR_GEN.load(Ordering::Acquire);
+                    *self.visitor_data.lock().unwrap() = (vid, generation);
+                }
             }
         }
     }
@@ -455,35 +540,30 @@ impl YoutubeClient {
         let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());
         *self.api_key.lock().unwrap() = key.clone();
 
-        if self.visitor_data.lock().unwrap().is_empty() {
+        if self.visitor_data.lock().unwrap().0.is_empty() {
             if let Some(vid) = extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
                 .or_else(|| extract_config(&text, "VISITOR_DATA"))
             {
-                let _ = GLOBAL_VISITOR_DATA.set(vid.clone());
-                *self.visitor_data.lock().unwrap() = vid;
+                let generation = if self.cookie_value().is_empty() {
+                    if let Some((_, existing_gen)) = cached_global_visitor_data() {
+                        existing_gen
+                    } else {
+                        store_global_visitor_data(vid.clone())
+                    }
+                } else {
+                    VISITOR_GEN.load(Ordering::Acquire)
+                };
+                *self.visitor_data.lock().unwrap() = (vid, generation);
             }
         }
 
         Ok(key)
     }
 
-    /// Достаёт visitorData: сначала через лёгкий /visitor_id, затем ytcfg на главной.
-    async fn fetch_visitor_data(&self) -> Result<String> {
-        if let Some(cached) = GLOBAL_VISITOR_DATA.get() {
-            if !cached.is_empty() {
-                return Ok(cached.clone());
-            }
-        }
-
-        let cookie_raw = self.cookie_value();
-        let cookie = if cookie_raw.is_empty() {
-            None
-        } else {
-            Some(cookie_raw.as_str())
-        };
+    /// Достаёт свежий visitorData напрямую (без чтения глобального кэша).
+    async fn fetch_visitor_data_uncached(&self, cookie: Option<&str>) -> Result<String> {
         if let Ok(vid) = super::innertube::visitor_id_maybe_auth(cookie).await {
             if !vid.is_empty() {
-                let _ = GLOBAL_VISITOR_DATA.set(vid.clone());
                 return Ok(vid);
             }
         }
@@ -494,11 +574,9 @@ impl YoutubeClient {
             let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());
             *self.api_key.lock().unwrap() = key;
         }
-        let vid = extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
+        extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
             .or_else(|| extract_config(&text, "VISITOR_DATA"))
-            .context("YouTube Music не отдал visitorData")?;
-        let _ = GLOBAL_VISITOR_DATA.set(vid.clone());
-        Ok(vid)
+            .context("YouTube Music не отдал visitorData")
     }
 
     /// Контекст клиента для music.youtube.com (WEB_REMIX).
@@ -510,7 +588,7 @@ impl YoutubeClient {
             "gl": "US",
             "utcOffsetMinutes": 0,
         });
-        let visitor_data = self.visitor_data.lock().unwrap().clone();
+        let visitor_data = self.visitor_data.lock().unwrap().0.clone();
         if !visitor_data.is_empty() {
             client["visitorData"] = Value::String(visitor_data);
         }
@@ -529,7 +607,7 @@ impl YoutubeClient {
             "osVersion": "14",
             "deviceModel": "Pixel 8",
         });
-        let visitor_data = self.visitor_data.lock().unwrap().clone();
+        let visitor_data = self.visitor_data.lock().unwrap().0.clone();
         if !visitor_data.is_empty() {
             client["visitorData"] = Value::String(visitor_data);
         }
@@ -760,5 +838,53 @@ fn player_has_audio(value: &Value) -> bool {
                 .is_some_and(|mime| mime.starts_with("audio/"))
         }),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn visitor_data_ttl_and_generation_sync() {
+        // Очищаем глобальный кэш и проверяем TTL + инвалидацию поколений.
+        invalidate_visitor_data();
+        assert!(cached_global_visitor_data().is_none());
+
+        let gen1 = store_global_visitor_data("visitor-v1".to_string());
+        let cached = cached_global_visitor_data().expect("fresh visitorData");
+        assert_eq!(cached.0, "visitor-v1");
+        assert_eq!(cached.1, gen1);
+
+        // Проверяем, что TTL 25m отсекает устаревшую запись.
+        let future = Instant::now() + VISITOR_DATA_TTL + Duration::from_secs(1);
+        assert!(cached_global_visitor_data_at(future).is_none());
+
+        // Анонимный клиент забирает глобальное значение и синхронизирует generation.
+        let anon_client = YoutubeClient::new().unwrap();
+        assert_eq!(anon_client.get_visitor_data().await, "visitor-v1");
+        assert_eq!(anon_client.visitor_data.lock().unwrap().1, gen1);
+
+        // Инвалидация + запись нового значения поднимает поколение, и старый инстанс подтягивает его.
+        let gen2 = invalidate_visitor_data();
+        assert!(gen2 > gen1);
+        let gen3 = store_global_visitor_data("visitor-v2".to_string());
+        assert!(gen3 >= gen2);
+        assert_eq!(anon_client.get_visitor_data().await, "visitor-v2");
+        assert_eq!(anon_client.visitor_data.lock().unwrap().1, gen3);
+
+        // Клиент с cookie не затирается анонимным глобальным кэшем (у него собственный слот),
+        // а set_cookie с новой cookie сбрасывает его локальный visitorData.
+        let auth_client = YoutubeClient::new().unwrap();
+        auth_client.set_cookie(Some("SID=abc".to_string()));
+        *auth_client.visitor_data.lock().unwrap() = ("auth-visitor".to_string(), gen3);
+        assert_eq!(
+            cached_global_visitor_data().map(|(v, _)| v),
+            Some("visitor-v2".to_string())
+        );
+        auth_client.set_cookie(Some("SID=xyz".to_string()));
+        assert!(auth_client.visitor_data.lock().unwrap().0.is_empty());
+
+        invalidate_visitor_data();
     }
 }

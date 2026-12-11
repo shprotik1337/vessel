@@ -23,10 +23,12 @@ export function MixesBlockContent({
   onOpenMix: (mix: MixItem) => void;
 }) {
   const { state, playTracks, showToast, setActiveMixContext } = useApp();
+  const isOffline = Boolean(state?.server_offline);
+  const [reloadTick, setReloadTick] = useState(0);
   const accountKey =
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
-      : state?.account_state?.kind || "guest";
+      : state?.account_state?.kind || "signed_out";
   const [mixes, setMixes] = useState<MixItem[]>(() =>
     cachedMixesAccountKey === accountKey && cachedPersonalMixes ? cachedPersonalMixes : []
   );
@@ -60,13 +62,18 @@ export function MixesBlockContent({
       setMixes([]);
       setLoadingMixes(false);
     };
+    const onServerReconnected = () => {
+      setReloadTick((t) => t + 1);
+    };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
     window.addEventListener("vessel:account-changed", onAccountChanged);
+    window.addEventListener("vessel:server-reconnected", onServerReconnected);
 
     return () => {
       cancelled = true;
       window.removeEventListener("vessel:providers-changed", onProvidersChanged);
       window.removeEventListener("vessel:account-changed", onAccountChanged);
+      window.removeEventListener("vessel:server-reconnected", onServerReconnected);
     };
   }, []);
 
@@ -81,6 +88,10 @@ export function MixesBlockContent({
     }
     if (cachedPersonalMixes && cachedPersonalMixes.length > 0 && !providersChanged && !accountChanged) {
       setMixes(cachedPersonalMixes);
+      setLoadingMixes(false);
+      return;
+    }
+    if (isOffline) {
       setLoadingMixes(false);
       return;
     }
@@ -118,7 +129,7 @@ export function MixesBlockContent({
     return () => {
       cancelled = true;
     };
-  }, [state?.library?.length, state?.playlists?.length, recProviders, accountKey]);
+  }, [state?.library?.length, state?.playlists?.length, recProviders, accountKey, isOffline, reloadTick]);
 
   const handlePlayMix = (mix: MixItem) => {
     if (mix.tracks.length === 0) {
@@ -168,57 +179,72 @@ export function MixesBlockContent({
         </div>
       </div>
 
-      <ScrollableCardRow hasMore={false}>
-        {loadingMixes && mixes.length === 0 ? (
-          Array.from({ length: 12 }).map((_, i) => (
-            <div key={`mix-skel-${i}`} className="home-mix-skeleton-card">
-              <div className="home-mix-skeleton-cover">
-                <div className="home-mix-skeleton-pill" />
-              </div>
-              <div className="home-mix-skeleton-artists" />
+      {!loadingMixes && mixes.length === 0 && isOffline ? (
+        <div className="vessel-offline-banner">
+          <div className="vessel-offline-banner-text">
+            <div className="vessel-offline-banner-title">
+              {lang === "ru" ? "Персональные миксы недоступны в офлайн-режиме" : "Personal mixes are unavailable offline"}
             </div>
-          ))
-        ) : mixes.length === 0 ? (
-          <div className="home-empty-notice" style={{ padding: "24px 0", color: "var(--text3)", fontSize: "13px" }}>
-            {lang === "ru" ? "Добавьте больше треков в медиатеку для составления миксов" : "Add more tracks to your library to generate mixes"}
+            <div className="vessel-offline-banner-sub">
+              {lang === "ru"
+                ? "Нет подключения к серверу Vessel — миксы появятся автоматически при подключении."
+                : "No connection to Vessel Server — mixes will load automatically once reconnected."}
+            </div>
           </div>
-        ) : (
-          mixes.map((mix) => (
-            <div
-              key={mix.id}
-              className="home-mix-card"
-              onClick={() => handleOpenMixItem(mix)}
-              title={`MIX ${mix.id} — ${mix.relatedArtists.join(", ")}`}
-            >
-              <div className="home-mix-cover-wrap">
-                <Artwork url={mix.coverUrl} alt={mix.title} seed={mix.id} className="home-mix-cover-img" />
-                <div
-                  className="home-mix-pill"
-                  style={{ backgroundColor: mix.pillColor, color: mix.pillTextColor }}
-                >
-                  <span>{mix.title}</span>
+        </div>
+      ) : (
+        <ScrollableCardRow hasMore={false}>
+          {loadingMixes && mixes.length === 0 ? (
+            Array.from({ length: 12 }).map((_, i) => (
+              <div key={`mix-skel-${i}`} className="home-mix-skeleton-card">
+                <div className="home-mix-skeleton-cover">
+                  <div className="home-mix-skeleton-pill" />
                 </div>
-                <div className="home-rec-play-overlay">
-                  <button
-                    type="button"
-                    className="home-rec-play-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePlayMix(mix);
-                    }}
-                    title={lang === "ru" ? "Слушать микс" : "Play mix"}
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
-                      <polygon points="6,4 20,12 6,20" />
-                    </svg>
-                  </button>
-                </div>
+                <div className="home-mix-skeleton-artists" />
               </div>
-              <div className="home-mix-artists">{mix.relatedArtists.join(", ")}</div>
+            ))
+          ) : mixes.length === 0 ? (
+            <div className="home-empty-notice" style={{ padding: "24px 0", color: "var(--text3)", fontSize: "13px" }}>
+              {lang === "ru" ? "Добавьте больше треков в медиатеку для составления миксов" : "Add more tracks to your library to generate mixes"}
             </div>
-          ))
-        )}
-      </ScrollableCardRow>
+          ) : (
+            mixes.map((mix) => (
+              <div
+                key={mix.id}
+                className="home-mix-card"
+                onClick={() => handleOpenMixItem(mix)}
+                title={`MIX ${mix.id} — ${mix.relatedArtists.join(", ")}`}
+              >
+                <div className="home-mix-cover-wrap">
+                  <Artwork url={mix.coverUrl} alt={mix.title} seed={mix.id} className="home-mix-cover-img" />
+                  <div
+                    className="home-mix-pill"
+                    style={{ backgroundColor: mix.pillColor, color: mix.pillTextColor }}
+                  >
+                    <span>{mix.title}</span>
+                  </div>
+                  <div className="home-rec-play-overlay">
+                    <button
+                      type="button"
+                      className="home-rec-play-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePlayMix(mix);
+                      }}
+                      title={lang === "ru" ? "Слушать микс" : "Play mix"}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
+                        <polygon points="6,4 20,12 6,20" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <div className="home-mix-artists">{mix.relatedArtists.join(", ")}</div>
+              </div>
+            ))
+          )}
+        </ScrollableCardRow>
+      )}
     </div>
   );
 }

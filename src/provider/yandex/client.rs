@@ -11,20 +11,7 @@ pub(super) fn build_client(token: &str) -> Result<YandexMusicClient> {
         .context("не удалось создать клиент Yandex Music")
 }
 
-pub fn extract_oauth_token(raw: &str) -> &str {
-    let trimmed = raw.trim();
-    if let Some((_, after)) = trimmed.split_once("access_token=") {
-        let token = after.split('&').next().unwrap_or(after).trim();
-        if !token.is_empty() {
-            return token;
-        }
-    }
-    trimmed
-        .strip_prefix("OAuth ")
-        .or_else(|| trimmed.strip_prefix("oauth "))
-        .unwrap_or(trimmed)
-        .trim()
-}
+pub use crate::provider::extract_yandex_oauth_token as extract_oauth_token;
 
 pub(super) fn normalizovat_token(raw: &str) -> &str {
     extract_oauth_token(raw)

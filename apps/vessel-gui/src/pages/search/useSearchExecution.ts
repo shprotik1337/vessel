@@ -9,7 +9,8 @@ export function useSearchExecution(
   query: string,
   provider: string,
   category: SearchCategory,
-  lang: Lang
+  lang: Lang,
+  isOffline = false
 ) {
   // Main results for mono-category
   const [results, setResults] = useState<TrackRef[]>([]);
@@ -31,7 +32,7 @@ export function useSearchExecution(
     if (debounce.current) window.clearTimeout(debounce.current);
     const seq = ++searchSeqRef.current;
     const q = query.trim();
-    if (!q) {
+    if (!q || isOffline) {
       setResults([]);
       setCollections([]);
       setAllTracks([]);
@@ -127,7 +128,7 @@ export function useSearchExecution(
       searchSeqRef.current += 1;
       if (debounce.current) window.clearTimeout(debounce.current);
     };
-  }, [query, provider, category, lang]);
+  }, [query, provider, category, lang, isOffline]);
 
   return {
     results,

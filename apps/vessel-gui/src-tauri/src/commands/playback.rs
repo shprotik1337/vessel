@@ -62,15 +62,74 @@ fn parse_telemetry_context(raw: Option<&str>) -> vessel_core::protocol::Telemetr
     }
 }
 
+/// Проверяет, можно ли безопасно учитывать внешний URL плейлиста в публичных Чартах:
+/// отсекает персональные списки, секретные токены и альбомы.
+fn is_shareable_external_playlist_url(url: &url::Url) -> bool {
+    if !matches!(url.scheme(), "https" | "http") {
+        return false;
+    }
+    let host = url
+        .host_str()
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let segments: Vec<&str> = url
+        .path_segments()
+        .map(|s| s.filter(|p| !p.is_empty()).collect())
+        .unwrap_or_default();
+    if segments.iter().any(|s| *s == "album") {
+        return false;
+    }
+    if matches!(host.as_str(), "soundcloud.com" | "www.soundcloud.com" | "m.soundcloud.com") {
+        return segments.len() == 3
+            && segments[1] == "sets"
+            && !segments[0].starts_with("s-")
+            && !segments[2].starts_with("s-");
+    }
+    if matches!(host.as_str(), "music.youtube.com" | "www.youtube.com" | "youtube.com") {
+        let list_id = if segments.first() == Some(&"playlist") {
+            url.query_pairs()
+                .find_map(|(k, v)| (k == "list").then(|| v.into_owned()))
+        } else if segments.first() == Some(&"browse") && segments.len() == 2 {
+            segments[1].strip_prefix("VL").map(str::to_string)
+        } else {
+            None
+        };
+        let Some(id) = list_id else {
+            return false;
+        };
+        let upper = id.trim().to_ascii_uppercase();
+        return !matches!(upper.as_str(), "LM" | "WL" | "LL" | "SE" | "SS")
+            && !upper.starts_with("RD")
+            && !upper.starts_with("FE")
+            && !upper.starts_with("OLAK5UY_")
+            && !upper.starts_with("MPRE");
+    }
+    if matches!(
+        host.as_str(),
+        "music.yandex.ru" | "music.yandex.com" | "music.yandex.by" | "music.yandex.kz"
+    ) {
+        if segments.len() == 4 && segments[0] == "users" && segments[2] == "playlists" {
+            return segments[3] != "3";
+        }
+        return segments.len() == 2 && segments[0] == "playlists";
+    }
+    matches!(
+        host.as_str(),
+        "open.spotify.com" | "play.spotify.com" | "deezer.com" | "www.deezer.com"
+    )
+}
+
 #[tauri::command]
 pub async fn set_playback_context(
     core: CoreState<'_>,
     context: Option<String>,
     wave_session_id: Option<String>,
+    collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     let mut core = lock(&core);
     core.runtime
         .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    core.runtime.set_playback_collection_context(collection);
     Ok(())
 }
 
@@ -81,6 +140,7 @@ pub async fn play(
     track: TrackRef,
     context: Option<String>,
     wave_session_id: Option<String>,
+    collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
     validate_playable_track(&track)?;
@@ -88,9 +148,13 @@ pub async fn play(
     if !track.capability.can_play() {
         return Err("Этот трек недоступен для воспроизведения".to_string());
     }
+    let has_explicit_ctx = context.is_some() || wave_session_id.is_some() || collection.is_some();
     if context.is_some() || wave_session_id.is_some() {
         core.runtime
             .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    }
+    if has_explicit_ctx {
+        core.runtime.set_playback_collection_context(collection);
     }
     core.app.gui_play_tracks(vec![track], 0);
     Ok(())
@@ -104,6 +168,7 @@ pub async fn play_tracks(
     start: usize,
     context: Option<String>,
     wave_session_id: Option<String>,
+    collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
     for track in &tracks {
@@ -117,9 +182,13 @@ pub async fn play_tracks(
     if !tracks[start].capability.can_play() {
         return Err("Выбранный трек недоступен для воспроизведения".to_string());
     }
+    let has_explicit_ctx = context.is_some() || wave_session_id.is_some() || collection.is_some();
     if context.is_some() || wave_session_id.is_some() {
         core.runtime
             .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    }
+    if has_explicit_ctx {
+        core.runtime.set_playback_collection_context(collection);
     }
     core.app.gui_play_tracks(tracks, start);
     Ok(())
@@ -345,8 +414,46 @@ pub async fn play_playlist(
     ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let pl_meta = core.app.playlists.iter().find(|p| p.id == id).map(|p| {
+        let ctx = if p.is_album {
+            vessel_core::protocol::TelemetryContext::Album
+        } else {
+            vessel_core::protocol::TelemetryContext::Playlist
+        };
+        // Приватные кастомные плейлисты Vessel (source_url == None && !is_public) никогда не передают метаданные;
+        // импортированные публичные плейлисты передают только свой source_url без внутреннего id.
+        let can_share_external = !p.is_album
+            && p.source_url
+                .as_ref()
+                .is_some_and(is_shareable_external_playlist_url);
+        let coll = if p.is_album || p.is_public || can_share_external {
+            Some(vessel_core::protocol::PlaybackCollectionContext {
+                playlist_id: if !p.is_album && p.source_url.is_none() {
+                    Some(p.id.to_string())
+                } else {
+                    None
+                },
+                playlist_url: p.source_url.as_ref().map(|u| u.to_string()),
+                title: Some(p.title.clone()),
+                author: p.artist_name.clone(),
+                cover_url: p
+                    .cover_url
+                    .as_ref()
+                    .filter(|u| matches!(u.scheme(), "https" | "http"))
+                    .map(|u| u.to_string()),
+                is_album: p.is_album,
+            })
+        } else {
+            None
+        };
+        (ctx, coll)
+    });
     if !core.app.gui_play_playlist(id) {
         return Err("плейлист не найден или пуст".to_string());
+    }
+    if let Some((ctx, coll)) = pl_meta {
+        core.runtime.set_playback_context(ctx, None);
+        core.runtime.set_playback_collection_context(coll);
     }
     Ok(())
 }
@@ -414,64 +521,21 @@ pub async fn fetch_server_lyrics(
     q: Option<String>,
     search: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let (route, secrets_file) = {
+    let secrets_file = {
         let c = lock(&core);
-        (
-            c.config
-                .provider_routing
-                .get("lyrics")
-                .cloned()
-                .unwrap_or_else(|| "server:official".to_string()),
-            c.paths.secrets_file.clone(),
+        c.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client
+        .lyrics(
+            track_name.as_deref(),
+            artist_name.as_deref(),
+            album_name.as_deref(),
+            duration,
+            q.as_deref(),
+            search,
         )
-    };
-
-    if route != "local" {
-        // Query through vessel-server (meta-provider "Vessel" included)
-        let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
-        if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
-            if let Ok(res) = client
-                .lyrics(
-                    track_name.as_deref(),
-                    artist_name.as_deref(),
-                    album_name.as_deref(),
-                    duration,
-                    q.as_deref(),
-                    search,
-                )
-                .await
-            {
-                return Ok(res);
-            }
-        }
-    }
-
-    // Local execution (directly from client device, NO meta-provider "Vessel")
-    let title = track_name.as_deref().unwrap_or("").trim();
-    let artist = artist_name.as_deref().unwrap_or("").trim();
-    let (t, a) = if title.is_empty() && artist.is_empty() {
-        if let Some(ref query) = q {
-            let parts: Vec<&str> = query.splitn(2, " - ").collect();
-            if parts.len() == 2 {
-                (parts[1].trim(), parts[0].trim())
-            } else {
-                (query.trim(), "")
-            }
-        } else {
-            ("", "")
-        }
-    } else {
-        (title, artist)
-    };
-
-    let multi = vessel_core::lyrics::resolve_multi_default(
-        t,
-        a,
-        album_name.as_deref(),
-        duration,
-        false, // NO "Vessel" meta-provider in local mode!
-    )
-    .await;
-
-    serde_json::to_value(multi).map_err(|e| e.to_string())
+        .await
+        .map_err(|e| format!("{e:#}"))
 }

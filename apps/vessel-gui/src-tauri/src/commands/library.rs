@@ -184,6 +184,18 @@ pub async fn save_imported_playlist(core: CoreState<'_>, playlist: Playlist) -> 
     {
         playlist.is_album = true;
     }
+    if playlist.source_url.is_none() {
+        // При сохранении чужого публичного плейлиста Vessel создаём собственную копию с новым UUID.
+        playlist.id = uuid::Uuid::new_v4();
+        playlist.is_public = true;
+    } else {
+        playlist.is_public = !playlist.is_album
+            && !playlist
+                .source_url
+                .as_ref()
+                .map(|u| u.as_str())
+                .is_some_and(vessel_core::model::is_private_external_playlist_url_str);
+    }
     let kind_label = if playlist.is_album {
         "альбом"
     } else {
@@ -300,26 +312,17 @@ pub async fn import_playlist_url(core: CoreState<'_>, url: String) -> Result<Pla
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    let playlist = match registry.import_url(&parsed, now_ms).await {
-        Ok(p) => p,
-        Err(err) => {
-            let local_registry = {
-                let core = lock(&core);
-                core.runtime.local_provider_registry()
-            };
-            match local_registry.import_url(&parsed, now_ms).await {
-                Ok(p) => p,
-                Err(local_err) => return Err(format!("{err:#} (локально: {local_err:#})")),
-            }
-        }
-    };
-    let mut playlist = playlist;
+    let mut playlist = registry
+        .import_url(&parsed, now_ms)
+        .await
+        .map_err(|err| format!("{err:#}"))?;
     let url_lower = url.to_lowercase();
     if url_lower.contains("/album/")
         || url_lower.contains("spotify:album:")
         || url_lower.contains("browse/mpre")
     {
         playlist.is_album = true;
+        playlist.is_public = false;
     }
     let mut core = lock(&core);
     core.storage
@@ -455,6 +458,12 @@ pub async fn add_to_playlist(
             active_played_ms: 0,
             occurred_at_ms,
             wave_session_id: None,
+            context_playlist_id: None,
+            context_playlist_url: None,
+            context_playlist_title: None,
+            context_playlist_author: None,
+            context_playlist_cover: None,
+            context_is_album: None,
         };
         let storage = core.storage.clone();
         std::thread::spawn(move || {
@@ -490,6 +499,31 @@ pub async fn reorder_playlist(
     core.app.gui_reorder_playlist(id, from, to);
     sync_playlist_if_authenticated(&core, id);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_playlist_public(
+    core: CoreState<'_>,
+    id: String,
+    is_public: bool,
+) -> Result<bool, String> {
+    let mut core = lock(&core);
+    let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let Some(playlist) = core.app.playlists.iter_mut().find(|p| p.id == id) else {
+        return Err("Плейлист не найден".to_string());
+    };
+    if playlist.is_album {
+        return Err("Альбом нельзя сделать публичным плейлистом".to_string());
+    }
+    playlist.is_public = is_public;
+    playlist.updated_at_ms = now_ms();
+    let updated = playlist.clone();
+    core.storage
+        .save_playlist(&updated)
+        .map_err(|e| e.to_string())?;
+    core.app.playlists_dirty = true;
+    sync_playlist_if_authenticated(&core, id);
+    Ok(is_public)
 }
 
 #[tauri::command]
@@ -595,26 +629,7 @@ pub async fn import_likes(
     };
     let tracks = match provider_impl.liked_tracks(clean_url).await {
         Ok(tracks) => tracks,
-        Err(err) => {
-            // Если провайдер был удалённым (Vessel Server) и вернул ошибку
-            // (например 502 или старая версия сервера) — делаем fallback на локального провайдера!
-            if provider_impl.is_remote() {
-                let local_registry = {
-                    let core = lock(&core);
-                    core.runtime.local_provider_registry()
-                };
-                if let Some(local_provider) = local_registry.get(kind) {
-                    local_provider
-                        .liked_tracks(clean_url)
-                        .await
-                        .map_err(|e| format!("Ошибка сервера ({err:#}), а локально: {e:#}"))?
-                } else {
-                    return Err(format!("{err:#}"));
-                }
-            } else {
-                return Err(format!("{err:#}"));
-            }
-        }
+        Err(err) => return Err(format!("{err:#}")),
     };
     if tracks.is_empty() {
         return Err("лайков не найдено".to_string());
@@ -640,6 +655,7 @@ pub async fn import_likes(
                 .map(|t| t.trim().to_string())
                 .unwrap_or_else(|| format!("Лайки {}", kind.label()));
             let mut playlist = vessel_core::model::Playlist::new(title, now_ms());
+            playlist.is_public = false;
             for track in tracks {
                 playlist.push_unique(track);
             }
@@ -648,6 +664,7 @@ pub async fn import_likes(
                 .map_err(|e| e.to_string())?;
             core.app.playlists.insert(0, playlist.clone());
             core.app.playlists_dirty = true;
+            sync_playlist_if_authenticated(&core, playlist.id);
             Ok(playlist.tracks.len())
         }
         _ => Err("неизвестная цель импорта".to_string()),

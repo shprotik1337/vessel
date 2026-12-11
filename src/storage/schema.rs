@@ -17,7 +17,8 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
             source_url TEXT,
             cover_url TEXT,
             created_at_ms INTEGER NOT NULL,
-            updated_at_ms INTEGER NOT NULL
+            updated_at_ms INTEGER NOT NULL,
+            is_public INTEGER NOT NULL DEFAULT 1
         );
         CREATE TABLE IF NOT EXISTS playlist_tracks (
             playlist_id TEXT NOT NULL,
@@ -151,12 +152,85 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
     if !playlist_columns.iter().any(|name| name == "artist_name") {
         connection.execute("ALTER TABLE playlists ADD COLUMN artist_name TEXT", [])?;
     }
+    if !playlist_columns.iter().any(|name| name == "is_public") {
+        connection.execute(
+            "ALTER TABLE playlists ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
 
-    // Автоматически размечаем уже импортированные альбомы для всех провайдеров (строгие шаблоны)
+    // Автоматически размечаем уже импортированные альбомы до миграции публичности
     let _ = connection.execute(
-        "UPDATE playlists SET is_album = 1 WHERE is_album = 0 AND (source_url LIKE '%/album/%' OR source_url LIKE '%spotify:album:%' OR source_url LIKE '%browse/MPRE%')",
+        "UPDATE playlists SET is_album = 1 WHERE is_album = 0 AND (source_url LIKE '%/album/%' OR source_url LIKE '%/album' OR source_url LIKE 'spotify:album:%' OR source_url LIKE '%browse/MPRE%' OR source_url LIKE '%browse/mpre%' OR source_url LIKE '%list=OLAK5uy_%')",
         [],
     );
+
+    // Миграция v3: все обычные пользовательские и публичные внешние плейлисты открыты по умолчанию,
+    // а альбомы, «Лайки/Liked/Любимые» (только без source_url) и приватные внешние ссылки остаются приватными.
+    let already_migrated_v3: Option<String> = connection
+        .query_row(
+            "SELECT value FROM telemetry_meta WHERE key = 'migrated_playlists_public_v3'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    if already_migrated_v3.is_none() {
+        let tx = connection.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE playlists SET is_public = 0 WHERE is_album = 1 AND is_public = 1",
+            [],
+        )?;
+        let opened_priv: Vec<(String, String)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, source_url FROM playlists WHERE is_public = 1 AND source_url IS NOT NULL",
+            )?;
+            let rows = stmt
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .filter_map(Result::ok)
+                .collect();
+            rows
+        };
+        for (id, source_url) in opened_priv {
+            if crate::model::is_private_external_playlist_url_str(&source_url) {
+                tx.execute(
+                    "UPDATE playlists SET is_public = 0 WHERE id = ?1",
+                    rusqlite::params![id],
+                )?;
+            }
+        }
+        let candidates: Vec<(String, String, Option<String>)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, title, source_url FROM playlists WHERE is_public = 0 AND is_album = 0",
+            )?;
+            let rows = stmt
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .filter_map(Result::ok)
+                .collect();
+            rows
+        };
+        for (id, title, source_url) in candidates {
+            let clean_source = source_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let is_priv = match clean_source {
+                Some(url) => crate::model::is_private_external_playlist_url_str(url),
+                None => crate::model::is_private_playlist_title(&title),
+            };
+            if is_priv {
+                continue;
+            }
+            tx.execute(
+                "UPDATE playlists SET is_public = 1 WHERE id = ?1",
+                rusqlite::params![id],
+            )?;
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO telemetry_meta (key, value) VALUES ('migrated_playlists_public_v3', '1')",
+            [],
+        )?;
+        tx.commit()?;
+    }
 
     // Миграция: колонка added_at_ms для даты добавления трека в плейлист
     let track_columns = connection

@@ -146,7 +146,6 @@ function AppContent() {
     isMigrationModalOpen,
     setIsMigrationModalOpen,
     refresh,
-    continueGuest,
     resetSessionCaches,
     syncCloudSettings,
     goBack,
@@ -407,9 +406,6 @@ function AppContent() {
             }
             navigateTo("home");
           }}
-          onContinueGuest={() => {
-            void continueGuest();
-          }}
         />
       ) : (
         <div
@@ -439,6 +435,50 @@ function AppContent() {
                 !showBottomPlayer ? "no-player-bottom" : ""
               }`}
             >
+              {Boolean(state?.server_offline && state?.account_state?.kind === "authenticated") && (
+                <div className="server-offline-banner" role="status" aria-live="polite">
+                  <div className="server-offline-banner-left">
+                    <div className="server-offline-banner-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    </div>
+                    <div className="server-offline-banner-copy">
+                      <span className="server-offline-banner-title">
+                        {lang === "ru"
+                          ? "Нет связи с сервером — офлайн-режим"
+                          : "Server unavailable — offline mode"}
+                      </span>
+                      <span className="server-offline-banner-sub">
+                        {lang === "ru"
+                          ? "Доступны кэшированные и локальные треки. Повторная проверка идёт автоматически."
+                          : "Cached and local tracks remain playable. Reconnecting automatically."}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="server-offline-banner-actions">
+                    {view !== "downloads" && (
+                      <button
+                        type="button"
+                        className="server-offline-banner-btn"
+                        onClick={() => navigateTo("downloads")}
+                      >
+                        {lang === "ru" ? "Загрузки" : "Downloads"}
+                      </button>
+                    )}
+                    {view !== "local" && (
+                      <button
+                        type="button"
+                        className="server-offline-banner-btn"
+                        onClick={() => navigateTo("local")}
+                      >
+                        {lang === "ru" ? "Локальные" : "Local files"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               {renderPage()}
             </main>
             {showBottomPlayer && <BottomPlayer />}

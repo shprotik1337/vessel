@@ -3,6 +3,8 @@ mod auth;
 mod client;
 mod mapping;
 
+pub use auth::normalize_cookie_string;
+
 #[cfg(test)]
 mod tests;
 

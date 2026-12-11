@@ -239,10 +239,6 @@ export async function verifyReleaseSignature(
   return invoke<boolean>("verify_release_signature", { manifestText, signatureHex });
 }
 
-export async function authContinueGuest(): Promise<void> {
-  return invoke("auth_continue_guest");
-}
-
 export async function authMigrateData(): Promise<void> {
   return invoke("auth_migrate_data");
 }

@@ -184,23 +184,70 @@ pub fn is_forbidden_ip(ip: std::net::IpAddr, allow_loopback: bool) -> bool {
     }
 }
 
+static STRICT_SERVER_SSRF_MODE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Включает строгий серверный режим SSRF-проверки (`vessel-server`):
+/// запрещает даже DNS-резолв доменов в диапазон `198.18.0.0/15` (который на десктопных ПК
+/// используется VPN TUN-адаптерами в режиме FakeIP).
+pub fn enable_strict_server_ssrf_mode() {
+    STRICT_SERVER_SSRF_MODE.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// Проверяет, относится ли IPv4-адрес к диапазону VPN TUN FakeIP (`198.18.0.0/15`).
+pub fn is_vpn_fake_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            octets[0] == 198 && (octets[1] == 18 || octets[1] == 19)
+        }
+        std::net::IpAddr::V6(_) => false,
+    }
+}
+
+fn is_forbidden_dns_result_ip(
+    ip: std::net::IpAddr,
+    allow_loopback: bool,
+    allow_vpn_fake_ip: bool,
+) -> bool {
+    if allow_vpn_fake_ip
+        && !STRICT_SERVER_SSRF_MODE.load(std::sync::atomic::Ordering::Acquire)
+        && is_vpn_fake_ip(ip)
+    {
+        return false;
+    }
+    is_forbidden_ip(ip, allow_loopback)
+}
+
 /// DNS-резолвер для `reqwest`, исключающий DNS-rebinding TOCTOU:
 /// проверяет КАЖДЫЙ IP-адрес непосредственно в момент установления TCP-соединения
 /// и отклоняет весь запрос, если хотя бы один адрес принадлежит запрещённой сети.
 #[derive(Clone, Copy, Debug)]
 pub struct PublicOnlyDnsResolver {
     allow_loopback: bool,
+    allow_vpn_fake_ip: bool,
 }
 
 impl PublicOnlyDnsResolver {
     pub const fn strict() -> Self {
         Self {
             allow_loopback: false,
+            allow_vpn_fake_ip: true,
+        }
+    }
+
+    pub const fn server_strict() -> Self {
+        Self {
+            allow_loopback: false,
+            allow_vpn_fake_ip: false,
         }
     }
 
     pub const fn new(allow_loopback: bool) -> Self {
-        Self { allow_loopback }
+        Self {
+            allow_loopback,
+            allow_vpn_fake_ip: true,
+        }
     }
 
     pub async fn resolve_host(&self, host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
@@ -238,7 +285,7 @@ impl PublicOnlyDnsResolver {
         let resolved = tokio::net::lookup_host((lower.as_str(), 0u16)).await?;
         let mut safe = Vec::new();
         for sock in resolved {
-            if is_forbidden_ip(sock.ip(), self.allow_loopback) {
+            if is_forbidden_dns_result_ip(sock.ip(), self.allow_loopback, self.allow_vpn_fake_ip) {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     format!("хост {lower} разрешается в запрещённый IP {}", sock.ip()),
@@ -330,7 +377,7 @@ pub async fn validate_public_url_resolved(
         .map_err(|e| anyhow::anyhow!("не удалось разрешить хост {lower}: {e}"))?;
     let mut verified_addrs = Vec::new();
     for sock in addrs {
-        if is_forbidden_ip(sock.ip(), allow_loopback) {
+        if is_forbidden_dns_result_ip(sock.ip(), allow_loopback, true) {
             anyhow::bail!("хост {lower} разрешается в запрещённый приватный или локальный IP");
         }
         verified_addrs.push(sock);
@@ -1133,8 +1180,9 @@ impl AppConfig {
             .filter(|value| !value.is_empty());
         self.history_limit = self.history_limit.clamp(500, 10_000);
 
-        // Если при сборке заданы адреса официального сервера (RU / PL / EU), поддерживаем запись в актуальном состоянии.
-        // При реальных запросах используется `resolve_official_server_url()` (динамический активный URL).
+        // Строго official-only режим: сторонние/custom серверы и ручной `"local"` роутинг вырезаются.
+        self.vessel_servers
+            .retain(|s| s.id == OFFICIAL_SERVER_ID);
         let default_official = active_official_server_url();
         if !default_official.is_empty() {
             if let Some(official) = self
@@ -1156,19 +1204,34 @@ impl AppConfig {
                     url: default_official.to_string(),
                 });
             }
-        }
-        self.vessel_servers.retain(|s| s.id != "4ec6d9b3e921694f");
-        // Миграция старых хэшей официального сервера на единый official ID
-        for target in self.provider_routing.values_mut() {
-            if target.contains("4ec6d9b3e921694f") {
-                *target = format!("server:{OFFICIAL_SERVER_ID}");
+            let official_target = format!("server:{OFFICIAL_SERVER_ID}");
+            self.provider_routing.clear();
+            for key in [
+                "soundcloud",
+                "deezer",
+                "yandex_music",
+                "spotify",
+                "youtube_music",
+                "lyrics",
+            ] {
+                self.provider_routing
+                    .insert(key.to_string(), official_target.clone());
             }
+        } else {
+            self.vessel_servers.clear();
+            self.provider_routing.clear();
         }
-        // Тексты песен по умолчанию направляются на сервер (если он настроен)
-        if self.vessel_servers.iter().any(|s| s.id == OFFICIAL_SERVER_ID) {
-            self.provider_routing
-                .entry("lyrics".to_string())
-                .or_insert_with(|| format!("server:{OFFICIAL_SERVER_ID}"));
+        // В клиентском server-only режиме обнуляем серверные overrides и восстанавливаем все 5 платформ,
+        // если в старом config.toml от v1.8.3 остались *_enabled = false после выхода из аккаунта.
+        #[cfg(not(feature = "server-providers"))]
+        {
+            self.soundcloud_enabled = true;
+            self.yandex_enabled = true;
+            self.deezer_enabled = true;
+            self.spotify_enabled = true;
+            self.youtube_music_enabled = true;
+            self.spotify_proxy = None;
+            self.youtube_potoken_provider = None;
         }
         self
     }
@@ -1502,5 +1565,41 @@ mod tests {
         assert!(strict.resolve_host("internal.local").await.is_err());
         assert!(strict.resolve_host("169.254.169.254").await.is_err());
         assert!(strict.resolve_host("1.1.1.1").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn fake_ip_vpn_allowed_only_for_client_domain_dns_results() {
+        use std::net::IpAddr;
+
+        let fake_ip_1: IpAddr = "198.18.0.2".parse().unwrap();
+        let fake_ip_2: IpAddr = "198.19.0.181".parse().unwrap();
+
+        // Прямой доступ к IP-литералам 198.18.0.0/15 запрещён всегда
+        assert!(is_forbidden_ip(fake_ip_1, false));
+        assert!(is_forbidden_ip(fake_ip_2, false));
+        assert!(PublicOnlyDnsResolver::strict()
+            .resolve_host("198.19.0.181")
+            .await
+            .is_err());
+        assert!(PublicOnlyDnsResolver::server_strict()
+            .resolve_host("198.19.0.181")
+            .await
+            .is_err());
+        assert!(validate_public_url("https://198.19.0.181/cover.jpg", true, false)
+            .await
+            .is_err());
+
+        // В клиентском режиме FakeIP (198.18.0.0/15) разрешён как результат DNS для домена,
+        // а серверный strict-режим продолжает блокировать его.
+        assert!(!is_forbidden_dns_result_ip(fake_ip_1, false, true));
+        assert!(!is_forbidden_dns_result_ip(fake_ip_2, false, true));
+        assert!(is_forbidden_dns_result_ip(fake_ip_1, false, false));
+        assert!(is_forbidden_dns_result_ip(fake_ip_2, false, false));
+
+        // Все настоящие приватные/локальные/метаданные сети остаются под запретом
+        for addr in ["127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1"] {
+            let ip: IpAddr = addr.parse().unwrap();
+            assert!(is_forbidden_dns_result_ip(ip, false, true));
+        }
     }
 }

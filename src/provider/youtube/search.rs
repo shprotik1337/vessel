@@ -134,8 +134,14 @@ fn map_song(renderer: &Value) -> Option<TrackRef> {
     let mut title = String::new();
     let mut artists = Vec::new();
     let mut duration_ms: Option<u64> = None;
+    let mut album_title: Option<String> = None;
+    let mut album_url: Option<url::Url> = None;
 
     if let Some(columns) = renderer.get("flexColumns").and_then(Value::as_array) {
+        let (found_album_title, found_album_url) =
+            super::mapping::extract_album_from_flex_columns(columns);
+        album_title = found_album_title;
+        album_url = found_album_url;
         for column in columns {
             let text = column
                 .pointer("/musicResponsiveListItemFlexColumnRenderer/text")
@@ -269,8 +275,8 @@ fn map_song(renderer: &Value) -> Option<TrackRef> {
         drm: false,
         isrc: None,
         origin: crate::model::TrackOrigin::Original,
-        album_url: None,
-        album_title: None,
+        album_url,
+        album_title,
     })
 }
 

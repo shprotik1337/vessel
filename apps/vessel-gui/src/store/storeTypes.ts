@@ -1,5 +1,6 @@
 import type {
   FullState,
+  PlaybackCollectionContext,
   Playlist,
   RoomDetail,
   TrackRef,
@@ -34,6 +35,7 @@ export interface PlayTracksOptions {
   preserveStation?: boolean;
   preserveShuffle?: boolean;
   context?: string;
+  collection?: PlaybackCollectionContext;
 }
 
 export interface MixContext {
@@ -158,7 +160,6 @@ export interface AppStore {
   isMigrationModalOpen: boolean;
   setIsMigrationModalOpen: (open: boolean) => void;
   logoutAccount: (skipBackendCall?: boolean) => Promise<void>;
-  continueGuest: () => Promise<void>;
   resetSessionCaches: (reason?: AccountChangeReason) => void;
   syncCloudSettings: () => Promise<void>;
   activeRoom: RoomDetail | null;

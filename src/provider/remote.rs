@@ -167,6 +167,7 @@ impl std::fmt::Debug for ServerClient {
 }
 
 impl ServerClient {
+    #[cfg(test)]
     pub fn new(base: &str, token: &str) -> Result<Self> {
         Self::with_secrets(base, token, None)
     }
@@ -194,6 +195,7 @@ impl ServerClient {
 
     /// Клиент стороннего сервера, изолированный под один конкретный провайдер:
     /// никогда не отправляет официальный `x-vessel-session` и не раскрывает секреты других сервисов.
+    #[cfg(test)]
     pub fn custom_for_provider(
         base: &str,
         token: &str,
@@ -205,6 +207,7 @@ impl ServerClient {
 
     /// Тот же клиент, но с доступом к локальному SecretStore — запросы к
     /// серверу будут нести credentials пользователя (sp_dc/ARL/…).
+    #[cfg(test)]
     pub fn with_secrets(base: &str, token: &str, secrets: Option<SecretStore>) -> Result<Self> {
         let official = crate::config::is_official_server_url(base);
         Self::build_client(base, token, secrets, official, None)
@@ -277,10 +280,28 @@ impl ServerClient {
     }
 
     fn should_attach_provider_credentials(path: &str) -> bool {
-        path.starts_with("/providers/")
+        (path.starts_with("/providers/") && !path.ends_with("/probe"))
             || path == "/tracks/related"
             || path.starts_with("/wave/")
             || path.starts_with("/recommendations/")
+    }
+
+    /// Пути официального сервера, которым разрешён device-токен `vsl_dev_...` до входа в аккаунт.
+    pub fn is_pre_auth_path(path: &str) -> bool {
+        let bare = path.split('?').next().unwrap_or(path);
+        matches!(
+            bare,
+            "/capabilities"
+                | "/auth/captcha"
+                | "/auth/login"
+                | "/auth/register"
+                | "/device/challenge"
+                | "/device/register"
+                | "/device/token"
+                | "/auth/refresh"
+                | "/auth/exchange-legacy"
+                | "/health"
+        )
     }
 
     fn is_secure_base_url(base: &str) -> bool {
@@ -337,21 +358,12 @@ impl ServerClient {
             }
             // На официальный сервер передаём x-vessel-credentials для эндпоинтов провайдеров/рекомендаций,
             // причём youtube_cookie/oauth_refresh отправляются ТОЛЬКО на скомпилированный официальный сервер.
-            // На сторонний сервер передаём ТОЛЬКО секрет одного явно маршрутизированного провайдера.
-            if include_credentials {
-                let credentials = if self.official {
-                    Some(crate::runtime::providers::collect_credentials_for_target(
-                        secrets,
-                        target_base,
-                    ))
-                } else {
-                    self.scoped_provider.map(|kind| {
-                        crate::runtime::providers::collect_credentials_for_custom_server(
-                            secrets, kind,
-                        )
-                    })
-                };
-                if let Some(credentials) = credentials.filter(|c| !c.is_empty()) {
+            if include_credentials && self.official {
+                let credentials = crate::runtime::providers::collect_credentials_for_target(
+                    secrets,
+                    target_base,
+                );
+                if !credentials.is_empty() {
                     if let Ok(encoded) = credentials.encode() {
                         request = request.header(CREDENTIALS_HEADER, encoded);
                     }
@@ -641,19 +653,19 @@ impl ServerClient {
         Ok(parsed.token)
     }
 
-    /// Возвращает `(bearer_token, optional_user_session)` для официального или стороннего сервера.
-    /// Для официального сервера автоматически использует личный `vsl_acc_...` (с refresh-ротацией)
-    /// либо индивидуальный гостевой `vsl_dev_...` (Ed25519 + PoW), без статичного общего ключа.
+    /// Возвращает `(bearer_token, optional_user_session)` для авторизованных запросов
+    /// официального сервера (`vsl_acc_` с авто-refresh).
     pub async fn resolve_active_bearer(
         &self,
         explicit_session: Option<&str>,
     ) -> Result<(String, Option<String>)> {
-        self.resolve_bearer_for_request(explicit_session, false, None)
+        self.resolve_bearer_for_request("/community/ws", explicit_session, false, None)
             .await
     }
 
     async fn resolve_bearer_for_request(
         &self,
+        path: &str,
         explicit_session: Option<&str>,
         force_refresh: bool,
         attempted_bearer: Option<&str>,
@@ -696,10 +708,10 @@ impl ServerClient {
                         {
                             Ok(Some(fresh)) => return Ok((fresh.clone(), Some(fresh))),
                             Ok(None) => {
-                                // 401/403: сессия отозвана и очищена -> переход в гостевой режим
+                                // 401/403: сессия отозвана и очищена -> без pre-auth в vsl_dev_ не уходим
                             }
                             Err(err) => {
-                                // Временный сетевой сбой или 5xx: не сбрасываем авторизованного пользователя в гостя
+                                // Временный сетевой сбой или 5xx: не сбрасываем авторизованного пользователя
                                 return Err(err);
                             }
                         }
@@ -728,7 +740,12 @@ impl ServerClient {
                 }
             }
 
-            // C. Гостевой режим -> индивидуальный device_token (vsl_dev_...)
+            // C. Для официальных маршрутов вне pre-auth (логин/регистрация/bootstrap)
+            // использование голого device-токена vsl_dev_ запрещено.
+            if !Self::is_pre_auth_path(path) {
+                anyhow::bail!("401 Unauthorized: Требуется вход в аккаунт Vessel");
+            }
+
             if !force_refresh {
                 if let Some((tok, exp)) = secrets.get_device_token() {
                     if now_ms() + DEVICE_REFRESH_MARGIN_MS < exp {
@@ -751,6 +768,11 @@ impl ServerClient {
             }
         }
 
+        if !Self::is_pre_auth_path(path)
+            && !self.token.starts_with(ACCESS_TOKEN_PREFIX)
+        {
+            anyhow::bail!("401 Unauthorized: Требуется вход в аккаунт Vessel");
+        }
         Ok((self.token.clone(), explicit_session.map(str::to_string)))
     }
 
@@ -784,7 +806,7 @@ impl ServerClient {
         let include_creds = Self::should_attach_provider_credentials(path);
         let secrets_opt = self.resolve_secrets();
         let (bearer, resolved_session) = self
-            .resolve_bearer_for_request(session_token, false, None)
+            .resolve_bearer_for_request(path, session_token, false, None)
             .await?;
 
         let (used_base, response) = self
@@ -809,7 +831,7 @@ impl ServerClient {
 
         if can_retry_401 {
             if let Ok((fresh_bearer, fresh_session)) = self
-                .resolve_bearer_for_request(session_token, true, Some(&bearer))
+                .resolve_bearer_for_request(path, session_token, true, Some(&bearer))
                 .await
             {
                 if fresh_bearer != bearer {
@@ -981,9 +1003,55 @@ impl ServerClient {
         Self::read_json_capped(response, cap, path).await
     }
 
+    /// Быстрая неавторизованная проверка доступности `/api/v1/health` (с failover на резервный узел).
+    pub async fn health_check(&self) -> bool {
+        match self
+            .raw_send_with_failover(|http, base| {
+                http.get(Self::endpoint_for(base, "/health"))
+                    .timeout(Duration::from_secs(4))
+            })
+            .await
+        {
+            Ok((_, resp)) if resp.status().is_success() => true,
+            Ok((failed_base, _)) => {
+                if let Some(fallback_base) = self.resolve_failover_base(&failed_base).await {
+                    if Self::is_secure_base_url(&fallback_base)
+                        && let Ok(resp) = self
+                            .http
+                            .get(Self::endpoint_for(&fallback_base, "/health"))
+                            .timeout(Duration::from_secs(4))
+                            .send()
+                            .await
+                        && resp.status().is_success()
+                    {
+                        if self.official {
+                            crate::config::mark_official_server_healthy(&fallback_base);
+                        }
+                        return true;
+                    }
+                }
+                false
+            }
+            Err(_) => false,
+        }
+    }
+
     pub async fn info(&self) -> Result<ServerInfo> {
         // через execute_with_failover(): обязательный Authorization: Bearer + failover
         self.get_json("/capabilities", &[]).await
+    }
+
+    /// Проверяет пользовательский ключ/cookie провайдера строго на сервере (только для авторизованного аккаунта).
+    pub async fn probe_provider(
+        &self,
+        kind: ProviderKind,
+        credential: &str,
+    ) -> Result<crate::protocol::ProbeProviderResponse> {
+        let path = format!("/providers/{}/probe", kind_segment(kind));
+        let body = crate::protocol::ProbeProviderRequest {
+            credential: credential.to_string(),
+        };
+        self.post_json(&path, &body).await
     }
 
     pub async fn search(
@@ -1184,7 +1252,6 @@ impl ServerClient {
                         .insert(crate::protocol::USER_SESSION_HEADER.to_string(), session);
                 }
             }
-            source.supports_range = true;
         } else {
             // Запрет file://, smb://, приватных IP и открытого HTTP от удалённого сервера
             let allow_debug_local = cfg!(any(test, debug_assertions))
@@ -1568,6 +1635,25 @@ impl ServerClient {
 
     pub async fn platform_now_playing(&self) -> Result<Vec<TrackRef>> {
         self.get_json("/platform/now-playing", &[]).await
+    }
+
+    pub async fn platform_charts(
+        &self,
+        limit: usize,
+    ) -> Result<crate::protocol::PlatformChartsResponse> {
+        let clamped = limit.clamp(1, 50);
+        let pairs = [("limit", clamped.to_string())];
+        self.get_json("/platform/charts", &pairs).await
+    }
+
+    pub async fn public_playlist(
+        &self,
+        playlist_id: &str,
+    ) -> Result<crate::protocol::PublicPlaylistResponse> {
+        let parsed = uuid::Uuid::parse_str(playlist_id.trim())
+            .context("некорректный идентификатор плейлиста")?;
+        let path = format!("/platform/playlists/{parsed}");
+        self.get_json(&path, &[]).await
     }
 
     pub async fn send_telemetry_batch(
@@ -2110,6 +2196,38 @@ mod tests {
         assert_eq!(
             resolved.headers.get("Authorization").map(String::as_str),
             Some("Bearer test-token")
+        );
+    }
+
+    #[tokio::test]
+    async fn official_client_blocks_device_token_on_streaming_routes() {
+        assert!(ServerClient::is_pre_auth_path("/capabilities"));
+        assert!(ServerClient::is_pre_auth_path("/auth/captcha"));
+        assert!(ServerClient::is_pre_auth_path("/auth/login"));
+        assert!(ServerClient::is_pre_auth_path("/auth/register"));
+        assert!(!ServerClient::is_pre_auth_path("/providers/youtube_music/search"));
+        assert!(!ServerClient::is_pre_auth_path("/providers/spotify/probe"));
+        assert!(!ServerClient::is_pre_auth_path("/s/abc"));
+        assert!(!ServerClient::is_pre_auth_path("/lyrics"));
+
+        let temp = tempfile::tempdir().unwrap();
+        let secrets = SecretStore::file_only(temp.path().join("secrets.json"));
+        // Эмулируем наличие только device-токена vsl_dev_ (без vsl_acc_ сессии).
+        secrets.save_device_token("vsl_dev_fake_token", i64::MAX / 2);
+        let client = ServerClient::official_with_secrets(
+            "https://vessel.example.test",
+            "",
+            Some(secrets),
+        )
+        .unwrap();
+
+        let err = client
+            .search(ProviderKind::YouTubeMusic, "test", None)
+            .await
+            .unwrap_err();
+        assert!(
+            format!("{err:#}").contains("Требуется вход в аккаунт Vessel"),
+            "unexpected error: {err:#}"
         );
     }
 }

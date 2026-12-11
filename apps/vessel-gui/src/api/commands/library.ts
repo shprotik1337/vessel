@@ -82,6 +82,13 @@ export async function setPlaylistCover(
   return invoke("set_playlist_cover", { id, coverUrl });
 }
 
+export async function setPlaylistPublic(
+  id: string,
+  isPublic: boolean,
+): Promise<boolean> {
+  return invoke<boolean>("set_playlist_public", { id, isPublic });
+}
+
 export async function getHistory(): Promise<HistoryEntry[]> {
   return invoke<HistoryEntry[]>("get_history");
 }

@@ -171,6 +171,12 @@ mod tests {
             duration_ms: Some(150_000),
             occurred_at_ms: 1_000_000,
             wave_session_id: Some("sess-1".to_string()),
+            context_playlist_id: None,
+            context_playlist_url: None,
+            context_playlist_title: None,
+            context_playlist_author: None,
+            context_playlist_cover: None,
+            context_is_album: None,
         };
 
         TelemetryRepository::enqueue(&conn, &ev).unwrap();

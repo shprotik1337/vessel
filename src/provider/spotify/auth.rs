@@ -110,6 +110,9 @@ impl AuthManager {
         .context("Spotify вернул слишком большой или оборванный ответ токена")?;
         let value: Value =
             serde_json::from_slice(&raw_bytes).context("Spotify вернул непонятный ответ токена")?;
+        if value.get("isAnonymous").and_then(Value::as_bool) == Some(true) {
+            bail!("sp_dc не авторизован (анонимная сессия) — проверь токен");
+        }
         let access_token = value
             .get("accessToken")
             .and_then(Value::as_str)

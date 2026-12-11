@@ -7,7 +7,7 @@ import { VirtualTrackList } from "../components/VirtualTrackList";
 import { Artwork } from "../components/Artwork";
 import { PlaylistCover } from "../components/PlaylistCover";
 import { ArtistBioModal } from "../components/ArtistBioModal";
-import { trackKey, formatDuration, artistLabel, filterValidArtists, dedupe, resolveArtworkUrl } from "../lib/utils";
+import { trackKey, formatDuration, artistLabel, filterValidArtists, dedupe, resolveArtworkUrl, buildCollectionPlaybackOptions } from "../lib/utils";
 import { t, type Lang } from "../i18n";
 import type { ArtistProfile, CollectionItem, GeniusArtistInfo, Playlist, TrackRef } from "../api/types";
 import * as api from "../api/commands";
@@ -736,6 +736,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     const pl = preview.playlist;
     const totalMs = pl?.tracks.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0) ?? 0;
     const owned = pl?.source_url ? isOwned(pl.source_url) : false;
+    const previewOpts = pl ? buildCollectionPlaybackOptions(pl, { forceIsAlbum: true }) : undefined;
     return (
       <div className="view artist-view">
         <div style={{ marginBottom: 18 }}>
@@ -775,7 +776,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                     {pl.tracks.length > 0 && (
                       <button
                         className="btn-pill btn-pill-primary"
-                        onClick={() => void playTracks(previewTracks(pl.tracks), 0, true)}
+                        onClick={() => void playTracks(previewTracks(pl.tracks), 0, true, previewOpts)}
                       >
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                         <span>{t(lang, "artist.play")}</span>
@@ -786,7 +787,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                         className="btn-pill"
                         onClick={() => {
                           const arr = [...pl.tracks].sort(() => Math.random() - 0.5);
-                          void playTracks(arr, 0, true);
+                          void playTracks(arr, 0, true, { preserveShuffle: true, ...previewOpts });
                         }}
                       >
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
@@ -868,7 +869,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                       nowKey={nowKey}
                       onPlay={(t) => {
                         const idx = pl.tracks.findIndex((x) => trackKey(x) === trackKey(t));
-                        void playTracks(pl.tracks, idx < 0 ? 0 : idx);
+                        void playTracks(pl.tracks, idx < 0 ? 0 : idx, false, previewOpts);
                       }}
                       onArtistClick={(name, prov) =>
                         navigateTo("artist", { artist: name, provider: prov })

@@ -600,3 +600,102 @@ fn ytm_collect_songs_parses_flex_column_duration_and_ru_artists() {
     assert_eq!(tracks[0].duration_ms, Some(151_000));
     assert_eq!(tracks[0].artists, vec!["Lil Peep"]);
 }
+
+#[test]
+fn matches_bilingual_ytm_titles_celsius_and_spaced_japanese_artists() {
+    let sp_ai = track(
+        ProviderKind::Spotify,
+        "sp_ai",
+        "愛のゆくえ",
+        "Kinokoteikoku",
+        292_333,
+    );
+    let ytm_ai = track(
+        ProviderKind::YouTubeMusic,
+        "yt_ai",
+        "愛のゆくえ - Aino Yukue",
+        "Kinoko Teikoku",
+        293_000,
+    );
+    let m_ai = best_match(&sp_ai, &[ytm_ai], ProviderKind::YouTubeMusic)
+        .expect("должен матчиться двуязычный заголовок YTM и слитный/раздельный артист");
+    assert!(m_ai.confidence >= 0.85);
+
+    let sp_hikari = track(
+        ProviderKind::Spotify,
+        "sp_hikari",
+        "光の加減で話した",
+        "Uchu Conbini",
+        332_613,
+    );
+    let ytm_hikari = track(
+        ProviderKind::YouTubeMusic,
+        "yt_hikari",
+        "光の加減で話した - Talked with the Degree of Lights",
+        "Uchu Conbini",
+        333_000,
+    );
+    let m_hikari = best_match(&sp_hikari, &[ytm_hikari], ProviderKind::YouTubeMusic)
+        .expect("должен матчиться длинный английский перевод после дефиса на YTM");
+    assert!(m_hikari.confidence >= 0.85);
+
+    let sp_35 = track(
+        ProviderKind::Spotify,
+        "sp_35",
+        "35℃",
+        "Kinokoteikoku",
+        337_520,
+    );
+    let ytm_35 = track(
+        ProviderKind::YouTubeMusic,
+        "yt_35",
+        "35℃ - 35C",
+        "Kinokoteikoku",
+        338_000,
+    );
+    let dz_35 = track(
+        ProviderKind::Deezer,
+        "dz_35",
+        "35C",
+        "Kinokoteikoku",
+        338_000,
+    );
+    assert!(best_match(&sp_35, &[ytm_35], ProviderKind::YouTubeMusic).is_some());
+    assert!(best_match(&sp_35, &[dz_35], ProviderKind::Deezer).is_some());
+
+    // Не должен ложно матчить разные песни при одинаковом артисте и разной длительности
+    let sp_other = track(
+        ProviderKind::Spotify,
+        "sp_other",
+        "Moon Walk",
+        "Kinokoteikoku",
+        319_000,
+    );
+    let ytm_wrong = track(
+        ProviderKind::YouTubeMusic,
+        "yt_wrong",
+        "Moon Walk - Completely Different Bonus Track",
+        "Kinoko Teikoku",
+        180_000,
+    );
+    assert!(best_match(&sp_other, &[ytm_wrong], ProviderKind::YouTubeMusic).is_none());
+
+    // Video fallback без duration_ms в общем поиске: «櫻の園 - For Tracy Hyde [4K]»
+    let sp_sakura = track(
+        ProviderKind::Spotify,
+        "sp_sakura",
+        "櫻の園",
+        "For Tracy Hyde",
+        294_600,
+    );
+    let mut ytm_sakura_vid = track(
+        ProviderKind::YouTubeMusic,
+        "ecqR4za2ZQw",
+        "櫻の園 - For Tracy Hyde [4K]",
+        "Mic's Video Station",
+        294_000,
+    );
+    ytm_sakura_vid.duration_ms = None;
+    let vid_matches = best_candidates_video(&sp_sakura, &[ytm_sakura_vid]);
+    assert_eq!(vid_matches.len(), 1);
+}

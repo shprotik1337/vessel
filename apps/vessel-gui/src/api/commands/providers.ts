@@ -1,7 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ProviderStatus, VesselServerProbe, VesselServerView } from "../types";
-
-export type { VesselServerProbe, VesselServerView };
+import type { ProviderStatus } from "../types";
 
 export async function getProviderStatus(): Promise<ProviderStatus[]> {
   return invoke<ProviderStatus[]>("get_provider_status");
@@ -25,14 +23,6 @@ export async function removeCredential(provider: string): Promise<void> {
 
 export async function setProviderEnabled(provider: string, enabled: boolean): Promise<void> {
   return invoke("set_provider_enabled", { provider, enabled });
-}
-
-export async function getSpotifyProxy(): Promise<string> {
-  return invoke<string>("get_spotify_proxy");
-}
-
-export async function setSpotifyProxy(path: string | null): Promise<void> {
-  return invoke("set_spotify_proxy", { path });
 }
 
 export async function getSpotifyPlaybackSource(): Promise<string> {
@@ -93,42 +83,6 @@ export async function yandexLoginWindowOpen(): Promise<boolean> {
 
 export async function yandexAuthCancel(): Promise<void> {
   return invoke("yandex_auth_cancel");
-}
-
-export async function vesselServers(): Promise<VesselServerView[]> {
-  return invoke<VesselServerView[]>("vessel_servers");
-}
-
-export async function vesselRoutes(): Promise<Record<string, string>> {
-  return invoke<Record<string, string>>("vessel_routes");
-}
-
-export async function vesselServerProbe(input: {
-  id?: string;
-  url?: string;
-  token?: string;
-}): Promise<VesselServerProbe> {
-  return invoke<VesselServerProbe>("vessel_server_probe", {
-    id: input.id ?? null,
-    url: input.url ?? null,
-    token: input.token ?? null,
-  });
-}
-
-export async function vesselServerAdd(
-  name: string,
-  url: string,
-  token: string,
-): Promise<VesselServerView> {
-  return invoke<VesselServerView>("vessel_server_add", { name, url, token });
-}
-
-export async function vesselServerRemove(id: string): Promise<void> {
-  return invoke("vessel_server_remove", { id });
-}
-
-export async function vesselRouteSet(provider: string, target: string): Promise<void> {
-  return invoke("vessel_route_set", { provider, target });
 }
 
 // kind (GUI) -> protocol-сегмент провайдера для маршрутов

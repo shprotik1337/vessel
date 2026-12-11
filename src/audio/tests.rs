@@ -947,3 +947,30 @@ fn test_no_duplicate_chunk_downloads() {
 
     server.stop();
 }
+
+#[test]
+fn test_non_range_stream_single_request_no_repeat() {
+    let total_bytes = 5 * HTTP_CHUNK_BYTES;
+    let dummy_data: Vec<u8> = (0..total_bytes).map(|i| (i % 251) as u8).collect();
+    let server = MockHttpServer::new_non_range(dummy_data.clone());
+
+    let headers = BTreeMap::new();
+    let buffer = SharedTrackBuffer::new(&server.url(), &headers, false).unwrap();
+    assert!(!buffer.is_range_supported());
+
+    let mut source = HttpRangeSource::from_shared_buffer(Arc::clone(&buffer));
+    let mut actual = Vec::new();
+    source.read_to_end(&mut actual).unwrap();
+    assert_eq!(actual, dummy_data);
+
+    // Весь 5-чанковый поток без поддержки Range должен был прийти за ровно 1 HTTP-запрос.
+    let requests = server.requests.lock().unwrap().clone();
+    assert_eq!(
+        requests.len(),
+        1,
+        "ожидался 1 HTTP-запрос для 200 OK стрима, получено: {:?}",
+        requests
+    );
+
+    server.stop();
+}

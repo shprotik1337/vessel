@@ -78,6 +78,8 @@ export function RecommendationsBlockContent({
   lang: any;
 }) {
   const { state, playTracks, navigateTo } = useApp();
+  const isOffline = Boolean(state?.server_offline);
+  const [reloadTick, setReloadTick] = useState(0);
   const [recTracks, setRecTracks] = useState<TrackRef[]>(() => cachedHomeRecs ?? []);
   const [loading, setLoading] = useState(() => !cachedHomeRecs || cachedHomeRecs.length === 0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -86,12 +88,20 @@ export function RecommendationsBlockContent({
   const reqIdRef = useRef(0);
   const [providers, setProviders] = useState<string | null>(() => cachedHomeRecsProvidersKey);
   const [excludedPlaylists, setExcludedPlaylists] = useState<string[]>([]);
+
+  useEffect(() => {
+    const onReconnected = () => setReloadTick((t) => t + 1);
+    window.addEventListener("vessel:server-reconnected", onReconnected);
+    return () => {
+      window.removeEventListener("vessel:server-reconnected", onReconnected);
+    };
+  }, []);
   const favorites = state?.library ?? [];
   const playlists = state?.playlists ?? [];
   const accountKey =
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
-      : state?.account_state?.kind || "guest";
+      : state?.account_state?.kind || "signed_out";
 
   useEffect(() => {
     let cancelled = false;
@@ -228,6 +238,13 @@ export function RecommendationsBlockContent({
       return;
     }
 
+    if (isOffline) {
+      setRecTracks([]);
+      setLoading(false);
+      loadingRef.current = false;
+      return;
+    }
+
     const curReqId = ++reqIdRef.current;
     loadingRef.current = true;
     setLoading(true);
@@ -275,7 +292,7 @@ export function RecommendationsBlockContent({
     return () => {
       cancelled = true;
     };
-  }, [providers, accountKey, hasTaste]);
+  }, [providers, accountKey, hasTaste, isOffline, reloadTick]);
 
   const handlePlayTrack = (_track: TrackRef, index: number) => {
     if (trackKey(_track) === nowKey) {
@@ -287,7 +304,7 @@ export function RecommendationsBlockContent({
   };
 
   const handleLoadMore = useCallback(async () => {
-    if (loadingRef.current || tasteTracks.length === 0 || recTracks.length >= 100 || providers === null) return;
+    if (isOffline || loadingRef.current || tasteTracks.length === 0 || recTracks.length >= 100 || providers === null) return;
     loadingRef.current = true;
     setLoadingMore(true);
     try {
@@ -345,87 +362,102 @@ export function RecommendationsBlockContent({
         </div>
       </div>
 
-      <ScrollableCardRow onNearEnd={handleLoadMore} hasMore={recTracks.length < 100}>
-        {loading && recTracks.length === 0 ? (
-          Array.from({ length: 12 }).map((_, i) => (
-            <div key={`skel-init-${i}`} className="home-skeleton-card">
-              <div className="home-skeleton-cover" />
-              <div className="home-skeleton-title" />
-              <div className="home-skeleton-sub" />
+      {!loading && recTracks.length === 0 && isOffline ? (
+        <div className="vessel-offline-banner">
+          <div className="vessel-offline-banner-text">
+            <div className="vessel-offline-banner-title">
+              {lang === "ru" ? "Рекомендации недоступны в офлайн-режиме" : "Recommendations are unavailable offline"}
             </div>
-          ))
-        ) : (
-          <>
-            {recTracks.map((track, i) => {
-              const isTrackPlaying = trackKey(track) === nowKey && isLive;
-              return (
-                <div
-                  key={trackKey(track) + i}
-                  className="home-rec-card"
-                  onClick={() => handlePlayTrack(track, i)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setMenu({ track, x: e.clientX, y: e.clientY });
-                  }}
-                  title={`${track.title} — ${filterValidArtists(track.artists).join(", ")}`}
-                >
-                  <div className="home-rec-cover-wrap">
-                    <Artwork url={track.artwork_url} alt={track.title} seed={i} className="home-rec-cover-img" />
-                    <div className={`home-rec-play-overlay ${isTrackPlaying ? "playing" : ""}`}>
-                      <button
-                        type="button"
-                        className="home-rec-play-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePlayTrack(track, i);
-                        }}
-                      >
-                        {isTrackPlaying ? (
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000">
-                            <rect x="6" y="4" width="4" height="16" rx="1" />
-                            <rect x="14" y="4" width="4" height="16" rx="1" />
-                          </svg>
-                        ) : (
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
-                            <polygon points="6,4 20,12 6,20" />
-                          </svg>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="home-rec-title">{track.title}</div>
-                  <div className="home-rec-artist">
-                    {filterValidArtists(track.artists).map((artist, aIdx, arr) => (
-                      <span key={`${artist}-${aIdx}`}>
-                        <span
-                          className="pl-artist-link"
+            <div className="vessel-offline-banner-sub">
+              {lang === "ru"
+                ? "Нет подключения к серверу Vessel — подборка обновится автоматически после подключения."
+                : "No connection to Vessel Server — picks will load automatically once reconnected."}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <ScrollableCardRow onNearEnd={handleLoadMore} hasMore={recTracks.length < 100}>
+          {loading && recTracks.length === 0 ? (
+            Array.from({ length: 12 }).map((_, i) => (
+              <div key={`skel-init-${i}`} className="home-skeleton-card">
+                <div className="home-skeleton-cover" />
+                <div className="home-skeleton-title" />
+                <div className="home-skeleton-sub" />
+              </div>
+            ))
+          ) : (
+            <>
+              {recTracks.map((track, i) => {
+                const isTrackPlaying = trackKey(track) === nowKey && isLive;
+                return (
+                  <div
+                    key={trackKey(track) + i}
+                    className="home-rec-card"
+                    onClick={() => handlePlayTrack(track, i)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setMenu({ track, x: e.clientX, y: e.clientY });
+                    }}
+                    title={`${track.title} — ${filterValidArtists(track.artists).join(", ")}`}
+                  >
+                    <div className="home-rec-cover-wrap">
+                      <Artwork url={track.artwork_url} alt={track.title} seed={i} className="home-rec-cover-img" />
+                      <div className={`home-rec-play-overlay ${isTrackPlaying ? "playing" : ""}`}>
+                        <button
+                          type="button"
+                          className="home-rec-play-btn"
                           onClick={(e) => {
                             e.stopPropagation();
-                            navigateTo("artist", { artist, provider: track.provider });
+                            handlePlayTrack(track, i);
                           }}
                         >
-                          {artist}
+                          {isTrackPlaying ? (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000">
+                              <rect x="6" y="4" width="4" height="16" rx="1" />
+                              <rect x="14" y="4" width="4" height="16" rx="1" />
+                            </svg>
+                          ) : (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
+                              <polygon points="6,4 20,12 6,20" />
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="home-rec-title">{track.title}</div>
+                    <div className="home-rec-artist">
+                      {filterValidArtists(track.artists).map((artist, aIdx, arr) => (
+                        <span key={`${artist}-${aIdx}`}>
+                          <span
+                            className="pl-artist-link"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigateTo("artist", { artist, provider: track.provider });
+                            }}
+                          >
+                            {artist}
+                          </span>
+                          {aIdx < arr.length - 1 ? ", " : ""}
                         </span>
-                        {aIdx < arr.length - 1 ? ", " : ""}
-                      </span>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-            {loadingMore && (
-              Array.from({ length: 4 }).map((_, idx) => (
-                <div key={`skel-more-${idx}`} className="home-skeleton-card">
-                  <div className="home-skeleton-cover" />
-                  <div className="home-skeleton-title" />
-                  <div className="home-skeleton-sub" />
-                </div>
-              ))
-            )}
-          </>
-        )}
-      </ScrollableCardRow>
+                );
+              })}
+              {loadingMore && (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={`skel-more-${idx}`} className="home-skeleton-card">
+                    <div className="home-skeleton-cover" />
+                    <div className="home-skeleton-title" />
+                    <div className="home-skeleton-sub" />
+                  </div>
+                ))
+              )}
+            </>
+          )}
+        </ScrollableCardRow>
+      )}
       <MiniContextMenu
         menu={menu}
         onClose={() => setMenu(null)}

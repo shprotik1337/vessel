@@ -61,6 +61,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cloudSaveTimerRef = useRef<number | null>(null);
   const isAuthenticatedRef = useRef<boolean>(false);
   isAuthenticatedRef.current = state?.account_state?.kind === "authenticated";
+  const isServerOfflineRef = useRef<boolean>(false);
+  isServerOfflineRef.current = Boolean(state?.server_offline);
 
   const { toast, toastError, toastAction, showToast, dismissToast } = useToastState();
 
@@ -246,7 +248,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (!hasCheckedAuthOnStartupRef.current) {
         hasCheckedAuthOnStartupRef.current = true;
-        if (!fresh.account_state || fresh.account_state.kind === "guest") {
+        if (!fresh.account_state || fresh.account_state.kind === "signed_out") {
           setView("auth");
         } else {
           triggerAutoplayLast(fresh);
@@ -335,13 +337,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openAuthModal,
     closeAuthModal,
     logoutAccount,
-    continueGuest,
   } = useAccountState({
     setView,
     setIsSettingsOpen,
     refresh,
-    setState,
-    triggerAutoplayLast,
     showToast,
     resetSessionCaches,
   });
@@ -359,14 +358,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Кэширование воспроизводимого трека
   useEffect(() => {
     const track = state?.now_playing;
-    if (!track) return;
+    if (!track || state?.server_offline) return;
     const autoCacheEnabled = localStorage.getItem("vessel_auto_cache") !== "false";
     if (!autoCacheEnabled) return;
     const key = `${track.provider}:${track.id}`;
     if (lastAutoCachedTrackKeyRef.current === key) return;
     lastAutoCachedTrackKeyRef.current = key;
     void api.downloadTrackToCache(track).catch(() => {});
-  }, [state?.now_playing]);
+  }, [state?.now_playing, state?.server_offline]);
 
   // Live-лента платформы «Сейчас популярно в Vessel» (15-секундный порог чистого воспроизведения)
   useEffect(() => {
@@ -428,7 +427,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ? Math.min(15_000, track.duration_ms * 0.5)
           : 15_000;
 
-      if (listenAccumulatorRef.current.accumulatedMs >= targetMs) {
+      if (listenAccumulatorRef.current.accumulatedMs >= targetMs && !isServerOfflineRef.current) {
         listenAccumulatorRef.current.reported = true;
         void api.reportNowPlaying(track).catch(() => {});
       }
@@ -449,12 +448,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const unlistenState = listen<FullState>("state", (event) => {
       setState(event.payload);
       setPlaylists(event.payload.playlists);
+      if (event.payload.account_state?.kind === "signed_out") {
+        setIsSettingsOpen(false);
+        setView("auth");
+      }
       if (
         event.payload.player?.status === "playing" ||
         event.payload.player?.status === "buffering"
       ) {
         setHasEverPlayed(true);
       }
+    });
+    const unlistenReconnected = listen("server-reconnected", () => {
+      void refresh();
+      void syncCloudSettings();
+      window.dispatchEvent(new CustomEvent("vessel:server-reconnected"));
+      showToast(
+        lang === "ru"
+          ? "Подключение к серверу восстановлено"
+          : "Server connection restored",
+      );
     });
     const unlistenProgress = listen<ProgressPayload>("progress", (event) => {
       if (
@@ -515,11 +528,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       window.clearInterval(poll);
       void unlistenState.then((fn) => fn());
+      void unlistenReconnected.then((fn) => fn());
       void unlistenProgress.then((fn) => fn());
       void unlistenCacheProgress.then((fn) => fn());
       void unlistenCacheComplete.then((fn) => fn());
     };
-  }, [refresh, lang, showToast]);
+  }, [refresh, lang, showToast, syncCloudSettings, setView, setIsSettingsOpen]);
 
   useEffect(() => {
     void api.communityRoomCurrent().then((res) => {
@@ -665,7 +679,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isMigrationModalOpen,
         setIsMigrationModalOpen,
         logoutAccount,
-        continueGuest,
         resetSessionCaches,
         syncCloudSettings,
         activeRoom,

@@ -8,6 +8,11 @@ on:
         required: true
         default: 1.8.3
         type: string
+      publish_release:
+        description: Подписать и опубликовать релиз на GitHub (false — только собрать setup.exe в артефакт)
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -182,6 +187,7 @@ jobs:
   sign-and-publish:
     name: Ed25519 sign & publish release
     needs: [windows, linux-server]
+    if: ${{ inputs.publish_release != false && inputs.publish_release != 'false' }}
     runs-on: ubuntu-22.04
     # Настройте GitHub Environment `release` в Settings -> Environments:
     # включите Required reviewers и Deployment branches = только ветка `main`,

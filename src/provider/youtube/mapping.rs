@@ -91,3 +91,39 @@ pub fn normalize_collection(
         track_count,
     }
 }
+
+/// Извлекает название и URL альбома из `flexColumns` элемента `musicResponsiveListItemRenderer`
+/// по `MUSIC_PAGE_TYPE_ALBUM` в `runs` (работает в поиске, плейлистах и профиле артиста).
+pub fn extract_album_from_flex_columns(columns: &[Value]) -> (Option<String>, Option<Url>) {
+    for column in columns {
+        let Some(runs) = column
+            .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        for run in runs {
+            let page_type = run
+                .pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+                .and_then(Value::as_str);
+            if page_type == Some("MUSIC_PAGE_TYPE_ALBUM") {
+                let title = run
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let url = run
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty() && !id.chars().any(char::is_whitespace))
+                    .and_then(|id| Url::parse(&format!("https://music.youtube.com/browse/{id}")).ok());
+                if title.is_some() || url.is_some() {
+                    return (title, url);
+                }
+            }
+        }
+    }
+    (None, None)
+}

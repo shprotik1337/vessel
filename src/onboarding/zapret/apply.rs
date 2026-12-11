@@ -133,7 +133,7 @@ fn write_list(path: &Path, contents: &str) -> Result<()> {
         {
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o644)
-                .custom_flags(crate::lyrics::unix_o_nofollow_flag());
+                .custom_flags(crate::unix_o_nofollow_flag());
         }
         let mut file = opts
             .open(&tmp)

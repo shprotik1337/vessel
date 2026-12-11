@@ -459,7 +459,16 @@ async fn try_android_vr_pot(
 }
 
 fn validate_probe_https_url(url: &url::Url) -> bool {
-    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+    let allow_test_http = cfg!(test)
+        && url.scheme() == "http"
+        && matches!(
+            url.host_str(),
+            Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+        );
+    if (url.scheme() != "https" && !allow_test_http)
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return false;
     }
     let Some(host) = url.host_str() else {
@@ -467,8 +476,7 @@ fn validate_probe_https_url(url: &url::Url) -> bool {
     };
     let lower = host.trim_end_matches('.').to_ascii_lowercase();
     if lower.is_empty()
-        || lower == "localhost"
-        || lower.ends_with(".localhost")
+        || (!allow_test_http && (lower == "localhost" || lower.ends_with(".localhost")))
         || lower.ends_with(".local")
         || lower.ends_with(".internal")
         || lower.ends_with(".arpa")
@@ -477,12 +485,22 @@ fn validate_probe_https_url(url: &url::Url) -> bool {
     }
     let clean = lower.trim_start_matches('[').trim_end_matches(']');
     if let Ok(ip) = clean.parse::<std::net::IpAddr>()
-        && crate::config::is_forbidden_ip(ip, false)
+        && crate::config::is_forbidden_ip(ip, allow_test_http)
     {
         return false;
     }
     true
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ProbeResult {
+    Alive(url::Url),
+    OneMibCap,
+    Unreachable,
+}
+
+const VISIONOS_DEEP_PROBE_OFFSET: u64 = 1_179_648;
+const VISIONOS_DEEP_PROBE_THRESHOLD: u64 = 1_245_184;
 
 /// Проверяет доступность URL потока через общий keep-alive HTTP-клиент (`PublicOnlyDnsResolver` + `Policy::none`)
 /// и при успехе возвращает финальный URL (после безопасных HTTPS-редиректов), одновременно прогревая TCP+TLS пул.
@@ -490,16 +508,24 @@ async fn probe_stream_url_alive(
     http: &reqwest::Client,
     url: &url::Url,
     headers: &BTreeMap<String, String>,
-) -> Option<url::Url> {
+    content_length: u64,
+) -> ProbeResult {
     let mut current = url.clone();
+    let deep_probe = content_length == 0 || content_length > VISIONOS_DEEP_PROBE_THRESHOLD;
+    let mut range_header = if deep_probe {
+        format!("bytes={VISIONOS_DEEP_PROBE_OFFSET}-{VISIONOS_DEEP_PROBE_OFFSET}")
+    } else {
+        "bytes=0-0".to_string()
+    };
+
     for _hop in 0..=3 {
         if !validate_probe_https_url(&current) {
-            return None;
+            return ProbeResult::Unreachable;
         }
         let mut builder = http
             .get(current.clone())
             .timeout(std::time::Duration::from_millis(3500))
-            .header(reqwest::header::RANGE, "bytes=0-0");
+            .header(reqwest::header::RANGE, &range_header);
         for (k, v) in headers {
             if !k.eq_ignore_ascii_case("cookie") && !k.eq_ignore_ascii_case("authorization") {
                 builder = builder.header(k, v);
@@ -512,34 +538,75 @@ async fn probe_stream_url_alive(
                 if resp.content_length().is_some_and(|n| n <= 4096) {
                     let _ = resp.bytes().await;
                 }
-                return Some(current);
+                return ProbeResult::Alive(current);
             }
             Ok(resp) if resp.status().is_success() => {
-                return Some(current);
+                return ProbeResult::Alive(current);
+            }
+            Ok(resp) if resp.status() == reqwest::StatusCode::FORBIDDEN => {
+                return ProbeResult::OneMibCap;
+            }
+            Ok(resp)
+                if resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE
+                    && content_length == 0
+                    && deep_probe =>
+            {
+                range_header = "bytes=0-0".to_string();
+                let mut retry_builder = http
+                    .get(current.clone())
+                    .timeout(std::time::Duration::from_millis(3500))
+                    .header(reqwest::header::RANGE, &range_header);
+                for (k, v) in headers {
+                    if !k.eq_ignore_ascii_case("cookie")
+                        && !k.eq_ignore_ascii_case("authorization")
+                    {
+                        retry_builder = retry_builder.header(k, v);
+                    }
+                }
+                match retry_builder.send().await {
+                    Ok(r) if r.status() == reqwest::StatusCode::PARTIAL_CONTENT => {
+                        if r.content_length().is_some_and(|n| n <= 4096) {
+                            let _ = r.bytes().await;
+                        }
+                        return ProbeResult::Alive(current);
+                    }
+                    Ok(r) if r.status().is_success() => {
+                        return ProbeResult::Alive(current);
+                    }
+                    Ok(r) if r.status() == reqwest::StatusCode::FORBIDDEN => {
+                        return ProbeResult::OneMibCap;
+                    }
+                    _ => return ProbeResult::Unreachable,
+                }
             }
             Ok(resp) if resp.status().is_redirection() => {
-                let loc = resp
+                let Some(loc) = resp
                     .headers()
                     .get(reqwest::header::LOCATION)
-                    .and_then(|v| v.to_str().ok())?;
-                let next = current.join(loc.trim()).ok()?;
+                    .and_then(|v| v.to_str().ok())
+                else {
+                    return ProbeResult::Unreachable;
+                };
+                let Ok(next) = current.join(loc.trim()) else {
+                    return ProbeResult::Unreachable;
+                };
                 if !validate_probe_https_url(&next) {
-                    return None;
+                    return ProbeResult::Unreachable;
                 }
                 current = next;
             }
-            _ => return None,
+            _ => return ProbeResult::Unreachable,
         }
     }
-    None
+    ProbeResult::Unreachable
 }
 
-async fn try_visionos(
+async fn try_visionos_attempt(
     http: &reqwest::Client,
     client: &YoutubeClient,
     cookie: Option<&str>,
     video_id: &str,
-) -> Result<ResolvedStream> {
+) -> Result<std::result::Result<ResolvedStream, ProbeResult>> {
     let visitor_data = client.get_visitor_data().await;
     let player = innertube::player(
         VISIONOS,
@@ -558,14 +625,45 @@ async fn try_visionos(
 
     let mut stream = stream_plain_client(player, VISIONOS.user_agent)?;
     stream.range_safe = true;
-    if let Some(final_url) =
-        probe_stream_url_alive(http, &stream.source.url, &stream.source.headers).await
+    match probe_stream_url_alive(
+        http,
+        &stream.source.url,
+        &stream.source.headers,
+        stream.content_length,
+    )
+    .await
     {
-        stream.source.url = final_url;
-        crate::dlog!("[Playback] VISIONOS stream probe OK");
-        return Ok(stream);
+        ProbeResult::Alive(final_url) => {
+            stream.source.url = final_url;
+            crate::dlog!("[Playback] VISIONOS stream probe OK");
+            Ok(Ok(stream))
+        }
+        other => Ok(Err(other)),
     }
-    bail!("VISIONOS: узел недоступен")
+}
+
+async fn try_visionos(
+    http: &reqwest::Client,
+    client: &YoutubeClient,
+    cookie: Option<&str>,
+    video_id: &str,
+) -> Result<ResolvedStream> {
+    match try_visionos_attempt(http, client, cookie, video_id).await? {
+        Ok(stream) => Ok(stream),
+        Err(ProbeResult::OneMibCap) => {
+            crate::dlog!(
+                "[Playback] VISIONOS probe получил HTTP 403 (1 MiB cap) — сбрасываем visitorData и повторяем раз"
+            );
+            client.invalidate_local_visitor_data();
+            match try_visionos_attempt(http, client, cookie, video_id).await? {
+                Ok(stream) => Ok(stream),
+                Err(_) => bail!("VISIONOS: узел отклонил Range после обновления visitorData"),
+            }
+        }
+        Err(ProbeResult::Unreachable | ProbeResult::Alive(_)) => {
+            bail!("VISIONOS: узел недоступен")
+        }
+    }
 }
 
 fn stream_android_vr(player: Value) -> Result<ResolvedStream> {
@@ -919,5 +1017,97 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_probe_stream_url_alive_deep_and_zero_clen() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        async fn spawn_mock_probe_server(
+            ranges_seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+            handler: impl Fn(&str) -> (&'static str, &'static [u8]) + Send + Sync + 'static,
+        ) -> (url::Url, tokio::task::JoinHandle<()>) {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let handler = std::sync::Arc::new(handler);
+            let handle = tokio::spawn(async move {
+                while let Ok((mut sock, _)) = listener.accept().await {
+                    let ranges_seen = ranges_seen.clone();
+                    let handler = handler.clone();
+                    tokio::spawn(async move {
+                        let mut buf = vec![0u8; 4096];
+                        let n = sock.read(&mut buf).await.unwrap_or(0);
+                        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                        let range = req
+                            .lines()
+                            .find_map(|l| {
+                                let (k, v) = l.split_once(':')?;
+                                k.trim().eq_ignore_ascii_case("range")
+                                    .then(|| v.trim().to_string())
+                            })
+                            .unwrap_or_default();
+                        ranges_seen.lock().unwrap().push(range.clone());
+                        let (status_line, body) = handler(&range);
+                        let resp = format!(
+                            "{status_line}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                        let _ = sock.write_all(body).await;
+                    });
+                }
+            });
+            (url::Url::parse(&format!("http://127.0.0.1:{}/videoplayback", addr.port())).unwrap(), handle)
+        }
+
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let headers = BTreeMap::new();
+
+        // 1. clen > 1.18 MiB: пробит bytes=1179648-1179648 и ловит 403 -> OneMibCap
+        let seen1 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (url1, h1) = spawn_mock_probe_server(seen1.clone(), |r| {
+            if r == "bytes=1179648-1179648" {
+                ("HTTP/1.1 403 Forbidden", b"")
+            } else {
+                ("HTTP/1.1 206 Partial Content", b"x")
+            }
+        })
+        .await;
+        let res1 = probe_stream_url_alive(&http, &url1, &headers, 2_000_000).await;
+        h1.abort();
+        assert_eq!(res1, ProbeResult::OneMibCap);
+        assert_eq!(*seen1.lock().unwrap(), vec!["bytes=1179648-1179648"]);
+
+        // 2. clen == 0: 1179648 даёт 416 -> fallback bytes=0-0 даёт 206 -> Alive
+        let seen2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (url2, h2) = spawn_mock_probe_server(seen2.clone(), |r| {
+            if r == "bytes=1179648-1179648" {
+                ("HTTP/1.1 416 Range Not Satisfiable", b"")
+            } else {
+                ("HTTP/1.1 206 Partial Content", b"x")
+            }
+        })
+        .await;
+        let res2 = probe_stream_url_alive(&http, &url2, &headers, 0).await;
+        h2.abort();
+        assert_eq!(res2, ProbeResult::Alive(url2));
+        assert_eq!(
+            *seen2.lock().unwrap(),
+            vec!["bytes=1179648-1179648", "bytes=0-0"]
+        );
+
+        // 3. clen <= 1_245_184: сразу bytes=0-0 -> Alive
+        let seen3 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (url3, h3) =
+            spawn_mock_probe_server(seen3.clone(), |_| ("HTTP/1.1 206 Partial Content", b"x"))
+                .await;
+        let res3 = probe_stream_url_alive(&http, &url3, &headers, 500_000).await;
+        h3.abort();
+        assert_eq!(res3, ProbeResult::Alive(url3));
+        assert_eq!(*seen3.lock().unwrap(), vec!["bytes=0-0"]);
     }
 }

@@ -916,6 +916,40 @@ pub async fn get_platform_now_playing(
 }
 
 #[tauri::command]
+pub async fn get_platform_charts(
+    core: CoreState<'_>,
+    limit: Option<usize>,
+) -> Result<vessel_core::protocol::PlatformChartsResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client
+        .platform_charts(limit.unwrap_or(10))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_public_playlist(
+    core: CoreState<'_>,
+    id: String,
+) -> Result<vessel_core::protocol::PublicPlaylistResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client
+        .public_playlist(&id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn start_server_wave(
     core: CoreState<'_>,
     mood: Option<String>,

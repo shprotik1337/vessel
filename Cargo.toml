@@ -9,6 +9,18 @@ edition = "2024"
 license = "GPL-3.0-only"
 description = "Vessel — музыкальный клиент (ядро)"
 
+[features]
+default = ["server-providers"]
+server-providers = [
+    "dep:deno_core",
+    "dep:rustypipe-botguard",
+    "dep:yandex-music",
+    "dep:blowfish",
+    "dep:cbc",
+    "dep:md5",
+    "dep:aes",
+]
+
 [dependencies]
 anyhow = "1"
 async-trait = "0.1"
@@ -27,8 +39,8 @@ sha1 = "0.10"
 sha2 = "0.10"
 ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
-rustypipe-botguard = "0.1.2"
-deno_core = { version = "0.331.0", features = ["unsafe_use_unprotected_platform"] }
+rustypipe-botguard = { version = "0.1.2", optional = true }
+deno_core = { version = "0.331.0", features = ["unsafe_use_unprotected_platform"], optional = true }
 zeroize = "1.9"
 hmac = "0.12"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "net", "io-util", "process", "fs"] }
@@ -36,12 +48,12 @@ toml = "0.9"
 symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "pcm", "vorbis", "wav"] }
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4"] }
-yandex-music = "0.4.8"
-blowfish = "0.9"
-cbc = "0.1"
+yandex-music = { version = "0.4.8", optional = true }
+blowfish = { version = "0.9", optional = true }
+cbc = { version = "0.1", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-md5 = "0.7"
-aes = "0.8"
+md5 = { version = "0.7", optional = true }
+aes = { version = "0.8", optional = true }
 open = "5"
 
 [dev-dependencies]

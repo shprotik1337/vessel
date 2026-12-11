@@ -236,10 +236,7 @@ mod tests {
         let (sender, receiver) = mpsc::unbounded_channel();
         let runtime = Runtime {
             providers: Arc::new(crate::provider::ProviderRegistry::default()),
-            playback_resolver: Arc::new(crate::runtime::playback_resolver::PlaybackResolver::new(
-                Arc::new(crate::provider::ProviderRegistry::default()),
-                crate::runtime::playback_resolver::PlaybackSourceKind::YouTubeMusic,
-            )),
+            playback_source: crate::runtime::playback_resolver::PlaybackSourceKind::YouTubeMusic,
             config: crate::config::AppConfig::default(),
             secrets: crate::secrets::SecretStore::new(std::path::PathBuf::from("unused.json")),
             audio: None,
@@ -267,7 +264,6 @@ mod tests {
             storage: crate::storage::Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
-            guest_providers: Vec::new(),
             telemetry_tracker: crate::runtime::PlaybackTelemetryTracker::default(),
         };
         assert_eq!(runtime.select_wave_primary_provider(), None);

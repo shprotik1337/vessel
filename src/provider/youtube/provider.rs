@@ -279,11 +279,27 @@ impl MusicProvider for YouTubeMusicProvider {
         });
 
         let mut tracks = collect_playlist_tracks(&value);
+        let is_album_browse = browse_id.starts_with("MPRE")
+            || url.as_str().to_ascii_lowercase().contains("/album/")
+            || url.as_str().to_ascii_lowercase().contains("browse/mpre");
+        let album_canonical_url = if browse_id.starts_with("MPRE") {
+            Url::parse(&format!("https://music.youtube.com/browse/{browse_id}")).ok()
+        } else {
+            Some(url.clone())
+        };
         // В album/playlist-шельфах у треков нет thumbnail — подставляем
-        // обложку релиза каждому треку
+        // обложку релиза каждому треку, а для альбомов — также метаданные альбома.
         for track in &mut tracks {
             if track.artwork_url.is_none() {
                 track.artwork_url = cover_url.clone();
+            }
+            if is_album_browse {
+                if track.album_title.is_none() && !title.trim().is_empty() {
+                    track.album_title = Some(title.clone());
+                }
+                if track.album_url.is_none() {
+                    track.album_url = album_canonical_url.clone();
+                }
             }
         }
 
@@ -329,6 +345,12 @@ impl MusicProvider for YouTubeMusicProvider {
                         // Обложка релиза, если у трека нет своей
                         if track.artwork_url.is_none() {
                             track.artwork_url = release.artwork_url.clone();
+                        }
+                        if track.album_title.is_none() && !release.title.trim().is_empty() {
+                            track.album_title = Some(release.title.clone());
+                        }
+                        if track.album_url.is_none() {
+                            track.album_url = Some(release.web_url.clone());
                         }
                         if seen.insert(track.id.clone()) {
                             tracks.push(track);
@@ -692,8 +714,14 @@ fn map_playlist_track(renderer: &Value) -> Option<TrackRef> {
     let mut artists = Vec::new();
     let mut duration_ms = None;
     let mut thumbnail = None;
+    let mut album_title = None;
+    let mut album_url = None;
 
     if let Some(columns) = renderer.get("flexColumns").and_then(Value::as_array) {
+        let (found_album_title, found_album_url) =
+            super::mapping::extract_album_from_flex_columns(columns);
+        album_title = found_album_title;
+        album_url = found_album_url;
         for column in columns {
             if is_play_count_column(column) {
                 continue;
@@ -785,13 +813,16 @@ fn map_playlist_track(renderer: &Value) -> Option<TrackRef> {
 
     artists.retain(|a| !is_play_count(a));
 
-    Some(normalize_track(
+    let mut track = normalize_track(
         &video_id,
         &title,
         artists,
         duration_ms,
         thumbnail.as_ref(),
-    ))
+    );
+    track.album_title = album_title;
+    track.album_url = album_url;
+    Some(track)
 }
 
 fn collect_artist_tracks(value: &Value) -> Vec<TrackRef> {

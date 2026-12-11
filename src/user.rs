@@ -19,14 +19,15 @@ pub const FORMAT_VERSION: u32 = 1;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AccountState {
-    Guest,
+    #[serde(alias = "guest")]
+    SignedOut,
     Restoring,
     Authenticated { username: String, user_id: String },
 }
 
 impl Default for AccountState {
     fn default() -> Self {
-        Self::Guest
+        Self::SignedOut
     }
 }
 

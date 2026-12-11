@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { RepeatMode, TrackRef } from "../types";
+import type { PlaybackCollectionContext, RepeatMode, TrackRef } from "../types";
 
 export async function play(
   track: TrackRef,
   context?: string,
   waveSessionId?: string,
+  collection?: PlaybackCollectionContext,
 ): Promise<void> {
-  return invoke("play", { track, context, waveSessionId });
+  return invoke("play", { track, context, waveSessionId, collection });
 }
 
 export async function playTracks(
@@ -14,8 +15,9 @@ export async function playTracks(
   start: number,
   context?: string,
   waveSessionId?: string,
+  collection?: PlaybackCollectionContext,
 ): Promise<void> {
-  return invoke("play_tracks", { tracks, start, context, waveSessionId });
+  return invoke("play_tracks", { tracks, start, context, waveSessionId, collection });
 }
 
 export async function playQueueIndex(
@@ -29,8 +31,9 @@ export async function playQueueIndex(
 export async function setPlaybackContext(
   context?: string,
   waveSessionId?: string,
+  collection?: PlaybackCollectionContext,
 ): Promise<void> {
-  return invoke("set_playback_context", { context, waveSessionId });
+  return invoke("set_playback_context", { context, waveSessionId, collection });
 }
 
 export async function togglePlayback(): Promise<void> {

@@ -8,7 +8,5 @@ export * from "./commands/index";
 export type {
   DownloadBatchResult,
   TrackTime,
-  VesselServerView,
-  VesselServerProbe,
   CloudSyncResult,
 } from "./types";

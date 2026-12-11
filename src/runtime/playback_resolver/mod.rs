@@ -14,40 +14,89 @@
 //! Матчи кэшируются (список кандидатов до 3 — на случай недоступности
 //! первого источника). URL стрима НЕ кэшируется — он протухает (pot=, CDN).
 
+#[cfg(feature = "server-providers")]
 pub mod cache;
+#[cfg(feature = "server-providers")]
 pub mod matching;
+#[cfg(feature = "server-providers")]
 pub mod normalize;
 pub mod types;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "server-providers"))]
 mod tests;
 
+#[cfg(feature = "server-providers")]
 use std::sync::{Arc, Mutex};
 
+#[cfg(feature = "server-providers")]
 use anyhow::{Result, bail};
 
+#[cfg(feature = "server-providers")]
 use crate::{
     model::{PlaybackSource, ProviderKind, TrackRef},
     provider::ProviderRegistry,
 };
 
+#[cfg(feature = "server-providers")]
 pub use cache::MatchCache;
+#[cfg(feature = "server-providers")]
 pub use matching::{best_candidates, best_candidates_video, best_match, match_confidence_public};
+#[cfg(feature = "server-providers")]
 pub use normalize::{
     clean_search_query, clean_title_query, normalize_title, primary_artist, search_query,
     strip_all_brackets,
 };
+pub use types::PlaybackSourceKind;
+#[cfg(feature = "server-providers")]
 pub use types::{
-    MAX_CANDIDATES, MIN_CONFIDENCE, MatchCandidate, PlaybackSourceKind, ResolveStage, SEARCH_LIMIT,
+    MAX_CANDIDATES, MIN_CONFIDENCE, MatchCandidate, ResolveStage, SEARCH_LIMIT,
     SEARCH_TIMEOUT,
 };
 
+#[cfg(feature = "server-providers")]
 pub struct PlaybackResolver {
     registry: Arc<ProviderRegistry>,
     source: Mutex<PlaybackSourceKind>,
     cache: MatchCache,
 }
 
+#[cfg(feature = "server-providers")]
+async fn run_general_ytm_search(
+    ytm: &dyn crate::provider::MusicProvider,
+    query: &str,
+) -> Result<Vec<TrackRef>> {
+    if let Some(ytm_provider) = ytm
+        .as_any()
+        .downcast_ref::<crate::provider::youtube::YouTubeMusicProvider>()
+    {
+        let client = ytm_provider.client();
+        let search = tokio::time::timeout(
+            SEARCH_TIMEOUT,
+            crate::provider::youtube::search::search_tracks_general(&client, query),
+        )
+        .await;
+        match search {
+            Ok(Ok(tracks)) => Ok(tracks),
+            Ok(Err(error)) => bail!("общий поиск YouTube Music не удался: {error}"),
+            Err(_) => bail!(
+                "общий поиск YouTube Music не ответил за {} с",
+                SEARCH_TIMEOUT.as_secs()
+            ),
+        }
+    } else {
+        let search = tokio::time::timeout(SEARCH_TIMEOUT, ytm.search(query, None)).await;
+        match search {
+            Ok(Ok(page)) => Ok(page.tracks),
+            Ok(Err(error)) => bail!("поиск на сервере не удался: {error}"),
+            Err(_) => bail!(
+                "поиск на сервере не ответил за {} с",
+                SEARCH_TIMEOUT.as_secs()
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "server-providers")]
 impl PlaybackResolver {
     pub fn new(registry: Arc<ProviderRegistry>, source: PlaybackSourceKind) -> Self {
         Self {
@@ -376,41 +425,36 @@ impl PlaybackResolver {
         let Some(ytm) = self.registry.get(ProviderKind::YouTubeMusic) else {
             bail!("YouTube Music не подключён");
         };
-        // Общий поиск идёт через общий Innertube-клиент YTM-провайдера (если локальный)
-        // либо через штатный поиск провайдера (если удалённый ServerProvider)
-        let tracks = if let Some(ytm_provider) =
-            ytm.as_any()
-                .downcast_ref::<crate::provider::youtube::YouTubeMusicProvider>()
-        {
-            let client = ytm_provider.client();
-            let query = search_query(track);
-            let search = tokio::time::timeout(
-                SEARCH_TIMEOUT,
-                crate::provider::youtube::search::search_tracks_general(&client, &query),
-            )
-            .await;
-            match search {
-                Ok(Ok(tracks)) => tracks,
-                Ok(Err(error)) => bail!("общий поиск YouTube Music не удался: {error}"),
-                Err(_) => bail!(
-                    "общий поиск YouTube Music не ответил за {} с",
-                    SEARCH_TIMEOUT.as_secs()
-                ),
-            }
-        } else {
-            let query = search_query(track);
-            let search = tokio::time::timeout(SEARCH_TIMEOUT, ytm.search(&query, None)).await;
-            match search {
-                Ok(Ok(page)) => page.tracks,
-                Ok(Err(error)) => bail!("поиск на сервере не удался: {error}"),
-                Err(_) => bail!(
-                    "поиск на сервере не ответил за {} с",
-                    SEARCH_TIMEOUT.as_secs()
-                ),
-            }
-        };
+        let primary_query = search_query(track);
+        let mut tracks = run_general_ytm_search(ytm.as_ref(), &primary_query).await?;
+        let mut candidates = best_candidates_video(track, &tracks);
 
-        let candidates = best_candidates_video(track, &tracks);
+        if candidates.is_empty() {
+            let artist = primary_artist(track);
+            let clean_title = clean_title_query(track);
+            let mut fallbacks = Vec::new();
+            if !artist.is_empty() && !clean_title.is_empty() {
+                fallbacks.push(format!("{artist} {clean_title}"));
+            }
+            let title_artist = clean_search_query(track);
+            if !title_artist.is_empty() {
+                fallbacks.push(title_artist);
+            }
+            for fallback_query in fallbacks {
+                if fallback_query == primary_query {
+                    continue;
+                }
+                if let Ok(extra_tracks) = run_general_ytm_search(ytm.as_ref(), &fallback_query).await
+                    && !extra_tracks.is_empty()
+                {
+                    tracks = extra_tracks;
+                    candidates = best_candidates_video(track, &tracks);
+                    if !candidates.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
 
         if candidates.is_empty() {
             crate::dlog!(

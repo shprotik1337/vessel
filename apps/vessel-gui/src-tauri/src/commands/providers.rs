@@ -62,38 +62,7 @@ pub async fn set_spotify_playback_source(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn get_spotify_proxy(core: CoreState<'_>) -> Result<String, String> {
-    let core = lock(&core);
-    Ok(core.config.spotify_proxy.clone().unwrap_or_default())
-}
-
-#[tauri::command]
-pub async fn set_spotify_proxy(core: CoreState<'_>, path: Option<String>) -> Result<(), String> {
-    let cleaned = match path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
-        Some(raw) => {
-            if raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
-                return Err("URL прокси содержит недопустимые символы".to_string());
-            }
-            let parsed = url::Url::parse(&raw)
-                .map_err(|_| "Некорректный URL прокси (ожидается http://, https:// или socks5://)".to_string())?;
-            if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h") {
-                return Err("Поддерживаются только схемы http, https, socks5 и socks5h".to_string());
-            }
-            if parsed.host_str().unwrap_or_default().is_empty() || parsed.port().is_none() {
-                return Err("В адресе прокси должны быть указаны хост и порт".to_string());
-            }
-            Some(raw)
-        }
-        None => None,
-    };
-    let mut core = lock(&core);
-    core.config.spotify_proxy = cleaned;
-    core.app.config_dirty = true;
-    let config_clone = core.config.clone();
-    core.runtime.sync_config(&config_clone);
-    Ok(())
-}
+// Spotify proxy настройки управляются только на стороне официального сервера.
 
 const COMMON_SSO_DOMAINS: &[&str] = &[
     "google.com",
@@ -492,12 +461,9 @@ fn spawn_soundcloud_auth_watcher(app: AppHandle, core: CoreState<'_>) {
                 oauth_token.len()
             );
 
-            let client_id = match client_id_from_cookie {
-                Some(id) if !id.trim().is_empty() => Some(id),
-                _ => vessel_core::provider::soundcloud::discover_client_id()
-                    .await
-                    .ok(),
-            };
+            let client_id = client_id_from_cookie
+                .map(|id| id.trim().to_string())
+                .filter(|id| !id.is_empty());
 
             let (account_state, secrets_file, session_token) = {
                 let mut core = core.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -716,7 +682,7 @@ fn spawn_yandex_oauth_watcher(app: AppHandle, core: CoreState<'_>) {
             if !url_str.contains("access_token=") {
                 continue;
             }
-            let token = vessel_core::provider::yandex::extract_oauth_token(url_str).to_string();
+            let token = vessel_core::provider::extract_yandex_oauth_token(url_str).to_string();
             if token.is_empty() {
                 continue;
             }
@@ -776,7 +742,7 @@ pub async fn save_credential(
     let kind = credential_kind_from_str(&provider)?;
     let normalized_value;
     let value = if kind == CredentialKind::YandexToken {
-        normalized_value = vessel_core::provider::yandex::extract_oauth_token(&value).to_string();
+        normalized_value = vessel_core::provider::extract_yandex_oauth_token(&value).to_string();
         normalized_value.as_str()
     } else {
         value.trim()
@@ -852,13 +818,25 @@ pub async fn probe_credential(
     if value.is_empty() {
         return Err("ключ пустой".to_string());
     }
-    let proxy = {
+    let secrets_file = {
         let core = lock(&core);
-        core.config.spotify_proxy.clone()
+        core.paths.secrets_file.clone()
     };
-    match vessel_core::provider::probe_provider(kind, value, proxy.as_deref()).await {
-        Ok(()) => Ok(true),
-        Err(error) => Err(format!("{error:#}")),
+    let client = super::auth::official_client_with_secrets(
+        vessel_core::secrets::SecretStore::new(secrets_file),
+    )
+    .await?;
+    let resp = client
+        .probe_provider(kind, value)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    if resp.ok {
+        Ok(true)
+    } else {
+        Err(resp
+            .detail
+            .filter(|d| !d.trim().is_empty())
+            .unwrap_or_else(|| "Проверка ключа на сервере не удалась".to_string()))
     }
 }
 
@@ -868,7 +846,7 @@ pub async fn probe_saved_credential(
     provider: String,
 ) -> Result<bool, String> {
     let kind = provider_kind_from_str(&provider)?;
-    let (value_opt, proxy) = {
+    let (value_opt, secrets_file) = {
         let core = lock(&core);
         let secrets = core.runtime.secrets();
         let val = match kind {
@@ -899,15 +877,27 @@ pub async fn probe_saved_credential(
         };
         (
             val.filter(|s| !s.trim().is_empty()),
-            core.config.spotify_proxy.clone(),
+            core.paths.secrets_file.clone(),
         )
     };
     let Some(val) = value_opt else {
         return Ok(false);
     };
-    match vessel_core::provider::probe_provider(kind, &val, proxy.as_deref()).await {
-        Ok(()) => Ok(true),
-        Err(error) => Err(format!("{error:#}")),
+    let client = super::auth::official_client_with_secrets(
+        vessel_core::secrets::SecretStore::new(secrets_file),
+    )
+    .await?;
+    let resp = client
+        .probe_provider(kind, &val)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    if resp.ok {
+        Ok(true)
+    } else {
+        Err(resp
+            .detail
+            .filter(|d| !d.trim().is_empty())
+            .unwrap_or_else(|| "Проверка ключа на сервере не удалась".to_string()))
     }
 }
 
@@ -950,7 +940,7 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
         let mut core = lock(&core);
         // Сначала удаляем namespaced-секреты текущего онлайн-аккаунта, чтобы
         // `SecretStore::get` (который ищет по суффиксу `:key`) не видел старый
-        // личный токен во время `remove_credential` / `is_guest_provider` / `reload_providers`.
+        // личный токен во время `remove_credential` / `reload_providers`.
         if let vessel_core::user::AccountState::Authenticated { user_id, .. } = &core.account_state
         {
             let secrets = core.runtime.secrets();
@@ -996,38 +986,6 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
         core.runtime
             .remove_credential(kind.secret_key())
             .map_err(|e| e.to_string())?;
-        match kind {
-            CredentialKind::SoundCloudClientId | CredentialKind::SoundCloudOAuthToken => {
-                let enabled = core
-                    .runtime
-                    .is_guest_provider(vessel_core::model::ProviderKind::SoundCloud);
-                core.app.soundcloud_enabled = enabled;
-                core.config.soundcloud_enabled = enabled;
-            }
-            CredentialKind::YandexToken => {
-                let enabled = core
-                    .runtime
-                    .is_guest_provider(vessel_core::model::ProviderKind::YandexMusic);
-                core.app.yandex_enabled = enabled;
-                core.config.yandex_enabled = enabled;
-            }
-            CredentialKind::DeezerArl => {
-                let enabled = core
-                    .runtime
-                    .is_guest_provider(vessel_core::model::ProviderKind::Deezer);
-                core.app.deezer_enabled = enabled;
-                core.config.deezer_enabled = enabled;
-            }
-            CredentialKind::SpotifySpDc => {
-                core.app.spotify_enabled = false;
-                core.config.spotify_enabled = false;
-            }
-            CredentialKind::SpotifyOAuthRefreshToken => {
-                core.app.spotify_enabled = false;
-                core.config.spotify_enabled = false;
-            }
-            CredentialKind::YouTubeCookie | CredentialKind::YouTubeOAuthRefresh => {}
-        }
         core.app.config_dirty = true;
         core.last_state_hash = 0;
 

@@ -7,7 +7,13 @@ import { VirtualTrackList } from "../components/VirtualTrackList";
 import { PlaylistCover } from "../components/PlaylistCover";
 import { TextInputModal, ConfirmModal } from "../components/Modal";
 import { PlaylistCoverModal } from "../components/PlaylistCoverModal";
-import { trackKey, formatDuration, artistLabel } from "../lib/utils";
+import {
+  trackKey,
+  formatDuration,
+  artistLabel,
+  isAlbumCollection,
+  buildCollectionPlaybackOptions,
+} from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
@@ -132,8 +138,15 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     );
   }
 
+  const isAlbum =
+    isAlbumCollection(playlist) || Boolean(isExternal && externalPlaylist?.is_album);
+
   const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
   const totalMs = playlist.tracks.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0);
+
+  const collectionPlaybackOpts = buildCollectionPlaybackOptions(playlist, {
+    forceIsAlbum: isAlbum,
+  });
 
   const sortTracks = (tracks: TrackRef[]): TrackRef[] => {
     if (sort === "custom") return tracks;
@@ -161,13 +174,13 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
 
   const playOne = (track: TrackRef) => {
     const idx = visible.findIndex((t) => trackKey(t) === trackKey(track));
-    void playTracks(visible, idx < 0 ? 0 : idx, false);
+    void playTracks(visible, idx < 0 ? 0 : idx, false, collectionPlaybackOpts);
   };
 
   const playAll = async () => {
     if (visible.length === 0) return;
     try {
-      void playTracks(visible, 0, true);
+      void playTracks(visible, 0, true, collectionPlaybackOpts);
     } catch (error) {
       showToast(String(error), true);
     }
@@ -181,7 +194,10 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
       } catch {}
     }
     try {
-      void playTracks(visible, Math.floor(Math.random() * visible.length), true, { preserveShuffle: true });
+      void playTracks(visible, Math.floor(Math.random() * visible.length), true, {
+        preserveShuffle: true,
+        ...collectionPlaybackOpts,
+      });
     } catch (error) {
       showToast(String(error), true);
     }
@@ -319,13 +335,22 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     setDragOver(null);
   };
 
-  const isAlbum = Boolean(
-    playlist.is_album ||
-    playlist.source_url?.includes("/album/") ||
-    playlist.source_url?.includes("spotify:album:") ||
-    playlist.source_url?.includes("browse/MPRE") ||
-    (isExternal && externalPlaylist?.is_album)
-  );
+  const handleTogglePublic = async () => {
+    if (!isSaved || isAlbum) return;
+    const nextPublic = !Boolean(playlist.is_public);
+    try {
+      await api.setPlaylistPublic(playlist.id, nextPublic);
+      await refresh();
+      setMenuOpen(false);
+      showToast(
+        nextPublic
+          ? (lang === "ru" ? "Плейлист стал публичным и может попасть в Чарты" : "Playlist is now public and eligible for Charts")
+          : (lang === "ru" ? "Плейлист скрыт из Чартов (приватный)" : "Playlist hidden from Charts (private)")
+      );
+    } catch (e) {
+      showToast(String(e), true);
+    }
+  };
 
   const handleSaveToLibrary = async () => {
     if (!playlist || savingPlaylist) return;
@@ -405,12 +430,37 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                 {playlist.title}
               </div>
               <div className="hero-ref-subtitle">
-                {isAlbum ? (lang === "ru" ? "Альбом" : "Album") : t(lang, "playlist.title")}
+                {isAlbum
+                  ? (lang === "ru" ? "Альбом" : "Album")
+                  : t(lang, "playlist.title")}
+                {playlist.artist_name ? ` · ${playlist.artist_name}` : ""}
               </div>
               <div className="hero-ref-meta">
                 <span>{playlist.tracks.length} {t(lang, "common.tracks")}</span>
                 <span>·</span>
                 <span>{formatDuration(totalMs)}</span>
+                {!isAlbum && isSaved && playlist.is_public && (
+                  <>
+                    <span>·</span>
+                    <button
+                      type="button"
+                      className="playlist-meta-pill"
+                      onClick={() => void handleTogglePublic()}
+                      title={
+                        lang === "ru"
+                          ? "Публичный плейлист (участвует в Чартах). Нажмите, чтобы сделать приватным"
+                          : "Public playlist (eligible for Charts). Click to make private"
+                      }
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="2" y1="12" x2="22" y2="12" />
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                      </svg>
+                      <span>{lang === "ru" ? "Публичный" : "Public"}</span>
+                    </button>
+                  </>
+                )}
                 {isExcludedFromTaste && (
                   <>
                     <span>·</span>
@@ -559,6 +609,14 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                               onClick={() => { setMenuOpen(false); setCoverOpen(true); }}
                             >
                               {t(lang, "playlist.cover")}
+                            </div>
+                            <div
+                              className="sort-dropdown-item"
+                              onClick={() => void handleTogglePublic()}
+                            >
+                              {playlist.is_public
+                                ? (lang === "ru" ? "✓ Публичный (в Чартах)" : "✓ Public (in Charts)")
+                                : (lang === "ru" ? "Сделать публичным (Чарты)" : "Make public (Charts)")}
                             </div>
                           </>
                         )}

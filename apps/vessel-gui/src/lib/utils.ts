@@ -1,4 +1,9 @@
-import type { ImageProxyConfig, PlaybackCapability, TrackRef } from "../api/types";
+import type {
+  ImageProxyConfig,
+  PlaybackCapability,
+  PlaybackCollectionContext,
+  TrackRef,
+} from "../api/types";
 
 let activeImageProxy: ImageProxyConfig | null = null;
 
@@ -594,7 +599,152 @@ export function resolveFontFamily(font: string | null | undefined): string {
   return `'${clean}', sans-serif`;
 }
 
-export type AccountChangeReason = "logout" | "login" | "guest";
+export function isPrivateExternalPlaylistUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return true;
+    const host = parsed.hostname.toLowerCase();
+    const segs = parsed.pathname.split("/").filter(Boolean);
+    if (host === "soundcloud.com" || host === "www.soundcloud.com" || host === "m.soundcloud.com") {
+      return (
+        segs.length !== 3 ||
+        segs[1] !== "sets" ||
+        segs[0].startsWith("s-") ||
+        segs[2].startsWith("s-")
+      );
+    }
+    if (host === "music.youtube.com" || host === "www.youtube.com" || host === "youtube.com") {
+      const rawList =
+        segs[0] === "playlist"
+          ? parsed.searchParams.get("list")
+          : segs[0] === "browse" && segs.length === 2 && segs[1].startsWith("VL")
+            ? segs[1].slice(2)
+            : null;
+      if (!rawList) return true;
+      const upper = rawList.trim().toUpperCase();
+      return (
+        upper === "LM" ||
+        upper === "WL" ||
+        upper === "LL" ||
+        upper === "SE" ||
+        upper === "SS" ||
+        upper.startsWith("RD") ||
+        upper.startsWith("FE") ||
+        upper.startsWith("OLAK5UY_") ||
+        upper.startsWith("MPRE")
+      );
+    }
+    if (
+      host === "music.yandex.ru" ||
+      host === "music.yandex.com" ||
+      host === "music.yandex.by" ||
+      host === "music.yandex.kz"
+    ) {
+      if (segs.length === 4 && segs[0] === "users" && segs[2] === "playlists") {
+        return segs[3] === "3";
+      }
+      return !(segs.length === 2 && segs[0] === "playlists");
+    }
+    return !(
+      host === "open.spotify.com" ||
+      host === "play.spotify.com" ||
+      host === "deezer.com" ||
+      host === "www.deezer.com"
+    );
+  } catch {
+    return true;
+  }
+}
+
+export function isAlbumCollection(pl: {
+  is_album?: boolean;
+  source_url?: string | null;
+}): boolean {
+  return Boolean(
+    pl.is_album ||
+      pl.source_url?.includes("/album/") ||
+      pl.source_url?.includes("spotify:album:") ||
+      pl.source_url?.includes("browse/MPRE"),
+  );
+}
+
+/**
+ * Формирует telemetry-контекст и безопасный `PlaybackCollectionContext` для коллекции.
+ * Приватные кастомные плейлисты Vessel (`!source_url && !is_public`) и приватные внешние ссылки
+ * возвращают `collection: undefined`, сохраняя инварианты приватности.
+ */
+export function buildCollectionPlaybackOptions(
+  pl: {
+    id?: string | null;
+    title: string;
+    source_url?: string | null;
+    cover_url?: string | null;
+    artist_name?: string | null;
+    is_album?: boolean;
+    is_public?: boolean;
+    tracks?: TrackRef[];
+  },
+  opts?: { forceIsAlbum?: boolean },
+): { context: "album" | "playlist"; collection?: PlaybackCollectionContext } {
+  const isAlbum = Boolean(opts?.forceIsAlbum) || isAlbumCollection(pl);
+  const httpCover =
+    pl.cover_url &&
+    (pl.cover_url.startsWith("https://") || pl.cover_url.startsWith("http://"))
+      ? pl.cover_url
+      : null;
+
+  if (isAlbum) {
+    return {
+      context: "album",
+      collection: {
+        playlist_id: null,
+        playlist_url: pl.source_url ?? null,
+        title: pl.title,
+        author: pl.artist_name ?? pl.tracks?.[0]?.artists?.[0] ?? null,
+        cover_url: httpCover,
+        is_album: true,
+      },
+    };
+  }
+
+  if (pl.source_url) {
+    if (isPrivateExternalPlaylistUrl(pl.source_url)) {
+      return { context: "playlist", collection: undefined };
+    }
+    return {
+      context: "playlist",
+      collection: {
+        playlist_id: null,
+        playlist_url: pl.source_url,
+        title: pl.title,
+        author: pl.artist_name ?? null,
+        cover_url: httpCover,
+        is_album: false,
+      },
+    };
+  }
+
+  if (!pl.is_public) {
+    return { context: "playlist", collection: undefined };
+  }
+
+  return {
+    context: "playlist",
+    collection: {
+      playlist_id: pl.id ?? null,
+      playlist_url: null,
+      title: pl.title,
+      author: pl.artist_name ?? null,
+      cover_url: httpCover,
+      is_album: false,
+    },
+  };
+}
+
+export type AccountChangeReason = "logout" | "login";
 
 /**
  * Broadcasts account changes so mounted components and module-scoped caches drop stale data.

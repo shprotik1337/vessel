@@ -296,18 +296,7 @@ pub async fn clear_storage_cache(
 
 #[tauri::command]
 pub async fn download_track(core: CoreState<'_>, track: TrackRef) -> Result<String, String> {
-    // Spotify: скачиваем ТОТ ЖЕ аудио-кандидат из Deezer/YTM, что играет
-    // (native-аудио Spotify не используется нигде).
-    let (key_track, source) = if track.provider == ProviderKind::Spotify {
-        let resolver = {
-            let core = lock(&core);
-            core.runtime.playback_resolver()
-        };
-        resolver
-            .playable_for(&track)
-            .await
-            .map_err(|e| format!("{e:#}"))?
-    } else {
+    let (key_track, source) = {
         let registry = {
             let core = lock(&core);
             core.runtime.provider_registry()
@@ -444,18 +433,7 @@ pub async fn download_track_to_cache(
         }
     }
 
-    let (key_track, source) = if track.provider == ProviderKind::Spotify {
-        let resolver = {
-            let core = lock(&core);
-            core.runtime.playback_resolver()
-        };
-        let resolve_fut = resolver.playable_for(&track);
-        match tokio::time::timeout(Duration::from_secs(15), resolve_fut).await {
-            Ok(Ok(pair)) => pair,
-            Ok(Err(error)) => return Err(format!("{error:#}")),
-            Err(_) => return Err("Таймаут поиска источника аудио (15с)".to_string()),
-        }
-    } else {
+    let (key_track, source) = {
         let registry = {
             let core = lock(&core);
             core.runtime.provider_registry()
@@ -509,10 +487,6 @@ pub async fn download_all_to_cache(
     core: CoreState<'_>,
     tracks: Vec<TrackRef>,
 ) -> Result<DownloadBatchResult, String> {
-    let resolver = {
-        let core = lock(&core);
-        core.runtime.playback_resolver()
-    };
     let registry = {
         let core = lock(&core);
         core.runtime.provider_registry()
@@ -535,7 +509,6 @@ pub async fn download_all_to_cache(
     futures_util::stream::iter(tracks)
         .map(|track| {
             let app = app.clone();
-            let resolver = resolver.clone();
             let registry = registry.clone();
             let downloaded = downloaded.clone();
             let skipped = skipped.clone();
@@ -580,23 +553,15 @@ pub async fn download_all_to_cache(
                     },
                 );
 
-                // 2. Поиск источника аудио
-                let resolved = if track.provider == ProviderKind::Spotify {
-                    let resolve_fut = resolver.playable_for(&track);
-                    match tokio::time::timeout(Duration::from_secs(15), resolve_fut).await {
-                        Ok(Ok(pair)) => Some(pair),
+                // 2. Поиск источника аудио через серверного провайдера
+                let resolved = if let Some(provider) = registry.get(track.provider) {
+                    let source_fut = provider.download_source(&track);
+                    match tokio::time::timeout(Duration::from_secs(15), source_fut).await {
+                        Ok(Ok(source)) => Some((track.clone(), source)),
                         _ => None,
                     }
                 } else {
-                    if let Some(provider) = registry.get(track.provider) {
-                        let source_fut = provider.download_source(&track);
-                        match tokio::time::timeout(Duration::from_secs(15), source_fut).await {
-                            Ok(Ok(source)) => Some((track.clone(), source)),
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    }
+                    None
                 };
 
                 let Some((key_track, source)) = resolved else {

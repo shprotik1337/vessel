@@ -247,6 +247,11 @@ pub struct Playlist {
     pub is_album: bool,
     #[serde(default)]
     pub artist_name: Option<String>,
+    /// Публичный плейлист: разрешён к участию в глобальных чартах Vessel и просмотру по ID.
+    /// Для вручную созданных плейлистов Vessel по умолчанию `false` (opt-in);
+    /// для импортированных с внешних платформ по умолчанию `true` (можно отключить).
+    #[serde(default)]
+    pub is_public: bool,
 }
 
 impl Playlist {
@@ -262,6 +267,7 @@ impl Playlist {
             updated_at_ms: now_ms,
             is_album: false,
             artist_name: None,
+            is_public: true,
         }
     }
 
@@ -373,4 +379,93 @@ mod tests {
         value.drm = true;
         assert_eq!(value.protection_badge(), Some("DRM"));
     }
+
+    #[test]
+    fn private_playlist_url_and_title_detection() {
+        assert!(is_private_external_playlist_url_str(
+            "https://soundcloud.com/user/sets/mix/s-secretToken"
+        ));
+        assert!(is_private_external_playlist_url_str(
+            "https://music.youtube.com/playlist?list=lm"
+        ));
+        assert!(is_private_external_playlist_url_str(
+            "https://music.youtube.com/playlist?list=RDAMVMabc"
+        ));
+        assert!(is_private_external_playlist_url_str(
+            "https://music.youtube.com/playlist?list=OLAK5UY_xyz"
+        ));
+        assert!(is_private_external_playlist_url_str(
+            "https://music.yandex.ru/users/test/playlists/3"
+        ));
+        assert!(!is_private_external_playlist_url_str(
+            "https://music.yandex.ru/users/test/playlists/1003"
+        ));
+        assert!(!is_private_external_playlist_url_str(
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+        ));
+
+        assert!(is_private_playlist_title("Лайки Spotify"));
+        assert!(is_private_playlist_title("любимые треки"));
+        assert!(is_private_playlist_title("Liked Songs"));
+        assert!(!is_private_playlist_title("Вечерний вайб"));
+        assert!(Playlist::new("Новый плейлист", 0).is_public);
+    }
+}
+
+/// Определяет заведомо приватные/персональные внешние ссылки плейлистов,
+/// которые не должны автоматически становиться публичными.
+pub fn is_private_external_playlist_url(url: &Url) -> bool {
+    let host = url
+        .host_str()
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let lower_full = url.as_str().to_ascii_lowercase();
+    if host.contains("soundcloud.com") && lower_full.contains("/s-") {
+        return true;
+    }
+    if (host.contains("youtube.") || host.contains("youtu.be"))
+        && url.query_pairs().any(|(k, v)| {
+            k.eq_ignore_ascii_case("list") && is_private_youtube_list_id(v.as_ref())
+        })
+    {
+        return true;
+    }
+    if host.contains("music.yandex.")
+        && let Some(segments) = url.path_segments()
+    {
+        let segs: Vec<&str> = segments.collect();
+        if segs
+            .windows(2)
+            .any(|w| w[0].eq_ignore_ascii_case("playlists") && w[1] == "3")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Вариант `is_private_external_playlist_url` для сохранённой строки `source_url`.
+pub fn is_private_external_playlist_url_str(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if let Ok(parsed) = Url::parse(trimmed) {
+        return is_private_external_playlist_url(&parsed);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.contains("/s-") || lower.contains("/playlists/3")
+}
+
+fn is_private_youtube_list_id(list_id: &str) -> bool {
+    let upper = list_id.trim().to_ascii_uppercase();
+    matches!(upper.as_str(), "LM" | "WL" | "LL" | "SE" | "SS")
+        || upper.starts_with("RD")
+        || upper.starts_with("OLAK5UY_")
+}
+
+/// Названия импортированных «Любимых»/«Лайков», которые при миграции должны остаться приватными.
+pub fn is_private_playlist_title(title: &str) -> bool {
+    let lower = title.trim().to_lowercase();
+    lower.contains("лайки") || lower.contains("liked") || lower.contains("любимые")
 }

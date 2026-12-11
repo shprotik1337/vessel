@@ -5,7 +5,31 @@ pub mod config;
 pub mod credentials;
 pub mod effect;
 pub mod importer;
+#[cfg(feature = "server-providers")]
 pub mod lyrics;
+
+#[cfg(unix)]
+pub(crate) fn unix_o_nofollow_flag() -> i32 {
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
+    {
+        0x20000
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x8000
+    }
+    #[cfg(target_os = "macos")]
+    {
+        0x0100
+    }
+    #[cfg(not(any(
+        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64", target_arch = "arm")),
+        target_os = "macos"
+    )))]
+    {
+        0
+    }
+}
 pub mod model;
 pub mod onboarding;
 pub mod protocol;
@@ -66,7 +90,7 @@ fn open_safe_log_file(path: &std::path::Path) -> Option<std::fs::File> {
             .create(true)
             .append(true)
             .mode(0o600)
-            .custom_flags(crate::lyrics::unix_o_nofollow_flag())
+            .custom_flags(crate::unix_o_nofollow_flag())
             .open(path)
             .ok()
     }

@@ -305,6 +305,15 @@ pub fn shared_image_direct_client() -> &'static reqwest::Client {
     })
 }
 
+/// Результат запроса картинки через серверный `/api/v1/image`:
+/// различает явный запрет хоста (`Forbidden`: 400/403 — прямой фолбэк ЗАПРЕЩЁН!)
+/// и временную недоступность прокси (`Unavailable`).
+pub enum ProxyImageFetch {
+    Ok(String, Vec<u8>),
+    Forbidden,
+    Unavailable,
+}
+
 /// Загружает изображение через `/api/v1/image` официального сервера с автоматическим
 /// runtime-failover на резервный PL/EU сервер при сетевом сбое.
 pub async fn fetch_image_via_official_proxy(
@@ -312,9 +321,20 @@ pub async fn fetch_image_via_official_proxy(
     server_url: &str,
     server_token: &str,
 ) -> Option<(String, Vec<u8>)> {
+    match fetch_image_via_official_proxy_status(target_url, server_url, server_token).await {
+        ProxyImageFetch::Ok(mime, bytes) => Some((mime, bytes)),
+        ProxyImageFetch::Forbidden | ProxyImageFetch::Unavailable => None,
+    }
+}
+
+pub async fn fetch_image_via_official_proxy_status(
+    target_url: &str,
+    server_url: &str,
+    server_token: &str,
+) -> ProxyImageFetch {
     let primary_base = crate::config::normalize_server_url(server_url);
     if primary_base.is_empty() {
-        return None;
+        return ProxyImageFetch::Unavailable;
     }
     let is_secure_proxy = |b: &str| {
         url::Url::parse(b).is_ok_and(|u| {
@@ -327,7 +347,7 @@ pub async fn fetch_image_via_official_proxy(
         })
     };
     if !is_secure_proxy(primary_base) {
-        return None;
+        return ProxyImageFetch::Unavailable;
     }
     let encoded_target: String =
         url::form_urlencoded::byte_serialize(target_url.as_bytes()).collect();
@@ -348,11 +368,14 @@ pub async fn fetch_image_via_official_proxy(
         }
         Err(err) => {
             if !crate::config::is_official_server_url(primary_base) {
-                return None;
+                return ProxyImageFetch::Unavailable;
             }
-            let fallback_base = crate::config::failover_official_server_url(primary_base).await?;
+            let Some(fallback_base) = crate::config::failover_official_server_url(primary_base).await
+            else {
+                return ProxyImageFetch::Unavailable;
+            };
             if fallback_base.eq_ignore_ascii_case(primary_base) || !is_secure_proxy(fallback_base) {
-                return None;
+                return ProxyImageFetch::Unavailable;
             }
             crate::dlog!(
                 "[image] proxy failover {} -> {} ({})",
@@ -361,12 +384,14 @@ pub async fn fetch_image_via_official_proxy(
                 err
             );
             let fallback_url = format!("{fallback_base}/api/v1/image?url={encoded_target}");
-            let resp = client
+            let Ok(resp) = client
                 .get(&fallback_url)
                 .header("Authorization", format!("Bearer {server_token}"))
                 .send()
                 .await
-                .ok()?;
+            else {
+                return ProxyImageFetch::Unavailable;
+            };
             if !resp.status().is_server_error() {
                 crate::config::mark_official_server_healthy(fallback_base);
             }
@@ -374,8 +399,12 @@ pub async fn fetch_image_via_official_proxy(
         }
     };
 
+    let status = resp.status().as_u16();
+    if status == 400 || status == 403 {
+        return ProxyImageFetch::Forbidden;
+    }
     if !resp.status().is_success() {
-        return None;
+        return ProxyImageFetch::Unavailable;
     }
     let content_type = resp
         .headers()
@@ -383,8 +412,10 @@ pub async fn fetch_image_via_official_proxy(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("image/jpeg")
         .to_string();
-    let bytes = read_response_bytes_capped(resp, MAX_IMAGE_BYTES).await?;
-    Some((content_type, bytes))
+    let Some(bytes) = read_response_bytes_capped(resp, MAX_IMAGE_BYTES).await else {
+        return ProxyImageFetch::Unavailable;
+    };
+    ProxyImageFetch::Ok(content_type, bytes)
 }
 
 /// Скачивает источник воспроизведения в файл: локальный кэш копируется,

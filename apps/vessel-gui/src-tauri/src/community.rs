@@ -993,7 +993,8 @@ async fn run_community_events_ws_loop(core: Arc<Mutex<GuiCore>>, app: AppHandle)
     loop {
         let (is_auth, secrets_file) = {
             let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
-            let authed = matches!(core_g.account_state, AccountState::Authenticated { .. });
+            let authed = matches!(core_g.account_state, AccountState::Authenticated { .. })
+                && !core_g.server_offline;
             (authed, core_g.paths.secrets_file.clone())
         };
         if !is_auth {
@@ -1093,7 +1094,9 @@ pub async fn run_community_background_loop(
         let (is_auth, my_uid, now_track, is_playing, pos_ms, secrets_file, queue_sig) = {
             let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
             let (is_auth, uid) = match &core_g.account_state {
-                AccountState::Authenticated { user_id, .. } => (true, Some(user_id.clone())),
+                AccountState::Authenticated { user_id, .. } if !core_g.server_offline => {
+                    (true, Some(user_id.clone()))
+                }
                 _ => (false, None),
             };
             let track = core_g

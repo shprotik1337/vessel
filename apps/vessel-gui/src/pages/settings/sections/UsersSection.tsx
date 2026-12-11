@@ -15,7 +15,7 @@ interface UsersSectionProps {
 }
 
 export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionProps) {
-  const { state, showToast, lang, openAuthModal, logoutAccount } = useApp();
+  const { state, showToast, lang, logoutAccount } = useApp();
 
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -651,36 +651,6 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             </div>
           </div>
         </>
-      )}
-
-      {(!state?.account_state || state.account_state.kind === "guest") && (
-        <div className="sett-integration-banner">
-          <div className="sett-integration-banner-left">
-            <div className="sett-integration-icon-box">
-              <IconUser size={22} />
-            </div>
-            <div className="sett-row-info">
-              <div className="sett-row-title">
-                {lang === "ru" ? "Гостевой режим" : "Guest Mode"}
-              </div>
-              <div className="sett-row-desc">
-                {lang === "ru"
-                  ? "Войдите в аккаунт Vessel для синхронизации библиотеки, плейлистов и профиля."
-                  : "Sign in to Vessel to sync your library, playlists and profile."}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="sett-btn-primary"
-            onClick={() => {
-              onClose?.();
-              openAuthModal();
-            }}
-          >
-            {lang === "ru" ? "Войти" : "Sign In"}
-          </button>
-        </div>
       )}
     </div>
   );

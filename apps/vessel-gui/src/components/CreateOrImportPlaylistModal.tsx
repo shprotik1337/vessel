@@ -42,7 +42,7 @@ export function CreateOrImportPlaylistModal({
   const [spotifyAuthOpen, setSpotifyAuthOpen] = useState(false);
 
   const spotifyConnected = Boolean(
-    state?.providers?.find((p) => p.kind === "spotify")?.connected
+    state?.providers?.find((p) => p.kind === "spotify")?.has_credentials
   );
 
   useEffect(() => {

@@ -37,9 +37,11 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
   const isGuest = !hasCredentials && (Boolean(providerStatus?.guest) || isGuestCapable);
   const hasBrowserLogin = serviceKey in BROWSER_LOGIN;
 
+  const isOffline = Boolean(state?.server_offline);
+
   useEffect(() => {
     setCredProbeStatus("idle");
-    if (!hasCredentials || isYt) return;
+    if (!hasCredentials || isYt || isOffline) return;
     let cancelled = false;
     const providerKey = serviceKey === "youtube_music" ? "you_tube_music" : serviceKey;
     void api
@@ -53,7 +55,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     return () => {
       cancelled = true;
     };
-  }, [serviceKey, hasCredentials, isYt]);
+  }, [serviceKey, hasCredentials, isYt, isOffline]);
 
   useEffect(() => {
     if (!authPollingService) return;
@@ -79,42 +81,56 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
       ? "Yandex Music"
       : providerStatus?.label || serviceKey;
 
-  const statusTitle = hasCredentials
+  const statusTitle = isOffline
+    ? (lang === "ru" ? "Сервер недоступен (офлайн-режим)" : "Server unavailable (offline mode)")
+    : hasCredentials
     ? credProbeStatus === "invalid"
       ? (lang === "ru" ? "Сессия недействительна" : "Session expired")
       : (lang === "ru" ? "Вход выполнен" : "Signed in")
     : isYt || isGuest
-    ? (lang === "ru" ? "Гостевой доступ" : "Guest access")
+    ? (lang === "ru" ? "Серверный пул Vessel" : "Vessel Server access")
     : (lang === "ru" ? "Вход не выполнен" : "Not signed in");
 
-  const statusSub = hasCredentials
+  const statusSub = isOffline
+    ? (lang === "ru"
+        ? "Нет подключения к серверу Vessel. Проверка и обновление сессий сервисов недоступны в офлайн-режиме."
+        : "No connection to Vessel Server. Verifying or refreshing service sessions is unavailable offline.")
+    : hasCredentials
     ? credProbeStatus === "invalid"
       ? isSpotify
         ? (lang === "ru"
-            ? "Сохранённая сессия Spotify устарела. Нажмите «Выйти» и выполните вход заново."
-            : "Saved Spotify session expired. Click Sign out and sign in again.")
+            ? "Сохранённая сессия Spotify устарела (импорт плейлистов работает через сервер Vessel). Нажмите «Выйти» или войдите заново."
+            : "Saved Spotify session expired (playlist import falls back to Vessel Server). Click Sign out or sign in again.")
         : (lang === "ru"
-            ? `Сохранённый ключ ${displayName} устарел и не работает (для поиска и музыки используется гостевой доступ). Нажмите «Выйти» или войдите заново.`
-            : `Saved ${displayName} credentials expired (guest fallback active for search/playback). Click Sign out or sign in again.`)
+            ? `Сохранённый ключ ${displayName} устарел и не работает (для поиска и музыки используется пул сервера). Нажмите «Выйти» или войдите заново.`
+            : `Saved ${displayName} credentials expired (server pool active for search/playback). Click Sign out or sign in again.`)
       : (lang === "ru"
           ? `Аккаунт ${displayName} подключён и активен.`
           : `${displayName} account is connected and active.`)
     : isYt
     ? (lang === "ru"
-        ? "Работает без входа. Вход нужен только для переноса лайков."
-        : "Works without signing in. Sign-in is only needed to transfer liked tracks.")
+        ? "Работает через сервер Vessel без личного входа. Вход нужен только для переноса лайков."
+        : "Works via Vessel Server without personal sign-in. Sign-in is only needed to transfer liked tracks.")
     : isYandex && isGuest
     ? (lang === "ru"
-        ? "Доступен гостевой режим. Поиск, прослушивание и импорт плейлистов (включая «Мне нравится» по ссылке) работают без входа."
-        : "Guest access active. Search, playback and playlist import (including liked playlist links) work without signing in.")
+        ? "Активен серверный пул. Поиск, прослушивание и импорт плейлистов (включая «Мне нравится» по ссылке) работают без входа."
+        : "Server pool active. Search, playback and playlist import (including liked playlist links) work without signing in.")
     : isYandex
     ? (lang === "ru"
-        ? "Войдите в свой аккаунт Яндекса или используйте гостевой режим через сервер."
-        : "Sign in to your Yandex account or use server guest access.")
+        ? "Войдите в свой аккаунт Яндекса или используйте пул официального сервера."
+        : "Sign in to your Yandex account or use the official server pool.")
+    : isSpotify && isGuest
+    ? (lang === "ru"
+        ? "Активен серверный пул. Импорт плейлистов и альбомов работает без входа — вход в Spotify нужен только для переноса лайков."
+        : "Server pool active. Playlist and album import work without signing in — Spotify sign-in is only needed to transfer liked tracks.")
+    : isSpotify
+    ? (lang === "ru"
+        ? "Подключение аккаунта Spotify нужно для переноса лайков и импорта плейлистов/альбомов."
+        : "Spotify sign-in is needed to transfer liked tracks and import playlists/albums.")
     : isGuest
     ? (lang === "ru"
-        ? `Доступен гостевой режим. Вход в ${displayName} нужен только для переноса лайков.`
-        : `Guest access active. Sign in to ${displayName} only to transfer liked tracks.`)
+        ? `Активен серверный пул. Вход в ${displayName} нужен только для переноса лайков.`
+        : `Server pool active. Sign in to ${displayName} only to transfer liked tracks.`)
     : (lang === "ru"
         ? `Вход в ${displayName} нужен только для переноса лайков (плейлисты работают без входа).`
         : `Sign in to ${displayName} only to transfer liked tracks (playlists work without signing in).`);
@@ -135,8 +151,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
           setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
           showToast(
             lang === "ru"
-              ? `Токен сохранён (локальная проверка: ${probeErr})`
-              : `Token saved (local probe: ${probeErr})`,
+              ? `Токен сохранён (проверка сервера: ${probeErr})`
+              : `Token saved (server probe: ${probeErr})`,
             true,
           );
         }
@@ -171,8 +187,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
         <p className="sett-page-sub">
           {isSpotify
             ? (lang === "ru"
-                ? "Подключение аккаунта Spotify нужно только для переноса лайков — плейлисты и альбомы можно переносить без входа."
-                : "Spotify sign-in is only needed to transfer liked tracks — playlists and albums can be transferred without signing in.")
+                ? "Подключение аккаунта Spotify нужно только для переноса лайков — импорт плейлистов и альбомов работает через пул официального сервера."
+                : "Spotify sign-in is only needed to transfer liked tracks — playlists and albums work via the official server pool.")
             : isYt
             ? (lang === "ru"
                 ? "Подключение аккаунта YouTube нужно только для переноса лайков — поиск, воспроизведение и плейлисты работают без входа."

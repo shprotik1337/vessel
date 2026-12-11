@@ -31,6 +31,7 @@ pub struct GuiCore {
     pub users: UserManager,
     pub needs_user_selection: bool,
     pub account_state: vessel_core::user::AccountState,
+    pub server_offline: bool,
     pub migration_pending: bool,
     pub last_state_hash: u64,
     pub last_progress_at: Instant,
@@ -63,6 +64,7 @@ pub struct FullState {
     pub status_message: String,
     pub user_profile: Option<vessel_core::user::UserProfile>,
     pub account_state: vessel_core::user::AccountState,
+    pub server_offline: bool,
     pub needs_user_selection: bool,
     pub language: String,
     pub wave_source: String,
@@ -126,7 +128,7 @@ fn state_hash(core: &GuiCore) -> u64 {
         track.provider_key().hash(&mut hasher);
     }
     format!("{:?}", core.account_state).hash(&mut hasher);
-    core.runtime.guest_providers().hash(&mut hasher);
+    core.server_offline.hash(&mut hasher);
     vessel_core::config::active_official_server_index().hash(&mut hasher);
     hasher.finish()
 }
@@ -169,31 +171,15 @@ fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
             vessel_core::model::ProviderKind::YouTubeMusic => credentials.youtube,
             vessel_core::model::ProviderKind::Local => true,
         };
-        let guest = core.runtime.is_guest_provider(kind) && !has_credentials;
-        let connected = match kind {
-            // YouTube Music работает анонимно — всегда connected, если enabled
-            vessel_core::model::ProviderKind::YouTubeMusic => {
-                registry.get(kind).is_some() && enabled
-            }
-            // Остальные — «подключено», если есть личные ключи ИЛИ активен проверенный гостевой доступ сервера
-            _ => registry.get(kind).is_some() && enabled && (has_credentials || guest),
-        };
-        let origin = match core
-            .config
-            .provider_routing
-            .get(vessel_core::protocol::kind_segment(kind))
-        {
-            Some(target) if target.starts_with("server:") => {
-                let id = &target["server:".len()..];
-                core.config
-                    .vessel_servers
-                    .iter()
-                    .find(|s| s.id == id)
-                    .map(|s| format!("server:{}", s.name))
-                    .unwrap_or_else(|| "local".to_string())
-            }
-            _ if guest => "server:Vessel Server".to_string(),
-            _ => "local".to_string(),
+        let registry_has = registry.get(kind).is_some();
+        let server_pool_available =
+            !core.server_offline && core.account_state.is_authenticated() && registry_has;
+        let guest = server_pool_available && !has_credentials;
+        let connected = server_pool_available && enabled;
+        let origin = if core.server_offline || !registry_has {
+            "offline".to_string()
+        } else {
+            "server:Vessel Server".to_string()
         };
         statuses.push(ProviderStatus {
             kind: kind_str,
@@ -211,7 +197,7 @@ fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
 pub fn build_full_state(core: &GuiCore) -> FullState {
     let player = core.app.player.clone();
     let image_proxy = {
-        // Проксируем изображения для провайдеров на «Сервере» и для активных гостевых провайдеров.
+        // Проксируем изображения для провайдеров, маршрутизированных на официальный сервер.
         let mut routed_providers = Vec::new();
         let mut active_server_id = None;
 
@@ -220,22 +206,6 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
                 routed_providers.push(provider_segment.clone());
                 if active_server_id.is_none() {
                     active_server_id = Some(server_id.to_string());
-                }
-            }
-        }
-        for kind in [
-            vessel_core::model::ProviderKind::Deezer,
-            vessel_core::model::ProviderKind::SoundCloud,
-            vessel_core::model::ProviderKind::YandexMusic,
-        ] {
-            if core.runtime.is_guest_provider(kind) {
-                let seg = vessel_core::protocol::kind_segment(kind).to_string();
-                if !routed_providers.contains(&seg) {
-                    routed_providers.push(seg);
-                }
-                if active_server_id.is_none() {
-                    active_server_id =
-                        Some(vessel_core::config::OFFICIAL_SERVER_ID.to_string());
                 }
             }
         }
@@ -288,6 +258,7 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
         status_message: core.app.status_message.clone(),
         user_profile: core.app.user_profile.clone(),
         account_state: core.account_state.clone(),
+        server_offline: core.server_offline,
         needs_user_selection: core.needs_user_selection,
         language: core.config.language.clone(),
         wave_source: core
@@ -323,18 +294,93 @@ pub struct ProgressPayload {
 }
 
 /// Р С›РЎРѓР Р…Р С•Р Р†Р Р…Р С•Р в„– РЎвЂ Р С‘Р С”Р В»: Р С–Р С•Р Р…РЎРЏР ВµРЎвЂљ runtime, Р С—Р ВµРЎР‚РЎРѓР С‘РЎРѓРЎвЂљР С‘РЎвЂљ РЎРѓР С•РЎРѓРЎвЂљР С•РЎРЏР Р…Р С‘Р Вµ, РЎв‚¬Р В»РЎвЂРЎвЂљ РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘РЎРЏ.
+fn is_probable_network_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    if lower.contains("401")
+        || lower.contains("unauthorized")
+        || lower.contains("неавторизован")
+        || lower.contains("403")
+        || lower.contains("404")
+        || lower.contains("400")
+    {
+        return false;
+    }
+    lower.contains("недоступен")
+        || lower.contains("таймаут")
+        || lower.contains("timed out")
+        || lower.contains("connect")
+        || lower.contains("dns")
+        || lower.contains("http 500")
+        || lower.contains("http 502")
+        || lower.contains("http 503")
+        || lower.contains("http 504")
+        || lower.contains("error sending request")
+        || lower.contains("failed to lookup")
+        || lower.contains("ошибка сети")
+        || lower.contains("network")
+}
+
+fn trigger_offline_probe(core_arc: Arc<Mutex<GuiCore>>) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST_PROBE_SECS: AtomicU64 = AtomicU64::new(0);
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let prev = LAST_PROBE_SECS.load(Ordering::Relaxed);
+    if now_secs < prev.saturating_add(5) {
+        return;
+    }
+    if LAST_PROBE_SECS
+        .compare_exchange(prev, now_secs, Ordering::SeqCst, Ordering::Relaxed)
+        .is_err()
+    {
+        return;
+    }
+    let should_check = {
+        let core = core_arc.lock().unwrap_or_else(|p| p.into_inner());
+        !core.server_offline
+            && matches!(
+                core.account_state,
+                vessel_core::user::AccountState::Authenticated { .. }
+            )
+    };
+    if !should_check {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        let _ = vessel_core::config::resolve_best_official_server_url().await;
+        let reachable = match commands::official_client_async().await {
+            Ok(client) => client.health_check().await,
+            Err(_) => false,
+        };
+        if !reachable {
+            let mut core = core_arc.lock().unwrap_or_else(|p| p.into_inner());
+            if matches!(
+                core.account_state,
+                vessel_core::user::AccountState::Authenticated { .. }
+            ) && !core.server_offline
+            {
+                core.server_offline = true;
+                core.last_state_hash = 0;
+            }
+        }
+    });
+}
+
 fn driver_loop(
     core: Arc<Mutex<GuiCore>>,
     community: Arc<community::CommunityManager>,
     app: AppHandle,
 ) {
     let discord = discord_rpc::DiscordRpcHandle::default();
+    let core_arc = Arc::clone(&core);
     loop {
-        let mut core = match core.lock() {
+        let mut core = match core_arc.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        drive_runtime(&mut core);
+        let probable_network_error = drive_runtime(&mut core);
         persist(&mut core);
         let now = Instant::now();
         let hash = state_hash(&core);
@@ -364,6 +410,10 @@ fn driver_loop(
 
         drop(core);
 
+        if probable_network_error {
+            trigger_offline_probe(Arc::clone(&core_arc));
+        }
+
         let room_rpc = community.current_room_rpc();
         if room_rpc.is_some()
             && (rpc_msg.now_playing.is_none() || rpc_msg.status == PlaybackStatus::Stopped)
@@ -384,7 +434,8 @@ fn driver_loop(
     }
 }
 
-fn drive_runtime(core: &mut GuiCore) {
+fn drive_runtime(core: &mut GuiCore) -> bool {
+    let mut probable_network_error = false;
     loop {
         let mut actions = core.runtime.poll_actions();
         let effects = core.app.take_effects();
@@ -394,9 +445,27 @@ fn drive_runtime(core: &mut GuiCore) {
         actions.extend(core.runtime.dispatch(effects));
         core.app.playback_generation = core.runtime.playback_generation();
         for action in actions {
+            match &action {
+                vessel_core::action::Action::PlaybackFailed(err)
+                    if is_probable_network_error(err) =>
+                {
+                    probable_network_error = true;
+                }
+                vessel_core::action::Action::SearchFinished {
+                    tracks,
+                    failures,
+                    ..
+                } if tracks.is_empty()
+                    && failures.iter().any(|f| is_probable_network_error(f)) =>
+                {
+                    probable_network_error = true;
+                }
+                _ => {}
+            }
             core.app.handle(action);
         }
     }
+    probable_network_error
 }
 
 fn persist_worker_tx() -> &'static std::sync::mpsc::Sender<Box<dyn FnOnce() + Send + 'static>> {
@@ -546,7 +615,7 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
             vessel_core::user::AccountState::Restoring
         }
     } else {
-        vessel_core::user::AccountState::Guest
+        vessel_core::user::AccountState::SignedOut
     };
 
     Ok(GuiCore {
@@ -558,6 +627,7 @@ fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         users,
         needs_user_selection,
         account_state,
+        server_offline: false,
         migration_pending: false,
         last_state_hash: 0,
         last_progress_at: Instant::now(),
@@ -625,14 +695,21 @@ fn resolve_official_image_proxy_url() -> String {
     server_url
 }
 
-async fn fetch_image_via_official_proxy(target_url: &str) -> Option<(String, Vec<u8>)> {
+async fn fetch_image_via_official_proxy(
+    target_url: &str,
+) -> vessel_core::provider::download::ProxyImageFetch {
+    use vessel_core::provider::download::ProxyImageFetch;
     let server_url = resolve_official_image_proxy_url();
     if server_url.is_empty() {
-        return None;
+        return ProxyImageFetch::Unavailable;
     }
-    let client = vessel_core::provider::remote::ServerClient::official(&server_url, "").ok()?;
-    let (bearer, _) = client.resolve_active_bearer(None).await.ok()?;
-    vessel_core::provider::download::fetch_image_via_official_proxy(
+    let Ok(client) = vessel_core::provider::remote::ServerClient::official(&server_url, "") else {
+        return ProxyImageFetch::Unavailable;
+    };
+    let Ok((bearer, _)) = client.resolve_active_bearer(None).await else {
+        return ProxyImageFetch::Unavailable;
+    };
+    vessel_core::provider::download::fetch_image_via_official_proxy_status(
         target_url,
         &server_url,
         &bearer,
@@ -697,28 +774,24 @@ async fn fetch_image_direct(target_url: &str) -> DirectImageFetch {
     DirectImageFetch::NetworkFailed
 }
 
-fn is_image_server_routed(core: &GuiCore, url: &str) -> bool {
-    let Some(segment) = detect_image_provider_segment(url) else {
-        return false;
-    };
-    if core
-        .config
-        .provider_routing
-        .get(segment)
-        .is_some_and(|t| t.starts_with("server:"))
-    {
-        return true;
-    }
-    vessel_core::protocol::kind_from_segment(segment)
-        .is_some_and(|kind| core.runtime.is_guest_provider(kind))
+fn is_image_server_routed(_core: &GuiCore, url: &str) -> bool {
+    detect_image_provider_segment(url).is_some()
 }
 
-pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Option<(String, Vec<u8>)> {
+pub async fn fetch_image_bytes(
+    target_url: &str,
+    is_server_routed: bool,
+    allow_streaming_network: bool,
+) -> Option<(String, Vec<u8>)> {
     let cache = get_image_cache();
     if let Ok(guard) = cache.read() {
         if let Some(entry) = guard.get(target_url) {
             return Some(entry.clone());
         }
+    }
+
+    if is_server_routed && !allow_streaming_network {
+        return None;
     }
 
     // Первичная проверка схемы и публичности URL до любого обращения к серверному прокси
@@ -740,23 +813,43 @@ pub async fn fetch_image_bytes(target_url: &str, is_server_routed: bool) -> Opti
                     "[image] direct fetch failed, trying server proxy fallback for {}",
                     target_url
                 );
-                fetch_image_via_official_proxy(target_url)
-                    .await
-                    .map(|(_, b)| b)
+                match fetch_image_via_official_proxy(target_url).await {
+                    vessel_core::provider::download::ProxyImageFetch::Ok(_, b) => Some(b),
+                    _ => None,
+                }
             }
         }
     } else {
         vessel_core::dlog!("[image] server routed proxy fetch for {}", target_url);
-        if let Some((_, b)) = fetch_image_via_official_proxy(target_url).await {
-            Some(b)
-        } else {
-            vessel_core::dlog!(
-                "[image] server proxy failed, fallback to direct fetch for {}",
-                target_url
-            );
-            match fetch_image_direct(target_url).await {
-                DirectImageFetch::Ok(bytes) => Some(bytes),
-                _ => None,
+        match fetch_image_via_official_proxy(target_url).await {
+            vessel_core::provider::download::ProxyImageFetch::Ok(_, b) => Some(b),
+            vessel_core::provider::download::ProxyImageFetch::Forbidden => {
+                // Сервер явно запретил хост (400/403) — прямой фолбэк СТРОГО ЗАПРЕЩЁН,
+                // чтобы не раскрывать IP пользователя стороннему трекеру.
+                vessel_core::dlog!(
+                    "[image] server proxy rejected untrusted host (403), blocking direct fallback for {}",
+                    target_url
+                );
+                None
+            }
+            vessel_core::provider::download::ProxyImageFetch::Unavailable => {
+                if detect_image_provider_segment(target_url).is_some() {
+                    // В server-only режиме обложки стриминг-провайдеров НИКОГДА не идут напрямую на CDN.
+                    vessel_core::dlog!(
+                        "[image] server proxy unavailable, blocking direct CDN fallback for {}",
+                        target_url
+                    );
+                    None
+                } else {
+                    vessel_core::dlog!(
+                        "[image] server proxy unavailable, fallback to direct fetch for {}",
+                        target_url
+                    );
+                    match fetch_image_direct(target_url).await {
+                        DirectImageFetch::Ok(bytes) => Some(bytes),
+                        _ => None,
+                    }
+                }
             }
         }
     };
@@ -819,12 +912,19 @@ async fn get_artwork_data(
         trimmed.to_string()
     };
 
-    let is_server_routed = state
+    let (is_server_routed, allow_streaming_network) = state
         .lock()
-        .map(|core_guard| is_image_server_routed(&core_guard, &clean_url))
-        .unwrap_or(false);
+        .map(|core_guard| {
+            (
+                is_image_server_routed(&core_guard, &clean_url),
+                core_guard.account_state.is_authenticated() && !core_guard.server_offline,
+            )
+        })
+        .unwrap_or((false, false));
 
-    if let Some((mime, bytes)) = fetch_image_bytes(&clean_url, is_server_routed).await {
+    if let Some((mime, bytes)) =
+        fetch_image_bytes(&clean_url, is_server_routed, allow_streaming_network).await
+    {
         use base64::Engine;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
         Ok(ArtworkData {
@@ -1150,13 +1250,31 @@ pub fn run() -> anyhow::Result<()> {
                 }
             }
 
-            let is_server_routed = core_for_img
+            let (is_server_routed, allow_streaming_network) = core_for_img
                 .lock()
-                .map(|core_guard| is_image_server_routed(&core_guard, &target_url))
-                .unwrap_or(false);
+                .map(|core_guard| {
+                    (
+                        is_image_server_routed(&core_guard, &target_url),
+                        core_guard.account_state.is_authenticated() && !core_guard.server_offline,
+                    )
+                })
+                .unwrap_or((false, false));
+
+            if is_server_routed && !allow_streaming_network {
+                let response = tauri::http::Response::builder()
+                    .status(404)
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(Vec::new())
+                    .unwrap();
+                responder.respond(attach_vessel_img_cors(response, cors_origin));
+                return;
+            }
 
             tauri::async_runtime::spawn(async move {
-                if let Some((content_type, bytes_vec)) = fetch_image_bytes(&target_url, is_server_routed).await {
+                if let Some((content_type, bytes_vec)) =
+                    fetch_image_bytes(&target_url, is_server_routed, allow_streaming_network).await
+                {
                     let safe_ct = tauri::http::HeaderValue::from_str(content_type.trim())
                         .ok()
                         .unwrap_or_else(|| tauri::http::HeaderValue::from_static("image/jpeg"));
@@ -1237,6 +1355,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::reorder_playlist,
             commands::set_playlist_cover,
             commands::set_playlist_is_album,
+            commands::set_playlist_public,
             commands::play_playlist,
             commands::get_followed_artists,
             commands::follow_artist,
@@ -1279,6 +1398,8 @@ pub fn run() -> anyhow::Result<()> {
             commands::apply_smart_shuffle,
             commands::report_now_playing,
             commands::get_platform_now_playing,
+            commands::get_platform_charts,
+            commands::get_public_playlist,
             commands::import_likes,
             commands::reset_settings,
             commands::reset_data,
@@ -1298,8 +1419,6 @@ pub fn run() -> anyhow::Result<()> {
             commands::add_local_track_paths,
             commands::pick_and_add_local_tracks,
             commands::remove_local_track,
-            commands::get_spotify_proxy,
-            commands::set_spotify_proxy,
             commands::get_spotify_playback_source,
             commands::set_spotify_playback_source,
             commands::spotify_browser_login,
@@ -1340,12 +1459,6 @@ pub fn run() -> anyhow::Result<()> {
             commands::check_app_update,
             commands::install_verified_update,
             commands::get_users_dir,
-            commands::vessel_servers,
-            commands::vessel_routes,
-            commands::vessel_server_probe,
-            commands::vessel_server_add,
-            commands::vessel_server_remove,
-            commands::vessel_route_set,
             commands::auth_get_captcha,
             commands::auth_register,
             commands::auth_login,
@@ -1354,7 +1467,6 @@ pub fn run() -> anyhow::Result<()> {
             commands::auth_list_sessions,
             commands::auth_revoke_session,
             commands::verify_release_signature,
-            commands::auth_continue_guest,
             commands::auth_migrate_data,
             commands::auth_skip_migration,
             commands::auth_download_cloud_data,
@@ -1446,224 +1558,70 @@ pub fn run() -> anyhow::Result<()> {
 
                 let core_session = Arc::clone(&core);
                 tokio::spawn(async move {
-                    let (token_opt, secrets_file_init) = {
+                    let token_opt = {
                         let core = core_session.lock().unwrap_or_else(|p| p.into_inner());
                         let secrets = SecretStore::new(core.paths.secrets_file.clone());
-                        let token = secrets.get_named("vessel-user-session").ok().flatten();
-                        (token, core.paths.secrets_file.clone())
+                        secrets.get_named("vessel-user-session").ok().flatten()
                     };
 
-                    let client = match commands::official_client_with_secrets(SecretStore::new(
-                        secrets_file_init,
-                    ))
-                    .await
-                    {
-                        Ok(c) => c,
-                        Err(e) => {
-                            vessel_core::dlog!("[vessel] official_client_with_secrets failed: {e}");
-                            return;
-                        }
-                    };
-                    if true {
-                        if let Some(token) = token_opt {
-                            match client.auth_session(&token).await {
-                                Ok(session_resp) => {
-                                    let lib = client.user_library(&token).await.ok();
-                                    let pl = client.user_playlists(&token).await.ok();
-                                    let cloud_settings = client.user_settings(&token).await.ok();
-                                    let cloud_artists =
-                                        client.user_followed_artists(&token).await.ok();
-                                    let secrets_file = {
-                                        let mut core =
-                                            core_session.lock().unwrap_or_else(|p| p.into_inner());
-                                    let secrets = SecretStore::new(core.paths.secrets_file.clone());
-                                    let _ = secrets.set_named(
-                                        "vessel-user-username",
-                                        &session_resp.user.username,
-                                    );
-                                    let _ =
-                                        secrets.set_named("vessel-user-id", &session_resp.user.id);
-                                    core.account_state =
-                                        vessel_core::user::AccountState::Authenticated {
-                                            username: session_resp.user.username,
-                                            user_id: session_resp.user.id.clone(),
-                                        };
-                                    if let Some(cs) = cloud_settings {
-                                        if let Some(s) = cs.settings {
-                                            if let Some(lang) = s.language {
-                                                core.config.language = lang;
-                                            }
-                                            if let Some(theme) = s.theme {
-                                                core.config.theme = theme;
-                                            }
-                                            if let Some(rec) = s.recommendation_providers {
-                                                core.config.recommendation_providers = Some(rec);
-                                            }
-                                            if let Some(incl) =
-                                                s.include_playlists_in_recommendations
-                                            {
-                                                core.config.include_playlists_in_recommendations =
-                                                    incl;
-                                            }
-                                            if let Some(excl) =
-                                                s.excluded_recommendation_playlist_ids
-                                            {
-                                                core.config.excluded_recommendation_playlist_ids =
-                                                    excl;
-                                            }
-                                            if let Some(hist) = s.history_limit {
-                                                core.config.history_limit = hist.clamp(500, 10_000);
-                                            }
-                                            core.app.config_dirty = true;
-                                        }
-                                    }
-                                    if let Some(lib) = lib {
-                                        core.app.library = lib.tracks;
-                                    }
-                                    if let Some(mut pl) = pl {
-                                        let local_db =
-                                            core.storage.list_playlists().unwrap_or_default();
-                                        for p in &mut pl.playlists {
-                                            let is_album_from_url = p
-                                                .source_url
-                                                .as_ref()
-                                                .map(|u| {
-                                                    let s = u.as_str().to_lowercase();
-                                                    s.contains("/album/")
-                                                        || s.contains("spotify:album:")
-                                                        || s.contains("browse/mpre")
-                                                })
-                                                .unwrap_or(false);
-
-                                            let is_album_from_local = core
-                                                .app
-                                                .playlists
-                                                .iter()
-                                                .find(|local| local.id == p.id)
-                                                .map(|local| local.is_album)
-                                                .unwrap_or(false);
-                                            let is_album_from_db = local_db
-                                                .iter()
-                                                .find(|stored| stored.id == p.id)
-                                                .map(|stored| stored.is_album)
-                                                .unwrap_or(false);
-
-                                            if is_album_from_url
-                                                || is_album_from_local
-                                                || is_album_from_db
-                                            {
-                                                p.is_album = true;
-                                            }
-                                            if p.artist_name.is_none() {
-                                                if let Some(local) =
-                                                    core.app.playlists.iter().find(|l| l.id == p.id)
-                                                {
-                                                    p.artist_name = local.artist_name.clone();
-                                                } else if let Some(stored) =
-                                                    local_db.iter().find(|s| s.id == p.id)
-                                                {
-                                                    p.artist_name = stored.artist_name.clone();
-                                                }
-                                            }
-                                            let _ = core.storage.save_playlist(p);
-                                        }
-                                        core.app.playlists = pl.playlists;
-                                    }
-                                    if let Some(artists) = cloud_artists {
-                                        let pending_del = core
-                                            .storage
-                                            .list_pending_artist_deletions(&session_resp.user.id)
-                                            .unwrap_or_default();
-                                        for a in artists.artists {
-                                            let prov_str = a.provider.as_str();
-                                            let is_deleted = pending_del.iter().any(|(p, id)| {
-                                                (p == prov_str
-                                                    || p == &format!("{:?}", a.provider)
-                                                        .to_lowercase())
-                                                    && id == &a.id
-                                            });
-                                            if !is_deleted {
-                                                let _ = core.storage.follow_artist(&a);
-                                            }
-                                        }
-                                    }
-                                    core.paths.secrets_file.clone()
-                                };
-
-                                    // Синхронизация учетных данных провайдеров из облачного Vault
-                                    let secrets = SecretStore::new(secrets_file);
-                                    let gen = vessel_core::vault_sync::next_account_generation();
-                                    let _ = vessel_core::vault_sync::sync_credentials_on_login(
-                                        &client,
-                                        &token,
-                                        &session_resp.user.id,
-                                        gen,
-                                        &secrets,
-                                    )
-                                    .await;
-                                }
-                                Err(err) => {
-                                    vessel_core::dlog!("[vessel] session restore failed: {err}");
-                                    let err_str = err.to_string();
-                                    let is_unauthorized = err_str.contains("401")
-                                        || err_str.contains("неавторизован")
-                                        || err_str.contains("Unauthorized");
-                                    if is_unauthorized {
-                                        let (uid, secrets_file) = {
-                                            let mut core =
-                                                core_session.lock().unwrap_or_else(|p| p.into_inner());
-                                            let uid = match &core.account_state {
-                                                vessel_core::user::AccountState::Authenticated { user_id, .. } => {
-                                                    Some(user_id.clone())
-                                                }
-                                                _ => None,
-                                            };
-                                            core.account_state = vessel_core::user::AccountState::Guest;
-                                            (uid, core.paths.secrets_file.clone())
-                                        };
-                                        let secrets =
-                                            SecretStore::new(secrets_file);
-                                        secrets.clear_user_auth_tokens();
-                                        if let Some(uid) = uid {
-                                            vessel_core::vault_sync::clear_account_local_secrets(&uid, &secrets);
-                                        }
-                                    }
-                                }
+                    if let Some(token) = token_opt {
+                        match restore_and_hydrate_session(&core_session, &token).await {
+                            SessionRestoreOutcome::Authenticated => {}
+                            SessionRestoreOutcome::Unauthorized => {
+                                apply_unauthorized_cleanup(&core_session).await;
+                            }
+                            SessionRestoreOutcome::Offline => {
+                                let mut core =
+                                    core_session.lock().unwrap_or_else(|p| p.into_inner());
+                                core.server_offline = true;
+                                core.last_state_hash = 0;
                             }
                         }
+                    }
+                });
 
-                        // Получаем проверенные сервером гостевые провайдеры (Deezer, SoundCloud)
-                        // ВСЕГДА: независимо от наличия или статуса сохранённой сессии пользователя!
-                        let guest_provs = client
-                            .info()
-                            .await
-                            .map(|info| info.guest_providers)
-                            .unwrap_or_default();
-                        {
-                            let mut core =
-                                core_session.lock().unwrap_or_else(|p| p.into_inner());
-                            let creds =
-                                core.runtime.credential_state().unwrap_or_default();
-                            let has_guest_dz =
-                                guest_provs.iter().any(|g| g == "deezer");
-                            let has_guest_sc =
-                                guest_provs.iter().any(|g| g == "soundcloud");
-                            let has_guest_ym =
-                                guest_provs.iter().any(|g| g == "yandex_music");
-                            core.app.spotify_enabled = creds.spotify;
-                            core.app.yandex_enabled = creds.yandex || has_guest_ym;
-                            core.app.deezer_enabled = creds.deezer || has_guest_dz;
-                            core.app.soundcloud_enabled =
-                                creds.soundcloud || has_guest_sc;
-                            core.config.yandex_enabled = core.app.yandex_enabled;
-                            core.config.deezer_enabled = core.app.deezer_enabled;
-                            core.config.soundcloud_enabled =
-                                core.app.soundcloud_enabled;
-                            let cfg = core.config.clone();
-                            core.runtime.sync_config(&cfg);
-                            core.runtime.set_guest_providers(guest_provs);
-                            core.app.config_dirty = true;
-                            core.last_state_hash = 0;
+                let core_health = Arc::clone(&core);
+                let app_health = app_handle.clone();
+                tokio::spawn(async move {
+                    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
+                    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    ticker.tick().await;
+                    loop {
+                        ticker.tick().await;
+                        let (should_probe, secrets_file) = {
+                            let core = core_health.lock().unwrap_or_else(|p| p.into_inner());
+                            let should_probe = core.server_offline
+                                || matches!(
+                                    core.account_state,
+                                    vessel_core::user::AccountState::Restoring
+                                );
+                            (should_probe, core.paths.secrets_file.clone())
+                        };
+                        if !should_probe {
+                            continue;
+                        }
+                        let _ = vessel_core::config::resolve_best_official_server_url().await;
+                        let Ok(client) = commands::official_client_async().await else {
+                            continue;
+                        };
+                        if !client.health_check().await {
+                            continue;
+                        }
+                        let secrets = SecretStore::new(secrets_file);
+                        let Some(token) = secrets.get_named("vessel-user-session").ok().flatten()
+                        else {
+                            apply_unauthorized_cleanup(&core_health).await;
+                            continue;
+                        };
+                        match restore_and_hydrate_session(&core_health, &token).await {
+                            SessionRestoreOutcome::Authenticated => {
+                                let _ = app_health.emit("server-reconnected", ());
+                                let _ = flush_telemetry_once(&core_health).await;
+                            }
+                            SessionRestoreOutcome::Unauthorized => {
+                                apply_unauthorized_cleanup(&core_health).await;
+                            }
+                            SessionRestoreOutcome::Offline => {}
                         }
                     }
                 });
@@ -1749,12 +1707,195 @@ pub fn run() -> anyhow::Result<()> {
     Ok(())
 }
 
+enum SessionRestoreOutcome {
+    Authenticated,
+    Unauthorized,
+    Offline,
+}
+
+fn is_unauthorized_error_text(err_str: &str) -> bool {
+    err_str.contains("401")
+        || err_str.contains("неавторизован")
+        || err_str.contains("Unauthorized")
+        || err_str.contains("Требуется вход в аккаунт")
+        || err_str.contains("Сессия недействительна")
+}
+
+async fn apply_unauthorized_cleanup(core_session: &Arc<Mutex<GuiCore>>) {
+    let (uid, secrets_file) = {
+        let mut core = core_session.lock().unwrap_or_else(|p| p.into_inner());
+        let secrets = SecretStore::new(core.paths.secrets_file.clone());
+        let uid = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => {
+                Some(user_id.clone())
+            }
+            vessel_core::user::AccountState::Restoring => {
+                secrets.get_named("vessel-user-id").ok().flatten()
+            }
+            vessel_core::user::AccountState::SignedOut => None,
+        };
+        core.account_state = vessel_core::user::AccountState::SignedOut;
+        core.server_offline = false;
+        core.app.gui_reset_session();
+        let _ = core.storage.clear_user_session_data();
+        core.runtime.reload_providers();
+        core.last_state_hash = 0;
+        (uid, core.paths.secrets_file.clone())
+    };
+    let secrets = SecretStore::new(secrets_file);
+    secrets.clear_user_auth_tokens();
+    if let Some(uid) = uid {
+        vessel_core::vault_sync::clear_account_local_secrets(&uid, &secrets);
+    }
+}
+
+async fn restore_and_hydrate_session(
+    core_session: &Arc<Mutex<GuiCore>>,
+    token: &str,
+) -> SessionRestoreOutcome {
+    let secrets_file_init = {
+        let core = core_session.lock().unwrap_or_else(|p| p.into_inner());
+        core.paths.secrets_file.clone()
+    };
+    let client =
+        match commands::official_client_with_secrets(SecretStore::new(secrets_file_init)).await {
+            Ok(c) => c,
+            Err(e) => {
+                vessel_core::dlog!("[vessel] official_client_with_secrets failed: {e}");
+                return SessionRestoreOutcome::Offline;
+            }
+        };
+    match client.auth_session(token).await {
+        Ok(session_resp) => {
+            let lib = client.user_library(token).await.ok();
+            let pl = client.user_playlists(token).await.ok();
+            let cloud_settings = client.user_settings(token).await.ok();
+            let cloud_artists = client.user_followed_artists(token).await.ok();
+            let secrets_file = {
+                let mut core = core_session.lock().unwrap_or_else(|p| p.into_inner());
+                let secrets = SecretStore::new(core.paths.secrets_file.clone());
+                let _ = secrets.set_named("vessel-user-username", &session_resp.user.username);
+                let _ = secrets.set_named("vessel-user-id", &session_resp.user.id);
+                core.account_state = vessel_core::user::AccountState::Authenticated {
+                    username: session_resp.user.username,
+                    user_id: session_resp.user.id.clone(),
+                };
+                core.server_offline = false;
+                if let Some(cs) = cloud_settings {
+                    if let Some(s) = cs.settings {
+                        if let Some(lang) = s.language {
+                            core.config.language = lang;
+                        }
+                        if let Some(theme) = s.theme {
+                            core.config.theme = theme;
+                        }
+                        if let Some(rec) = s.recommendation_providers {
+                            core.config.recommendation_providers = Some(rec);
+                        }
+                        if let Some(incl) = s.include_playlists_in_recommendations {
+                            core.config.include_playlists_in_recommendations = incl;
+                        }
+                        if let Some(excl) = s.excluded_recommendation_playlist_ids {
+                            core.config.excluded_recommendation_playlist_ids = excl;
+                        }
+                        if let Some(hist) = s.history_limit {
+                            core.config.history_limit = hist.clamp(500, 10_000);
+                        }
+                        core.app.config_dirty = true;
+                    }
+                }
+                if let Some(lib) = lib {
+                    core.app.library = lib.tracks;
+                }
+                if let Some(mut pl) = pl {
+                    let local_db = core.storage.list_playlists().unwrap_or_default();
+                    for p in &mut pl.playlists {
+                        let is_album_from_url = p
+                            .source_url
+                            .as_ref()
+                            .map(|u| {
+                                let s = u.as_str().to_lowercase();
+                                s.contains("/album/")
+                                    || s.contains("spotify:album:")
+                                    || s.contains("browse/mpre")
+                            })
+                            .unwrap_or(false);
+                        let is_album_from_local = core
+                            .app
+                            .playlists
+                            .iter()
+                            .find(|local| local.id == p.id)
+                            .map(|local| local.is_album)
+                            .unwrap_or(false);
+                        let is_album_from_db = local_db
+                            .iter()
+                            .find(|stored| stored.id == p.id)
+                            .map(|stored| stored.is_album)
+                            .unwrap_or(false);
+                        if is_album_from_url || is_album_from_local || is_album_from_db {
+                            p.is_album = true;
+                        }
+                        if p.artist_name.is_none() {
+                            if let Some(local) = core.app.playlists.iter().find(|l| l.id == p.id) {
+                                p.artist_name = local.artist_name.clone();
+                            } else if let Some(stored) = local_db.iter().find(|s| s.id == p.id) {
+                                p.artist_name = stored.artist_name.clone();
+                            }
+                        }
+                        let _ = core.storage.save_playlist(p);
+                    }
+                    core.app.playlists = pl.playlists;
+                }
+                if let Some(artists) = cloud_artists {
+                    let pending_del = core
+                        .storage
+                        .list_pending_artist_deletions(&session_resp.user.id)
+                        .unwrap_or_default();
+                    for a in artists.artists {
+                        let prov_str = a.provider.as_str();
+                        let is_deleted = pending_del.iter().any(|(p, id)| {
+                            (p == prov_str || p == &format!("{:?}", a.provider).to_lowercase())
+                                && id == &a.id
+                        });
+                        if !is_deleted {
+                            let _ = core.storage.follow_artist(&a);
+                        }
+                    }
+                }
+                core.runtime.reload_providers();
+                core.last_state_hash = 0;
+                core.paths.secrets_file.clone()
+            };
+
+            let secrets = SecretStore::new(secrets_file);
+            let gen = vessel_core::vault_sync::next_account_generation();
+            let _ = vessel_core::vault_sync::sync_credentials_on_login(
+                &client,
+                token,
+                &session_resp.user.id,
+                gen,
+                &secrets,
+            )
+            .await;
+            SessionRestoreOutcome::Authenticated
+        }
+        Err(err) => {
+            let err_str = err.to_string();
+            vessel_core::dlog!("[vessel] session restore failed: {err}");
+            if is_unauthorized_error_text(&err_str) {
+                SessionRestoreOutcome::Unauthorized
+            } else {
+                SessionRestoreOutcome::Offline
+            }
+        }
+    }
+}
+
 async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> {
     let (storage, secrets_file, identity_scope, excluded_ids, is_authenticated) = {
         let core = core.lock().unwrap_or_else(|p| p.into_inner());
-        // Пока пользователь не ответил на диалог миграции гостевых данных, не отправляем
-        // телеметрию и seed локальной гостевой БД в облачный аккаунт.
-        if core.migration_pending {
+        // Во время миграции, офлайн-режима или без авторизованной сессии телеметрию не шлём.
+        if core.migration_pending || core.server_offline || !core.account_state.is_authenticated() {
             return Ok(());
         }
         let is_auth = core.account_state.is_authenticated();
@@ -1762,7 +1903,7 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
             vessel_core::user::AccountState::Authenticated { user_id, .. } => {
                 format!("user:{user_id}")
             }
-            _ => "guest".to_string(),
+            _ => "signed_out".to_string(),
         };
         (
             core.storage.clone(),
@@ -1877,7 +2018,15 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
                         .unwrap_or_default();
                     let _ = storage.fail_telemetry_ids(&ids, now_ms);
                 }
-                return Err(err.to_string());
+                let err_str = err.to_string();
+                if is_probable_network_error(&err_str) && !client.health_check().await {
+                    let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                    if core_g.account_state.is_authenticated() && !core_g.server_offline {
+                        core_g.server_offline = true;
+                        core_g.last_state_hash = 0;
+                    }
+                }
+                return Err(err_str);
             }
         }
     }

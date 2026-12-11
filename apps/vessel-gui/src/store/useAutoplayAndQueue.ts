@@ -66,7 +66,7 @@ export function useAutoplayAndQueue({
   const accountKey =
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
-      : state?.account_state?.kind || "guest";
+      : state?.account_state?.kind || "signed_out";
   const accountKeyRef = useRef<string>(accountKey);
   accountKeyRef.current = accountKey;
   const [isWaveActive, setIsWaveActiveState] = useState<boolean>(false);
@@ -651,8 +651,9 @@ export function useAutoplayAndQueue({
         const existingIdx = state.queue.findIndex((t) => trackKey(t) === trackKey(targetTrack));
         if (existingIdx >= 0) {
           try {
-            const playContext = opts?.preserveWave ? "wave" : opts?.context;
+            const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
             const waveSid = opts?.preserveWave ? (waveSessionIdRef.current ?? undefined) : undefined;
+            await api.setPlaybackContext(playContext, waveSid, opts?.collection).catch(() => {});
             await api.playQueueIndex(existingIdx, playContext, waveSid);
             await refresh();
             return;
@@ -708,9 +709,9 @@ export function useAutoplayAndQueue({
             await api.setShuffle(false);
           }
           if (queueGenerationRef.current !== gen) return;
-          const playContext = opts?.preserveWave ? "wave" : opts?.context;
+          const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
           const waveSid = opts?.preserveWave ? (waveSessionIdRef.current ?? undefined) : undefined;
-          await api.playTracks(finalQueue, 0, playContext, waveSid);
+          await api.playTracks(finalQueue, 0, playContext, waveSid, opts?.collection);
           await refresh();
           return;
         } catch (error) {
@@ -724,9 +725,9 @@ export function useAutoplayAndQueue({
           await api.setShuffle(false).catch(() => {});
         }
         if (queueGenerationRef.current !== gen) return;
-        const playContext = opts?.preserveWave ? "wave" : opts?.context;
+        const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
         const waveSid = opts?.preserveWave ? (waveSessionIdRef.current ?? undefined) : undefined;
-        await api.playTracks(tracks, start, playContext, waveSid);
+        await api.playTracks(tracks, start, playContext, waveSid, opts?.collection);
         await refresh();
       } catch (error) {
         showToast(String(error), true);
@@ -901,21 +902,34 @@ export function useAutoplayAndQueue({
   );
 
   useEffect(() => {
-    if (!waveOffline) return;
     const onOnline = () => {
+      if (waveOffline) {
+        void regenerateWave({ force: true, autoplay: false });
+      }
+    };
+    const onServerReconnected = () => {
+      setWaveOffline(false);
       void regenerateWave({ force: true, autoplay: false });
     };
     window.addEventListener("online", onOnline);
+    window.addEventListener("vessel:server-reconnected", onServerReconnected);
+    if (!waveOffline) {
+      return () => {
+        window.removeEventListener("online", onOnline);
+        window.removeEventListener("vessel:server-reconnected", onServerReconnected);
+      };
+    }
     const timer = window.setInterval(() => {
-      if (!waveBuildingRef.current) {
+      if (!waveBuildingRef.current && !state?.server_offline) {
         void regenerateWave({ force: true, autoplay: false });
       }
     }, 15000);
     return () => {
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("vessel:server-reconnected", onServerReconnected);
       window.clearInterval(timer);
     };
-  }, [waveOffline, regenerateWave]);
+  }, [waveOffline, state?.server_offline, regenerateWave]);
 
   // Сигнатура подключённых провайдеров (чтобы дождаться авторизации / гостевого доступа при старте)
   const connectedProvidersSig = state?.providers

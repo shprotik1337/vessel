@@ -38,6 +38,11 @@ fn single_artist_matches(sa: &str, ca: &str) -> Option<f32> {
     if aliases.iter().any(|k| ca == k) {
         return Some(0.95);
     }
+    let sa_compact: String = sa.chars().filter(|c| !c.is_whitespace()).collect();
+    let ca_compact: String = ca.chars().filter(|c| !c.is_whitespace()).collect();
+    if sa_compact.chars().count() >= 6 && sa_compact == ca_compact {
+        return Some(0.93);
+    }
     let sa_tok = tokens(sa);
     let ca_tok = tokens(ca);
     if !sa_tok.is_empty()
@@ -47,6 +52,53 @@ fn single_artist_matches(sa: &str, ca: &str) -> Option<f32> {
         return Some(0.90);
     }
     None
+}
+
+fn bilingual_title_matches(
+    spotify: &TrackRef,
+    candidate: &TrackRef,
+    title_norm: &str,
+    title_base: &str,
+) -> bool {
+    if title_norm.is_empty() {
+        return false;
+    }
+    let has_non_ascii = |s: &str| s.chars().any(|c| !c.is_ascii());
+    let strict_duration = spotify.duration_ms.is_some()
+        && candidate.duration_ms.is_some()
+        && duration_ok(spotify.duration_ms, candidate.duration_ms);
+
+    for sep in [" - ", " – ", " — "] {
+        for split in [
+            candidate.title.split_once(sep),
+            candidate.title.rsplit_once(sep),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let (left_raw, right_raw) = (split.0.trim(), split.1.trim());
+            if left_raw.is_empty() || right_raw.is_empty() {
+                continue;
+            }
+            let left_norm = normalize_title(left_raw);
+            let right_norm = normalize_title(right_raw);
+            let left_base = normalize_title(&strip_all_brackets(left_raw));
+            let right_base = normalize_title(&strip_all_brackets(right_raw));
+            let left_matches = left_norm == title_norm
+                || (!title_base.is_empty() && left_base == title_base);
+            let right_matches = right_norm == title_norm
+                || (!title_base.is_empty() && right_base == title_base);
+            if !left_matches && !right_matches {
+                continue;
+            }
+            let same_normalized = !left_norm.is_empty() && left_norm == right_norm;
+            let script_differs = has_non_ascii(left_raw) != has_non_ascii(right_raw);
+            if same_normalized || script_differs || strict_duration {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn is_noise_token(tok: &str) -> bool {
@@ -264,6 +316,8 @@ pub(crate) fn match_confidence(spotify: &TrackRef, candidate: &TrackRef) -> Opti
             score
         } else if is_base_exact {
             (score - 0.05).max(0.80)
+        } else if bilingual_title_matches(spotify, candidate, &title_norm, &title_base) {
+            (score - 0.04).max(0.85)
         } else if is_contains || is_base_contains {
             let extra = unexplained_token_count(
                 &cand_base,
@@ -448,7 +502,11 @@ pub fn best_candidates_video(
         }
 
         // Мягкая длительность: базовая уверенность по точности названия
-        let mut base = if cand_title == title_norm { 0.80 } else { 0.72 };
+        let mut base: f32 = if cand_title == title_norm || cand_base == title_base {
+            0.80
+        } else {
+            0.72
+        };
         if cand_title != title_norm {
             let extra = unexplained_token_count(
                 &cand_base,
@@ -459,6 +517,10 @@ pub fn best_candidates_video(
             );
             if extra >= 2 && title_tok.len() <= 2 {
                 continue;
+            }
+            if extra == 0 && !cand_base.is_empty() && cand_base != title_base {
+                // В заголовке видео присутствуют только название и имя артиста («Title - Artist [4K]»)
+                base = base.max(0.76);
             }
             base -= extra as f32 * 0.08;
         }

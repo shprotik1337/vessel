@@ -13,7 +13,7 @@ export function useSearchRecommendations(
   const accountKey =
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
-      : state?.account_state?.kind || "guest";
+      : state?.account_state?.kind || "signed_out";
   const [recs, setRecs] = useState<TrackRef[]>(() =>
     cachedSearchRecsKey.startsWith(`${accountKey}:`) && cachedSearchRecs ? cachedSearchRecs : []
   );
@@ -32,11 +32,16 @@ export function useSearchRecommendations(
       cachedSearchRecsKey = "";
       setRecs([]);
     };
+    const onServerReconnected = () => {
+      setRecRefreshKey((k) => k + 1);
+    };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
     window.addEventListener("vessel:account-changed", onAccountChanged);
+    window.addEventListener("vessel:server-reconnected", onServerReconnected);
     return () => {
       window.removeEventListener("vessel:providers-changed", onProvidersChanged);
       window.removeEventListener("vessel:account-changed", onAccountChanged);
+      window.removeEventListener("vessel:server-reconnected", onServerReconnected);
     };
   }, []);
 
@@ -47,6 +52,10 @@ export function useSearchRecommendations(
     const currentKey = `${accountKey}:${state?.library?.length ?? 0}:${state?.playlists?.length ?? 0}:${recRefreshKey}`;
     if (cachedSearchRecs && cachedSearchRecs.length > 0 && cachedSearchRecsKey === currentKey) {
       setRecs(cachedSearchRecs);
+      return;
+    }
+    if (state?.server_offline) {
+      setRecsLoading(false);
       return;
     }
     let cancelled = false;
@@ -136,7 +145,7 @@ export function useSearchRecommendations(
     return () => {
       cancelled = true;
     };
-  }, [query, accountKey, state?.library?.length, state?.playlists?.length, recRefreshKey]);
+  }, [query, accountKey, state?.library?.length, state?.playlists?.length, state?.server_offline, recRefreshKey]);
 
   return { recs, recsLoading };
 }

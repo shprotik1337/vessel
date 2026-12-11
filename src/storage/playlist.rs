@@ -68,8 +68,8 @@ impl PlaylistRepository {
             .collect::<Result<HashMap<_, _>, _>>()?;
         transaction.execute(
             "
-            INSERT INTO playlists(id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            INSERT INTO playlists(id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name, is_public)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 description = excluded.description,
@@ -77,7 +77,8 @@ impl PlaylistRepository {
                 cover_url = excluded.cover_url,
                 updated_at_ms = excluded.updated_at_ms,
                 is_album = excluded.is_album,
-                artist_name = excluded.artist_name
+                artist_name = excluded.artist_name,
+                is_public = excluded.is_public
             ",
             params![
                 playlist.id.to_string(),
@@ -89,6 +90,7 @@ impl PlaylistRepository {
                 playlist.updated_at_ms,
                 if playlist.is_album { 1 } else { 0 },
                 playlist.artist_name.as_deref(),
+                if playlist.is_public { 1 } else { 0 },
             ],
         )?;
         transaction.execute(
@@ -163,7 +165,7 @@ impl PlaylistRepository {
     pub fn list(connection: &Connection) -> Result<Vec<Playlist>> {
         let mut statement = connection.prepare(
             "
-            SELECT id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name
+            SELECT id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name, is_public
             FROM playlists
             ORDER BY (position IS NULL), position, updated_at_ms DESC, title COLLATE NOCASE
             ",
@@ -179,6 +181,7 @@ impl PlaylistRepository {
                 row.get::<_, i64>(6)?,
                 row.get::<_, Option<i64>>(7)?.unwrap_or(0),
                 row.get::<_, Option<String>>(8)?,
+                row.get::<_, Option<i64>>(9)?.unwrap_or(0),
             ))
         })?;
         let mut playlists = Vec::new();
@@ -193,6 +196,7 @@ impl PlaylistRepository {
                 updated_at_ms,
                 is_album_int,
                 artist_name,
+                is_public_int,
             ) = row?;
             let id = Uuid::parse_str(&id).context("В БД найден повреждённый плейлист")?;
             let source_url = parse_safe_playlist_source_url(source_url);
@@ -209,6 +213,7 @@ impl PlaylistRepository {
                 updated_at_ms,
                 is_album: is_album_int != 0,
                 artist_name,
+                is_public: is_public_int != 0,
             });
         }
         Ok(playlists)

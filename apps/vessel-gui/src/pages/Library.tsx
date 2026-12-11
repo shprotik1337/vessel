@@ -9,7 +9,7 @@ import {
   type CollectionMenuTarget,
 } from "../components/CollectionContextMenu";
 import { CreateOrImportPlaylistModal } from "../components/CreateOrImportPlaylistModal";
-import { resolveArtworkUrl } from "../lib/utils";
+import { buildCollectionPlaybackOptions, resolveArtworkUrl } from "../lib/utils";
 import { t } from "../i18n";
 import * as api from "../api/commands";
 import type { FollowedArtist, Playlist } from "../api/types";
@@ -63,7 +63,7 @@ export function Library() {
   const accountKey =
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
-      : state?.account_state?.kind ?? "guest";
+      : state?.account_state?.kind ?? "signed_out";
   const playlistsCount = state?.playlists.length ?? 0;
   const libraryCount = state?.library.length ?? 0;
 
@@ -129,7 +129,7 @@ export function Library() {
 
   const handlePlayCollection = (pl: Playlist) => {
     if (pl.tracks.length === 0) return;
-    void playTracks(pl.tracks, 0, true);
+    void playTracks(pl.tracks, 0, true, buildCollectionPlaybackOptions(pl));
   };
 
   const handleShuffleCollection = async (pl: Playlist) => {
@@ -139,6 +139,7 @@ export function Library() {
     }
     void playTracks(pl.tracks, Math.floor(Math.random() * pl.tracks.length), true, {
       preserveShuffle: true,
+      ...buildCollectionPlaybackOptions(pl),
     });
   };
 

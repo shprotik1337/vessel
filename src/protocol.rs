@@ -248,6 +248,26 @@ pub struct ResolveSourceResponse {
     pub relay_path: Option<String>,
 }
 
+#[derive(Clone, Deserialize, Serialize)]
+pub struct ProbeProviderRequest {
+    pub credential: String,
+}
+
+impl std::fmt::Debug for ProbeProviderRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProbeProviderRequest")
+            .field("credential", &"[REDACTED]")
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ProbeProviderResponse {
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
 fn default_limit() -> usize {
     12
 }
@@ -902,6 +922,22 @@ pub enum TelemetryOutcome {
     Error,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct PlaybackCollectionContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub is_album: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct TelemetryEventPayload {
     pub event_id: String,
@@ -916,6 +952,18 @@ pub struct TelemetryEventPayload {
     pub occurred_at_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wave_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_playlist_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_playlist_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_playlist_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_playlist_author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_playlist_cover: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_is_album: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -1192,6 +1240,106 @@ pub struct UserStatsResponse {
     pub top_artists: Vec<StatArtistItem>,
     #[serde(default)]
     pub recent_tracks: Vec<StatRecentItem>,
+}
+
+// ---------------------------------------------------------------------------
+// Persistent Platform Charts & Public Playlists DTOs
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PlatformChartTrack {
+    pub rank: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank_delta: Option<i32>,
+    pub track: TrackRef,
+    pub play_count: u64,
+    pub unique_listeners: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct PlatformChartArtist {
+    pub rank: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank_delta: Option<i32>,
+    pub artist_norm: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
+    pub play_count: u64,
+    pub unique_listeners: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct PlatformChartAlbum {
+    pub rank: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank_delta: Option<i32>,
+    pub album_key: String,
+    pub title: String,
+    pub artist_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_url: Option<String>,
+    pub play_count: u64,
+    pub unique_listeners: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct PlatformChartPlaylist {
+    pub rank: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank_delta: Option<i32>,
+    /// "vessel" | "external"
+    pub kind: String,
+    /// UUID (для kind == "vessel") или канонический ключ URL (для kind == "external")
+    pub id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mosaic_artworks: Vec<String>,
+    #[serde(default)]
+    pub track_count: usize,
+    pub play_count: u64,
+    pub unique_listeners: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct PlatformChartsResponse {
+    #[serde(default)]
+    pub tracks: Vec<PlatformChartTrack>,
+    #[serde(default)]
+    pub playlists: Vec<PlatformChartPlaylist>,
+    #[serde(default)]
+    pub artists: Vec<PlatformChartArtist>,
+    #[serde(default)]
+    pub albums: Vec<PlatformChartAlbum>,
+    #[serde(default)]
+    pub updated_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PublicPlaylistResponse {
+    pub playlist: crate::model::Playlist,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_username: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_id: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

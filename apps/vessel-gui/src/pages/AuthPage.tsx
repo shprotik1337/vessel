@@ -3,12 +3,10 @@ import { AuthForm } from "../components/auth";
 
 export interface AuthPageProps {
   onSuccess: (hasLocalData: boolean, isRegister: boolean) => void;
-  onContinueGuest: () => void;
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   onSuccess,
-  onContinueGuest,
 }) => {
   return (
     <div
@@ -30,7 +28,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     >
       <AuthForm
         onSuccess={onSuccess}
-        onContinueGuest={onContinueGuest}
         requireCaptchaForLogin={false}
       />
     </div>

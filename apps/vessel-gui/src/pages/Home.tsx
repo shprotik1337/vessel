@@ -6,7 +6,7 @@ import { trackKey } from "../lib/utils";
 import type { MixItem } from "../api/types";
 import {
   RecommendationsBlockContent,
-  CurrentlyListeningSection,
+  ChartsSection,
   MixesBlockContent,
   ExploreBlockContent,
   HomeMixPageView,
@@ -76,10 +76,22 @@ export function Home() {
           </div>
         </div>
 
-        {/* 3. Currently Listening Section */}
+        {/* 3. Personal Mixes Section */}
+        {((state?.library?.length ?? 0) > 0 || (state?.playlists?.length ?? 0) > 0) && (
+          <div className="home-row-line">
+            <div className="home-block-wrapper" data-block-id="mixes" data-width="full">
+              <MixesBlockContent
+                lang={lang}
+                onOpenMix={(mix: MixItem) => setSelectedMix(mix)}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* 4. Persistent 4-column Platform Charts — immediately after Personal Mixes */}
         <div className="home-row-line">
-          <div className="home-block-wrapper" data-block-id="currently-listening" data-width="full">
-            <CurrentlyListeningSection
+          <div className="home-block-wrapper" data-block-id="charts" data-width="full">
+            <ChartsSection
               nowKey={nowKey}
               isLive={isLive}
               lang={lang}
@@ -87,30 +99,18 @@ export function Home() {
           </div>
         </div>
 
+        {/* 5. Explore Section ("You might like") */}
         {((state?.library?.length ?? 0) > 0 || (state?.playlists?.length ?? 0) > 0) && (
-          <>
-            {/* 4. Personal Mixes Section */}
-            <div className="home-row-line">
-              <div className="home-block-wrapper" data-block-id="mixes" data-width="full">
-                <MixesBlockContent
-                  lang={lang}
-                  onOpenMix={(mix: MixItem) => setSelectedMix(mix)}
-                />
-              </div>
+          <div className="home-row-line">
+            <div className="home-block-wrapper" data-block-id="explore" data-width="full">
+              <ExploreBlockContent
+                nowKey={nowKey}
+                isLive={isLive}
+                navigateTo={navigateTo}
+                lang={lang}
+              />
             </div>
-
-            {/* 5. Explore Section ("You might like") */}
-            <div className="home-row-line">
-              <div className="home-block-wrapper" data-block-id="explore" data-width="full">
-                <ExploreBlockContent
-                  nowKey={nowKey}
-                  isLive={isLive}
-                  navigateTo={navigateTo}
-                  lang={lang}
-                />
-              </div>
-            </div>
-          </>
+          </div>
         )}
         <div className="content-safe-bottom-spacer" />
       </div>
