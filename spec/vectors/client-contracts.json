@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "generator": "spec/generate-vectors.mjs",
+  "constants": {
+    "dpapiMagicAscii": "VSLDPAPI1",
+    "maxCredentialsHeaderLen": 16384,
+    "tokenPrefixes": {
+      "access": "vsl_acc_",
+      "refresh": "vsl_ref_",
+      "device": "vsl_dev_",
+      "legacy": "vsl_usr_"
+    }
+  },
+  "vectors": {
+    "canonicalKey": [
+      {
+        "id": "canon-basic",
+        "title": "  Song   Name ",
+        "artists": [
+          "Artist"
+        ],
+        "expected": "song name::artist"
+      },
+      {
+        "id": "canon-lower",
+        "title": "song name",
+        "artists": [
+          "  artist  "
+        ],
+        "expected": "song name::artist"
+      },
+      {
+        "id": "canon-multi",
+        "title": "Track",
+        "artists": [
+          "First Artist",
+          "Second  Artist"
+        ],
+        "expected": "track::first artist|second artist"
+      },
+      {
+        "id": "canon-empty-artists",
+        "title": "Instrumental",
+        "artists": [],
+        "expected": "instrumental::"
+      }
+    ],
+    "playlistPrivacyUrls": [
+      {
+        "url": "https://soundcloud.com/user/sets/mix/s-secretToken",
+        "expectedPrivate": true
+      },
+      {
+        "url": "https://music.youtube.com/playlist?list=lm",
+        "expectedPrivate": true
+      },
+      {
+        "url": "https://music.youtube.com/playlist?list=RDAMVMabc",
+        "expectedPrivate": true
+      },
+      {
+        "url": "https://music.youtube.com/playlist?list=OLAK5UY_xyz",
+        "expectedPrivate": true
+      },
+      {
+        "url": "https://music.yandex.ru/users/test/playlists/3",
+        "expectedPrivate": true
+      },
+      {
+        "url": "not-a-valid-url/playlists/3",
+        "expectedPrivate": true
+      },
+      {
+        "url": "https://music.yandex.ru/users/test/playlists/1003",
+        "expectedPrivate": false
+      },
+      {
+        "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+        "expectedPrivate": false
+      }
+    ],
+    "playlistPrivacyTitles": [
+      {
+        "title": "Лайки Spotify",
+        "expectedPrivate": true
+      },
+      {
+        "title": "любимые треки",
+        "expectedPrivate": true
+      },
+      {
+        "title": "Liked Songs",
+        "expectedPrivate": true
+      },
+      {
+        "title": "Вечерний вайб",
+        "expectedPrivate": false
+      }
+    ],
+    "semver": [
+      {
+        "input": "1.8.3",
+        "expected": [
+          1,
+          8,
+          3
+        ]
+      },
+      {
+        "input": " v1.8.3 ",
+        "expected": [
+          1,
+          8,
+          3
+        ]
+      },
+      {
+        "input": "V2.0.10",
+        "expected": [
+          2,
+          0,
+          10
+        ]
+      },
+      {
+        "input": "v64",
+        "expected": null
+      },
+      {
+        "input": "1.8",
+        "expected": null
+      },
+      {
+        "input": "+1.8.3",
+        "expected": null
+      },
+      {
+        "input": "1.8.3-rc1",
+        "expected": null
+      }
+    ],
+    "windowsReservedNames": [
+      {
+        "stem": "CON",
+        "expectedReserved": true
+      },
+      {
+        "stem": "nul.mp3",
+        "expectedReserved": true
+      },
+      {
+        "stem": " com4 ",
+        "expectedReserved": true
+      },
+      {
+        "stem": "LPT9.flac",
+        "expectedReserved": true
+      },
+      {
+        "stem": "Concert Track",
+        "expectedReserved": false
+      }
+    ],
+    "credentialsHeader": [
+      {
+        "id": "cred-valid",
+        "raw": "eyJzcF9kYyI6ImR1bW15X3Rva2VuX3ZhbHVlIn0",
+        "ok": true,
+        "reason": null
+      },
+      {
+        "id": "cred-control-newline",
+        "raw": "eyJ5YW5kZXhfdG9rZW4iOiJhYmNcbmRlZiJ9",
+        "ok": false,
+        "reason": "control_char"
+      },
+      {
+        "id": "cred-oversize",
+        "length": 16385,
+        "ok": false,
+        "reason": "exceeds_max_len"
+      }
+    ],
+    "protoPollution": [
+      {
+        "id": "proto-key-detected",
+        "hasForbidden": true
+      },
+      {
+        "id": "proto-clean",
+        "hasForbidden": false
+      }
+    ]
+  }
+}
