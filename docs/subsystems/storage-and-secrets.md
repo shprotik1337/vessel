@@ -1,0 +1,39 @@
+# Подсистема: Локальное хранилище, секреты и Vault Sync
+
+## 1. Зачем нужна
+Управляет локальной SQLite БД пользователя (избранное, плейлисты, история, очередь, локальные треки, кэш рекомендаций и оффлайн-очередь телеметрии), защитой локальных токенов (Keyring + Windows DPAPI `VSLDPAPI1`), конфигурацией `AppConfig` и синхронизацией учётных данных провайдеров с серверным Vault.
+
+## 2. Границы подсистемы
+- **БД:** `src/storage/mod.rs`, `schema.rs`, `library.rs`, `playlist.rs`, `history.rs`, `queue.rs`, `cache.rs`, `artist.rs`, `local_tracks.rs`, `telemetry.rs`.
+- **Секреты:** `src/secrets.rs` (`SecretStore`, `SecretKey`, модуль `dpapi`).
+- **Vault-синхронизация:** `src/vault_sync.rs`.
+- **Конфиг и SSRF-резолвер:** `src/config.rs`.
+
+## 3. Внутреннее устройство
+- **Схема SQLite (`src/storage/schema.rs:1-70,140-255`):**
+  - Хранит метаданные схемы в `schema_meta`, плейлисты (`playlists`, включая `is_public`, `is_album`, `artist_name`), связи треков (`playlist_tracks`), лайки (`library_tracks`), историю (`history`), очередь (`queue_*`), кэш рекомендаций (`recommendation_cache`) и оффлайн-очередь телеметрии (`telemetry_outbox`).
+  - Однократная транзакционная миграция `migrated_playlists_public_v3` переводит пользовательские и безопасные публичные импортированные плейлисты в публичный статус (`is_public = 1`), исключая явно приватные ссылки (`SoundCloud /s-`, YouTube `LM`/`WL`/`LL`/`SE`/`SS`/`RD*`/`OLAK5UY_*`, Яндекс `/playlists/3`) и плейлисты с названиями «Лайки» / «Любимые» / «Liked» (`src/model.rs:417-471`).
+- **Оффлайн-очередь телеметрии (`src/storage/telemetry.rs:6-100`):**
+  - Вместимость не более `MAX_OUTBOX_ROWS = 5_000` строк (старейшие вытесняются при переполнении).
+  - Неудачные батчи помечаются счётчиком `attempts`; после `MAX_ATTEMPTS = 25` запись удаляется.
+- **Хранилище секретов (`src/secrets.rs:101-428`):**
+  - Приоритет записи: OS Credential Manager (`SERVICE_NAME = "vessel"`). При сбое или превышении лимита Windows Credential Manager (2 560 байт) старая запись из keyring принудительно удаляется, а значение сохраняется в `secrets.json` под сериализующим процессным мьютексом `SECRET_FILE_LOCK`.
+  - На Windows `secrets.json` шифруется через `CryptProtectData` (`CRYPTPROTECT_UI_FORBIDDEN = 0x1`) с префиксом-меткой `VSLDPAPI1`. Открытый файл автоматически мигрирует в DPAPI при первом чтении (`src/secrets.rs:357-374`).
+  - Ключи: 12 вариантов `SecretKey` (включая `InstallationId`, Ed25519 `InstallationPrivateKey`, токены платформ) + именованные ключи сессий `vessel-user-session`, `vessel-user-refresh`, `vessel-device-token`.
+- **Изоляция аккаунтов (`src/vault_sync.rs:1-100`):**
+  - Секреты аккаунта хранятся в пространстве имён `vessel:account:{user_id}:{key_name}`, версии в `version:{provider_kind}`, отложенные удаления в `pending_delete:{provider_kind}`.
+  - `SpotifyOAuthRefreshToken`, `YouTubeCookie` и `YouTubeOAuthRefresh` никогда не отправляются в облачный Vault (`provider_for_credential` возвращает `None`, `src/vault_sync.rs:84-88`).
+
+## 4. Инварианты
+- **`INV-STR-1` (Приватные ссылки не открываются миграциями):** ссылки и заголовки, попадающие под `is_private_external_playlist_url` или `is_private_playlist_title`, никогда не должны автоматически становиться `is_public = true` (`src/model.rs:417-471`).
+- **`INV-STR-2` (Отсутствие plaintext-секретов на диске Windows):** при любом сохранении файла секретов на Windows он обязан начинаться с 9-байтного префикса `VSLDPAPI1` и быть привязанным к текущему пользователю ОС (`src/secrets.rs:24,414-422`).
+- **`INV-STR-3` (Анти-гонка TOCTOU секретов):** операции read-modify-write файла секретов сериализованы `SECRET_FILE_LOCK` (`src/secrets.rs:16-20`), а смена аккаунта и применение Vault сериализованы `VAULT_SYNC_LOCK` + проверкой `ACCOUNT_GENERATION` (`src/vault_sync.rs:27-55`).
+- **`INV-STR-4` (Ограниченный размер outbox):** таблица `telemetry_outbox` ограничена сверху 5 000 записями и 25 попытками отправки (`src/storage/telemetry.rs:6-34,98-100`).
+- **`INV-STR-5` (Несинхронизируемые локальные токены):** YouTube-токены и `SpotifyOAuthRefreshToken` никогда не покидают устройство в Vault-запросах (`src/vault_sync.rs:84-88`).
+
+## 5. Известные проблемы и долги
+- При переустановке Windows или смене учётной записи Windows локальный `VSLDPAPI1`-файл не может быть расшифрован (ожидаемое свойство DPAPI; онлайн-секреты восстанавливаются из серверного Vault после входа).
+
+## 6. Открытые вопросы
+- `[?]` Подтвердить в непрочитанном участке `src/storage/telemetry.rs` (строки 101-226) наличие дополнительных индексов или ретеншна и проверить точный номер строки `telemetry_outbox` в `src/storage/schema.rs`.
+- `[?]` Зафиксировать полный перечень параметров `AppConfig` в `src/config.rs` (строки 1-584).
