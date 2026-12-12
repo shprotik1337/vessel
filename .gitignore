@@ -20,6 +20,7 @@ apps/**/node_modules/
 apps/**/dist/
 
 # Локальные служебные файлы
+.private/
 .claude/
 .codex/
 .skills/
