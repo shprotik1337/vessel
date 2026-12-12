@@ -1,9 +1,10 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generator": "spec/generate-vectors.mjs",
   "constants": {
     "dpapiMagicAscii": "VSLDPAPI1",
     "maxCredentialsHeaderLen": 16384,
+    "defaultNewPlaylistIsPublic": true,
     "tokenPrefixes": {
       "access": "vsl_acc_",
       "refresh": "vsl_ref_",
@@ -15,180 +16,358 @@
     "canonicalKey": [
       {
         "id": "canon-basic",
+        "provider": "soundcloud",
+        "trackId": " 123 ",
         "title": "  Song   Name ",
         "artists": [
           "Artist"
         ],
-        "expected": "song name::artist"
+        "expectedProviderKey": "SoundCloud:123",
+        "expectedCanonicalKey": "song name::artist"
       },
       {
         "id": "canon-lower",
+        "provider": "deezer",
+        "trackId": "99",
         "title": "song name",
         "artists": [
           "  artist  "
         ],
-        "expected": "song name::artist"
+        "expectedProviderKey": "Deezer:99",
+        "expectedCanonicalKey": "song name::artist"
       },
       {
         "id": "canon-multi",
+        "provider": "spotify",
+        "trackId": "abc",
         "title": "Track",
         "artists": [
           "First Artist",
           "Second  Artist"
         ],
-        "expected": "track::first artist|second artist"
+        "expectedProviderKey": "Spotify:abc",
+        "expectedCanonicalKey": "track::first artist|second artist"
+      },
+      {
+        "id": "canon-reversed-differs",
+        "provider": "spotify",
+        "trackId": "abd",
+        "title": "Track",
+        "artists": [
+          "Second  Artist",
+          "First Artist"
+        ],
+        "expectedProviderKey": "Spotify:abd",
+        "expectedCanonicalKey": "track::second artist|first artist"
       },
       {
         "id": "canon-empty-artists",
+        "provider": "youtube_music",
+        "trackId": "yt1",
         "title": "Instrumental",
         "artists": [],
-        "expected": "instrumental::"
+        "expectedProviderKey": "YouTube Music:yt1",
+        "expectedCanonicalKey": "instrumental::"
+      },
+      {
+        "id": "canon-bom-preserved",
+        "provider": "local",
+        "trackId": "l1",
+        "title": "﻿Track",
+        "artists": [
+          "Artist"
+        ],
+        "expectedProviderKey": "На устройстве:l1",
+        "expectedCanonicalKey": "﻿track::artist"
       }
     ],
     "playlistPrivacyUrls": [
       {
+        "id": "sc-secret",
         "url": "https://soundcloud.com/user/sets/mix/s-secretToken",
         "expectedPrivate": true
       },
       {
+        "id": "yt-lm-lower",
         "url": "https://music.youtube.com/playlist?list=lm",
         "expectedPrivate": true
       },
       {
+        "id": "yt-rd-mix",
         "url": "https://music.youtube.com/playlist?list=RDAMVMabc",
         "expectedPrivate": true
       },
       {
+        "id": "yt-olak-album",
         "url": "https://music.youtube.com/playlist?list=OLAK5UY_xyz",
         "expectedPrivate": true
       },
       {
+        "id": "yt-sharp-s-ascii-only",
+        "url": "https://music.youtube.com/playlist?list=ß",
+        "expectedPrivate": false
+      },
+      {
+        "id": "ym-likes-3",
         "url": "https://music.yandex.ru/users/test/playlists/3",
         "expectedPrivate": true
       },
       {
+        "id": "ym-double-slash-not-3",
+        "url": "https://music.yandex.ru/users/test/playlists//3",
+        "expectedPrivate": false
+      },
+      {
+        "id": "invalid-url-playlists-3",
         "url": "not-a-valid-url/playlists/3",
         "expectedPrivate": true
       },
       {
+        "id": "ym-public-1003",
         "url": "https://music.yandex.ru/users/test/playlists/1003",
         "expectedPrivate": false
       },
       {
+        "id": "sp-public",
         "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
         "expectedPrivate": false
       }
     ],
     "playlistPrivacyTitles": [
       {
+        "id": "title-likes-ru",
         "title": "Лайки Spotify",
         "expectedPrivate": true
       },
       {
+        "id": "title-fav-ru",
         "title": "любимые треки",
         "expectedPrivate": true
       },
       {
+        "id": "title-liked-en",
         "title": "Liked Songs",
         "expectedPrivate": true
       },
       {
+        "id": "title-public",
         "title": "Вечерний вайб",
         "expectedPrivate": false
       }
     ],
     "semver": [
       {
+        "id": "sv-plain",
         "input": "1.8.3",
-        "expected": [
+        "parsed": [
           1,
           8,
           3
-        ]
+        ],
+        "normalized": "1.8.3"
       },
       {
+        "id": "sv-trimmed-v",
         "input": " v1.8.3 ",
-        "expected": [
+        "parsed": [
           1,
           8,
           3
-        ]
+        ],
+        "normalized": "1.8.3"
       },
       {
+        "id": "sv-upper-v",
         "input": "V2.0.10",
-        "expected": [
+        "parsed": [
           2,
           0,
           10
-        ]
+        ],
+        "normalized": "2.0.10"
       },
       {
+        "id": "sv-single-invalid",
         "input": "v64",
-        "expected": null
+        "parsed": null,
+        "normalized": ""
       },
       {
+        "id": "sv-two-part-invalid",
         "input": "1.8",
-        "expected": null
+        "parsed": null,
+        "normalized": ""
       },
       {
+        "id": "sv-plus-invalid",
         "input": "+1.8.3",
-        "expected": null
+        "parsed": null,
+        "normalized": ""
       },
       {
+        "id": "sv-prerelease-invalid",
         "input": "1.8.3-rc1",
-        "expected": null
+        "parsed": null,
+        "normalized": ""
+      }
+    ],
+    "semverCompare": [
+      {
+        "id": "cmp-lt",
+        "a": "1.8.3",
+        "b": "1.8.4",
+        "expected": -1
+      },
+      {
+        "id": "cmp-eq",
+        "a": "v1.8.3",
+        "b": "1.8.3",
+        "expected": 0
+      },
+      {
+        "id": "cmp-gt",
+        "a": "1.10.0",
+        "b": "1.9.9",
+        "expected": 1
+      },
+      {
+        "id": "cmp-invalid-returns-neg1",
+        "a": "2.0.0",
+        "b": "bad",
+        "expected": -1
       }
     ],
     "windowsReservedNames": [
       {
+        "id": "res-con",
         "stem": "CON",
         "expectedReserved": true
       },
       {
+        "id": "res-nul-ext",
         "stem": "nul.mp3",
         "expectedReserved": true
       },
       {
+        "id": "res-com4-spaces",
         "stem": " com4 ",
         "expectedReserved": true
       },
       {
+        "id": "res-lpt9",
         "stem": "LPT9.flac",
         "expectedReserved": true
       },
       {
+        "id": "ok-concert",
         "stem": "Concert Track",
         "expectedReserved": false
+      }
+    ],
+    "trackFileNames": [
+      {
+        "id": "fn-clean",
+        "artistFirst": "Artist",
+        "title": "Track: Name/1?",
+        "ext": "flac",
+        "expected": "Artist - Track  Name 1.flac"
+      },
+      {
+        "id": "fn-reserved-prefix",
+        "artistFirst": "CON.1",
+        "title": "Song",
+        "ext": "mp3",
+        "expected": "track_CON.1 - Song.mp3"
+      },
+      {
+        "id": "fn-nul-prefix",
+        "artistFirst": "nul.bak",
+        "title": "Test",
+        "ext": "mp3",
+        "expected": "track_nul.bak - Test.mp3"
+      },
+      {
+        "id": "fn-ctrl-dots",
+        "artistFirst": "..Artist",
+        "title": "Track\u0007..",
+        "ext": "ogg",
+        "expected": "Artist - Track.ogg"
+      },
+      {
+        "id": "fn-long-160",
+        "artistFirst": "A",
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "ext": "m4a",
+        "expected": "A - xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.m4a"
       }
     ],
     "credentialsHeader": [
       {
         "id": "cred-valid",
-        "raw": "eyJzcF9kYyI6ImR1bW15X3Rva2VuX3ZhbHVlIn0",
+        "raw": "eyJzcG90aWZ5X3NwX2RjIjoiZHVtbXlfdG9rZW5fdmFsdWUifQ",
         "ok": true,
-        "reason": null
+        "reason": null,
+        "emptyEffective": false
+      },
+      {
+        "id": "cred-tab-allowed-by-rust",
+        "raw": "eyJ5YW5kZXhfdG9rZW4iOiJhYmNcdGRlZiJ9",
+        "ok": true,
+        "reason": null,
+        "emptyEffective": false
+      },
+      {
+        "id": "cred-unknown-key-empty-effective",
+        "raw": "eyJzcF9kYyI6Imlnbm9yZWRfdW5rbm93bl9rZXkifQ",
+        "ok": true,
+        "reason": null,
+        "emptyEffective": true
       },
       {
         "id": "cred-control-newline",
         "raw": "eyJ5YW5kZXhfdG9rZW4iOiJhYmNcbmRlZiJ9",
         "ok": false,
-        "reason": "control_char"
+        "reason": "control_char",
+        "emptyEffective": true
+      },
+      {
+        "id": "cred-padding-rejected",
+        "raw": "eyJzcG90aWZ5X3NwX2RjIjoiYWIifQ==",
+        "ok": false,
+        "reason": "invalid_base64url",
+        "emptyEffective": true
+      },
+      {
+        "id": "cred-bad-alphabet",
+        "raw": "@@not-base64@@",
+        "ok": false,
+        "reason": "invalid_base64url",
+        "emptyEffective": true
       },
       {
         "id": "cred-oversize",
-        "length": 16385,
+        "rawLength": 16385,
         "ok": false,
-        "reason": "exceeds_max_len"
+        "reason": "exceeds_max_len",
+        "emptyEffective": true
       }
     ],
     "protoPollution": [
       {
-        "id": "proto-key-detected",
-        "hasForbidden": true
+        "id": "proto-blockwidths-filtered",
+        "rawJson": "{\"home\":{\"blockWidths\":{\"__proto__\":\"full\",\"constructor\":\"half\",\"wave\":\"full\"}}}",
+        "detectedForbiddenInRaw": true,
+        "filteredKeys": [
+          "wave"
+        ]
       },
       {
-        "id": "proto-clean",
-        "hasForbidden": false
+        "id": "proto-blockwidths-clean",
+        "rawJson": "{\"home\":{\"blockWidths\":{\"wave\":\"full\"}}}",
+        "detectedForbiddenInRaw": false,
+        "filteredKeys": [
+          "wave"
+        ]
       }
     ]
   }

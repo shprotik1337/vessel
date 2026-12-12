@@ -1,4 +1,4 @@
-# ADR-0003: Server-Only режим и изоляция `server-providers` от клиентского бинарника
+# ADR-0003: Server-Only режим стриминга и изоляция `server-providers` от клиентского бинарника
 
 **Статус:** восстановлено  
 **Дата:** 2026-12-12
@@ -10,19 +10,19 @@
 | Вариант | Плюсы | Минусы |
 |---|---|---|
 | Включать все парсеры локально в клиент | Автономность без собственного сервера | Тяжёлый бинарник (V8), поломки у пользователей при изменении API платформ без обновления клиента |
-| Полностью вынести парсеры в сервер, оставив клиенту `Local` + проксирование через `/api/v1` | Малый размер `.exe`, централизованные фиксы провайдеров, защита коммерческого бэкенда | Без доступа к официальным серверам стриминг недоступен (только `Local` и скачанные треки) |
+| Вынести парсеры в сервер (оставив `Local`, скачанные файлы и гибридную оркестрацию сидов волны поверх `ServerProvider`) | Малый размер `.exe`, централизованные фиксы провайдеров, единый контур RU/PL/EU | Без доступа к официальным серверам стриминг недоступен (работают только `Local` и скачанные треки) |
 
 ## Решение
-Вынесены все прямые реализации провайдеров, `deno_core`, `rustypipe-botguard`, `yandex-music` и шифры под Cargo-фичу **`server-providers`** (`Cargo.toml:12-22`). Клиентский пакет `vessel` (`apps/vessel-gui/src-tauri/Cargo.toml:11`) собирает `vessel-core` с `default-features = false`; `register_official_server_providers` регистрирует только `ServerProvider` против официальных серверов и `LocalProvider`, а `register_local_providers` и `is_local_provider_enabled` отключаются условной компиляцией (`src/runtime/providers.rs:135-153,238-289`).
+Вынесены все прямые реализации провайдеров, `deno_core`, `rustypipe-botguard`, `yandex-music` и шифры под Cargo-фичу **`server-providers`** (`Cargo.toml:12-22`). Клиентский пакет `vessel` (`apps/vessel-gui/src-tauri/Cargo.toml:11`) собирает `vessel-core` с `default-features = false`; `register_official_server_providers` регистрирует 5 онлайн-провайдеров строго как `ServerProvider` (против 3 официальных слотов `RU`/`PL`/`EU`, `src/config.rs:68-84`) плюс `LocalProvider`, а `register_local_providers` и `is_local_provider_enabled` отключаются условной компиляцией (`src/runtime/providers.rs:135-153,238-289`). При этом локальные модули `src/wave/` и `src/recommendation/` могут строить сиды и профили вкуса гибридно поверх `ServerProvider`/`LocalProvider` (`src/runtime/wave.rs:14-60`).
 
 ## Критерии проверки
 1. В `apps/vessel-gui/src-tauri/Cargo.toml:11` зависимость `vessel-core` имеет `default-features = false`.
-2. `cargo tree --locked -p vessel` не содержит `deno_core`, `v8`, `rustypipe-botguard`, `yandex-music`.
-3. Автономный тест `cargo test -p vessel-core --no-default-features --lib` проходит.
+2. `cargo tree --locked -p vessel` по всем зависимостям не содержит `deno_core`, `v8`, `rustypipe-botguard`, `yandex-music` (проверяется в `tools/check.ps1`).
+3. Автономный тест `cargo test --locked -p vessel-core --no-default-features --lib --tests` проходит.
 
 ## Последствия
 - (+) Клиентский `.exe` полностью очищен от тяжёлой JS-машины V8 и алгоритмов обхода платформ.
-- (-) Локальная разработка клиента без переменных официального сервера не воспроизводит онлайн-стримы.
+- (-) Локальная разработка клиента без переменных официального сервера (`VESSEL_OFFICIAL_SERVER_URL*`) ограничена `Local` и оффлайн-треками.
 
 ## Для владельца простыми словами
-Вся «кухня» разбора YouTube, Spotify, Яндекс Музыки, Deezer и SoundCloud вынесена на ваш сервер. Программа на ПК пользователя — лёгкий проигрыватель, который играет локальные файлы или запрашивает готовый поток у вашего сервера.
+Вся «кухня» разбора YouTube, Spotify, Яндекс Музыки, Deezer и SoundCloud вынесена на ваш сервер. Программа на ПК пользователя — лёгкий проигрыватель, который играет локальные файлы или запрашивает готовый поток у официального сервера.

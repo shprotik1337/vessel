@@ -1,24 +1,26 @@
 #!/bin/sh
 set -eu
 
-# 1. Запрещённые приватные/локальные файлы не должны попадать в публичный коммит
-FORBIDDEN_REGEX='^(AGENTS\.md|GEMINI\.md|CLAUDE\.md|\.agents/|\.private/|deploy\.py$|deploy/|apps/vessel-server/|release_notes.*\.md$|vessel-rpc\.gif$|vesselserver\.zip$)'
-STAGED_FILES="$(git diff --cached --name-only)"
-
+STAGED_FILES="$(git -c core.quotepath=false diff --cached --name-only)"
 if [ -z "$STAGED_FILES" ]; then
   exit 0
 fi
 
-BAD_PATHS="$(printf '%s\n' "$STAGED_FILES" | grep -E "$FORBIDDEN_REGEX" || true)"
-if [ -n "$BAD_PATHS" ]; then
+# 1. Запрещённые приватные/локальные файлы (включая gitlink apps/vessel-server без слэша, NTFS регистр-независимо)
+FORBIDDEN_REGEX='^(agents\.md|gemini\.md|claude\.md|\.agents/|\.private/|\.claude/|\.codex/|\.skills/|\.gitnexus/|scratch/|scripts/|deploy.*\.py$|deploy/|apps/vessel-server($|/)|release_notes.*\.md$|vessel-rpc\.gif$|vesselserver\.zip$|(server|vessel-server|guest_accounts)\.toml$|vault\.key$|secrets\.json$|\.env$)'
+BAD_PATHS="$(printf '%s\n' "$STAGED_FILES" | grep -iE "$FORBIDDEN_REGEX" || true)"
+BAD_EXTS="$(printf '%s\n' "$STAGED_FILES" | grep -iE '\.(db|db-shm|db-wal|sqlite|sqlite3|log|pem|key)$' || true)"
+BAD_ENV="$(printf '%s\n' "$STAGED_FILES" | grep -iE '(^|/)\.env\.' | grep -viE '\.env\.example$' || true)"
+
+if [ -n "$BAD_PATHS$BAD_EXTS$BAD_ENV" ]; then
   echo "ОШИБКА pre-commit: запрещено коммитить локальные/приватные пути в публичный репозиторий:" >&2
-  printf '%s\n' "$BAD_PATHS" >&2
+  printf '%s\n%s\n%s\n' "$BAD_PATHS" "$BAD_EXTS" "$BAD_ENV" | sed '/^$/d' >&2
   exit 1
 fi
 
-# 2. Запрет случайного добавления секретов и реальных токенов в индексируемый diff
-ADDED_DIFF="$(git diff --cached -U0 | grep '^+[^+]' || true)"
-if printf '%s\n' "$ADDED_DIFF" | grep -Eq '-----BEGIN [A-Z ]*PRIVATE KEY-----|vsl_(acc|ref|usr)_[A-Za-z0-9_-]{20,}|VESSEL_VAULT_KEY=[0-9a-fA-F]{32,}|AQAA[A-Za-z0-9_-]{30,}'; then
+# 2. Запрет случайного добавления секретов и реальных токенов (без пропуска строк на +++)
+ADDED_DIFF="$(git diff --cached -U0 -- . | grep -e '^+' | grep -v -e '^+++ ' || true)"
+if printf '%s\n' "$ADDED_DIFF" | grep -Eq -e '-----BEGIN [A-Z ]*PRIVATE KEY-----|vsl_(acc|ref|usr)_[A-Za-z0-9_+/=-]{20,}|vsl_dev_[A-Za-z0-9_+/=-]{16,}|y0_[A-Za-z0-9_-]{20,}|AQAA[A-Za-z0-9_-]{30,}|VSLDPAPI1[A-Za-z0-9+/=]{16,}|VESSEL_VAULT_KEY[[:space:]]*=[[:space:]]*["'\'']?[0-9a-fA-F]{32,}|VESSEL_RELEASE_SIGNING_KEY[[:space:]]*=[[:space:]]*["'\'']?[0-9a-fA-F]{32,}'; then
   echo "ОШИБКА pre-commit: в индексированном diff обнаружен возможный секрет или приватный ключ." >&2
   exit 1
 fi
@@ -29,13 +31,22 @@ if [ "${ALLOW_MIXED_SPEC_IMPL:-0}" != "1" ]; then
   HAS_CODE="$(printf '%s\n' "$STAGED_FILES" | grep -E '^(src/|apps/vessel-gui/)' || true)"
   if [ -n "$HAS_VECTORS" ] && [ -n "$HAS_CODE" ]; then
     echo "ОШИБКА pre-commit: в одном коммите смешаны spec/vectors/ и код (src/ или apps/vessel-gui/)." >&2
-    echo "Разделите коммит (сначала контракт spec/, затем реализация) или задайте ALLOW_MIXED_SPEC_IMPL=1 при осознанном обновлении." >&2
     exit 1
   fi
 fi
 
-# 4. Проверка детерминизма spec/ при наличии node
-if command -v node >/dev/null 2>&1 && [ -f "spec/generate-vectors.mjs" ]; then
+# 4. Если индексированы spec/, не допускаем частичный stage (git add -p) и проверяем векторы через node
+STAGED_SPEC="$(printf '%s\n' "$STAGED_FILES" | grep -E '^spec/' || true)"
+if [ -n "$STAGED_SPEC" ]; then
+  UNSTAGED_SPEC="$(git -c core.quotepath=false diff --name-only -- spec/ || true)"
+  if [ -n "$UNSTAGED_SPEC" ]; then
+    echo "ОШИБКА pre-commit: в spec/ есть одновременно индексированные и неиндексированные правки." >&2
+    exit 1
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    echo "ОШИБКА pre-commit: требуется node для проверки spec/." >&2
+    exit 1
+  fi
   node spec/generate-vectors.mjs --check
   node spec/verify-contracts.mjs
 fi

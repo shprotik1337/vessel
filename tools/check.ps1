@@ -4,76 +4,111 @@
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-Set-Location $RepoRoot
+$PrevLocation = Get-Location
+$PrevIncremental = $env:CARGO_INCREMENTAL
 
-Write-Host "==> [1/5] Проверка чистоты публичного дерева и отсутствия секретов..."
-$forbiddenPaths = @("AGENTS.md", "GEMINI.md", ".agents/", "deploy.py", "deploy/", "apps/vessel-server/", ".private/", "vessel-rpc.gif", "vesselserver.zip")
-$trackedFiles = git ls-files
-foreach ($f in $trackedFiles) {
-    foreach ($forb in $forbiddenPaths) {
-        if ($f -eq $forb -or $f.StartsWith($forb)) {
-            throw "Запрещённый приватный путь в индексе Git: $f"
+try {
+    Set-Location $RepoRoot
+
+    Write-Host "==> [1/5] Проверка чистоты публичного дерева и отсутствия секретов..."
+    $trackedFiles = git -c core.quotepath=false ls-files
+    if ($LASTEXITCODE -ne 0) { throw "git ls-files завершился с ошибкой." }
+
+    $forbiddenExactOrPrefix = @(
+        "agents.md", "gemini.md", "claude.md",
+        ".agents/", ".private/", ".claude/", ".codex/", ".skills/", ".gitnexus/",
+        "scratch/", "scripts/", "deploy/",
+        "apps/vessel-server", "apps/vessel-server/",
+        "vessel-rpc.gif", "vesselserver.zip",
+        "server.toml", "vessel-server.toml", "guest_accounts.toml", "vault.key", "secrets.json"
+    )
+
+    foreach ($f in $trackedFiles) {
+        $norm = $f.Replace('\', '/').ToLowerInvariant()
+        foreach ($forb in $forbiddenExactOrPrefix) {
+            if ($forb.EndsWith("/")) {
+                if ($norm.StartsWith($forb)) { throw "Запрещённый приватный путь в индексе Git: $f" }
+            } elseif ($norm -eq $forb -or $norm.StartsWith("$forb/")) {
+                throw "Запрещённый приватный путь в индексе Git: $f"
+            }
+        }
+        if ($norm -match '^deploy.*\.py$' -or $norm -match '^release_notes.*\.md$' -or
+            ($norm -match '(^|/)\.env(\.|$)' -and $norm -notmatch '\.env\.example$') -or
+            $norm -match '\.(db|db-shm|db-wal|sqlite|sqlite3|log|pem|key)$') {
+            throw "Запрещённый служебный/секретный файл в индексе Git: $f"
         }
     }
-}
 
-$secretRegex = '-----BEGIN [A-Z ]*PRIVATE KEY-----|\bvsl_(acc|ref|usr)_[A-Za-z0-9_-]{20,}|VESSEL_VAULT_KEY\s*=\s*[0-9a-fA-F]{32,}|AQAA[A-Za-z0-9_-]{30,}'
-$skipExts = @(".png", ".jpg", ".jpeg", ".gif", ".ico", ".exe", ".dll", ".lib", ".pdb", ".db", ".wasm", ".zip")
-foreach ($rel in $trackedFiles) {
-    $full = Join-Path $RepoRoot $rel
-    if (-not (Test-Path $full -PathType Leaf)) { continue }
-    $ext = [System.IO.Path]::GetExtension($rel).ToLowerInvariant()
-    if ($skipExts -contains $ext) { continue }
-    $text = [System.IO.File]::ReadAllText($full)
-    if ($text -match $secretRegex) {
-        throw "Обнаружен потенциальный секрет ($($Matches[0].Substring(0, [Math]::Min(12, $Matches[0].Length)))...) в $rel"
+    $secretRegex = '(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|VESSEL_VAULT_KEY\s*=\s*["'']?[0-9a-f]{32,}|VESSEL_RELEASE_SIGNING_KEY\s*=\s*["'']?[0-9a-f]{32,}|(?-i:\bvsl_(?:acc|ref|usr)_[A-Za-z0-9_+/=-]{20,}|\bvsl_dev_[A-Za-z0-9_+/=-]{16,}|\by0_[A-Za-z0-9_-]{20,}|AQAA[A-Za-z0-9_-]{30,}|VSLDPAPI1[A-Za-z0-9+/=]{16,}))'
+    $skipExts = @(".png", ".jpg", ".jpeg", ".gif", ".ico", ".exe", ".dll", ".lib", ".pdb", ".db", ".sqlite", ".sqlite3", ".wasm", ".zip")
+    foreach ($rel in $trackedFiles) {
+        $full = Join-Path $RepoRoot $rel
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
+        $ext = [System.IO.Path]::GetExtension($rel).ToLowerInvariant()
+        if ($skipExts -contains $ext) { continue }
+        $text = [System.IO.File]::ReadAllText($full)
+        if ($text -match $secretRegex) {
+            throw "Обнаружен потенциальный секрет в отслеживаемом файле $rel"
+        }
     }
-}
-Write-Host "OK: секреты в отслеживаемых файлах не найдены."
+    Write-Host "OK: секреты в отслеживаемых файлах не найдены."
 
-Write-Host "==> [2/5] Проверка детерминизма и контрактов spec/..."
-node (Join-Path $RepoRoot "spec\generate-vectors.mjs") --check
-if ($LASTEXITCODE -ne 0) { throw "spec/generate-vectors.mjs --check завершился с ошибкой." }
-node (Join-Path $RepoRoot "spec\verify-contracts.mjs")
-if ($LASTEXITCODE -ne 0) { throw "spec/verify-contracts.mjs завершился с ошибкой." }
+    Write-Host "==> [2/5] Проверка детерминизма и контрактов spec/..."
+    node (Join-Path $RepoRoot "spec\generate-vectors.mjs") --check
+    if ($LASTEXITCODE -ne 0) { throw "spec/generate-vectors.mjs --check завершился с ошибкой." }
+    node (Join-Path $RepoRoot "spec\verify-contracts.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "spec/verify-contracts.mjs завершился с ошибкой." }
 
-if ($Fast) {
-    Write-Host "==> Режим -Fast: сборка фронта, cargo tree и unit-тесты пропущены."
-    exit 0
-}
+    if ($Fast) {
+        Write-Host "==> Режим -Fast: сборка фронта, проверка Cargo-графа и unit/integration тесты пропущены."
+        exit 0
+    }
 
-Write-Host "==> [3/5] Сборка и проверка типов фронтенда (apps/vessel-gui)..."
-Push-Location (Join-Path $RepoRoot "apps\vessel-gui")
-try {
-    npm.cmd run build
-    if ($LASTEXITCODE -ne 0) { throw "npm.cmd run build завершился с ошибкой." }
+    Write-Host "==> [3/5] Сборка и проверка типов фронтенда (apps/vessel-gui)..."
+    Push-Location (Join-Path $RepoRoot "apps\vessel-gui")
+    try {
+        $npmBin = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { "npm.cmd" } else { "npm" }
+        & $npmBin run build
+        if ($LASTEXITCODE -ne 0) { throw "Frontend build завершился с ошибкой." }
+    } finally {
+        Pop-Location
+    }
+
+    $hasServerWorkspace = Test-Path -LiteralPath (Join-Path $RepoRoot "apps\vessel-server\Cargo.toml")
+    if (-not $hasServerWorkspace) {
+        Write-Warning "Отсутствует apps/vessel-server/Cargo.toml (чистый публичный клон). Для Cargo в публичном клоне уберите `"apps/vessel-server`" из members корневого Cargo.toml аналогично .github/workflows/ci.yml."
+    }
+
+    Write-Host "==> [4/5] Проверка изоляции зависимостей и сборки клиента vessel (INV-PRV-2)..."
+    $env:CARGO_INCREMENTAL = "0"
+    $treeOut = cargo tree --locked -p vessel 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host $treeOut
+        throw "cargo tree --locked -p vessel завершился с ошибкой."
+    }
+    $forbiddenCratesRegex = '(?m)\b(deno_core|v8|rustypipe-botguard|yandex-music|blowfish|cbc|md5|aes)\s+v[0-9]'
+    if ($treeOut -match $forbiddenCratesRegex) {
+        throw "Нарушение INV-PRV-2: запрещённый серверный крейт '$($Matches[1])' обнаружен в графе зависимостей клиента vessel!"
+    }
+    Write-Host "OK: V8 и серверные крейты отсутствуют во всех типах зависимостей клиента vessel."
+
+    cargo check --locked -p vessel
+    if ($LASTEXITCODE -ne 0) { throw "cargo check --locked -p vessel завершился с ошибкой." }
+
+    Write-Host "==> [5/5] Тесты ядра (--no-default-features и полные, lib + integration tests)..."
+    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $RepoRoot "target" }
+    $depsDir = Join-Path $targetDir "debug\deps"
+    if (Test-Path -LiteralPath $depsDir) {
+        Get-ChildItem -LiteralPath $depsDir -Filter "vessel_core*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+    cargo test --locked -p vessel-core --no-default-features --lib --tests -- --test-threads=1
+    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-default-features не прошёл." }
+
+    cargo test --locked -p vessel-core --lib --tests -- --test-threads=1
+    if ($LASTEXITCODE -ne 0) { throw "cargo test -p vessel-core не прошёл." }
+
+    Write-Host "ALL CHECKS PASSED."
 } finally {
-    Pop-Location
+    if ($null -eq $PrevIncremental) { Remove-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue } else { $env:CARGO_INCREMENTAL = $PrevIncremental }
+    Set-Location $PrevLocation
 }
-
-Write-Host "==> [4/5] Проверка изоляции зависимостей клиента (INV-PRV-2: нет deno_core/v8/botguard)..."
-$env:CARGO_INCREMENTAL = "0"
-$treeOut = cargo tree --locked -p vessel -e normal 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0) {
-    Write-Host $treeOut
-    throw "cargo tree -p vessel завершился с ошибкой."
-}
-foreach ($forbiddenCrate in @("deno_core", "v8 ", "rustypipe-botguard", "yandex-music")) {
-    if ($treeOut -match [regex]::Escape($forbiddenCrate)) {
-        throw "Нарушение INV-PRV-2: запрещённый крейт '$forbiddenCrate' попал в клиентский граф зависимостей!"
-    }
-}
-Write-Host "OK: V8 и серверные провайдеры отсутствуют в графе клиента."
-
-Write-Host "==> [5/5] Тесты ядра (no-default-features и полные lib-тесты)..."
-$pdbFiles = Get-ChildItem (Join-Path $RepoRoot "target\debug\deps\vessel_core*.pdb") -ErrorAction SilentlyContinue
-if ($pdbFiles) {
-    $pdbFiles | Remove-Item -Force -ErrorAction SilentlyContinue
-}
-cargo test --locked -p vessel-core --no-default-features --lib -- --test-threads=1
-if ($LASTEXITCODE -ne 0) { throw "cargo test --no-default-features не прошёл." }
-
-cargo test --locked -p vessel-core --lib -- --test-threads=1
-if ($LASTEXITCODE -ne 0) { throw "cargo test -p vessel-core --lib не прошёл." }
-
-Write-Host "ALL CHECKS PASSED."

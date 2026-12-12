@@ -54,6 +54,10 @@ deploy*.py
 deploy/
 release_notes*.md
 
+# Local demo/archive artifacts
+vessel-rpc.gif
+vesselserver.zip
+
 # Server standalone repo
 apps/vessel-server/
 

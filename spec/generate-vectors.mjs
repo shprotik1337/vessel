@@ -7,10 +7,52 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VECTOR_PATH = path.join(__dirname, "vectors", "client-contracts.json");
 const checkMode = process.argv.includes("--check");
 
-// --- Independent formal specs (derived from spec/contracts.md) ---
+const utf8DecoderStrict = new TextDecoder("utf-8", { fatal: true });
+
+// Rust char::is_whitespace subset matching Unicode White_Space (excludes U+FEFF)
+function isRustWhitespace(ch) {
+  const cp = ch.codePointAt(0);
+  if (cp === 0x20 || (cp >= 0x09 && cp <= 0x0d)) return true;
+  if (cp === 0x85 || cp === 0xa0) return true;
+  if (cp === 0x1680 || (cp >= 0x2000 && cp <= 0x200a)) return true;
+  return cp === 0x2028 || cp === 0x2029 || cp === 0x202f || cp === 0x205f || cp === 0x3000;
+}
+
+function splitRustWhitespace(str) {
+  const out = [];
+  let cur = "";
+  for (const ch of String(str)) {
+    if (isRustWhitespace(ch)) {
+      if (cur.length > 0) {
+        out.push(cur);
+        cur = "";
+      }
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
 
 function normalizeText(value) {
-  return String(value).trim().split(/\s+/u).filter(Boolean).join(" ").toLowerCase();
+  return splitRustWhitespace(value).join(" ").toLowerCase();
+}
+
+function providerLabel(provider) {
+  const map = {
+    soundcloud: "SoundCloud",
+    yandex_music: "Yandex Music",
+    deezer: "Deezer",
+    spotify: "Spotify",
+    youtube_music: "YouTube Music",
+    local: "На устройстве",
+  };
+  return map[provider];
+}
+
+function providerKey(provider, id) {
+  return `${providerLabel(provider)}:${String(id).trim()}`;
 }
 
 function canonicalKey(title, artists) {
@@ -18,8 +60,12 @@ function canonicalKey(title, artists) {
   return `${normalizeText(title)}::${normArtists}`;
 }
 
+function asciiUpper(s) {
+  return String(s).replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32));
+}
+
 function isPrivateYoutubeListId(listId) {
-  const upper = String(listId).trim().toUpperCase();
+  const upper = asciiUpper(String(listId).trim());
   if (["LM", "WL", "LL", "SE", "SS"].includes(upper)) return true;
   return upper.startsWith("RD") || upper.startsWith("OLAK5UY_");
 }
@@ -36,13 +82,15 @@ function isPrivateExternalPlaylistUrl(raw) {
     }
     if (host.includes("youtube.") || host.includes("youtu.be")) {
       for (const [k, v] of u.searchParams.entries()) {
-        if (k.toLowerCase() === "list" && isPrivateYoutubeListId(v)) {
+        if (/^list$/i.test(k) && isPrivateYoutubeListId(v)) {
           return true;
         }
       }
     }
     if (host.includes("music.yandex.")) {
-      const segs = u.pathname.split("/").filter(Boolean);
+      // Rust url::Url::path_segments() preserves empty segments ("a//b" -> ["a", "", "b"])
+      const rawPath = u.pathname.startsWith("/") ? u.pathname.slice(1) : u.pathname;
+      const segs = rawPath.split("/");
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i].toLowerCase() === "playlists" && segs[i + 1] === "3") {
           return true;
@@ -76,114 +124,243 @@ function parseSemver(ver) {
   return nums;
 }
 
+function normalizeVersion(ver) {
+  const p = parseSemver(ver);
+  return p ? `${p[0]}.${p[1]}.${p[2]}` : "";
+}
+
+function compareSemver(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return -1;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] < pb[i]) return -1;
+    if (pa[i] > pb[i]) return 1;
+  }
+  return 0;
+}
+
 function isWindowsReservedDeviceName(stem) {
-  const base = String(stem).split(".")[0].trim().toUpperCase();
+  const base = asciiUpper(String(stem).split(".")[0].trim());
   return /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(base);
 }
 
-const RESERVED_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-function hasForbiddenProtoKeys(obj) {
-  if (!obj || typeof obj !== "object") return false;
-  for (const key of Object.getOwnPropertyNames(obj)) {
-    if (RESERVED_PROTO_KEYS.has(key)) return true;
-    const v = obj[key];
-    if (v && typeof v === "object" && hasForbiddenProtoKeys(v)) return true;
+function trackFileName(artistFirst, title, ext = "mp3") {
+  const artist = artistFirst ?? "Unknown";
+  let name = `${artist} - ${title}`.replace(/[\\/:*?"<>|\u0000]/g, " ");
+  // Strip Rust char::is_control() characters (C0 + DEL + C1)
+  name = [...name]
+    .filter((ch) => {
+      const cp = ch.codePointAt(0);
+      return !(cp <= 0x1f || (cp >= 0x7f && cp <= 0x9f));
+    })
+    .join("");
+  let cleaned = name.trim().replace(/^\.+|\.+$/g, "").trim();
+  if (!cleaned || isWindowsReservedDeviceName(cleaned)) {
+    cleaned = `track_${cleaned}`;
   }
-  return false;
+  const chars = [...cleaned];
+  if (chars.length > 160) {
+    cleaned = chars.slice(0, 160).join("");
+  }
+  return `${cleaned}.${ext}`;
+}
+
+const KNOWN_CRED_FIELDS = [
+  "soundcloud_client_id",
+  "soundcloud_oauth_token",
+  "yandex_token",
+  "deezer_arl",
+  "spotify_sp_dc",
+  "spotify_oauth_refresh",
+  "youtube_cookie",
+  "youtube_oauth_refresh",
+];
+
+function decodeUrlSafeNoPadStrict(raw) {
+  // base64::engine::general_purpose::URL_SAFE_NO_PAD rejects padding '=', newlines, invalid alphabet, and length % 4 == 1
+  if (!/^[A-Za-z0-9_-]*$/.test(raw)) return null;
+  if (raw.length % 4 === 1) return null;
+  const padLen = (4 - (raw.length % 4)) % 4;
+  const std = raw.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
+  const buf = Buffer.from(std, "base64");
+  // Re-encode without padding to ensure canonical no-trailing-bit base64url matches Rust base64 crate
+  const roundtrip = buf.toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  if (roundtrip !== raw) return null;
+  return buf;
+}
+
+function validateCredentialsHeader(raw) {
+  const MAX_LEN = 16 * 1024;
+  const trimmed = String(raw).trim();
+  if (Buffer.byteLength(trimmed, "utf8") > MAX_LEN) {
+    return { ok: false, reason: "exceeds_max_len", emptyEffective: true };
+  }
+  const decoded = decodeUrlSafeNoPadStrict(trimmed);
+  if (!decoded) {
+    return { ok: false, reason: "invalid_base64url", emptyEffective: true };
+  }
+  if (decoded.byteLength > MAX_LEN) {
+    return { ok: false, reason: "decoded_exceeds_max_len", emptyEffective: true };
+  }
+  let jsonStr;
+  try {
+    jsonStr = utf8DecoderStrict.decode(decoded);
+  } catch {
+    return { ok: false, reason: "invalid_utf8", emptyEffective: true };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonStr);
+  } catch {
+    return { ok: false, reason: "invalid_json", emptyEffective: true };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, reason: "not_object", emptyEffective: true };
+  }
+  let hasAnyKnown = false;
+  for (const field of KNOWN_CRED_FIELDS) {
+    const val = parsed[field];
+    if (val === undefined || val === null) continue;
+    if (typeof val !== "string") {
+      return { ok: false, reason: "invalid_field_type", emptyEffective: true };
+    }
+    hasAnyKnown = true;
+    // Matches src/protocol.rs:123 exactly: contains(['\r', '\n', '\0'])
+    if (/[\r\n\u0000]/.test(val)) {
+      return { ok: false, reason: "control_char", emptyEffective: true };
+    }
+  }
+  return { ok: true, reason: null, emptyEffective: !hasAnyKnown };
 }
 
 function encodeBase64UrlNoPad(obj) {
   return Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
 }
 
-function validateCredentialsHeader(raw) {
-  const MAX_LEN = 16 * 1024;
-  const trimmed = String(raw).trim();
-  if (trimmed.length > MAX_LEN) return { ok: false, reason: "exceeds_max_len" };
-  try {
-    const jsonText = Buffer.from(trimmed, "base64url").toString("utf8");
-    const parsed = JSON.parse(jsonText);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, reason: "not_object" };
-    }
-    for (const val of Object.values(parsed)) {
-      if (typeof val === "string" && /[\u0000-\u001f\u007f]/.test(val)) {
-        return { ok: false, reason: "control_char" };
-      }
-    }
-    return { ok: true, reason: null };
-  } catch {
-    return { ok: false, reason: "invalid_encoding" };
+const RESERVED_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+function extractSafeRecordKeys(rawObj) {
+  if (!rawObj || typeof rawObj !== "object" || Array.isArray(rawObj)) return [];
+  const safeKeys = [];
+  for (const k of Object.keys(rawObj)) {
+    if (!RESERVED_PROTO_KEYS.has(k)) safeKeys.push(k);
   }
+  // Check own property "__proto__" parsed via JSON.parse
+  return safeKeys;
 }
 
-// --- Test Vector Corpus (Positive + Negative + Boundary) ---
+function checkProtoFilterPayload(rawJsonText) {
+  const parsed = JSON.parse(rawJsonText);
+  const blockWidthsRaw = parsed?.home?.blockWidths ?? {};
+  const allowedWidths = new Set(["third", "half", "two-thirds", "full"]);
+  const filteredWidths = {};
+  for (const k of Object.getOwnPropertyNames(blockWidthsRaw)) {
+    if (RESERVED_PROTO_KEYS.has(k)) continue;
+    if (allowedWidths.has(blockWidthsRaw[k])) filteredWidths[k] = blockWidthsRaw[k];
+  }
+  return {
+    rawJson: rawJsonText,
+    detectedForbiddenInRaw: Object.getOwnPropertyNames(blockWidthsRaw).some((k) => RESERVED_PROTO_KEYS.has(k)),
+    filteredKeys: Object.keys(filteredWidths),
+  };
+}
+
+// --- Test Vector Corpus ---
 
 const canonicalCases = [
-  { id: "canon-basic", title: "  Song   Name ", artists: ["Artist"], expected: canonicalKey("  Song   Name ", ["Artist"]) },
-  { id: "canon-lower", title: "song name", artists: ["  artist  "], expected: canonicalKey("song name", ["  artist  "]) },
-  { id: "canon-multi", title: "Track", artists: ["First Artist", "Second  Artist"], expected: canonicalKey("Track", ["First Artist", "Second  Artist"]) },
-  { id: "canon-empty-artists", title: "Instrumental", artists: [], expected: canonicalKey("Instrumental", []) },
+  { id: "canon-basic", provider: "soundcloud", trackId: " 123 ", title: "  Song   Name ", artists: ["Artist"], expectedProviderKey: providerKey("soundcloud", " 123 "), expectedCanonicalKey: canonicalKey("  Song   Name ", ["Artist"]) },
+  { id: "canon-lower", provider: "deezer", trackId: "99", title: "song name", artists: ["  artist  "], expectedProviderKey: providerKey("deezer", "99"), expectedCanonicalKey: canonicalKey("song name", ["  artist  "]) },
+  { id: "canon-multi", provider: "spotify", trackId: "abc", title: "Track", artists: ["First Artist", "Second  Artist"], expectedProviderKey: providerKey("spotify", "abc"), expectedCanonicalKey: canonicalKey("Track", ["First Artist", "Second  Artist"]) },
+  { id: "canon-reversed-differs", provider: "spotify", trackId: "abd", title: "Track", artists: ["Second  Artist", "First Artist"], expectedProviderKey: providerKey("spotify", "abd"), expectedCanonicalKey: canonicalKey("Track", ["Second  Artist", "First Artist"]) },
+  { id: "canon-empty-artists", provider: "youtube_music", trackId: "yt1", title: "Instrumental", artists: [], expectedProviderKey: providerKey("youtube_music", "yt1"), expectedCanonicalKey: canonicalKey("Instrumental", []) },
+  { id: "canon-bom-preserved", provider: "local", trackId: "l1", title: "\uFEFFTrack", artists: ["Artist"], expectedProviderKey: providerKey("local", "l1"), expectedCanonicalKey: canonicalKey("\uFEFFTrack", ["Artist"]) },
 ];
 
 const privacyUrlCases = [
-  { url: "https://soundcloud.com/user/sets/mix/s-secretToken", expectedPrivate: isPrivateExternalPlaylistUrl("https://soundcloud.com/user/sets/mix/s-secretToken") },
-  { url: "https://music.youtube.com/playlist?list=lm", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=lm") },
-  { url: "https://music.youtube.com/playlist?list=RDAMVMabc", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=RDAMVMabc") },
-  { url: "https://music.youtube.com/playlist?list=OLAK5UY_xyz", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=OLAK5UY_xyz") },
-  { url: "https://music.yandex.ru/users/test/playlists/3", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/3") },
-  { url: "not-a-valid-url/playlists/3", expectedPrivate: isPrivateExternalPlaylistUrl("not-a-valid-url/playlists/3") },
-  { url: "https://music.yandex.ru/users/test/playlists/1003", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/1003") },
-  { url: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", expectedPrivate: isPrivateExternalPlaylistUrl("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M") },
+  { id: "sc-secret", url: "https://soundcloud.com/user/sets/mix/s-secretToken", expectedPrivate: isPrivateExternalPlaylistUrl("https://soundcloud.com/user/sets/mix/s-secretToken") },
+  { id: "yt-lm-lower", url: "https://music.youtube.com/playlist?list=lm", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=lm") },
+  { id: "yt-rd-mix", url: "https://music.youtube.com/playlist?list=RDAMVMabc", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=RDAMVMabc") },
+  { id: "yt-olak-album", url: "https://music.youtube.com/playlist?list=OLAK5UY_xyz", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=OLAK5UY_xyz") },
+  { id: "yt-sharp-s-ascii-only", url: "https://music.youtube.com/playlist?list=ß", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=ß") },
+  { id: "ym-likes-3", url: "https://music.yandex.ru/users/test/playlists/3", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/3") },
+  { id: "ym-double-slash-not-3", url: "https://music.yandex.ru/users/test/playlists//3", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists//3") },
+  { id: "invalid-url-playlists-3", url: "not-a-valid-url/playlists/3", expectedPrivate: isPrivateExternalPlaylistUrl("not-a-valid-url/playlists/3") },
+  { id: "ym-public-1003", url: "https://music.yandex.ru/users/test/playlists/1003", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/1003") },
+  { id: "sp-public", url: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", expectedPrivate: isPrivateExternalPlaylistUrl("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M") },
 ];
 
 const privacyTitleCases = [
-  { title: "Лайки Spotify", expectedPrivate: isPrivatePlaylistTitle("Лайки Spotify") },
-  { title: "любимые треки", expectedPrivate: isPrivatePlaylistTitle("любимые треки") },
-  { title: "Liked Songs", expectedPrivate: isPrivatePlaylistTitle("Liked Songs") },
-  { title: "Вечерний вайб", expectedPrivate: isPrivatePlaylistTitle("Вечерний вайб") },
+  { id: "title-likes-ru", title: "Лайки Spotify", expectedPrivate: isPrivatePlaylistTitle("Лайки Spotify") },
+  { id: "title-fav-ru", title: "любимые треки", expectedPrivate: isPrivatePlaylistTitle("любимые треки") },
+  { id: "title-liked-en", title: "Liked Songs", expectedPrivate: isPrivatePlaylistTitle("Liked Songs") },
+  { id: "title-public", title: "Вечерний вайб", expectedPrivate: isPrivatePlaylistTitle("Вечерний вайб") },
 ];
 
 const semverCases = [
-  { input: "1.8.3", expected: parseSemver("1.8.3") },
-  { input: " v1.8.3 ", expected: parseSemver(" v1.8.3 ") },
-  { input: "V2.0.10", expected: parseSemver("V2.0.10") },
-  { input: "v64", expected: parseSemver("v64") },
-  { input: "1.8", expected: parseSemver("1.8") },
-  { input: "+1.8.3", expected: parseSemver("+1.8.3") },
-  { input: "1.8.3-rc1", expected: parseSemver("1.8.3-rc1") },
+  { id: "sv-plain", input: "1.8.3", parsed: parseSemver("1.8.3"), normalized: normalizeVersion("1.8.3") },
+  { id: "sv-trimmed-v", input: " v1.8.3 ", parsed: parseSemver(" v1.8.3 "), normalized: normalizeVersion(" v1.8.3 ") },
+  { id: "sv-upper-v", input: "V2.0.10", parsed: parseSemver("V2.0.10"), normalized: normalizeVersion("V2.0.10") },
+  { id: "sv-single-invalid", input: "v64", parsed: parseSemver("v64"), normalized: normalizeVersion("v64") },
+  { id: "sv-two-part-invalid", input: "1.8", parsed: parseSemver("1.8"), normalized: normalizeVersion("1.8") },
+  { id: "sv-plus-invalid", input: "+1.8.3", parsed: parseSemver("+1.8.3"), normalized: normalizeVersion("+1.8.3") },
+  { id: "sv-prerelease-invalid", input: "1.8.3-rc1", parsed: parseSemver("1.8.3-rc1"), normalized: normalizeVersion("1.8.3-rc1") },
+];
+
+const semverCompareCases = [
+  { id: "cmp-lt", a: "1.8.3", b: "1.8.4", expected: compareSemver("1.8.3", "1.8.4") },
+  { id: "cmp-eq", a: "v1.8.3", b: "1.8.3", expected: compareSemver("v1.8.3", "1.8.3") },
+  { id: "cmp-gt", a: "1.10.0", b: "1.9.9", expected: compareSemver("1.10.0", "1.9.9") },
+  { id: "cmp-invalid-returns-neg1", a: "2.0.0", b: "bad", expected: compareSemver("2.0.0", "bad") },
 ];
 
 const winReservedCases = [
-  { stem: "CON", expectedReserved: isWindowsReservedDeviceName("CON") },
-  { stem: "nul.mp3", expectedReserved: isWindowsReservedDeviceName("nul.mp3") },
-  { stem: " com4 ", expectedReserved: isWindowsReservedDeviceName(" com4 ") },
-  { stem: "LPT9.flac", expectedReserved: isWindowsReservedDeviceName("LPT9.flac") },
-  { stem: "Concert Track", expectedReserved: isWindowsReservedDeviceName("Concert Track") },
+  { id: "res-con", stem: "CON", expectedReserved: isWindowsReservedDeviceName("CON") },
+  { id: "res-nul-ext", stem: "nul.mp3", expectedReserved: isWindowsReservedDeviceName("nul.mp3") },
+  { id: "res-com4-spaces", stem: " com4 ", expectedReserved: isWindowsReservedDeviceName(" com4 ") },
+  { id: "res-lpt9", stem: "LPT9.flac", expectedReserved: isWindowsReservedDeviceName("LPT9.flac") },
+  { id: "ok-concert", stem: "Concert Track", expectedReserved: isWindowsReservedDeviceName("Concert Track") },
 ];
 
-const credValidHeader = encodeBase64UrlNoPad({ sp_dc: "dummy_token_value" });
-const credBadCtrlHeader = encodeBase64UrlNoPad({ yandex_token: "abc\ndef" });
+const trackFileNameCases = [
+  { id: "fn-clean", artistFirst: "Artist", title: "Track: Name/1?", ext: "flac", expected: trackFileName("Artist", "Track: Name/1?", "flac") },
+  { id: "fn-reserved-prefix", artistFirst: "CON.1", title: "Song", ext: "mp3", expected: trackFileName("CON.1", "Song", "mp3") },
+  { id: "fn-nul-prefix", artistFirst: "nul.bak", title: "Test", ext: "mp3", expected: trackFileName("nul.bak", "Test", "mp3") },
+  { id: "fn-ctrl-dots", artistFirst: "..Artist", title: "Track\u0007..", ext: "ogg", expected: trackFileName("..Artist", "Track\u0007..", "ogg") },
+  { id: "fn-long-160", artistFirst: "A", title: "x".repeat(200), ext: "m4a", expected: trackFileName("A", "x".repeat(200), "m4a") },
+];
+
+const credValidHeader = encodeBase64UrlNoPad({ spotify_sp_dc: "dummy_token_value" });
+const credTabAllowed = encodeBase64UrlNoPad({ yandex_token: "abc\tdef" });
+const credUnknownKeyIgnored = encodeBase64UrlNoPad({ sp_dc: "ignored_unknown_key" });
+const credBadCtrlNewline = encodeBase64UrlNoPad({ yandex_token: "abc\ndef" });
+const credBadPadding = encodeBase64UrlNoPad({ spotify_sp_dc: "ab" }) + "==";
+const credBadAlphabet = "@@not-base64@@";
 const credOversizeHeader = "a".repeat(16 * 1024 + 1);
 
 const credentialsHeaderCases = [
   { id: "cred-valid", raw: credValidHeader, ...validateCredentialsHeader(credValidHeader) },
-  { id: "cred-control-newline", raw: credBadCtrlHeader, ...validateCredentialsHeader(credBadCtrlHeader) },
-  { id: "cred-oversize", length: credOversizeHeader.length, ...validateCredentialsHeader(credOversizeHeader) },
+  { id: "cred-tab-allowed-by-rust", raw: credTabAllowed, ...validateCredentialsHeader(credTabAllowed) },
+  { id: "cred-unknown-key-empty-effective", raw: credUnknownKeyIgnored, ...validateCredentialsHeader(credUnknownKeyIgnored) },
+  { id: "cred-control-newline", raw: credBadCtrlNewline, ...validateCredentialsHeader(credBadCtrlNewline) },
+  { id: "cred-padding-rejected", raw: credBadPadding, ...validateCredentialsHeader(credBadPadding) },
+  { id: "cred-bad-alphabet", raw: credBadAlphabet, ...validateCredentialsHeader(credBadAlphabet) },
+  { id: "cred-oversize", rawLength: Buffer.byteLength(credOversizeHeader, "utf8"), ...validateCredentialsHeader(credOversizeHeader) },
 ];
 
-const protoNegativeRaw = JSON.parse('{"__proto__":{"polluted":true},"sidebar":{"style":"dock"}}');
+const protoPayloadPoisoned = '{"home":{"blockWidths":{"__proto__":"full","constructor":"half","wave":"full"}}}';
+const protoPayloadClean = '{"home":{"blockWidths":{"wave":"full"}}}';
 const protoFilterCases = [
-  { id: "proto-key-detected", hasForbidden: hasForbiddenProtoKeys(protoNegativeRaw) },
-  { id: "proto-clean", hasForbidden: hasForbiddenProtoKeys({ sidebar: { style: "dock" } }) },
+  { id: "proto-blockwidths-filtered", ...checkProtoFilterPayload(protoPayloadPoisoned) },
+  { id: "proto-blockwidths-clean", ...checkProtoFilterPayload(protoPayloadClean) },
 ];
 
 const document = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generator: "spec/generate-vectors.mjs",
   constants: {
     dpapiMagicAscii: "VSLDPAPI1",
     maxCredentialsHeaderLen: 16384,
+    defaultNewPlaylistIsPublic: true,
     tokenPrefixes: {
       access: "vsl_acc_",
       refresh: "vsl_ref_",
@@ -196,7 +373,9 @@ const document = {
     playlistPrivacyUrls: privacyUrlCases,
     playlistPrivacyTitles: privacyTitleCases,
     semver: semverCases,
+    semverCompare: semverCompareCases,
     windowsReservedNames: winReservedCases,
+    trackFileNames: trackFileNameCases,
     credentialsHeader: credentialsHeaderCases,
     protoPollution: protoFilterCases,
   },
