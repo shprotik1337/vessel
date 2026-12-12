@@ -68,10 +68,17 @@
 - `resetSessionCaches` (`apps/vessel-gui/src/store/AppProvider.tsx:303-330`) / `onAccountChanged` безопасно сбрасывает или отменяет незавершённую сборку волны с учётом `waveLoading` и `waveBuildingRef`;
 - `tools/check.ps1` зелёная.
 
-## BUG-2. Защитить 4-часовой кэш Home от сохранения оффлайн-заглушки
+## BUG-2. Защитить кэш Home от сохранения оффлайн-заглушек и починить обновление при реконнекте
 **Статус:** todo  
-**Объём:** при старте с `server_offline = true` `get_explore_content` (`apps/vessel-gui/src-tauri/src/commands/catalog.rs:677`) откатывается на локальные данные, и пустые/неполные карточки кэшируются на 4 часа в `localStorage` (`apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:183`, ранние возвраты кэша в `apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:133-150` и `apps/vessel-gui/src/pages/home_sections/RecommendationsSection.tsx:207-232`).  
-**Критерии приёмки:** после выхода из `server_offline` («переподключение», событие `"vessel:server-reconnected"`) секции Home отображают живые обложки и рекомендации без ожидания истечения 4 часов.
+**Объём:** при старте до установки `server_offline = true` (гонка между `load_core` и `restore_and_hydrate_session` в `apps/vessel-gui/src-tauri/src/lib.rs:630,1560-1580` или единичный сетевой сбой) `src/recommendation/mixes.rs:784-813` синтезирует до 12 заглушек артистов без `artwork_url` и кэширует их в SQLite, а `apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:182-184` сохраняет непустые массивы без аватарок на 4 часа в `localStorage`. Кроме того, по событию `"vessel:server-reconnected"` секции `apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:107-109,133-150`, `apps/vessel-gui/src/pages/home_sections/RecommendationsSection.tsx:92-98,207-232` и `apps/vessel-gui/src/pages/home_sections/PersonalMixesSection.tsx:65-67,89-93,112` только инкрементируют `reloadTick`, возвращая старый кэш (в отличие от `apps/vessel-gui/src/pages/home_sections/ChartsSection.tsx:247-266`).  
+**Критерии приёмки:**
+- заглушки без `artwork_url` / оффлайн-фолбэки не кэшируются в SQLite и 4-часовой `localStorage`;
+- после `"vessel:server-reconnected"` `ExploreSection`, `RecommendationsSection` и `PersonalMixesSection` принудительно перезапрашивают свежие данные (игнорируя устаревший оффлайн-кэш).
+
+## BUG-3. Автообновление истёкшего relay-URL при перемотке в `HttpRangeSource`
+**Статус:** todo  
+**Объём:** на длинных потоках при протухшем relay-URL или обрыве при перемотке `HttpRangeSource` (`docs/subsystems/audio-engine.md`) отдаёт ошибку вместо прозрачного перерезолва `PlaybackSource` на уровне `src/runtime/playback.rs`.  
+**Критерии приёмки:** при 403/410 или истечении ссылки в процессе перемотки `Runtime` перезапрашивает источник у провайдера и продолжает воспроизведение с нужной позиции.
 
 ## TEST-1. Покрыть unit-тестами `configSanitizer.ts` и гонки очереди/волны на фронтенде (`INV-UI-2`)
 **Статус:** todo  
@@ -80,15 +87,33 @@
 
 ## TEST-2. Добавить интеграционный тест изоляции IPC для вторичных WebView-окон (`INV-C4`)
 **Статус:** todo  
-**Объём:** проверка в `apps/vessel-gui/src-tauri` того, что любое окно с `label != "main"` отклоняется `guard_ipc`.  
+**Объём:** проверка в `apps/vessel-gui/src-tauri` того, что любое окно с `label != "main"` отклоняется `guard_ipc` (`apps/vessel-gui/src-tauri/src/lib.rs:946-961`).  
 **Критерии приёмки:** автотест в `apps/vessel-gui/src-tauri` стабильно проходит в `cargo test`.
+
+## TEST-3. Двусторонний Rust-тест в `vessel-core` по golden-векторам `spec/vectors/client-contracts.json`
+**Статус:** todo  
+**Объём:** добавить интеграционный тест, читающий `spec/vectors/client-contracts.json` и сверяющий `TrackRef::canonical_key`, `is_private_external_playlist_url_str`, `is_private_playlist_title`, `parse_semver`, `is_windows_reserved_device_name` и декодирование `UserCredentials`.  
+**Критерии приёмки:** при расхождении эталонов `spec/` и Rust-кода падает `cargo test --locked -p vessel-core`.
+
+## TECH-1. Аудит edge-кейсов извлечения cookies (`webview_cookies.rs`) на разных версиях WebView2
+**Статус:** todo  
+**Объём:** проверить устойчивость `apps/vessel-gui/src-tauri/src/webview_cookies.rs` на разных редакциях/версиях Windows WebView2 при эфемерном входе для переноса лайков.  
+**Критерии приёмки:** подтверждены границы таймингов/таймаутов и поведение при очистке временного профиля WebView.
+
+## DOC-9. Актуализировать устаревший doc-комментарий над `Playlist::is_public` (`src/model.rs`)
+**Статус:** todo  
+**Объём:** doc-комментарий на `src/model.rs:251-254` всё ещё описывает дефолт `false` для вручную созданных плейлистов, хотя `Playlist::new` (`src/model.rs:270`) задаёт `true` (`false` используется лишь при десериализации старого JSON).  
+**Критерии приёмки:** комментарий в `src/model.rs:251-254` точно отражает фактическую семантику `Playlist::new` и `#[serde(default)]`.
 
 ## SEC-1. Решение по ранним коммитам с упоминанием старого доменного суффикса в истории Git
 **Статус:** owner  
 **Контекст:** при сканировании всей истории `git log --all -p` найдены только два старых коммита (`706806fb`, `a8cc2ae2`) в `src/config.rs`, где проверялся ныне удалённый суффикс домена (секреты, пароли, приватные ключи и реальные IP в истории публичного репо отсутствуют).  
 **Критерии приёмки:** решение владельца — оставить историю как есть (если суффикс более не используется/не критичен) или выполнить очистку истории (`git-filter-repo`) перед публичным релизом.
 
-## DOC-8. Подтвердить восстановленные ADR (`0002`–`0008`) и согласовать унификацию CSS `z-index`
+## DOC-8. Подтвердить ADR (`0002`–`0008`), шкалу CSS `z-index` и тёмный `AuthPage` в Light-теме
 **Статус:** owner  
-**Контекст:** решения `ADR-0002`..`ADR-0008` выведены из кода со статусом `восстановлено`. Кроме того, в `apps/vessel-gui/src/styles.css` есть несколько разрозненных слоёв `z-index` (`70000`, `65000`, `60000`, `9999`).  
-**Критерии приёмки:** владелец подтверждает перевод ADR в статус `принято` и решает, выносить ли шкалу `z-index` в центральные CSS-переменные `:root`.
+**Контекст:**
+1. Решения `ADR-0002`..`ADR-0008` выведены из кода со статусом `восстановлено`.
+2. В `apps/vessel-gui/src/styles.css` разрозненные слои `z-index` (`0`, `2`, `50`, `1000`, `9998–10000`, `50000` для `.settings-modal-backdrop` на `13724`, `60000` `.ov`, `65000` `.mini-ctx-menu`, `70000` `.toast-wrap` на `1669`, `99998`/`99999` `.screen-drop-zone*` на `5320,5333`) требуют вынесения в единую шкалу CSS-переменных.
+3. `apps/vessel-gui/src/pages/AuthPage.tsx:21` и `apps/vessel-gui/src/components/auth/auth.css:104-118` жёстко задают `#000000` (исключение из `INV-UI-1` для Light-темы).
+**Критерии приёмки:** владелец подтверждает статус ADR (`принято`), целевую таблицу `z-index` (включая, нужно ли дроп-зонам перекрывать тосты) и решение, оставлять ли `AuthPage` всегда AMOLED `#000000` или адаптировать под Light-тему.

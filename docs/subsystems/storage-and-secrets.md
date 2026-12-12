@@ -19,7 +19,7 @@
   - Неудачные батчи помечаются счётчиком `attempts`; после `MAX_ATTEMPTS = 25` запись удаляется.
 - **Хранилище секретов (`src/secrets.rs:101-428`):**
   - Приоритет записи: OS Credential Manager (`SERVICE_NAME = "vessel"`). При сбое или превышении лимита Windows Credential Manager (2 560 байт) старая запись из keyring принудительно удаляется, а значение сохраняется в `secrets.json` под сериализующим процессным мьютексом `SECRET_FILE_LOCK`.
-  - На Windows `secrets.json` шифруется через `CryptProtectData` (`CRYPTPROTECT_UI_FORBIDDEN = 0x1`) с префиксом-меткой `VSLDPAPI1`. Открытый файл автоматически мигрирует в DPAPI при первом чтении (`src/secrets.rs:357-374`).
+  - На Windows `secrets.json` шифруется через `CryptProtectData` (`CRYPTPROTECT_UI_FORBIDDEN = 0x1`) с префиксом-меткой `VSLDPAPI1`. Открытый файл автоматически мигрирует в DPAPI при первом чтении (`src/secrets.rs:357-374`). Из-за привязки DPAPI к учётной записи ОС локальный кэш не расшифровывается после переустановки Windows (онлайн-секреты восстанавливаются из серверного Vault после входа).
   - Ключи: 12 вариантов `SecretKey` (включая `InstallationId`, Ed25519 `InstallationPrivateKey`, токены платформ) + именованные ключи сессий `vessel-user-session`, `vessel-user-refresh`, `vessel-device-token`.
 - **Изоляция аккаунтов (`src/vault_sync.rs:1-100`):**
   - Секреты аккаунта хранятся в пространстве имён `vessel:account:{user_id}:{key_name}`, версии в `version:{provider_kind}`, отложенные удаления в `pending_delete:{provider_kind}`.
@@ -33,7 +33,8 @@
 - **`INV-STR-5` (Несинхронизируемые локальные токены):** YouTube-токены и `SpotifyOAuthRefreshToken` никогда не покидают устройство в Vault-запросах (`src/vault_sync.rs:84-88`).
 
 ## 5. Известные проблемы и долги
-- При переустановке Windows или смене учётной записи Windows локальный `VSLDPAPI1`-файл не может быть расшифрован (ожидаемое свойство DPAPI; онлайн-секреты восстанавливаются из серверного Vault после входа).
+- Открытых багов хранилища на 2026-12-12 нет.
+- Обнаружен устаревший doc-комментарий над `Playlist::is_public` в `src/model.rs:251-254` (противоречит `Playlist::new` на `src/model.rs:270`) — заведено как **`DOC-9`** в `TASKS.md`.
 
 ## 6. Открытые вопросы
-- `[?]` Зафиксировать полный перечень параметров `AppConfig` в `src/config.rs` (строки `1-584`).
+- `[?]` Полный справочник полей `AppConfig` (`src/config.rs:1-584`) будет вынесен при необходимости изменения конфигурации.

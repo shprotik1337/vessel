@@ -42,9 +42,9 @@
 - `is_windows_reserved_device_name(stem)`: берёт часть до первой точки, `trim()`, `to_ascii_uppercase()`, и отклоняет/предотвращает использование `CON`, `PRN`, `AUX`, `NUL`, `COM1..COM9`, `LPT1..LPT9`.
 - Имена треков очищают символы `\ / : * ? " < > | \0`.
 
-## 6. Инварианты без автоматического тестового/векторного покрытия (вынесены в `TASKS.md`)
+## 6. Инварианты без автоматического Rust/JS тестового покрытия (вынесены в `TASKS.md`)
 
-- `INV-C1` / `INV-PRV-2`: автоматическая проверка `cargo tree` на отсутствие `deno_core` / `v8` в `vessel-tauri` (покрывается скриптом `tools/check.ps1` на Этапе 5).
-- `INV-C4` (`guard_ipc` только `"main"`): нет интеграционного теста вторичного WebView окна в CI.
-- `INV-UI-2` (`configSanitizer.ts` отбрасывает `__proto__`/`constructor`/`prototype`): нет запускаемого JS unit-теста в `apps/vessel-gui/package.json`.
-- Гонка `AuthPage -> resetSessionCaches -> regenerateWave`: зафиксирована как баг высокого приоритета в `TASKS.md` (будет закрыта регрессионным тестом в следующей итерации).
+- `INV-C4` (`guard_ipc` только `"main"`): нет интеграционного теста вторичного WebView окна (`TEST-2`).
+- `INV-UI-2` (`configSanitizer.ts` отбрасывает `__proto__`/`constructor`/`prototype`): нет запускаемого JS unit-теста (`TEST-1`).
+- Двусторонняя сверка golden-векторов: `spec/verify-contracts.mjs` и `tools/check.ps1` проверяют JS-генератор, но Rust-тест в `vessel-core`, читающий `spec/vectors/client-contracts.json`, ещё не добавлен (`TEST-3`).
+_(Примечание: изоляция зависимостей `INV-C1` / `INV-PRV-2` автоматически проверяется `cargo tree --locked -p vessel` в `tools/check.ps1`.)_

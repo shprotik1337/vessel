@@ -14,8 +14,9 @@
   - Главное окно `main` (1120×720, min 900×520), `devtools: false`.
   - Строгий CSP: `default-src 'self'; script-src 'self'; object-src 'none'; form-action 'none'; frame-ancestors 'none'`; загрузка изображений ограничена `'self'`, `asset:`, `data:`, `blob:` и `vessel-img://`.
   - Права Tauri (`apps/vessel-gui/src-tauri/capabilities/default.json:1-12`) привязаны строго к `"windows": ["main"]` (события `allow-listen`/`unlisten`/`emit` и `allow-start-dragging`).
-- **Валидация пути и изображений (`apps/vessel-gui/src-tauri/src/commands/common.rs:22-280`, `apps/vessel-gui/src-tauri/src/lib.rs:647-889`):**
+- **Валидация пути и изображений (`apps/vessel-gui/src-tauri/src/commands/common.rs:22-280`, `apps/vessel-gui/src-tauri/src/lib.rs:647-889,1050-1206`):**
   - Кастомный протокол `vessel-img://` (`apps/vessel-gui/src-tauri/src/lib.rs:1280-1304`) и `fetch_image_bytes` (`781-880`) принимают только растровые форматы, проходящие проверку сигнатур `detect_safe_raster_mime` (`apps/vessel-gui/src-tauri/src/commands/common.rs:22-51`, включая PNG/JPEG/GIF/WebP/BMP/AVIF), исключая SVG и активный контент.
+  - Для пользовательских обоев `vessel-img://` поддерживает параметры `?file=` / `file://`, строго изолированные в каталоге `data_dir/wallpapers` (`apps/vessel-gui/src-tauri/src/lib.rs:1050-1206`: отказ UNC/DeviceNS/ADS/относительных путей и симлинков до `canonicalize` + проверка `detect_safe_raster_mime`).
   - Локальные файлы и папки проходят через белый список выбранных пользователем путей (`approve_picked_file`, `approve_picked_folder`, `approve_local_track_path` в `apps/vessel-gui/src-tauri/src/commands/common.rs:147-276`), не допуская произвольного чтения ФС из WebView.
 - **Фоновые циклы (`apps/vessel-gui/src-tauri/src/lib.rs:1583-1639`, `apps/vessel-gui/src-tauri/src/community.rs:985-1135`):**
   - Каждые 15 секунд опрашивается здоровье официальных серверов (`apps/vessel-gui/src-tauri/src/lib.rs:1583-1627`); при восстановлении связи генерируется событие `server-reconnected`.
@@ -33,8 +34,9 @@
 - **`INV-IPC-5` (Синхронность версий релизных манифестов):** релизная сборка блокируется, если версия в любом манифесте отличается от `PACKAGE_VERSION` (`.github/workflows/package.yml:43-65,150-156`).
 
 ## 5. Известные проблемы и долги
-- При переходе авторизации (`auth_login`/`auth_register` в `apps/vessel-gui/src-tauri/src/commands/auth.rs:119-345`) Rust-драйвер рассылает `"state"` с `Authenticated` до окончания очистки/перезагрузки сессии на фронте — именно эта последовательность событий вызывает гонку загрузки «Моей волны».
-- Команды `apps/vessel-gui/src-tauri/src/webview_cookies.rs` для извлечения cookies требуют аккуратного контроля версий WebView2 на разных редакциях Windows `[проверить edge cases]`.
+- **Гонка событий при входе:** ранний эмит `"state"` с `Authenticated` в `apps/vessel-gui/src-tauri/src/commands/auth.rs:178,260,323-336` провоцирует гонку загрузки «Моей волны» на фронте (детали и критерии исправления — **`BUG-1`** в `TASKS.md`).
+- **Отсутствие интеграционного теста `guard_ipc`:** изоляция вторичных WebView-окон (`label != "main"`) пока не проверяется автотестом (заведено как **`TEST-2`** в `TASKS.md`).
+- **Cookies WebView2:** извлечение cookies через `apps/vessel-gui/src-tauri/src/webview_cookies.rs` требует проверки edge-кейсов на разных версиях Windows WebView2 (заведено как **`TECH-1`** в `TASKS.md`).
 
 ## 6. Открытые вопросы
-- `[?]` Документировать механизм `apps/vessel-gui/src-tauri/src/discord_rpc.rs` (обновление Rich Presence и скрытие чувствительных названий/приватного режима, если предусмотрено).
+- Поведение `apps/vessel-gui/src-tauri/src/discord_rpc.rs` (приватность статусов в Discord Rich Presence) не регламентировано как отдельный инвариант.

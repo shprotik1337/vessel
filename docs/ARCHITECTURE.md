@@ -68,5 +68,7 @@ flowchart TB
 
 ## 5. Известные архитектурные риски и долги
 
-1. **Гонка состояния загрузки «Моей волны» после логина:** `auth_login`/`auth_register` генерируют событие `"state"` с `Authenticated` до вызова `resetSessionCaches("login")` в `apps/vessel-gui/src/App.tsx:399-408`, что инкрементирует `waveRequestIdRef` без сброса `waveBuildingRef` (`apps/vessel-gui/src/store/useAutoplayAndQueue.ts:748-824,1000-1019`), оставляя спиннер `"Настраиваем под вас…"` бесконечным (см. [subsystems/frontend-ui.md](subsystems/frontend-ui.md) и `TASKS.md`).
-2. **Офлайн-отравление 4-часового UI-кэша Home:** в состоянии `server_offline` `get_explore_content` (`apps/vessel-gui/src-tauri/src/commands/catalog.rs:677`) откатывается на локальные данные без аватарок, и результат пишется в 4-часовой `localStorage`-кэш (`apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:183`, `apps/vessel-gui/src/pages/home_sections/RecommendationsSection.tsx:207-232`).
+1. **Синхронизация состояния Rust↔React при логине и смене сети:** асинхронная рассылка Tauri-событий `"state"` / `server_offline` и `localStorage`-кэш UI чувствительны к порядку переходов (см. `BUG-1`, `BUG-2` в `TASKS.md`).
+2. **Неполное автоматическое покрытие UI/IPC/контрактных векторов:** отсутствуют JS unit-тесты (`TEST-1`), интеграционный тест изоляции вторичных WebView в `guard_ipc` (`TEST-2`) и прямое чтение `spec/vectors/client-contracts.json` из Rust-тестов (`TEST-3`).
+3. **Восстановление истёкших relay-ссылок при перемотке:** длинные сетевые потоки в `HttpRangeSource` требуют рефреша источника на уровне `Runtime` при обрыве/истечении ссылки (см. `BUG-3` в `TASKS.md`).
+4. **Несогласованные UI-исключения и слой `z-index`:** экран входа (`AuthPage`) использует фиксированный `#000000` вне тем оформления, а шкала `z-index` (вплоть до `50000`, `70000`, `99999`) не сведена в переменные `:root` (см. `DOC-8` в `TASKS.md`).
