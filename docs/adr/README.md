@@ -6,7 +6,7 @@
 |---|---|---|---|
 | [ADR-0001](0001-decision-records.md) | Фиксация архитектурных решений через ADR в `docs/adr/` | принято | `docs/adr/README.md` |
 | [ADR-0002](0002-tauri2-and-rust-core.md) | Десктопная оболочка на Tauri 2 + единое ядро `vessel-core` на Rust | восстановлено | `Cargo.toml`, `apps/vessel-gui/src-tauri/` |
-| [ADR-0003](0003-server-only-client-split.md) | Server-Only режим и изоляция `server-providers` (V8/парсеры) от клиента | восстановлено | `Cargo.toml:55-68`, `src/runtime/providers.rs:185-235` |
+| [ADR-0003](0003-server-only-client-split.md) | Server-Only режим и изоляция `server-providers` (V8/парсеры) от клиента | восстановлено | `Cargo.toml:12-22`, `apps/vessel-gui/src-tauri/Cargo.toml:11`, `src/runtime/providers.rs:135-153,252-289` |
 | [ADR-0004](0004-auth-v2-dpapi-vault-sync.md) | Двухступенчатая схема токенов (`vsl_dev_` / Auth v2) + DPAPI `VSLDPAPI1` + `ACCOUNT_GENERATION` | восстановлено | `src/secrets.rs`, `src/protocol.rs:344-348`, `src/vault_sync.rs` |
 | [ADR-0005](0005-image-proxy-and-ssrf-dns.md) | Прокси `vessel-img://` с растровым фильтром + `PublicOnlyDnsResolver` и исключением FakeIP | восстановлено | `src/config.rs`, `apps/vessel-gui/src-tauri/src/lib.rs`, `commands/common.rs` |
 | [ADR-0006](0006-sqlite-storage-and-public-playlists.md) | Локальный SQLite с транзакционной миграцией публичности `is_public = 1` и приватными фильтрами | восстановлено | `src/storage/schema.rs`, `src/model.rs:417-471` |

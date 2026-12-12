@@ -4,7 +4,7 @@
 **Дата:** 2026-12-12
 
 ## Контекст и проблема
-Обложки треков приходят с разных внешних CDN и должны загружаться через строгий CSP без утечки реферальных заголовков и без риска SVG-XSS в WebView. Одновременно на ПК многих пользователей работают VPN-клиенты с режимом FakeIP (`198.18.0.0/15`), которые блокировались строгой анти-SSRF проверкой частных/зарезервированных IP (`src/config.rs`, `apps/vessel-gui/src-tauri/src/commands/common.rs:22-69`).
+Обложки треков приходят с разных внешних CDN и должны загружаться через строгий CSP без утечки реферальных заголовков и без риска SVG-XSS в WebView. Одновременно на ПК многих пользователей работают VPN-клиенты с режимом FakeIP (`198.18.0.0/15`), которые блокировались строгой анти-SSRF проверкой частных/зарезервированных IP (`src/config.rs:187-319`, `apps/vessel-gui/src-tauri/src/commands/common.rs:22-51`).
 
 ## Рассмотренные варианты
 | Вариант | Плюсы | Минусы |
@@ -14,16 +14,16 @@
 | Схема `vessel-img://` с растровым magic-check + узкое исключение FakeIP `198.18.0.0/15` только на клиенте | Блокирует SVG/XSS, работает за FakeIP VPN, сервер остаётся строго SSRF-защищённым | Требует поддержки прокси-кэша и явного флага `STRICT_SERVER_SSRF_MODE` |
 
 ## Решение
-1. Введена схема `vessel-img://` (`tauri.conf.json:30`, `lib.rs:647-880`), проверяющая magic-байты растровых изображений (`detect_safe_raster_mime`, `commands/common.rs:22-69`).
-2. `PublicOnlyDnsResolver` разрешает диапазон `198.18.0.0/15` на клиенте (для VPN FakeIP), но блокирует его при `STRICT_SERVER_SSRF_MODE` (`src/config.rs`).
+1. Введена схема `vessel-img://` (`apps/vessel-gui/src-tauri/tauri.conf.json:30`, `apps/vessel-gui/src-tauri/src/lib.rs:647-889`), проверяющая magic-байты безопасных растровых изображений (`detect_safe_raster_mime`: PNG, JPEG, GIF, WebP, BMP, AVIF в `apps/vessel-gui/src-tauri/src/commands/common.rs:22-51`).
+2. `PublicOnlyDnsResolver` разрешает диапазон `198.18.0.0/15` на клиенте (для VPN FakeIP), но блокирует его при `STRICT_SERVER_SSRF_MODE` (`src/config.rs:187-319`).
 
 ## Критерии проверки
-1. `tauri.conf.json:30` ограничивает `img-src` без wildcard `https:`.
-2. Unit-тесты `PublicOnlyDnsResolver` и `detect_safe_raster_mime` проверяют блокировку RFC1918/loopback и нерастровых форматов.
+1. `apps/vessel-gui/src-tauri/tauri.conf.json:30` ограничивает `img-src` без wildcard `https:`.
+2. Unit-тесты `PublicOnlyDnsResolver` и `detect_safe_raster_mime` проверяют блокировку RFC1918/loopback и нерастровых форматов (`SVG`/`HTML`).
 
 ## Последствия
 - (+) Защита от XSS/SSRF сохранена даже при включённых VPN у пользователей.
-- **Спорный момент:** при появлении новых нестандартных растровых форматов (например, AVIF) без обновления `detect_safe_raster_mime` такие обложки будут отклоняться [проверить поддерживаемые форматы в `common.rs:22-69`].
+- **Спорный момент:** экзотические форматы вроде JPEG XL (`jxl`) или SVG намеренно отклоняются ради защиты от активного контента (`apps/vessel-gui/src-tauri/src/commands/common.rs:22-51`).
 
 ## Для владельца простыми словами
 Картинки проверяются приложением на то, что это действительно безопасные фото, а не скрытые скрипты, и программа умеет работать даже через VPN с режимом подмены IP, не открывая при этом лазеек во внутреннюю сеть.

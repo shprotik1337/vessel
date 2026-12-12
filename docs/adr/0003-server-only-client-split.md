@@ -4,7 +4,7 @@
 **Дата:** 2026-12-12
 
 ## Контекст и проблема
-Прямые реализации 5 стриминговых провайдеров включают V8 (`deno_core` для YouTube `decipher`), BotGuard, проприетарную криптографию и чувствительны к блокировкам IP, а также увеличивают размер бинарника и раскрывают логику обхода в распространяемом клиенте (`Cargo.toml:55-68`, `src/runtime/providers.rs:185-235`).
+Прямые реализации 5 стриминговых провайдеров включают V8 (`deno_core` для YouTube `decipher`), BotGuard, проприетарную криптографию и чувствительны к блокировкам IP, а также увеличивают размер бинарника и раскрывают логику обхода в распространяемом клиенте (`Cargo.toml:12-22`, `apps/vessel-gui/src-tauri/Cargo.toml:11`, `src/runtime/providers.rs:135-153,238-289`).
 
 ## Рассмотренные варианты
 | Вариант | Плюсы | Минусы |
@@ -13,11 +13,11 @@
 | Полностью вынести парсеры в сервер, оставив клиенту `Local` + проксирование через `/api/v1` | Малый размер `.exe`, централизованные фиксы провайдеров, защита коммерческого бэкенда | Без доступа к официальным серверам стриминг недоступен (только `Local` и скачанные треки) |
 
 ## Решение
-Вынесены все прямые реализации провайдеров, `deno_core`, `rustypipe-botguard`, `yandex-music` и шифры под Cargo-фичу **`server-providers`** (`Cargo.toml:55-68`). Клиентский `vessel-tauri` собирает `vessel-core` с `default-features = false`; `register_official_server_providers` регистрирует только `ServerProvider` против официальных серверов и `LocalProvider` (`src/runtime/providers.rs:185-235`).
+Вынесены все прямые реализации провайдеров, `deno_core`, `rustypipe-botguard`, `yandex-music` и шифры под Cargo-фичу **`server-providers`** (`Cargo.toml:12-22`). Клиентский пакет `vessel` (`apps/vessel-gui/src-tauri/Cargo.toml:11`) собирает `vessel-core` с `default-features = false`; `register_official_server_providers` регистрирует только `ServerProvider` против официальных серверов и `LocalProvider`, а `register_local_providers` и `is_local_provider_enabled` отключаются условной компиляцией (`src/runtime/providers.rs:135-153,238-289`).
 
 ## Критерии проверки
-1. В `apps/vessel-gui/src-tauri/Cargo.toml` зависимость `vessel-core` имеет `default-features = false`.
-2. `cargo tree -p vessel-tauri` (или `apps/vessel-gui/src-tauri`) не содержит `deno_core`, `v8`, `rustypipe-botguard`, `yandex-music`.
+1. В `apps/vessel-gui/src-tauri/Cargo.toml:11` зависимость `vessel-core` имеет `default-features = false`.
+2. `cargo tree --locked -p vessel` не содержит `deno_core`, `v8`, `rustypipe-botguard`, `yandex-music`.
 3. Автономный тест `cargo test -p vessel-core --no-default-features --lib` проходит.
 
 ## Последствия

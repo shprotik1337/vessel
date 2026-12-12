@@ -10,8 +10,9 @@
 - **Конфиг и SSRF-резолвер:** `src/config.rs`.
 
 ## 3. Внутреннее устройство
-- **Схема SQLite (`src/storage/schema.rs:1-70,140-255`):**
-  - Хранит метаданные схемы в `schema_meta`, плейлисты (`playlists`, включая `is_public`, `is_album`, `artist_name`), связи треков (`playlist_tracks`), лайки (`library_tracks`), историю (`history`), очередь (`queue_*`), кэш рекомендаций (`recommendation_cache`) и оффлайн-очередь телеметрии (`telemetry_outbox`).
+- **Схема SQLite (`src/storage/schema.rs:1-70,107-116,140-255`):**
+  - Файл БД: `library.sqlite3` (`src/config.rs:32`, `src/user.rs:86`, `src/storage/mod.rs:473`).
+  - Хранит метаданные схемы в `schema_meta`, плейлисты (`playlists`, включая `is_public`, `is_album`, `artist_name`), связи треков (`playlist_tracks`), лайки (`library_tracks`), историю (`history`), очередь (`queue_*`), кэш рекомендаций (`recommendation_cache`) и оффлайн-очередь телеметрии (`telemetry_outbox` — `src/storage/schema.rs:107-116`).
   - Однократная транзакционная миграция `migrated_playlists_public_v3` переводит пользовательские и безопасные публичные импортированные плейлисты в публичный статус (`is_public = 1`), исключая явно приватные ссылки (`SoundCloud /s-`, YouTube `LM`/`WL`/`LL`/`SE`/`SS`/`RD*`/`OLAK5UY_*`, Яндекс `/playlists/3`) и плейлисты с названиями «Лайки» / «Любимые» / «Liked» (`src/model.rs:417-471`).
 - **Оффлайн-очередь телеметрии (`src/storage/telemetry.rs:6-100`):**
   - Вместимость не более `MAX_OUTBOX_ROWS = 5_000` строк (старейшие вытесняются при переполнении).
@@ -35,5 +36,4 @@
 - При переустановке Windows или смене учётной записи Windows локальный `VSLDPAPI1`-файл не может быть расшифрован (ожидаемое свойство DPAPI; онлайн-секреты восстанавливаются из серверного Vault после входа).
 
 ## 6. Открытые вопросы
-- `[?]` Подтвердить в непрочитанном участке `src/storage/telemetry.rs` (строки 101-226) наличие дополнительных индексов или ретеншна и проверить точный номер строки `telemetry_outbox` в `src/storage/schema.rs`.
-- `[?]` Зафиксировать полный перечень параметров `AppConfig` в `src/config.rs` (строки 1-584).
+- `[?]` Зафиксировать полный перечень параметров `AppConfig` в `src/config.rs` (строки `1-584`).

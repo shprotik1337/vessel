@@ -50,7 +50,7 @@
 **Зависит от:** DOC-3, DOC-4, DOC-5
 
 ## DOC-7. Независимое ревью документации и итоги
-**Статус:** in-progress  
+**Статус:** done  
 **Объём:** независимый ревьюер сверяет все ссылки `file:line`, ищет противоречия и пробелы; отчёт сохраняется в `docs/reviews/2026-12-12-docs-bootstrap-review.md`; вносятся правки и заполняются «Согласование» и «Итоги» плана.  
 **Критерии приёмки:** замечания ревьюера отработаны, контрольные вопросы свежему агенту пройдены, `tools/check.ps1` зелёная.  
 **Зависит от:** DOC-6
@@ -62,16 +62,16 @@
 ## BUG-1. Исправить зависание спиннера «Моей волны» (`"Настраиваем под вас…"`) после входа через `AuthPage`
 **Статус:** todo  
 **Приоритет:** высокий  
-**Объём:** при логине/регистрации (`commands/auth.rs:119-345`) Rust-драйвер рассылает `"state"` с `Authenticated` до вызова `resetSessionCaches("login")` в `App.tsx`; это запускает `regenerateWave` (`waveBuildingRef = true`), а следом `onAccountChanged` увеличивает `waveRequestIdRef` без сброса `waveBuildingRef` и `waveLoading` (`useAutoplayAndQueue.ts`), из-за чего `finally` пропускает очистку спиннера.  
+**Объём:** при логине/регистрации (`apps/vessel-gui/src-tauri/src/commands/auth.rs:119-343`) Rust-драйвер рассылает `"state"` с `Authenticated` до вызова `resetSessionCaches("login")` в `apps/vessel-gui/src/App.tsx:399-408`; это запускает `regenerateWave` (`apps/vessel-gui/src/store/useAutoplayAndQueue.ts:748-824`, `waveBuildingRef = true`), а следом `onAccountChanged` (`1000-1019`) увеличивает `waveRequestIdRef` без сброса `waveBuildingRef` и `waveLoading`, из-за чего `finally` (`816-821`) пропускает очистку спиннера.  
 **Критерии приёмки:**
 - после входа/регистрации через `AuthPage` «Моя волна» загружает треки без ручного перезапуска приложения;
-- `resetSessionCaches` / `onAccountChanged` безопасно сбрасывает или отменяет незавершённую сборку волны с учётом `waveLoading` и `waveBuildingRef`;
+- `resetSessionCaches` (`apps/vessel-gui/src/store/AppProvider.tsx:303-330`) / `onAccountChanged` безопасно сбрасывает или отменяет незавершённую сборку волны с учётом `waveLoading` и `waveBuildingRef`;
 - `tools/check.ps1` зелёная.
 
 ## BUG-2. Защитить 4-часовой кэш Home от сохранения оффлайн-заглушки
 **Статус:** todo  
-**Объём:** при старте с `server_offline = true` в `localStorage` не должны кэшироваться пустые рекомендации и пустые карточки артистов без аватаров (`Home.tsx`, `AppProvider.tsx`).  
-**Критерии приёмки:** после выхода из `server_offline` («переподключение») экран Home отображает живые обложки и рекомендации без ожидания истечения 4 часов.
+**Объём:** при старте с `server_offline = true` `get_explore_content` (`apps/vessel-gui/src-tauri/src/commands/catalog.rs:677`) откатывается на локальные данные, и пустые/неполные карточки кэшируются на 4 часа в `localStorage` (`apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:183`, ранние возвраты кэша в `apps/vessel-gui/src/pages/home_sections/ExploreSection.tsx:133-150` и `apps/vessel-gui/src/pages/home_sections/RecommendationsSection.tsx:207-232`).  
+**Критерии приёмки:** после выхода из `server_offline` («переподключение», событие `"vessel:server-reconnected"`) секции Home отображают живые обложки и рекомендации без ожидания истечения 4 часов.
 
 ## TEST-1. Покрыть unit-тестами `configSanitizer.ts` и гонки очереди/волны на фронтенде (`INV-UI-2`)
 **Статус:** todo  

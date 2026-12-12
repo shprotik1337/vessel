@@ -20,7 +20,7 @@
 
 ## Критерии проверки
 1. Unit-тесты в `src/secrets.rs:670,696` подтверждают наличие префикса `VSLDPAPI1` на диске.
-2. `is_pre_auth_path` не допускает отправки `x-vessel-credentials` на pre-auth маршруты (`src/provider/remote.rs:880-904`).
+2. `is_pre_auth_path` (`src/provider/remote.rs:290-305`) и `should_attach_provider_credentials` (`src/provider/remote.rs:282-287`) не допускают отправки `x-vessel-credentials` на pre-auth и посторонние маршруты (`745,771`).
 
 ## Последствия
 - (+) Токены аккаунтов изолированы, логи редактированы (`[REDACTED]`), старые фоновые ответы не перезаписывают новый профиль.
