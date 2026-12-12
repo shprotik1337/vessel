@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+# 1. Запрещённые приватные/локальные файлы не должны попадать в публичный коммит
+FORBIDDEN_REGEX='^(AGENTS\.md|GEMINI\.md|CLAUDE\.md|\.agents/|\.private/|deploy\.py$|deploy/|apps/vessel-server/|release_notes.*\.md$|vessel-rpc\.gif$|vesselserver\.zip$)'
+STAGED_FILES="$(git diff --cached --name-only)"
+
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
+fi
+
+BAD_PATHS="$(printf '%s\n' "$STAGED_FILES" | grep -E "$FORBIDDEN_REGEX" || true)"
+if [ -n "$BAD_PATHS" ]; then
+  echo "ОШИБКА pre-commit: запрещено коммитить локальные/приватные пути в публичный репозиторий:" >&2
+  printf '%s\n' "$BAD_PATHS" >&2
+  exit 1
+fi
+
+# 2. Запрет случайного добавления секретов и реальных токенов в индексируемый diff
+ADDED_DIFF="$(git diff --cached -U0 | grep '^+[^+]' || true)"
+if printf '%s\n' "$ADDED_DIFF" | grep -Eq '-----BEGIN [A-Z ]*PRIVATE KEY-----|vsl_(acc|ref|usr)_[A-Za-z0-9_-]{20,}|VESSEL_VAULT_KEY=[0-9a-fA-F]{32,}|AQAA[A-Za-z0-9_-]{30,}'; then
+  echo "ОШИБКА pre-commit: в индексированном diff обнаружен возможный секрет или приватный ключ." >&2
+  exit 1
+fi
+
+# 3. Правило Contract-before-code: не смешивать правки spec/vectors/ и продового кода без явного флага
+if [ "${ALLOW_MIXED_SPEC_IMPL:-0}" != "1" ]; then
+  HAS_VECTORS="$(printf '%s\n' "$STAGED_FILES" | grep -E '^spec/vectors/' || true)"
+  HAS_CODE="$(printf '%s\n' "$STAGED_FILES" | grep -E '^(src/|apps/vessel-gui/)' || true)"
+  if [ -n "$HAS_VECTORS" ] && [ -n "$HAS_CODE" ]; then
+    echo "ОШИБКА pre-commit: в одном коммите смешаны spec/vectors/ и код (src/ или apps/vessel-gui/)." >&2
+    echo "Разделите коммит (сначала контракт spec/, затем реализация) или задайте ALLOW_MIXED_SPEC_IMPL=1 при осознанном обновлении." >&2
+    exit 1
+  fi
+fi
+
+# 4. Проверка детерминизма spec/ при наличии node
+if command -v node >/dev/null 2>&1 && [ -f "spec/generate-vectors.mjs" ]; then
+  node spec/generate-vectors.mjs --check
+  node spec/verify-contracts.mjs
+fi
