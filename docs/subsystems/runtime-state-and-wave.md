@@ -11,7 +11,7 @@
 
 ## 3. Внутреннее устройство
 - **Модель `App` → `AppEffect` → `Runtime` → `Action` (`src/app.rs:1-90`, `src/action.rs:1-76`, `src/effect.rs:1-46`, `src/runtime/mod.rs:35-175`):**
-  - `App` хранит `home_tracks`, `library`, `playlists`, `queue`, `player`, `now_playing`, `playback_generation`, dirty-флаги (`queue_dirty`, `playlists_dirty`, `config_dirty`) и не выполняет блокирующий I/O напрямую — вместо этого накапливает `AppEffect`.
+  - `App` хранит `home_tracks`, `library`, `playlists`, `queue`, `player`, `now_playing`, `now_playing_is_cached` (обновляется через `Action::PlaybackSourceResolved`), `playback_generation`, dirty-флаги (`queue_dirty`, `playlists_dirty`, `config_dirty`) и не выполняет блокирующий I/O или обращений к `std::fs` / `provider::cache` внутри `App::apply` — вместо этого накапливает `AppEffect`.
   - `driver_loop` (`apps/vessel-gui/src-tauri/src/lib.rs:371-469`) каждые `50мс` блокирует `Arc<Mutex<GuiCore>>`, вызывает `drive_runtime` (`apps/vessel-gui/src-tauri/src/lib.rs:437-469`) → `Runtime::dispatch(effects)`, обрабатывает полученные `Action` через `core.app.handle(action)`, выгружает сохранённые очереди/плейлисты/конфиги в отдельный поток `persist` (`apps/vessel-gui/src-tauri/src/lib.rs:471-520`), и при изменении `state_hash` эмитит в окно `"main"` полный снимок `FullState` (плюс прогресс раз в `200мс`).
   - В `Runtime` поддерживается счётчик поколений для каждого класса фоновых задач (`search_generation`, `playback_generation`, `wave_generation`, `control_search_generation`, `control_wave_generation`, `import_generation`, `onboarding_generation`, `src/runtime/mod.rs:51-61`) и `PlaybackTelemetryTracker` (`71-106`), накапливающий точное активное время воспроизведения для телеметрии.
 - **Профили `UserManager` (`src/user.rs:75-180`, `apps/vessel-gui/src-tauri/src/lib.rs:569-583`):**
@@ -29,7 +29,7 @@
 ## 5. Известные проблемы и долги
 - Ранняя рассылка `FullState` в `commands/auth.rs` при переходе в `Authenticated` провоцирует гонку спиннера «Моей волны» на фронтенде (**`BUG-1`** в `TASKS.md`).
 - При стартовом `server_offline` генерация/фолбэк рекомендаций без активного сервера может отравлять 4-часовой кэш Home (**`BUG-2`** в `TASKS.md`).
-- Резолвер `HttpRangeSource` при истёкшем URL не запрашивает обновление ссылки через `Runtime` автоматически (**`BUG-3`** в `TASKS.md`).
+- **`BUG-3` (закрыто):** прозрачное переполучение истёкшего relay/YouTube-источника при перемотке реализовано через `Runtime::try_recover_expired_stream` (`src/runtime/playback.rs`, `TASKS.md:78-81`).
 
 ## 6. Открытые вопросы
 - `[?]` Будет ли клиентский локальный генератор `src/wave/generator.rs` полностью выведен из десктопного режима (после полного переезда на `/api/v1/wave/*`) или сохранится для `WaveSourceMode::LibraryOnly` / оффлайн-миксов по локальным трекам?

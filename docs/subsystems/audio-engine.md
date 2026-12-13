@@ -6,7 +6,7 @@
 ## 2. Границы подсистемы
 - **Вход:** `PlaybackSource` (URL + HTTP-заголовки или локальный `file://`, флаг `supports_range`, `duration_ms`) из `src/runtime/playback.rs`.
 - **Выход:** поток PCM в системное устройство вывода (`cpal`) + штампованные события состояния (`AudioEvent`: прогресс, буфер, завершение трека, ошибки декодера/источника) для `Runtime`.
-- **Зависимости:** `cpal` (`Cargo.toml:28`, `"0.18"`), `symphonia` (`Cargo.toml:48`, `"0.6"`), общий пул `shared_audio_http_client()` с `PublicOnlyDnsResolver` (`src/audio/http_source.rs`), подсистема HLS (`src/audio/hls/`).
+- **Зависимости (feature `desktop-client`):** опциональные `cpal` (`"0.18"`), `symphonia` (`"0.6"`) в `Cargo.toml`, общий пул `shared_audio_http_client()` с `PublicOnlyDnsResolver` (`src/audio/http_source.rs`), подсистема HLS (`src/audio/hls/`).
 
 ## 3. Внутреннее устройство
 - **`AudioEngine` (`src/audio/engine.rs:39-100`):** создаёт системный аудиопоток `build_stream` без блокировок в audio-callback (обмен через bounded `crossbeam_channel` `AUDIO_CHUNKS = 128`, атомики `generation`, `paused`, `volume`, `played_samples`, `buffered_samples`, `crossfade_ms`, `agc_enabled`, `speed_rate`).

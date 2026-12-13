@@ -34,7 +34,7 @@
 
 ## 5. Известные проблемы и долги
 - **Legacy `get_database_path` (`SEC-4`):** IPC-команда `get_database_path` (`apps/vessel-gui/src-tauri/src/commands/system.rs:268-271`) возвращает устаревший `core.paths.database_file` вместо реального пути активного профиля `UserManager` (`{data_dir}/Users/{profile}/library.sqlite3`).
-- Обнаружен устаревший doc-комментарий над `Playlist::is_public` в `src/model.rs:251-254` (противоречит `Playlist::new` на `src/model.rs:270`) — заведено как **`DOC-9`** в `TASKS.md`.
+- **`DOC-9` (закрыто):** doc-комментарий над `Playlist::is_public` в `src/model.rs:250-252` приведён в соответствие с `Playlist::new` (`is_public: true` по умолчанию).
 
 ## 6. Открытые вопросы
 - `[?]` Полный справочник полей `AppConfig` (`src/config.rs:1-584`) будет вынесен при необходимости изменения конфигурации.
