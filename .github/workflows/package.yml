@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Версия релиза (например 1.8.3)
+        description: Версия релиза (например 1.8.5)
         required: true
-        default: 1.8.3
+        default: 1.8.5
+        type: string
+      release_notes:
+        description: Дополнительное описание изменений релиза (опционально)
+        required: false
+        default: ''
         type: string
       publish_release:
         description: Подписать и опубликовать релиз на GitHub (false — только собрать setup.exe в артефакт)
@@ -287,21 +292,13 @@ jobs:
         with:
           tag_name: v${{ inputs.version }}
           name: Vessel ${{ inputs.version }}
+          generate_release_notes: true
           body: |
             ## Vessel ${{ inputs.version }}
 
             Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика (или используй портативный `vessel.exe`).
 
-            ### Исправления и ускорение стриминга (1.8.3)
-            - Ускорен резолв и старт треков YouTube Music (приоритет `VISIONOS` с общим тёплым HTTP/2 keep-alive пулом и проверкой доступности без ложных таймаутов, устранение падения в `WEB_REMIX` с 403 на 1 МиБ).
-            - Исправлена работа YouTube Music на EU-серверах (обход редиректа `consent.youtube.com`), стабильность V8-изолятов (`unsafe_use_unprotected_platform`) и каталог кэша Deezer под systemd.
-            - Ускорена буферизация и перемотка (чанки 512 КиБ, общий keep-alive HTTP-клиент, мгновенный выход без шторма ретраев при 403 и точное сообщение об ошибке перемотки).
-
-            ### Безопасность и архитектура
-            - Встроенное безопасное автообновление внутри приложения с обязательной проверкой Ed25519-подписи и SHA-256 файла перед запуском.
-            - Выполнение YouTube `decipher` полностью переведено во встроенный изолированный V8 без внешних процессов и доступа к ОС.
-            - Полная изоляция главного окна Tauri IPC, эфемерные профили окон авторизации с белыми списками доменов и защита от утечки секретов на сторонние серверы.
-            - Шифрование локального хранилища секретов через Windows DPAPI, строгий CSP и растровый контроль `vessel-img`.
+            ${{ inputs.release_notes }}
 
             ### Требования
             - Windows 10/11 x64
