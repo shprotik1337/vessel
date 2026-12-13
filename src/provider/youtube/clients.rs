@@ -40,7 +40,7 @@ fn new_client() -> reqwest::Client {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(20))
+        .read_timeout(std::time::Duration::from_secs(20))
         .pool_max_idle_per_host(16)
         .pool_idle_timeout(Some(std::time::Duration::from_secs(90)))
         .tcp_keepalive(Some(std::time::Duration::from_secs(60)))
@@ -51,13 +51,77 @@ fn new_client() -> reqwest::Client {
         .expect("youtube http client")
 }
 
+/// Проверяет, является ли хост узлом CDN `*.googlevideo.com`.
+pub fn is_googlevideo_host(host: &str) -> bool {
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    lower == "googlevideo.com" || lower.ends_with(".googlevideo.com")
+}
+
+/// Устанавливает или заменяет только query-параметр `range={start}-{end}` в URL `googlevideo.com`,
+/// не перекодируя подписанные параметры (`sparams`, `sig`, `lsig`, `n`, `pot`).
+pub fn with_googlevideo_range_param(url: &url::Url, start: u64, end: u64) -> anyhow::Result<url::Url> {
+    let raw = url.as_str();
+    let range_val = format!("{start}-{end}");
+    let (base_and_query, fragment) = match raw.split_once('#') {
+        Some((before, frag)) => (before, Some(frag)),
+        None => (raw, None),
+    };
+    let mut out = String::with_capacity(raw.len() + range_val.len() + 10);
+    if let Some((base, query)) = base_and_query.split_once('?') {
+        out.push_str(base);
+        out.push('?');
+        let mut replaced = false;
+        let mut wrote_any = false;
+        for part in query.split('&') {
+            if part.is_empty() {
+                continue;
+            }
+            if let Some((k, _)) = part.split_once('=')
+                && k.eq_ignore_ascii_case("range")
+            {
+                if !replaced {
+                    if wrote_any {
+                        out.push('&');
+                    }
+                    out.push_str("range=");
+                    out.push_str(&range_val);
+                    replaced = true;
+                    wrote_any = true;
+                }
+                continue;
+            }
+            if wrote_any {
+                out.push('&');
+            }
+            out.push_str(part);
+            wrote_any = true;
+        }
+        if !replaced {
+            if wrote_any {
+                out.push('&');
+            }
+            out.push_str("range=");
+            out.push_str(&range_val);
+        }
+    } else {
+        out.push_str(base_and_query);
+        out.push_str("?range=");
+        out.push_str(&range_val);
+    }
+    if let Some(frag) = fragment {
+        out.push('#');
+        out.push_str(frag);
+    }
+    url::Url::parse(&out).map_err(|e| anyhow::anyhow!("некорректный googlevideo URL после range: {e}"))
+}
+
 const USER_AGENT_WEB: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
 
 /// Основной клиент: поиск/browse и `/player` с cookies (signatureCipher).
 pub const WEB_REMIX: YouTubeClient = YouTubeClient {
     client_name: "WEB_REMIX",
-    client_version: "1.20260213.01.00",
+    client_version: "1.20260911.08.00",
     client_id: "67",
     user_agent: USER_AGENT_WEB,
     os_name: "",
@@ -67,6 +131,36 @@ pub const WEB_REMIX: YouTubeClient = YouTubeClient {
     android_sdk_version: None,
     login_supported: true,
     use_signature_timestamp: true,
+};
+
+/// ТВ-клиент (`TVHTML5` / Cobalt): требует `signatureTimestamp` + JS decipher (`n`/`sig`),
+/// стабильно отдаёт полные аудиопотоки на серверных IP.
+pub const TVHTML5: YouTubeClient = YouTubeClient {
+    client_name: "TVHTML5",
+    client_version: "7.20260707.07.00",
+    client_id: "7",
+    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+    os_name: "",
+    os_version: "",
+    device_make: "",
+    device_model: "",
+    android_sdk_version: None,
+    login_supported: false,
+    use_signature_timestamp: true,
+};
+
+pub const ANDROID_VR_1_65_10: YouTubeClient = YouTubeClient {
+    client_name: "ANDROID_VR",
+    client_version: "1.65.10",
+    client_id: "28",
+    user_agent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+    os_name: "Android",
+    os_version: "12L",
+    device_make: "Oculus",
+    device_model: "Quest 3",
+    android_sdk_version: Some(32),
+    login_supported: false,
+    use_signature_timestamp: false,
 };
 
 pub const ANDROID_VR_1_43_32: YouTubeClient = YouTubeClient {
@@ -117,7 +211,7 @@ pub const VISIONOS: YouTubeClient = YouTubeClient {
 };
 
 pub const STREAM_FALLBACK_CLIENTS: &[YouTubeClient] =
-    &[VISIONOS, ANDROID_VR_1_43_32, ANDROID_VR_1_61_48];
+    &[VISIONOS, TVHTML5, ANDROID_VR_1_65_10, ANDROID_VR_1_61_48, ANDROID_VR_1_43_32];
 
 /// Premium itag'и (256–270 kbps аудио). Free-аккаунт их не видит (Kopuz).
 pub fn is_premium_itag(itag: u32) -> bool {

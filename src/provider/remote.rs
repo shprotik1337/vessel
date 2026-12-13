@@ -2148,6 +2148,7 @@ mod tests {
                 expires_at_ms: None,
                 capability: crate::model::PlaybackCapability::Full,
                 duration_ms: Some(180_000),
+                content_length: None,
             },
             relay_path: Some("/api/v1/s/eu-relay-token".to_string()),
         })

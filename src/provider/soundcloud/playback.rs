@@ -81,6 +81,7 @@ pub(super) async fn poluchit_istochnik(
                     expires_at_ms: None,
                     capability: track.capability.clone(),
                     duration_ms: track.duration_ms,
+                    content_length: None,
                 });
             }
             Err(e) => {
@@ -232,6 +233,7 @@ pub(super) async fn zagruzit_progressivnyi(
         expires_at_ms: None,
         capability: track.capability.clone(),
         duration_ms: track.duration_ms,
+        content_length: None,
     })
 }
 

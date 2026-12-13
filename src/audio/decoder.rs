@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use crossbeam_channel::Sender;
 use symphonia::core::{
     codecs::audio::AudioDecoderOptions,
-    errors::Error as SymphoniaError,
+    errors::{Error as SymphoniaError, SeekErrorKind},
     formats::{FormatOptions, SeekMode, SeekTo, TrackType, probe::Hint},
     io::{MediaSourceStream, MediaSourceStreamOptions},
     meta::MetadataOptions,
@@ -29,6 +29,7 @@ pub(super) fn decode_source(
     output_rate: u32,
     output_channels: usize,
     chunks: &Sender<AudioChunk>,
+    played_samples: &AtomicU64,
     buffered_samples: &AtomicU64,
     duration_ms: &AtomicU64,
     shared_buffer: Option<Arc<SharedTrackBuffer>>,
@@ -104,26 +105,49 @@ pub(super) fn decode_source(
         if current_generation.load(Ordering::Acquire) != generation {
             return Ok(());
         }
+        // Не клэмпим position_ms заранее к track_duration_ms: во фрагментированных
+        // fMP4 (SoundCloud) moov содержит длительность только первого фрагмента (~10с),
+        // тогда как Symphonia корректно перематывает по всему потоку.
+        // Если же запрошенная позиция реально за концом контейнера (как бывает у
+        // коротких альтернативных релизов на YouTube), обрабатываем OutOfRange штатно.
         let seconds = (position_ms / 1000) as i64;
         let nanos = ((position_ms % 1000) * 1_000_000) as u32;
         let time = Time::try_new(seconds, nanos).context("позиция перемотки слишком большая")?;
-        format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time,
-                    track_id: Some(track.id),
-                },
-            )
-            .map_err(|err| match err {
-                SymphoniaError::Unsupported(_) => {
-                    anyhow::anyhow!("источник не поддерживает перемотку")
+        match format.seek(
+            SeekMode::Accurate,
+            SeekTo::Time {
+                time,
+                track_id: Some(track.id),
+            },
+        ) {
+            Ok(_) => {}
+            Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => {
+                crate::dlog!(
+                    "[decode][gen{generation}] seek {}ms out of range (track_duration={}ms), finishing track cleanly",
+                    position_ms,
+                    track_duration_ms
+                );
+                if track_duration_ms > 0 && track_duration_ms > current_dur / 2 {
+                    duration_ms.store(track_duration_ms, Ordering::Release);
+                    let end_samples = ((u128::from(track_duration_ms)
+                        * u128::from(output_rate)
+                        * u128::from(output_channels as u64))
+                        / 1000)
+                        .min(u128::from(u64::MAX)) as u64;
+                    played_samples.store(end_samples, Ordering::Release);
                 }
-                SymphoniaError::IoError(io_err) => {
-                    anyhow::anyhow!("ошибка загрузки при перемотке: {io_err}")
-                }
-                other => anyhow::anyhow!("не удалось перемотать трек: {other}"),
-            })?;
+                return Ok(());
+            }
+            Err(SymphoniaError::Unsupported(_)) => {
+                return Err(anyhow::anyhow!("источник не поддерживает перемотку"));
+            }
+            Err(SymphoniaError::IoError(io_err)) => {
+                return Err(anyhow::anyhow!("ошибка загрузки при перемотке: {io_err}"));
+            }
+            Err(other) => {
+                return Err(anyhow::anyhow!("не удалось перемотать трек: {other}"));
+            }
+        }
         decoder.reset();
     } else if position_ms > 0 {
         crate::dlog!(

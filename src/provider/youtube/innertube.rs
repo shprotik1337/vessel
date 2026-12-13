@@ -57,6 +57,9 @@ fn build_context(client: YouTubeClient) -> Value {
     );
     obj.insert("hl".into(), Value::String("en".into()));
     obj.insert("gl".into(), Value::String("US".into()));
+    if !client.user_agent.is_empty() && client.client_name != "WEB_REMIX" {
+        obj.insert("userAgent".into(), Value::String(client.user_agent.into()));
+    }
     if !client.os_name.is_empty() {
         obj.insert("osName".into(), Value::String(client.os_name.into()));
     }
@@ -139,8 +142,10 @@ pub async fn player(
         .header("X-Goog-Api-Format-Version", "1")
         .header("X-YouTube-Client-Name", client.client_id)
         .header("X-YouTube-Client-Version", client.client_version);
-    if client.client_name == "VISIONOS" {
-        req = req.header("Origin", "https://www.youtube.com");
+    if client.client_name == "VISIONOS" || client.client_name == "TVHTML5" || client.client_name == "ANDROID_VR" {
+        req = req
+            .header("Origin", "https://www.youtube.com")
+            .header("X-Origin", "https://www.youtube.com");
     } else if client.client_name.starts_with("WEB") {
         req = req
             .header("X-Origin", ORIGIN_YOUTUBE_MUSIC)
@@ -290,4 +295,76 @@ pub async fn visitor_id_maybe_auth(cookies: Option<&str>) -> Result<String> {
     }
     let json: Value = resp.json().await.context("visitor_id JSON")?;
     extract_visitor_data(&json).context("no visitorData in response")
+}
+
+/// Лёгкое получение `visitorData` из `https://www.youtube.com/sw.js_data` (без InnerTube POST).
+pub async fn visitor_data_from_sw_js() -> Result<String> {
+    let resp = http_client()
+        .get("https://www.youtube.com/sw.js_data")
+        .timeout(std::time::Duration::from_secs(5))
+        .header(USER_AGENT, WEB_REMIX.user_agent)
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .send()
+        .await
+        .context("sw.js_data HTTP")?;
+    if !resp.status().is_success() {
+        anyhow::bail!("sw.js_data HTTP {}", resp.status());
+    }
+    let bytes = crate::provider::download::read_response_bytes_capped(resp, 512 * 1024)
+        .await
+        .context("sw.js_data read")?;
+    let text = String::from_utf8_lossy(&bytes);
+    parse_visitor_data_from_sw_js(&text).context("no visitorData in sw.js_data")
+}
+
+pub(crate) fn parse_visitor_data_from_sw_js(text: &str) -> Option<String> {
+    let trimmed = text
+        .strip_prefix(")]}'")
+        .and_then(|rest| rest.split_once('\n').map(|(_, body)| body))
+        .unwrap_or(text);
+    if let Ok(json) = serde_json::from_str::<Value>(trimmed)
+        && let Some(val) = json
+            .pointer("/0/2/0/0/13")
+            .and_then(Value::as_str)
+            .filter(|s| looks_like_visitor_data(s))
+    {
+        return Some(val.to_string());
+    }
+    // Запасной линейный поиск токена формата Cg[s-v][A-Za-z0-9_-]{20,}
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i + 23 < bytes.len() {
+        if bytes[i] == b'C' && bytes[i + 1] == b'g' && matches!(bytes[i + 2], b's'..=b'v') {
+            let mut end = i + 3;
+            while end < bytes.len()
+                && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_' || bytes[end] == b'-')
+            {
+                end += 1;
+            }
+            if end - i >= 23 {
+                if text[end..].starts_with("%3D%3D") {
+                    end += 6;
+                } else if text[end..].starts_with("%3D") {
+                    end += 3;
+                } else if text[end..].starts_with("==") {
+                    end += 2;
+                } else if text[end..].starts_with('=') {
+                    end += 1;
+                }
+                let candidate = &text[i..end];
+                if looks_like_visitor_data(candidate) {
+                    return Some(candidate.to_string());
+                }
+            }
+            i = end;
+            continue;
+        }
+        i += 1;
+    }
+    None
+}
+
+fn looks_like_visitor_data(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 23 && b[0] == b'C' && b[1] == b'g' && matches!(b[2], b's'..=b'v')
 }

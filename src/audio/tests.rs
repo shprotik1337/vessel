@@ -556,6 +556,7 @@ fn test_stop_does_not_cancel_buffering_until_eof() {
         expires_at_ms: None,
         capability: crate::model::PlaybackCapability::Full,
         duration_ms: Some(10_000),
+        content_length: None,
     };
 
     // 1. Начать воспроизведение
@@ -756,6 +757,7 @@ fn test_repeat_play_reuses_existing_session() {
         expires_at_ms: None,
         capability: crate::model::PlaybackCapability::Full,
         duration_ms: Some(10_000),
+        content_length: None,
     };
 
     // 1. Первый запуск
@@ -791,6 +793,7 @@ fn test_stop_keeps_preloader_alive() {
         expires_at_ms: None,
         capability: crate::model::PlaybackCapability::Full,
         duration_ms: Some(10_000),
+        content_length: None,
     };
 
     engine.play(source);
@@ -829,6 +832,7 @@ fn test_track_switch_cancels_previous_session() {
         expires_at_ms: None,
         capability: crate::model::PlaybackCapability::Full,
         duration_ms: Some(10_000),
+        content_length: None,
     };
 
     let source_b = crate::model::PlaybackSource {
@@ -839,6 +843,7 @@ fn test_track_switch_cancels_previous_session() {
         expires_at_ms: None,
         capability: crate::model::PlaybackCapability::Full,
         duration_ms: Some(10_000),
+        content_length: None,
     };
 
     // 1. Запуск трека A
@@ -973,4 +978,102 @@ fn test_non_range_stream_single_request_no_repeat() {
     );
 
     server.stop();
+}
+
+#[test]
+fn test_last_chunk_clamped_and_truncated_chunk_retried() {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let tail_len = 12_345usize;
+    let total_bytes = HTTP_CHUNK_BYTES + tail_len;
+    let expected_data: Vec<u8> = (0..total_bytes).map(|i| ((i * 31) % 251) as u8).collect();
+    let expected_clone = expected_data.clone();
+    let seen_ranges: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_clone = Arc::clone(&seen_ranges);
+    let tail_attempts = Arc::new(AtomicUsize::new(0));
+    let tail_attempts_clone = Arc::clone(&tail_attempts);
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_clone = Arc::clone(&stop);
+    listener.set_nonblocking(true).unwrap();
+
+    let server_thread = thread::spawn(move || {
+        while !stop_clone.load(Ordering::Acquire) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let mut req_buf = [0u8; 4096];
+                    let n = stream.read(&mut req_buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&req_buf[..n]);
+                    let range = req
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.trim().eq_ignore_ascii_case("range").then(|| v.trim().to_string())
+                        })
+                        .unwrap_or_default();
+                    seen_clone.lock().unwrap().push(range.clone());
+                    let (start, end) = range
+                        .strip_prefix("bytes=")
+                        .and_then(|r| r.split_once('-'))
+                        .and_then(|(s, e)| Some((s.parse::<usize>().ok()?, e.parse::<usize>().ok()?)))
+                        .unwrap_or((0, expected_clone.len() - 1));
+                    let end = end.min(expected_clone.len() - 1);
+                    let slice = &expected_clone[start..=end];
+                    let resp_head = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{end}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        expected_clone.len(),
+                        slice.len()
+                    );
+                    let _ = stream.write_all(resp_head.as_bytes());
+                    // На первой попытке последнего чанка намеренно обрываем TCP на полпути!
+                    if start == HTTP_CHUNK_BYTES && tail_attempts_clone.fetch_add(1, Ordering::AcqRel) == 0 {
+                        let _ = stream.write_all(&slice[..4000]);
+                        let _ = stream.flush();
+                        drop(stream);
+                    } else {
+                        let _ = stream.write_all(slice);
+                        let _ = stream.flush();
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let url = format!("http://{addr}/audio.m4a");
+    let headers = BTreeMap::new();
+    let buffer = SharedTrackBuffer::new_deferred_with_length(
+        &url,
+        &headers,
+        true,
+        Some(total_bytes as u64),
+    )
+    .unwrap();
+    let mut source = HttpRangeSource::from_shared_buffer(Arc::clone(&buffer));
+    let mut actual = Vec::new();
+    source.read_to_end(&mut actual).unwrap();
+
+    stop.store(true, Ordering::Release);
+    let _ = server_thread.join();
+
+    assert_eq!(actual.len(), expected_data.len(), "файл не должен обрезаться на последнем чанке");
+    assert_eq!(actual, expected_data);
+    assert!(
+        tail_attempts.load(Ordering::Acquire) >= 2,
+        "усечённый последний чанк обязан ретраиться"
+    );
+    let ranges = seen_ranges.lock().unwrap().clone();
+    let expected_last_range = format!("bytes={}-{}", HTTP_CHUNK_BYTES, total_bytes - 1);
+    assert!(
+        ranges.iter().any(|r| r == &expected_last_range),
+        "последний Range обязан быть зажат к total-1 ({expected_last_range}), получено: {ranges:?}"
+    );
 }

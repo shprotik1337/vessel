@@ -364,8 +364,11 @@ export function ChartsSection({
         });
         navigateTo("playlist", { playlistId: "external" });
       }
-    } catch (err) {
-      showToast(String(err), true);
+    } catch {
+      showToast(
+        lang === "ru" ? "Не удалось открыть плейлист" : "Could not open playlist",
+        true,
+      );
     } finally {
       setOpeningKey(null);
     }
@@ -404,8 +407,11 @@ export function ChartsSection({
         artist_name: pl.artist_name || item.artist_name,
       });
       navigateTo("playlist", { playlistId: "external" });
-    } catch (err) {
-      showToast(String(err), true);
+    } catch {
+      showToast(
+        lang === "ru" ? "Не удалось открыть альбом" : "Could not open album",
+        true,
+      );
     } finally {
       setOpeningKey(null);
     }

@@ -131,6 +131,7 @@ mod tests {
             expires_at_ms: None,
             capability: PlaybackCapability::Full,
             duration_ms: None,
+            content_length: None,
         }
     }
 }

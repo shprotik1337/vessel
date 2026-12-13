@@ -194,6 +194,7 @@ pub fn cached_source(track: &TrackRef) -> Option<PlaybackSource> {
         expires_at_ms: None,
         capability: track.capability.clone(),
         duration_ms: track.duration_ms,
+        content_length: std::fs::metadata(&path).ok().map(|m| m.len()),
     })
 }
 
@@ -408,6 +409,7 @@ pub fn cache_file_source(path: &Path) -> Result<PlaybackSource> {
         expires_at_ms: None,
         capability: PlaybackCapability::Full,
         duration_ms: None,
+        content_length: std::fs::metadata(path).ok().map(|m| m.len()),
     })
 }
 

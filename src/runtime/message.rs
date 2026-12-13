@@ -41,6 +41,12 @@ pub(crate) enum RuntimeMessage {
         /// Если трек заменён на другой платформе при фолбэке
         replaced_track: Option<TrackRef>,
     },
+    /// BUG-3: прозрачный перерезолв протухшего relay/YouTube URL с продолжением с позиции `resume_ms`.
+    PlaybackRecovered {
+        generation: u64,
+        source: PlaybackSource,
+        resume_ms: u64,
+    },
     PlaybackNotice {
         generation: u64,
         message: String,

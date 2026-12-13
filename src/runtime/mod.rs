@@ -43,6 +43,8 @@ pub struct Runtime {
     pub(super) receiver: mpsc::UnboundedReceiver<RuntimeMessage>,
     pub(super) search_task: Option<JoinHandle<()>>,
     pub(super) playback_task: Option<JoinHandle<()>>,
+    /// Отменяемая фоновая задача `auto_cache` (не конкурирует со стартом плеера и старым треком).
+    pub(super) auto_cache_task: Option<JoinHandle<()>>,
     pub(super) wave_task: Option<JoinHandle<()>>,
     pub(super) control_search_task: Option<JoinHandle<()>>,
     pub(super) control_wave_task: Option<JoinHandle<()>>,
@@ -65,6 +67,8 @@ pub struct Runtime {
     pub(super) storage: Storage,
     pub(super) current_track: Option<crate::model::TrackRef>,
     pub(super) current_track_started: bool,
+    /// Счётчик авто-восстановлений протухшего relay/YouTube потока для текущего трека (BUG-3).
+    pub(super) stream_recovery_attempts: u8,
     pub(super) telemetry_tracker: PlaybackTelemetryTracker,
 }
 
@@ -133,6 +137,7 @@ impl Runtime {
             receiver,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -153,6 +158,7 @@ impl Runtime {
             storage,
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         }
     }
@@ -346,11 +352,43 @@ impl Runtime {
                         });
                     }
                     if let Some(audio) = &self.audio {
+                        if self.config.auto_cache
+                            && source.url.scheme() != "file"
+                            && let Some(cache_track) = self.current_track.clone()
+                        {
+                            if let Some(old) = self.auto_cache_task.take() {
+                                old.abort();
+                            }
+                            let cache_source = source.clone();
+                            self.auto_cache_task = Some(tokio::spawn(async move {
+                                // Даём прелоадеру плеера 3 сек на буферизацию без гонки за RelayLimiter.
+                                tokio::time::sleep(Duration::from_secs(3)).await;
+                                let _ = crate::provider::cache::download_track_to_cache(
+                                    &cache_track,
+                                    &cache_source,
+                                )
+                                .await;
+                            }));
+                        }
                         audio.play(source);
                     } else {
                         actions.push(Action::PlaybackFailed(
                             "в системе не найден аудиовыход".to_string(),
                         ));
+                    }
+                }
+                RuntimeMessage::PlaybackRecovered {
+                    generation,
+                    source,
+                    resume_ms,
+                } if generation == self.playback_generation => {
+                    crate::dlog!(
+                        "[Playback][{}] stream recovered — resuming at {}ms",
+                        self.playback_session_id,
+                        resume_ms
+                    );
+                    if let Some(audio) = &self.audio {
+                        audio.play_at(source, resume_ms);
                     }
                 }
                 RuntimeMessage::PlaybackNotice { generation, message }
@@ -406,6 +444,7 @@ impl Runtime {
                 // Устаревшие playback-результаты не имеют права менять
                 // состояние нового воспроизведения — только лог
                 RuntimeMessage::PlaybackReady { generation, .. }
+                | RuntimeMessage::PlaybackRecovered { generation, .. }
                 | RuntimeMessage::PlaybackFailed { generation, .. } => {
                     crate::dlog!(
                         "[Playback][{}] stale session result ignored (gen {generation})",
@@ -459,8 +498,15 @@ impl Runtime {
                     self.telemetry_tracker.on_paused();
                 }
                 crate::audio::AudioEvent::Ended => self.record_current_with_error(true, false, false),
-                crate::audio::AudioEvent::Failed(_) | crate::audio::AudioEvent::OutputFailed(_) => {
-                    self.record_current_with_error(false, true, true)
+                crate::audio::AudioEvent::Failed(err_msg) => {
+                    if self.try_recover_expired_stream(err_msg) {
+                        actions.push(Action::Audio(crate::audio::AudioEvent::Buffering));
+                        continue;
+                    }
+                    self.record_current_with_error(false, true, true);
+                }
+                crate::audio::AudioEvent::OutputFailed(_) => {
+                    self.record_current_with_error(false, true, true);
                 }
                 _ => {}
             }
@@ -562,6 +608,9 @@ impl Drop for Runtime {
         if let Some(task) = self.playback_task.take() {
             task.abort();
         }
+        if let Some(task) = self.auto_cache_task.take() {
+            task.abort();
+        }
         if let Some(task) = self.wave_task.take() {
             task.abort();
         }
@@ -595,6 +644,7 @@ mod tests {
             receiver,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -615,6 +665,7 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         sender
@@ -660,6 +711,7 @@ mod tests {
             receiver,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -680,6 +732,7 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         let actions = runtime.dispatch(vec![AppEffect::Search {
@@ -715,6 +768,7 @@ mod tests {
             receiver,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -735,6 +789,7 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
@@ -771,6 +826,7 @@ mod tests {
             receiver,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -791,6 +847,7 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         let actions = runtime.dispatch(vec![AppEffect::GenerateWave]);
@@ -817,6 +874,7 @@ mod tests {
             receiver,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -837,6 +895,7 @@ mod tests {
             storage: storage.clone(),
             current_track: Some(history_track()),
             current_track_started: true,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
         runtime.record_current(true, false);
@@ -910,6 +969,7 @@ mod tests {
             search_task: Some(t1),
             control_search_task: Some(t2),
             playback_task: Some(t3),
+            auto_cache_task: None,
             wave_task: Some(t4),
             control_wave_task: Some(t5),
             onboarding_task: Some(t6),
@@ -929,6 +989,7 @@ mod tests {
             storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 
@@ -952,6 +1013,7 @@ mod tests {
             search_task: None,
             control_search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_wave_task: None,
             onboarding_task: None,
@@ -971,6 +1033,7 @@ mod tests {
             storage: storage.clone(),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: PlaybackTelemetryTracker::default(),
         };
 

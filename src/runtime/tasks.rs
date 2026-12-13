@@ -245,6 +245,7 @@ mod tests {
             search_task: None,
             control_search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_wave_task: None,
             import_task: None,
@@ -264,6 +265,7 @@ mod tests {
             storage: crate::storage::Storage::new(std::path::PathBuf::from("unused.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: crate::runtime::PlaybackTelemetryTracker::default(),
         };
         assert_eq!(runtime.select_wave_primary_provider(), None);

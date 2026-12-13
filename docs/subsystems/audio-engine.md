@@ -11,7 +11,7 @@
 ## 3. Внутреннее устройство
 - **`AudioEngine` (`src/audio/engine.rs:39-100`):** создаёт системный аудиопоток `build_stream` без блокировок в audio-callback (обмен через bounded `crossbeam_channel` `AUDIO_CHUNKS = 128`, атомики `generation`, `paused`, `volume`, `played_samples`, `buffered_samples`, `crossfade_ms`, `agc_enabled`, `speed_rate`).
 - **`PreloadSession` (`src/audio/engine.rs:27-37`):** владеет фоновым потоком прелоада `SharedTrackBuffer` и выставляет `cancel = true` при `Drop` (смена трека или остановка).
-- **`HttpRangeSource` (`src/audio/http_source.rs:20,68,495-575`):** загружает удалённые потоки чанками (`HTTP_CHUNK_BYTES = 256 * 1024`) через `fetch_chunk_bytes_with_stream`, поддерживает последовательное чтение без `Range` (`spawn_non_range_reader`) и отслеживает недоступные участки (`blocked_from: AtomicU64`, выставляется на `551-553`), предотвращая бесконечный шторм ретраев.
+- **`HttpRangeSource` (`src/audio/http_source.rs:20,68,495-575`):** загружает удалённые потоки чанками (`HTTP_CHUNK_BYTES = 512 * 1024`) через `fetch_chunk_bytes_with_stream` с клэмпингом конца `end <= total_length - 1`, проверкой полноты чанка против `Content-Length` (ретрай `UnexpectedEof` вместо ложного EOF), per-chunk таймаутом `25s` без обрыва длинных `200 OK` потоков и отслеживанием `blocked_from: AtomicU64`.
 - **HLS (`src/audio/hls/`):** разбор m3u8-манифестов (`manifest.rs`), сегментный источник (`source.rs`) и детектор формата (`sniff.rs`).
 - **Эквалайзер и DSP (`src/audio/equalizer.rs`, `src/audio/convert.rs`):** `SharedEqualizer` и предусилитель `preamp_db` без выделений памяти на аудио-потоке.
 
@@ -22,8 +22,8 @@
 - **`INV-AUD-4` (Отсутствие шторма ретраев):** при фатальных ответах (`403`/`404`/`410`) источник фиксирует блокировку диапазона (`blocked_from`, `src/audio/http_source.rs:68,551-553`) и завершает буферизацию честной ошибкой в UI.
 
 ## 5. Известные проблемы и долги
-- При истёкших relay-ссылках или сетевых обрывах во время перемотки на длинных потоках `HttpRangeSource` отдаёт ошибку вместо автоматического обновления источника проигрывания на уровне `Runtime` (заведено как **`BUG-3`** в `TASKS.md`).
-- Unit-тесты `audio/tests.rs` и `audio/hls/tests.rs` проверяют буферизацию, ресемплинг и парсинг HLS без физического аудиовыхода в headless-раннере.
+- Прозрачное переполучение истёкшего relay/YouTube источника при `401`/`403`/`410`/обрыве реализовано в `Runtime::try_recover_expired_stream` (`src/runtime/playback.rs`, `BUG-3` закрыт); `auto_cache` отменяется при смене трека и запускается с задержкой `3s` после старта буферизации.
+- Unit-тесты `audio/tests.rs` и `audio/hls/tests.rs` проверяют буферизацию, ресемплинг, клэмпинг и ретрай усечённого последнего чанка, и парсинг HLS без физического аудиовыхода в headless-раннере.
 
 ## 6. Открытые вопросы
 - `[?]` Документировать полный список полос и пресетов `SharedEqualizer` в `src/audio/equalizer.rs` при следующей плановой ревизии DSP-модуля.

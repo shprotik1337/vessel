@@ -76,9 +76,9 @@
 - после `"vessel:server-reconnected"` `ExploreSection`, `RecommendationsSection` и `PersonalMixesSection` принудительно перезапрашивают свежие данные.
 
 ## BUG-3. Автообновление истёкшего relay-URL при перемотке в `HttpRangeSource`
-**Статус:** todo  
+**Статус:** done  
 **Объём:** на длинных потоках при протухшем relay-URL или обрыве при перемотке `HttpRangeSource` (`docs/subsystems/audio-engine.md`) отдаёт ошибку вместо прозрачного перерезолва `PlaybackSource` на уровне `src/runtime/playback.rs`.  
-**Критерии приёмки:** при 403/410 или истечении ссылки в процессе перемотки `Runtime` перезапрашивает источник у провайдера и продолжает воспроизведение с нужной позиции.
+**Критерии приёмки:** при 401/403/410 или обрыве ссылки в процессе воспроизведения/перемотки `Runtime::try_recover_expired_stream` перезапрашивает источник у провайдера (до 2 попыток) и продолжает воспроизведение с `position_ms` через `AudioEngine::play_at`.
 
 ## PRIV-1. Синхронизировать JS `isPrivateExternalPlaylistUrl` с эталоном Rust (`src/model.rs`)
 **Статус:** todo  

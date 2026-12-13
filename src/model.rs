@@ -294,6 +294,8 @@ pub struct PlaybackSource {
     pub capability: PlaybackCapability,
     #[serde(default)]
     pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_length: Option<u64>,
 }
 
 fn normalizovat_text(value: &str) -> String {

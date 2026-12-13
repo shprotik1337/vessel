@@ -194,6 +194,10 @@ impl AudioEngine {
     }
 
     pub fn play(&self, source: PlaybackSource) {
+        self.play_at(source, 0);
+    }
+
+    pub fn play_at(&self, source: PlaybackSource, start_position_ms: u64) {
         let initial_duration_ms = source.duration_ms.unwrap_or(0);
         if let Ok(mut current) = self.source.lock() {
             *current = Some(source.clone());
@@ -228,10 +232,11 @@ impl AudioEngine {
             // Для сетевого источника создаем общий буфер без блокирующего HTTP-запроса
             // под GuiCore mutex и запускаем фоновый Full Track Preloader
             if source.url.scheme() != "file" && !super::media::is_hls(&source) {
-                match SharedTrackBuffer::new_deferred(
+                match SharedTrackBuffer::new_deferred_with_length(
                     source.url.as_str(),
                     &source.headers,
                     source.supports_range,
+                    source.content_length,
                 ) {
                     Ok(buffer) => {
                         let cancel = Arc::new(AtomicBool::new(false));
@@ -255,13 +260,17 @@ impl AudioEngine {
             }
         };
 
-        self.start_decoder(source, 0, shared_buffer, false);
+        self.start_decoder(source, start_position_ms, shared_buffer, false);
     }
 
     pub fn seek_to(&self, position_ms: u64) -> Result<()> {
         const MAX_SEEK_POSITION_MS: u64 = 24 * 3600 * 1000;
         let duration = self.duration_ms.load(Ordering::Acquire);
-        let max_pos = duration.max(MAX_SEEK_POSITION_MS);
+        let max_pos = if duration > 0 {
+            duration.min(MAX_SEEK_POSITION_MS)
+        } else {
+            MAX_SEEK_POSITION_MS
+        };
         let position_ms = position_ms.min(max_pos);
 
         let source = self
@@ -401,6 +410,7 @@ impl AudioEngine {
         let chunks = self.chunks.clone();
         let events = self.event_tx.clone();
         let current_generation = Arc::clone(&self.generation);
+        let played_samples = Arc::clone(&self.played_samples);
         let buffered_samples = Arc::clone(&self.buffered_samples);
         let duration_ms = Arc::clone(&self.duration_ms);
         let output_rate = self.output_rate;
@@ -419,6 +429,7 @@ impl AudioEngine {
                 output_rate,
                 output_channels,
                 &chunks,
+                &played_samples,
                 &buffered_samples,
                 &duration_ms,
                 shared_buffer,

@@ -52,19 +52,9 @@ pub(super) fn spawn_playback(
         if source.duration_ms.is_none() {
             source.duration_ms = track.duration_ms;
         }
+        let _ = auto_cache;
 
-        // 3. Фоновое сохранение потока в кэш (если включено в настройках)
-        if auto_cache {
-            let cache_track = track.clone();
-            let cache_source = source.clone();
-            tokio::spawn(async move {
-                let _ =
-                    crate::provider::cache::download_track_to_cache(&cache_track, &cache_source)
-                        .await;
-            });
-        }
-
-        // 4. Отдаём источник воспроизведения для потокового стриминга через HttpRangeSource / HlsSource
+        // 3. Отдаём источник воспроизведения для потокового стриминга (отменяемый auto_cache запускается в Runtime)
         let _ = sender.send(RuntimeMessage::PlaybackReady {
             generation,
             source,
@@ -285,6 +275,9 @@ impl Runtime {
             task.abort();
             crate::dlog!("[Playback][{}] session cancelled", self.playback_session_id);
         }
+        if let Some(task) = self.auto_cache_task.take() {
+            task.abort();
+        }
         if let Some(task) = self.control_search_task.take() {
             task.abort();
         }
@@ -295,7 +288,64 @@ impl Runtime {
             task.abort();
         }
         self.playback_generation = self.playback_generation.wrapping_add(1);
+        self.stream_recovery_attempts = 0;
         self.last_audio_status = None;
+    }
+
+    /// BUG-3: при протухании relay/YouTube URL или 401/403/410 в середине/хвосте трека
+    /// прозрачно перерезолвливаем `PlaybackSource` (до 2 попыток на трек) и продолжаем с `position_ms`.
+    pub(super) fn try_recover_expired_stream(&mut self, err_msg: &str) -> bool {
+        const MAX_STREAM_RECOVERY_ATTEMPTS: u8 = 2;
+        if self.stream_recovery_attempts >= MAX_STREAM_RECOVERY_ATTEMPTS {
+            return false;
+        }
+        let Some(track) = self.current_track.clone() else {
+            return false;
+        };
+        if track.provider == ProviderKind::Local || !is_recoverable_stream_error(err_msg) {
+            return false;
+        }
+        let Some(provider) = self.providers.get(track.provider) else {
+            return false;
+        };
+        self.stream_recovery_attempts = self.stream_recovery_attempts.saturating_add(1);
+        let resume_ms = self
+            .last_audio_status
+            .as_ref()
+            .map(|s| s.position_ms)
+            .unwrap_or(0);
+        let generation = self.playback_generation;
+        let sender = self.sender.clone();
+        let session = self.playback_session_id.clone();
+        let attempt = self.stream_recovery_attempts;
+        crate::dlog!(
+            "[Playback][{session}] BUG-3 recovery #{attempt} at {resume_ms}ms after error: {err_msg}"
+        );
+        if let Some(old_task) = self.playback_task.take() {
+            old_task.abort();
+        }
+        self.playback_task = Some(tokio::spawn(async move {
+            match provider.playback_source(&track).await {
+                Ok(mut source) => {
+                    if source.duration_ms.is_none() {
+                        source.duration_ms = track.duration_ms;
+                    }
+                    let _ = sender.send(RuntimeMessage::PlaybackRecovered {
+                        generation,
+                        source,
+                        resume_ms,
+                    });
+                }
+                Err(error) => {
+                    crate::dlog!("[Playback][{session}] BUG-3 recovery failed: {error}");
+                    let _ = sender.send(RuntimeMessage::PlaybackFailed {
+                        generation,
+                        error: error.to_string(),
+                    });
+                }
+            }
+        }));
+        true
     }
 
     pub(super) fn record_current(&mut self, completed: bool, skipped: bool) {
@@ -432,6 +482,23 @@ fn is_unc_fs_path(path: &std::path::Path) -> bool {
     )
 }
 
+fn is_recoverable_stream_error(err: &str) -> bool {
+    let low = err.to_ascii_lowercase();
+    low.contains("401")
+        || low.contains("403")
+        || low.contains("404")
+        || low.contains("410")
+        || low.contains("429")
+        || low.contains("отклонил")
+        || low.contains("усечённый")
+        || low.contains("ошибка загрузки при перемотке")
+        || low.contains("timed out")
+        || low.contains("таймаут")
+        || low.contains("unexpected eof")
+        || low.contains("обрезан сервером")
+        || low.contains("не поддерживает http range")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -503,6 +570,7 @@ mod tests {
             receiver: tokio::sync::mpsc::unbounded_channel().1,
             search_task: None,
             playback_task: None,
+            auto_cache_task: None,
             wave_task: None,
             control_search_task: None,
             control_wave_task: None,
@@ -523,6 +591,7 @@ mod tests {
             storage: crate::storage::Storage::new(temp.path().join("library.sqlite3")),
             current_track: None,
             current_track_started: false,
+            stream_recovery_attempts: 0,
             telemetry_tracker: crate::runtime::PlaybackTelemetryTracker::default(),
         };
 

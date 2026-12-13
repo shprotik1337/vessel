@@ -150,6 +150,9 @@ impl YouTubeMusicProvider {
         if source.duration_ms.is_none() {
             source.duration_ms = resolved.duration_ms;
         }
+        if source.content_length.is_none() && resolved.content_length > 0 {
+            source.content_length = Some(resolved.content_length);
+        }
         if !resolved.range_safe {
             // ANDROID_VR без POT: сервер отдаст ~1 MiB; запрещаем seek,
             // чтобы плеер не получил 403 на глубоком range.

@@ -68,7 +68,7 @@ pub(crate) fn invalidate_visitor_data() -> u64 {
 }
 
 /// Версии клиентов Innertube. Постоянно обновляются у Google — держим актуальные.
-const WEB_REMIX_VERSION: &str = "1.20240801.01.00";
+const WEB_REMIX_VERSION: &str = super::clients::WEB_REMIX.client_version;
 const ANDROID_VERSION: &str = "20.10.30";
 
 pub struct YoutubeClient {
@@ -562,6 +562,12 @@ impl YoutubeClient {
 
     /// Достаёт свежий visitorData напрямую (без чтения глобального кэша).
     async fn fetch_visitor_data_uncached(&self, cookie: Option<&str>) -> Result<String> {
+        if cookie.is_none()
+            && let Ok(vid) = super::innertube::visitor_data_from_sw_js().await
+            && !vid.is_empty()
+        {
+            return Ok(vid);
+        }
         if let Ok(vid) = super::innertube::visitor_id_maybe_auth(cookie).await {
             if !vid.is_empty() {
                 return Ok(vid);

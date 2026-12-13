@@ -201,6 +201,7 @@ pub fn full_cache_source(path: &Path) -> Result<PlaybackSource> {
         expires_at_ms: None,
         capability: PlaybackCapability::Full,
         duration_ms: None,
+        content_length: std::fs::metadata(path).ok().map(|m| m.len()),
     })
 }
 

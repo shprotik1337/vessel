@@ -15,7 +15,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    model::{PlaybackSource, ProviderKind, TrackRef},
+    model::{PlaybackCapability, PlaybackSource, ProviderKind, TrackOrigin, TrackRef},
     provider::{
         ArtistProfile, Attribution, CollectionItem, CollectionKind, ImportedPlaylist,
         MusicProvider, SearchPage,
@@ -407,5 +407,238 @@ impl MusicProvider for SpotifyProvider {
         // подставит Deezer/YouTube Music.
         crate::provider::cache::cached_source(track)
             .context("аудио Spotify: нет в кэше — играет цепочка каталогов Runtime")
+    }
+}
+
+/// Анонимный fallback для публичных плейлистов и альбомов Spotify без `sp_dc`.
+/// Читает `__NEXT_DATA__` со страницы `https://open.spotify.com/embed/{playlist|album}/{id}`
+/// (до ~100 треков). Используется сервером, когда у пользователя нет своего `sp_dc`
+/// и гостевой `sp_dc` недоступен или отклонён.
+pub async fn import_public_embed(http: &Client, source: &Url) -> Result<ImportedPlaylist> {
+    let host = source
+        .host_str()
+        .map(|h| h.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(host.as_str(), "open.spotify.com" | "play.spotify.com") {
+        bail!("неподдерживаемый хост Spotify");
+    }
+
+    let (kind, id) = if let Some(id) = client::entity_id(source, "playlist") {
+        ("playlist", id)
+    } else if let Some(id) = client::entity_id(source, "album") {
+        ("album", id)
+    } else {
+        bail!("не удалось определить ID плейлиста или альбома Spotify");
+    };
+
+    if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        bail!("некорректный ID Spotify");
+    }
+
+    let embed_url = format!("https://open.spotify.com/embed/{kind}/{id}");
+    let mut resp = http
+        .get(&embed_url)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
+        .timeout(std::time::Duration::from_secs(12))
+        .send()
+        .await
+        .context("не удалось загрузить публичную страницу Spotify")?;
+
+    let status = resp.status();
+    if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::FORBIDDEN {
+        bail!("плейлист Spotify приватный или не найден");
+    }
+    if !status.is_success() {
+        bail!("Spotify embed вернул HTTP {}", status.as_u16());
+    }
+
+    const MAX_EMBED_HTML_BYTES: usize = 2 * 1024 * 1024;
+    let mut buf = Vec::with_capacity(64 * 1024);
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .context("ошибка чтения ответа Spotify embed")?
+    {
+        if buf.len().saturating_add(chunk.len()) > MAX_EMBED_HTML_BYTES {
+            bail!("ответ Spotify embed превысил лимит 2 МиБ");
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    let html = String::from_utf8_lossy(&buf);
+    let next_data = extract_next_data_json(&html)
+        .context("в ответе Spotify embed отсутствует __NEXT_DATA__")?;
+    parse_embed_next_data_json(next_data, source)
+}
+
+fn extract_next_data_json(html: &str) -> Option<&str> {
+    let marker = "id=\"__NEXT_DATA__\"";
+    let idx = html.find(marker)?;
+    let after_marker = &html[idx + marker.len()..];
+    let gt = after_marker.find('>')?;
+    let body = &after_marker[gt + 1..];
+    let end = body.find("</script>")?;
+    let json = body[..end].trim();
+    (!json.is_empty()).then_some(json)
+}
+
+pub(crate) fn parse_embed_next_data_json(
+    json_str: &str,
+    source: &Url,
+) -> Result<ImportedPlaylist> {
+    let root: Value =
+        serde_json::from_str(json_str).context("некорректный JSON в Spotify __NEXT_DATA__")?;
+    let entity = root
+        .pointer("/props/pageProps/state/data/entity")
+        .context("Spotify embed не содержит данных плейлиста")?;
+
+    let title = entity
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Spotify плейлист")
+        .to_string();
+    let description = entity
+        .get("subtitle")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_string();
+
+    let cover_url = entity
+        .pointer("/coverArt/sources")
+        .and_then(Value::as_array)
+        .and_then(|sources| mapping::best_image_source(sources))
+        .or_else(|| {
+            entity
+                .pointer("/visualIdentity/image")
+                .and_then(Value::as_array)
+                .and_then(|sources| mapping::best_image_source(sources))
+        })
+        .and_then(|u| Url::parse(u).ok());
+
+    let track_list = entity
+        .get("trackList")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut tracks = Vec::with_capacity(track_list.len());
+    for item in track_list {
+        let uri = item.get("uri").and_then(Value::as_str).unwrap_or_default();
+        let Some(track_id) = uri.strip_prefix("spotify:track:").filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        let track_title = item
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Unknown")
+            .to_string();
+        let artists: Vec<String> = item
+            .get("subtitle")
+            .and_then(Value::as_str)
+            .map(|sub| {
+                sub.split(',')
+                    .map(|part| part.replace('\u{00a0}', " "))
+                    .map(|part| part.trim().to_string())
+                    .filter(|part| !part.is_empty())
+                    .collect()
+            })
+            .filter(|list: &Vec<String>| !list.is_empty())
+            .unwrap_or_else(|| vec!["Unknown".to_string()]);
+        let duration_ms = item.get("duration").and_then(Value::as_u64);
+        let explicit = item
+            .get("isExplicit")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let Ok(web_url) = Url::parse(&format!("https://open.spotify.com/track/{track_id}")) else {
+            continue;
+        };
+        tracks.push(TrackRef {
+            provider: ProviderKind::Spotify,
+            id: track_id.to_string(),
+            title: track_title,
+            artists,
+            duration_ms,
+            artwork_url: cover_url.clone(),
+            web_url,
+            capability: PlaybackCapability::Full,
+            genres: Vec::new(),
+            explicit,
+            drm: true,
+            isrc: None,
+            origin: TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
+        });
+    }
+
+    if tracks.is_empty() {
+        bail!("в публичном плейлисте Spotify нет доступных треков");
+    }
+
+    Ok(ImportedPlaylist {
+        title,
+        description,
+        source_url: source.clone(),
+        cover_url,
+        tracks,
+    })
+}
+
+#[cfg(test)]
+mod embed_tests {
+    use super::*;
+
+    #[test]
+    fn parse_embed_next_data_extracts_playlist_and_tracks() {
+        let html = r#"<html><head></head><body><script id="__NEXT_DATA__" type="application/json">{
+            "props": {
+                "pageProps": {
+                    "state": {
+                        "data": {
+                            "entity": {
+                                "name": "вайб",
+                                "subtitle": "user123",
+                                "coverArt": {
+                                    "sources": [
+                                        {"url": "https://i.scdn.co/image/cover1", "width": 640, "height": 640}
+                                    ]
+                                },
+                                "trackList": [
+                                    {
+                                        "uri": "spotify:track:0KZi2EIPlUGzm75Mcp9MGo",
+                                        "title": "VOGUE",
+                                        "subtitle": "Don Toliver,\u00a0Tame Impala",
+                                        "duration": 187906,
+                                        "isExplicit": true
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            }
+        }</script></body></html>"#;
+        let json = extract_next_data_json(html).expect("extract __NEXT_DATA__");
+        let source = Url::parse("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M").unwrap();
+        let pl = parse_embed_next_data_json(json, &source).expect("parse embed");
+        assert_eq!(pl.title, "вайб");
+        assert_eq!(pl.description, "user123");
+        assert_eq!(
+            pl.cover_url.as_ref().map(Url::as_str),
+            Some("https://i.scdn.co/image/cover1")
+        );
+        assert_eq!(pl.tracks.len(), 1);
+        assert_eq!(pl.tracks[0].id, "0KZi2EIPlUGzm75Mcp9MGo");
+        assert_eq!(pl.tracks[0].title, "VOGUE");
+        assert_eq!(pl.tracks[0].artists, vec!["Don Toliver", "Tame Impala"]);
+        assert_eq!(pl.tracks[0].duration_ms, Some(187906));
+        assert!(pl.tracks[0].explicit);
     }
 }

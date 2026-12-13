@@ -496,7 +496,7 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
 
                 if source.supports_range {
                     let mut start = 0u64;
-                    let mut total_expected: Option<u64> = None;
+                    let mut total_expected: Option<u64> = source.content_length;
                     let mut downloaded = 0usize;
                     let mut retries = 0;
 
@@ -562,6 +562,9 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                                 retries = 0;
                             }
                         } else if status == reqwest::StatusCode::OK {
+                            let expected_ok_len = resp
+                                .content_length()
+                                .or(total_expected);
                             let mut stream = resp;
                             while let Some(chunk) = stream
                                 .chunk()
@@ -574,9 +577,22 @@ pub async fn download_playback_source(source: &PlaybackSource, dest: &Path) -> R
                                 }
                                 file.write_all(&chunk).await.context("ошибка записи")?;
                             }
+                            if let Some(exp) = expected_ok_len
+                                && (downloaded as u64) < exp
+                            {
+                                bail!(
+                                    "поток оборвался до завершения файла ({downloaded}/{exp} байт)"
+                                );
+                            }
                             break;
                         } else if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
-                            break;
+                            if total_expected.is_some_and(|tot| start >= tot) {
+                                break;
+                            }
+                            bail!(
+                                "сервер вернул HTTP 416 до завершения загрузки (получено {start}, ожидалось {:?})",
+                                total_expected
+                            );
                         } else {
                             bail!("сервер вернул статус {status}");
                         }

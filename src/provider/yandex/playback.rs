@@ -67,6 +67,7 @@ pub(super) async fn poluchit_istochnik(
             expires_at_ms: None,
             capability: PlaybackCapability::Full,
             duration_ms: track.duration_ms,
+            content_length: None,
         });
     }
 
@@ -118,6 +119,7 @@ pub(super) async fn poluchit_istochnik(
         expires_at_ms: None,
         capability: PlaybackCapability::Full,
         duration_ms: track.duration_ms,
+        content_length: None,
     })
 }
 
