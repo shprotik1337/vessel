@@ -1,0 +1,491 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { dedupe, resolveArtworkUrl } from "../../lib/utils";
+import { t, type Lang } from "../../i18n";
+import type { ArtistProfile, FullState, GeniusArtistInfo, TrackRef } from "../../api/types";
+import * as api from "../../api/commands";
+import {
+  artistCache,
+  type CachedArtistEntry,
+  fetchArtistBioFallback,
+  findInCache,
+  getCacheKey,
+  isSingleOrEp,
+  sanitizeArtistTracks,
+  saveArtistCacheEntry,
+} from "./artistUtils";
+
+export function useArtistData({
+  artist,
+  provider,
+  artistId,
+  mode,
+  state,
+  lang,
+  showToast,
+}: {
+  artist: string;
+  provider: string | null;
+  artistId: string | null;
+  mode: "profile" | "releases" | "singles" | "tracks";
+  state: FullState | null;
+  lang: Lang;
+  showToast: (message: string, error?: boolean) => void;
+}) {
+  const initialCached = findInCache(artist, provider, artistId);
+  const [profile, setProfile] = useState<ArtistProfile | null>(initialCached?.profile ?? null);
+  const [geniusData, setGeniusData] = useState<GeniusArtistInfo | null>(initialCached?.geniusData ?? null);
+  const [allTracks, setAllTracks] = useState<TrackRef[] | null>(initialCached?.allTracks ?? null);
+  const [loading, setLoading] = useState(!initialCached);
+  const [error, setError] = useState<string | null>(null);
+  const [isFollowed, setIsFollowed] = useState(false);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [isTasteExcluded, setIsTasteExcluded] = useState(false);
+  const [tasteExcludeLoading, setTasteExcludeLoading] = useState(false);
+  const [activeTargetState, setActiveTargetState] = useState<{ provider: string; id: string } | null>(
+    initialCached?.activeTarget ?? null,
+  );
+  const requested = useRef<string | null>(null);
+  const tracksRequested = useRef<string | null>(null);
+
+  useEffect(() => {
+    const key = `${provider ?? ""}|${artistId ?? ""}|${artist}`;
+    const cacheKey = getCacheKey(artist, provider, artistId);
+    const cached = findInCache(artist, provider, artistId);
+
+    if (cached) {
+      setProfile(cached.profile);
+      setGeniusData(cached.geniusData);
+      setAllTracks(cached.allTracks);
+      setActiveTargetState(cached.activeTarget);
+      setLoading(false);
+      setError(null);
+
+      const checkId = cached.activeTarget?.id || artistId || artist;
+      void api
+        .isArtistFollowed(checkId, cached.profile?.name || artist)
+        .then(setIsFollowed)
+        .catch(() => {});
+
+      // If fresh within 3 minutes and already requested for this key, skip re-fetching
+      if (Date.now() - cached.timestamp < 180_000 && requested.current === key) {
+        return;
+      }
+    } else {
+      setLoading(true);
+      setError(null);
+      setProfile(null);
+      setGeniusData(null);
+      setAllTracks(null);
+      setActiveTargetState(null);
+    }
+
+    if (requested.current === key && cached && Date.now() - cached.timestamp < 180_000) return;
+    requested.current = key;
+    let cancelled = false;
+
+    // Concurrently fetch rich artist details & HD visuals via official server
+    void api.getArtistExtras(artist).then((gData) => {
+      if (!cancelled && gData) {
+        const parsed: GeniusArtistInfo = {
+          name: gData.name,
+          biography: gData.biography || null,
+          biography_dom: gData.biography_dom || gData.biographyDom || null,
+          biographyDom: gData.biography_dom || gData.biographyDom || null,
+          social_links: gData.social_links || gData.socialLinks || [],
+          socialLinks: gData.social_links || gData.socialLinks || [],
+        };
+        setGeniusData(parsed);
+        const existing = artistCache.get(cacheKey) || findInCache(artist, provider, artistId);
+        if (existing) {
+          existing.geniusData = parsed;
+        }
+      }
+    });
+
+    void (async () => {
+      try {
+        let loadedProfile: ArtistProfile | null = null;
+        let activeTarget: { provider: string; id: string } | null = null;
+
+        // 1. If explicit provider and id were passed (and it's not Spotify), attempt loading it first
+        const isSpotifyOrigin = provider === "spotify";
+        if (provider && artistId && !isSpotifyOrigin) {
+          try {
+            loadedProfile = await api.artistProfile(provider, artistId);
+            activeTarget = { provider, id: artistId };
+          } catch {
+            loadedProfile = null;
+          }
+        }
+
+        // 2. If not loaded, search for artist across non-Spotify providers (preferring Deezer / YouTube Music for Spotify tracks)
+        if (!loadedProfile) {
+          const found = await api.searchCollections(artist, "artists").catch(() => []);
+          if (cancelled) return;
+          const lower = artist.toLowerCase().trim();
+
+          const candidates = found
+            .filter((c) => c.provider !== "spotify")
+            .sort((a, b) => {
+              const aExact = a.title.toLowerCase().trim() === lower ? 1 : 0;
+              const bExact = b.title.toLowerCase().trim() === lower ? 1 : 0;
+              if (aExact !== bExact) return bExact - aExact;
+              if (isSpotifyOrigin) {
+                const rank = (p: string) => (p === "deezer" ? 2 : p === "youtube_music" ? 1 : 0);
+                const diff = rank(b.provider) - rank(a.provider);
+                if (diff !== 0) return diff;
+              } else if (provider) {
+                const aProv = a.provider === provider ? 1 : 0;
+                const bProv = b.provider === provider ? 1 : 0;
+                if (aProv !== bProv) return bProv - aProv;
+              }
+              return 0;
+            });
+
+          for (const cand of candidates) {
+            if (cancelled) return;
+            try {
+              const p = await api.artistProfile(cand.provider, cand.id);
+              if (p && (p.name || (p.popular_tracks && p.popular_tracks.length > 0))) {
+                loadedProfile = p;
+                activeTarget = { provider: cand.provider, id: cand.id };
+                break;
+              }
+            } catch {}
+          }
+        }
+
+        // 3. Fallback: if no platform profile exists (e.g. underground SoundCloud, Lil Zivert, etc.),
+        // build a dynamic profile from search tracks so the user NEVER sees "Артист не найден"!
+        if (!loadedProfile) {
+          try {
+            const searchProv = isSpotifyOrigin ? "deezer" : (provider || undefined);
+            let searchRes = await api.search(artist, searchProv).catch(() => null);
+            if (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0) {
+              searchRes = await api.search(artist, "youtube_music").catch(() => null);
+            }
+            if (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0) {
+              searchRes = await api.search(artist, undefined).catch(() => null);
+            }
+            if (cancelled) return;
+            const qLower = artist.toLowerCase().trim();
+            const matchedTracks = (searchRes?.tracks || []).filter((tr) => {
+              const aLower = (tr.artists || []).map((a) => a.toLowerCase().trim());
+              return aLower.some((a) => a.includes(qLower) || qLower.includes(a));
+            });
+            let fallbackTracks = matchedTracks.length > 0 ? matchedTracks : (searchRes?.tracks || []);
+
+            // Check library & history if search was empty or sparse
+            if (fallbackTracks.length < 5) {
+              const localTracks = [
+                ...(state?.library || []),
+                ...(state?.history || []).map((h) => h.track).filter(Boolean),
+              ].filter((tr) => {
+                const aLower = (tr?.artists || []).map((a: string) => a.toLowerCase().trim());
+                return aLower.some((a: string) => a.includes(qLower) || qLower.includes(a));
+              }) as TrackRef[];
+              fallbackTracks = dedupe([...fallbackTracks, ...localTracks]);
+            }
+
+            if (fallbackTracks.length > 0) {
+              loadedProfile = {
+                name: artist,
+                avatar_url: fallbackTracks[0]?.artwork_url ?? null,
+                popular_tracks: fallbackTracks.slice(0, 20),
+                releases: [],
+              };
+              setAllTracks(fallbackTracks);
+            }
+          } catch {}
+        }
+
+        if (cancelled) return;
+
+        if (!loadedProfile) {
+          const localTracks = [
+            ...(state?.library || []),
+            ...(state?.history || []).map((h) => h.track).filter(Boolean),
+          ].filter((tr) => {
+            const aLower = (tr?.artists || []).map((a: string) => a.toLowerCase().trim());
+            return aLower.some((a: string) => a.includes(artist.toLowerCase().trim()));
+          }) as TrackRef[];
+          if (localTracks.length > 0) {
+            loadedProfile = {
+              name: artist,
+              avatar_url: localTracks[0]?.artwork_url ?? null,
+              popular_tracks: localTracks,
+              releases: [],
+            };
+            setAllTracks(localTracks);
+          } else {
+            setError(t(lang, "artist.notFound"));
+            return;
+          }
+        }
+
+        if (loadedProfile.popular_tracks) {
+          sanitizeArtistTracks(
+            loadedProfile.popular_tracks,
+            loadedProfile.name,
+            loadedProfile.releases,
+            loadedProfile.avatar_url,
+          );
+        }
+        setProfile(loadedProfile);
+        setLoading(false);
+        setActiveTargetState(activeTarget);
+
+        // Update in-memory artist cache
+        const toSave: CachedArtistEntry = {
+          profile: loadedProfile,
+          geniusData: artistCache.get(cacheKey)?.geniusData ?? geniusData,
+          allTracks: artistCache.get(cacheKey)?.allTracks ?? null,
+          activeTarget,
+          timestamp: Date.now(),
+        };
+        saveArtistCacheEntry(cacheKey, artist, provider, artistId, toSave);
+
+        if (loadedProfile?.name && loadedProfile.name.toLowerCase().trim() !== artist.toLowerCase().trim()) {
+          void api.getArtistExtras(loadedProfile.name).then((gData) => {
+            if (!cancelled && gData) {
+              const parsed: GeniusArtistInfo = {
+                name: gData.name,
+                biography: gData.biography || null,
+                biography_dom: gData.biography_dom || gData.biographyDom || null,
+                biographyDom: gData.biography_dom || gData.biographyDom || null,
+                social_links: gData.social_links || gData.socialLinks || [],
+                socialLinks: gData.social_links || gData.socialLinks || [],
+              };
+              setGeniusData(parsed);
+              const existing = artistCache.get(cacheKey) || findInCache(artist, provider, artistId);
+              if (existing) {
+                existing.geniusData = parsed;
+              }
+            }
+          });
+        }
+        if (loadedProfile && !loadedProfile.biography) {
+          const aName = loadedProfile.name;
+          void fetchArtistBioFallback(aName, lang).then((bio) => {
+            if (bio && !cancelled) {
+              setProfile((prev) => {
+                const next = prev && prev.name === aName ? { ...prev, biography: bio } : prev;
+                if (next) {
+                  const existing = artistCache.get(cacheKey) || findInCache(artist, provider, artistId);
+                  if (existing) existing.profile = next;
+                }
+                return next;
+              });
+            }
+          });
+        }
+        const checkId = activeTarget?.id || artistId || loadedProfile.name || artist;
+        void api
+          .isArtistFollowed(checkId, loadedProfile.name || artist)
+          .then(setIsFollowed)
+          .catch(() => {});
+
+        // Background load all tracks if official provider supported
+        if (activeTarget && (mode === "tracks" || mode === "profile")) {
+          const tracksKey = `${activeTarget.provider}|${activeTarget.id}`;
+          if (tracksRequested.current === tracksKey) return;
+          tracksRequested.current = tracksKey;
+          try {
+            const tracks = await api.artistAllTracks(activeTarget.provider, activeTarget.id);
+            if (!cancelled) {
+              const safeTracks = Array.isArray(tracks) ? tracks : [];
+              if (safeTracks.length > 0) {
+                sanitizeArtistTracks(
+                  safeTracks,
+                  loadedProfile?.name,
+                  loadedProfile?.releases,
+                  loadedProfile?.avatar_url,
+                );
+              }
+              setAllTracks(safeTracks);
+              const existing = artistCache.get(cacheKey) || findInCache(artist, provider, artistId);
+              if (existing) {
+                existing.allTracks = safeTracks;
+              }
+            }
+          } catch {
+            if (!cancelled) {
+              setAllTracks([]);
+            }
+          }
+        }
+      } catch (err) {
+        if (!cancelled) setError(String(err));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [artist, provider, artistId]);
+
+  useEffect(() => {
+    if (mode !== "tracks" || allTracks || !activeTargetState) return;
+    let cancelled = false;
+    const tracksKey = `${activeTargetState.provider}|${activeTargetState.id}`;
+    if (tracksRequested.current === tracksKey) return;
+    tracksRequested.current = tracksKey;
+    void (async () => {
+      try {
+        const tracks = await api.artistAllTracks(activeTargetState.provider, activeTargetState.id);
+        if (!cancelled) {
+          const safeTracks = Array.isArray(tracks) ? tracks : [];
+          if (safeTracks.length > 0) {
+            sanitizeArtistTracks(safeTracks, profile?.name, profile?.releases, profile?.avatar_url);
+          }
+          setAllTracks(safeTracks);
+        }
+      } catch {
+        if (!cancelled) {
+          setAllTracks([]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, allTracks, activeTargetState, profile]);
+
+  const releases = profile?.releases ?? [];
+
+  const popular = useMemo(() => {
+    const list = profile?.popular_tracks ?? [];
+    return sanitizeArtistTracks([...list], profile?.name, releases, profile?.avatar_url);
+  }, [profile?.popular_tracks, releases, profile?.avatar_url, profile?.name]);
+
+  const displayedAllTracks = useMemo(() => {
+    if (!allTracks) return null;
+    return sanitizeArtistTracks([...allTracks], profile?.name, releases, profile?.avatar_url);
+  }, [allTracks, releases, profile?.avatar_url, profile?.name]);
+
+  const albums = useMemo(() => {
+    return releases.filter((r) => !isSingleOrEp(r));
+  }, [releases]);
+
+  const singles = useMemo(() => {
+    return releases.filter((r) => isSingleOrEp(r));
+  }, [releases]);
+
+  const currentArtistName = (profile?.name || artist || "").trim();
+
+  useEffect(() => {
+    if (!currentArtistName) return;
+    let alive = true;
+    const normTarget = currentArtistName.toLowerCase();
+    const syncStatus = () => {
+      void api
+        .getUserTaste()
+        .then((res) => {
+          if (!alive) return;
+          const list = res.excluded_artists ?? [];
+          setIsTasteExcluded(
+            list.some((n) => n.trim().toLowerCase() === normTarget),
+          );
+        })
+        .catch(() => {});
+    };
+    syncStatus();
+    window.addEventListener("vessel:taste-changed", syncStatus);
+    return () => {
+      alive = false;
+      window.removeEventListener("vessel:taste-changed", syncStatus);
+    };
+  }, [currentArtistName]);
+
+  const handleToggleTasteExclude = async () => {
+    if (!currentArtistName || tasteExcludeLoading) return;
+    const nextExcluded = !isTasteExcluded;
+    setTasteExcludeLoading(true);
+    try {
+      await api.excludeArtistFromTaste(currentArtistName, nextExcluded);
+      setIsTasteExcluded(nextExcluded);
+      try {
+        localStorage.removeItem("vessel_wave_cache_v1");
+        localStorage.removeItem("vessel_home_recs_v1");
+        localStorage.removeItem("vessel_home_explore_v1");
+      } catch {}
+      window.dispatchEvent(new CustomEvent("vessel:taste-changed"));
+      showToast(
+        nextExcluded
+          ? lang === "ru"
+            ? `${currentArtistName} исключён из вкуса`
+            : `${currentArtistName} excluded from taste`
+          : lang === "ru"
+            ? `${currentArtistName} возвращён во вкус`
+            : `${currentArtistName} restored to taste`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setTasteExcludeLoading(false);
+    }
+  };
+
+  const handleToggleFollow = async () => {
+    if (!profile) return;
+    const targetId = activeTargetState?.id || artistId || artist;
+    const rawProv = activeTargetState?.provider || provider;
+    const targetProv = !rawProv || rawProv === "spotify" ? "deezer" : rawProv;
+    const artistName = profile.name || artist;
+    setFollowLoading(true);
+    try {
+      if (isFollowed) {
+        const unfollowId = artistId || targetId;
+        const unfollowProv = artistId ? (provider || targetProv) : targetProv;
+        await api.unfollowArtist(unfollowId, unfollowProv, artistName);
+        setIsFollowed(false);
+      } else {
+        await api.followArtist({
+          id: targetId,
+          provider: (targetProv as any) || "deezer",
+          name: profile.name,
+          avatar_url: profile.avatar_url,
+          header_image_url: profile.header_image_url,
+          monthly_listeners: profile.monthly_listeners ?? null,
+          verified: Boolean(profile.verified),
+          added_at_ms: Date.now(),
+        });
+        setIsFollowed(true);
+      }
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setFollowLoading(false);
+    }
+  };
+
+  const artistAmbientUrl = profile
+    ? (resolveArtworkUrl(
+        profile.header_image_url ||
+        profile.avatar_url ||
+        profile.popular_tracks?.[0]?.artwork_url ||
+        profile.releases?.[0]?.artwork_url,
+      ) ?? null)
+    : null;
+
+  return {
+    profile,
+    geniusData,
+    loading,
+    error,
+    isFollowed,
+    followLoading,
+    isTasteExcluded,
+    tasteExcludeLoading,
+    activeTargetState,
+    releases,
+    popular,
+    displayedAllTracks,
+    albums,
+    singles,
+    artistAmbientUrl,
+    handleToggleTasteExclude,
+    handleToggleFollow,
+  };
+}

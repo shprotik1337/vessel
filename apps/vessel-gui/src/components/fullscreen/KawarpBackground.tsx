@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { resolveArtworkUrl, SAFE_RASTER_DATA_RE } from "../../lib/utils";
 
 function isAllowedProxiedOrLocalUrl(url: string): boolean {
@@ -324,27 +323,7 @@ class KawarpEngine {
       }
     }
 
-    // 2. Запрос через нативное Rust-ядро Vessel IPC (мгновенно из RAM-кэша, 100% CORS-чистый data URL)
-    if (!imgBitmap && (url.startsWith("http://vessel-img.localhost/?url=") || url.startsWith("vessel-img://?url="))) {
-      try {
-        const art = await invoke<{ mime: string; base64: string }>("get_artwork_data", { url });
-        if (art?.base64) {
-          const dataUrl = `data:${art.mime || "image/jpeg"};base64,${art.base64}`;
-          if (SAFE_RASTER_DATA_RE.test(dataUrl)) {
-            imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
-              const img = new Image();
-              img.onload = () => resolve(img);
-              img.onerror = () => reject(new Error("Image load error"));
-              img.src = dataUrl;
-            });
-          }
-        }
-      } catch {
-        // fallback to local proxied fetch
-      }
-    }
-
-    // 3. Фолбэк строго для локальных/проксированных origin (`vessel-img.localhost`, `asset.localhost`, `/...`)
+    // 2. Загружаем обложку через проксированный/локальный origin (`vessel-img.localhost`, `asset.localhost`, `/...`)
     if (!imgBitmap && isAllowedProxiedOrLocalUrl(url)) {
       try {
         const resp = await fetch(url, { mode: "cors" });

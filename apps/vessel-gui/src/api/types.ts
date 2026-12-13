@@ -1,4 +1,26 @@
-export type ProviderKind = "soundcloud" | "yandex_music" | "deezer" | "spotify" | "youtube_music" | "you_tube_music" | "local";
+import type {
+  ProviderKind,
+  PlaybackStatus,
+  UserRole,
+  SubscriptionStatus,
+  CosmeticEntitlements,
+  PlanFeatures,
+  PlanInfo,
+  PlansListResponse,
+  AccountEntitlements,
+} from "./generated/contracts";
+
+export type {
+  ProviderKind,
+  PlaybackStatus,
+  UserRole,
+  SubscriptionStatus,
+  CosmeticEntitlements,
+  PlanFeatures,
+  PlanInfo,
+  PlansListResponse,
+  AccountEntitlements,
+};
 
 export type TrackOrigin = "original" | "smart_shuffle" | "autoplay" | "my_wave";
 
@@ -25,7 +47,6 @@ export type PlaybackCapability =
   | { kind: "unavailable"; reason: string };
 
 export type RepeatMode = "off" | "all" | "one";
-export type PlaybackStatus = "playing" | "paused" | "buffering" | "stopped" | "error";
 
 export interface PlayerState {
   status: PlaybackStatus;
@@ -70,7 +91,6 @@ export interface ProviderStatus {
 
 export interface ImageProxyConfig {
   server_url: string;
-  token: string;
   routed_providers: string[];
 }
 

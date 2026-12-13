@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AccountEntitlements,
   AccountState,
   ActiveSessionInfo,
   AuthResult,
@@ -257,6 +258,10 @@ export async function authGetAccountState(): Promise<AccountState> {
 
 export async function authGetProfile(): Promise<UserInfo> {
   return invoke<UserInfo>("auth_get_profile");
+}
+
+export async function getAccountEntitlements(): Promise<AccountEntitlements> {
+  return invoke<AccountEntitlements>("get_account_entitlements");
 }
 
 export async function authUpdateProfile(req: UpdateProfileRequest): Promise<UserInfo> {

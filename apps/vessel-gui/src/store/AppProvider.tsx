@@ -13,7 +13,6 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   FullState,
   Playlist,
-  ProgressPayload,
   RoomDetail,
 } from "../api/types";
 import { normalizeLang } from "../i18n";
@@ -28,6 +27,7 @@ import { useToastState } from "./useToastState";
 import { useNavigationState } from "./useNavigationState";
 import { useAccountState } from "./useAccountState";
 import { useAutoplayAndQueue } from "./useAutoplayAndQueue";
+import { AccountSubscriptionProvider } from "./AccountContext";
 
 const AppContext = createContext<AppStore | null>(null);
 
@@ -469,14 +469,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : "Server connection restored",
       );
     });
-    const unlistenProgress = listen<ProgressPayload>("progress", (event) => {
-      if (
-        event.payload.status === "playing" ||
-        event.payload.status === "buffering"
-      ) {
-        setHasEverPlayed(true);
-      }
-    });
     const unlistenCacheProgress = listen<CacheProgressPayload>("cache-progress", (event) => {
       setCacheProgress(event.payload);
     });
@@ -507,29 +499,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    const poll = window.setInterval(() => {
-      void (async () => {
-        try {
-          const fresh = await api.getState();
-          setState(fresh);
-          setPlaylists(fresh.playlists);
-          if (
-            fresh.player?.status === "playing" ||
-            fresh.player?.status === "buffering"
-          ) {
-            setHasEverPlayed(true);
-          }
-        } catch {
-          // ignore transient poll failures
-        }
-      })();
-    }, 4000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       void unlistenState.then((fn) => fn());
       void unlistenReconnected.then((fn) => fn());
-      void unlistenProgress.then((fn) => fn());
       void unlistenCacheProgress.then((fn) => fn());
       void unlistenCacheComplete.then((fn) => fn());
     };
@@ -601,91 +581,180 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [state?.player.status, state?.status_message, showToast]);
 
+  const isAuthenticated = state?.account_state?.kind === "authenticated";
+  const isServerOffline = Boolean(state?.server_offline);
+  const authenticatedUserId =
+    state?.account_state?.kind === "authenticated" ? state.account_state.user_id : null;
+
+  const storeValue = useMemo<AppStore>(
+    () => ({
+      state,
+      favoriteKeysSet,
+      cacheProgress,
+      toast,
+      toastError,
+      toastAction,
+      dismissToast,
+      playlists,
+      view,
+      playlistId,
+      artist,
+      artistProvider,
+      artistId,
+      targetUserId,
+      setView,
+      navigateTo,
+      canGoBack,
+      goBack,
+      canGoForward,
+      goForward,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      toggleSidebarCollapsed,
+      showToast,
+      isSettingsOpen,
+      setIsSettingsOpen,
+      openSettings,
+      closeSettings,
+      playTracks,
+      refresh,
+      lang,
+      waveTracks,
+      setWaveTracks,
+      isWaveActive,
+      setIsWaveActive,
+      waveLoading,
+      waveOffline,
+      waveMood,
+      setWaveMood,
+      waveLanguage,
+      setWaveLanguage,
+      waveStyleClusterId,
+      waveNovelty,
+      applyWaveTuning,
+      regenerateWave,
+      loadMoreWaveArc,
+      startTrackStation,
+      excludeTrackFromTaste,
+      activeMixContext,
+      setActiveMixContext,
+      externalPlaylist,
+      setExternalPlaylist,
+      expandQueueTracks,
+      playNextTrack,
+      smartShuffle,
+      setSmartShuffle,
+      smartTrackKeys,
+      toggleShuffle,
+      toggleSmartShuffle,
+      cycleShuffleMode,
+      fullscreenOpen,
+      setFullscreenOpen,
+      searchQuery,
+      setSearchQuery,
+      searchProvider,
+      setSearchProvider,
+      hasEverPlayed,
+      setHasEverPlayed,
+      isAuthModalOpen,
+      setIsAuthModalOpen,
+      openAuthModal,
+      closeAuthModal,
+      isMigrationModalOpen,
+      setIsMigrationModalOpen,
+      logoutAccount,
+      resetSessionCaches,
+      syncCloudSettings,
+      activeRoom,
+      setActiveRoom,
+    }),
+    [
+      state,
+      favoriteKeysSet,
+      cacheProgress,
+      toast,
+      toastError,
+      toastAction,
+      dismissToast,
+      playlists,
+      view,
+      playlistId,
+      artist,
+      artistProvider,
+      artistId,
+      targetUserId,
+      setView,
+      navigateTo,
+      canGoBack,
+      goBack,
+      canGoForward,
+      goForward,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      toggleSidebarCollapsed,
+      showToast,
+      isSettingsOpen,
+      setIsSettingsOpen,
+      openSettings,
+      closeSettings,
+      playTracks,
+      refresh,
+      lang,
+      waveTracks,
+      setWaveTracks,
+      isWaveActive,
+      setIsWaveActive,
+      waveLoading,
+      waveOffline,
+      waveMood,
+      setWaveMood,
+      waveLanguage,
+      setWaveLanguage,
+      waveStyleClusterId,
+      waveNovelty,
+      applyWaveTuning,
+      regenerateWave,
+      loadMoreWaveArc,
+      startTrackStation,
+      excludeTrackFromTaste,
+      activeMixContext,
+      setActiveMixContext,
+      externalPlaylist,
+      setExternalPlaylist,
+      expandQueueTracks,
+      playNextTrack,
+      smartShuffle,
+      setSmartShuffle,
+      smartTrackKeys,
+      toggleShuffle,
+      toggleSmartShuffle,
+      cycleShuffleMode,
+      fullscreenOpen,
+      searchQuery,
+      searchProvider,
+      hasEverPlayed,
+      isAuthModalOpen,
+      setIsAuthModalOpen,
+      openAuthModal,
+      closeAuthModal,
+      isMigrationModalOpen,
+      setIsMigrationModalOpen,
+      logoutAccount,
+      resetSessionCaches,
+      syncCloudSettings,
+      activeRoom,
+    ],
+  );
+
   return (
-    <AppContext.Provider
-      value={{
-        state,
-        favoriteKeysSet,
-        cacheProgress,
-        toast,
-        toastError,
-        toastAction,
-        dismissToast,
-        playlists,
-        view,
-        playlistId,
-        artist,
-        artistProvider,
-        artistId,
-        targetUserId,
-        setView,
-        navigateTo,
-        canGoBack,
-        goBack,
-        canGoForward,
-        goForward,
-        sidebarCollapsed,
-        setSidebarCollapsed,
-        toggleSidebarCollapsed,
-        showToast,
-        isSettingsOpen,
-        setIsSettingsOpen,
-        openSettings,
-        closeSettings,
-        playTracks,
-        refresh,
-        lang,
-        waveTracks,
-        setWaveTracks,
-        isWaveActive,
-        setIsWaveActive,
-        waveLoading,
-        waveOffline,
-        waveMood,
-        setWaveMood,
-        waveLanguage,
-        setWaveLanguage,
-        waveStyleClusterId,
-        waveNovelty,
-        applyWaveTuning,
-        regenerateWave,
-        loadMoreWaveArc,
-        startTrackStation,
-        excludeTrackFromTaste,
-        activeMixContext,
-        setActiveMixContext,
-        externalPlaylist,
-        setExternalPlaylist,
-        expandQueueTracks,
-        playNextTrack,
-        smartShuffle,
-        setSmartShuffle,
-        smartTrackKeys,
-        toggleShuffle,
-        toggleSmartShuffle,
-        cycleShuffleMode,
-        fullscreenOpen,
-        setFullscreenOpen,
-        searchQuery,
-        setSearchQuery,
-        searchProvider,
-        setSearchProvider,
-        hasEverPlayed,
-        setHasEverPlayed,
-        isAuthModalOpen,
-        setIsAuthModalOpen,
-        openAuthModal,
-        closeAuthModal,
-        isMigrationModalOpen,
-        setIsMigrationModalOpen,
-        logoutAccount,
-        resetSessionCaches,
-        syncCloudSettings,
-        activeRoom,
-        setActiveRoom,
-      }}
-    >
-      {children}
+    <AppContext.Provider value={storeValue}>
+      <AccountSubscriptionProvider
+        isAuthenticated={isAuthenticated}
+        serverOffline={isServerOffline}
+        userId={authenticatedUserId}
+      >
+        {children}
+      </AccountSubscriptionProvider>
     </AppContext.Provider>
   );
 }

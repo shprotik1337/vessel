@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "lint:css": "node tools/check-css.mjs",
+    "check:contracts": "node tools/check-contracts.mjs",
+    "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
     "@braccato/core": "^1.16.13",

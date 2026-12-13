@@ -1,8 +1,8 @@
 use serde::Serialize;
 use vessel_core::{
     protocol::{
-        CaptchaChallenge, LoginRequest, MigrateDataRequest, RegisterRequest, UpdateProfileRequest,
-        UserInfo,
+        AccountEntitlements, CaptchaChallenge, LoginRequest, MigrateDataRequest, RegisterRequest,
+        UpdateProfileRequest, UserInfo,
     },
     provider::remote::ServerClient,
     secrets::SecretStore,
@@ -462,10 +462,9 @@ pub async fn auth_logout_all(
     auth_logout(app, core, community).await
 }
 
-#[tauri::command]
-pub async fn auth_get_profile(core: CoreState<'_>) -> Result<UserInfo, String> {
+async fn user_client_and_token(core: &CoreState<'_>) -> Result<(ServerClient, String), String> {
     let (secrets, token) = {
-        let core = lock(&core);
+        let core = lock(core);
         let secrets = SecretStore::new(core.paths.secrets_file.clone());
         let token = secrets
             .get_named("vessel-user-session")
@@ -476,7 +475,22 @@ pub async fn auth_get_profile(core: CoreState<'_>) -> Result<UserInfo, String> {
     };
 
     let client = official_client_with_secrets(secrets).await?;
+    Ok((client, token))
+}
+
+#[tauri::command]
+pub async fn auth_get_profile(core: CoreState<'_>) -> Result<UserInfo, String> {
+    let (client, token) = user_client_and_token(&core).await?;
     client.user_profile(&token).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_account_entitlements(core: CoreState<'_>) -> Result<AccountEntitlements, String> {
+    let (client, token) = user_client_and_token(&core).await?;
+    client
+        .get_account_entitlements(&token)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

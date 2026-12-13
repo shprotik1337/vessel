@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../../store";
 import { IconUser, IconBackground } from "../../../components/Icons";
+import { AccountPlanBadge } from "../../../components/AccountPlanBadge";
 import * as api from "../../../api/commands";
 import type { ActiveSessionInfo } from "../../../api/types";
 import { resolveArtworkUrl } from "../../../lib/utils";
@@ -294,8 +295,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
                 <div className="sett-profile-preview-display">
                   {profileDisplayName || state.account_state.username}
                 </div>
-                <div className="sett-profile-preview-handle">
-                  @{state.account_state.username.replace(/^@+/, "")} · ID {state.account_state.user_id.slice(0, 8)}
+                <div className="sett-profile-preview-handle" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span>@{state.account_state.username.replace(/^@+/, "")} · ID {state.account_state.user_id.slice(0, 8)}</span>
+                  <AccountPlanBadge lang={lang} />
                 </div>
                 {profileStatus.trim() && (
                   <div className="sett-profile-preview-status">

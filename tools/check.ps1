@@ -65,12 +65,18 @@ try {
         exit 0
     }
 
-    Write-Host "==> [3/5] Сборка и проверка типов фронтенда (apps/vessel-gui)..."
+    Write-Host "==> [3/5] Сборка, контракты, CSS-карантин и тесты фронтенда (apps/vessel-gui)..."
     Push-Location (Join-Path $RepoRoot "apps\vessel-gui")
     try {
         $npmBin = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { "npm.cmd" } else { "npm" }
         & $npmBin run build
         if ($LASTEXITCODE -ne 0) { throw "Frontend build завершился с ошибкой." }
+        & $npmBin run lint:css
+        if ($LASTEXITCODE -ne 0) { throw "Frontend CSS quarantine check завершился с ошибкой." }
+        & $npmBin run check:contracts
+        if ($LASTEXITCODE -ne 0) { throw "Frontend DTO contracts check завершился с ошибкой." }
+        & $npmBin run test
+        if ($LASTEXITCODE -ne 0) { throw "Frontend unit tests завершились с ошибкой." }
     } finally {
         Pop-Location
     }
@@ -100,7 +106,33 @@ try {
     if ($PublicCi) { cargo check -p vessel } else { cargo check --locked -p vessel }
     if ($LASTEXITCODE -ne 0) { throw "cargo check -p vessel завершился с ошибкой." }
 
-    Write-Host "==> [5/5] Тесты клиента и ядра (--no-default-features и полные, lib + integration tests)..."
+    $coreTreeOut = if ($PublicCi) {
+        cargo tree -p vessel-core 2>&1 | Out-String
+    } else {
+        cargo tree --locked -p vessel-core 2>&1 | Out-String
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host $coreTreeOut
+        throw "cargo tree -p vessel-core завершился с ошибкой."
+    }
+    if ($coreTreeOut -match '(?m)\bopen\s+v[0-9]') {
+        throw "Неиспользуемый крейт 'open' обнаружен в графе зависимостей vessel-core!"
+    }
+
+    if ($hasServerWorkspace -and -not $PublicCi) {
+        $serverTreeOut = cargo tree --locked -p vessel-server 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host $serverTreeOut
+            throw "cargo tree -p vessel-server завершился с ошибкой."
+        }
+        $forbiddenServerCratesRegex = '(?m)\b(cpal|symphonia|keyring|directories|open)\s+v[0-9]'
+        if ($serverTreeOut -match $forbiddenServerCratesRegex) {
+            throw "Нарушение изоляции сервера: десктопный крейт '$($Matches[1])' обнаружен в графе зависимостей vessel-server!"
+        }
+        Write-Host "OK: десктопные крейты (cpal/symphonia/keyring/directories/open) отсутствуют в графе vessel-server."
+    }
+
+    Write-Host "==> [5/5] Тесты клиента и матрица фич ядра (lib + integration tests)..."
     $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $RepoRoot "target" }
     $depsDir = Join-Path $targetDir "debug\deps"
     if (Test-Path -LiteralPath $depsDir) {
@@ -120,6 +152,20 @@ try {
         cargo test --locked -p vessel-core --no-default-features --lib --tests -- --test-threads=1
     }
     if ($LASTEXITCODE -ne 0) { throw "cargo test --no-default-features не прошёл." }
+
+    if ($PublicCi) {
+        cargo test -p vessel-core --no-default-features --features desktop-client --lib --tests -- --test-threads=1
+    } else {
+        cargo test --locked -p vessel-core --no-default-features --features desktop-client --lib --tests -- --test-threads=1
+    }
+    if ($LASTEXITCODE -ne 0) { throw "cargo test --features desktop-client не прошёл." }
+
+    if ($PublicCi) {
+        cargo check -p vessel-core --no-default-features --features server-providers --tests
+    } else {
+        cargo check --locked -p vessel-core --no-default-features --features server-providers --tests
+    }
+    if ($LASTEXITCODE -ne 0) { throw "cargo check --features server-providers не прошёл." }
 
     if ($PublicCi) {
         cargo test -p vessel-core --lib --tests -- --test-threads=1

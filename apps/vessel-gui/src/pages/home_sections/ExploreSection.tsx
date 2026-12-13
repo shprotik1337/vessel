@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useApp } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
+import { isCacheableExploreResult } from "../../lib/homeCacheGuard";
 import * as api from "../../api/commands";
 import { ScrollableCardRow, globalArtistAvatars } from "./HomeHelpers";
 
@@ -24,7 +25,7 @@ function readPersistedExplore(accountKey: string, providersKey: string): { album
       parsed.providersKey !== providersKey ||
       !Array.isArray(parsed.albums) ||
       !Array.isArray(parsed.artists) ||
-      (parsed.albums.length === 0 && parsed.artists.length === 0) ||
+      !isCacheableExploreResult(parsed.albums, parsed.artists, false) ||
       typeof parsed.ts !== "number" ||
       Date.now() - parsed.ts > EXPLORE_TTL_MS
     ) {
@@ -105,6 +106,10 @@ export function ExploreBlockContent({
       setLoadingExplore(false);
     };
     const onServerReconnected = () => {
+      clearExploreCache();
+      setRealAlbums([]);
+      setArtistsQuadrant([]);
+      setLoadingExplore(true);
       setReloadTick((t) => t + 1);
     };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
@@ -173,13 +178,13 @@ export function ExploreBlockContent({
                   weight: 1,
                 }))
               : [];
-          cachedExploreAlbums = nextAlbums;
-          cachedExploreArtists = nextArtists;
-          cachedExploreProvidersKey = providers;
-          cachedExploreAccountKey = accountKey;
           setRealAlbums(nextAlbums);
           setArtistsQuadrant(nextArtists);
-          if (nextAlbums.length > 0 || nextArtists.length > 0) {
+          if (isCacheableExploreResult(nextAlbums, nextArtists, isOffline)) {
+            cachedExploreAlbums = nextAlbums;
+            cachedExploreArtists = nextArtists;
+            cachedExploreProvidersKey = providers;
+            cachedExploreAccountKey = accountKey;
             writePersistedExplore(accountKey, providers, nextAlbums, nextArtists);
           }
         }

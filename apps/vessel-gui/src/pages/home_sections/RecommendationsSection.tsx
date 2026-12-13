@@ -10,6 +10,7 @@ import {
   resolveArtworkUrl,
 } from "../../lib/utils";
 import type { TrackRef } from "../../api/types";
+import { isCacheableHomeRecs } from "../../lib/homeCacheGuard";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
@@ -30,7 +31,7 @@ function readPersistedHomeRecs(accountKey: string, providersKey: string): TrackR
       parsed.accountKey !== accountKey ||
       parsed.providersKey !== providersKey ||
       !Array.isArray(parsed.tracks) ||
-      parsed.tracks.length === 0 ||
+      !isCacheableHomeRecs(parsed.tracks, false) ||
       typeof parsed.ts !== "number" ||
       Date.now() - parsed.ts > HOME_RECS_TTL_MS
     ) {
@@ -90,7 +91,13 @@ export function RecommendationsBlockContent({
   const [excludedPlaylists, setExcludedPlaylists] = useState<string[]>([]);
 
   useEffect(() => {
-    const onReconnected = () => setReloadTick((t) => t + 1);
+    const onReconnected = () => {
+      clearHomeRecsCache();
+      setRecTracks([]);
+      setLoading(true);
+      loadingRef.current = false;
+      setReloadTick((t) => t + 1);
+    };
     window.addEventListener("vessel:server-reconnected", onReconnected);
     return () => {
       window.removeEventListener("vessel:server-reconnected", onReconnected);
@@ -254,10 +261,12 @@ export function RecommendationsBlockContent({
         const tracks = await api.getHomeRecommendations(24, false, providers);
         if (curReqId === reqIdRef.current && !cancelled) {
           if (tracks.length > 0) {
-            cachedHomeRecs = tracks;
-            cachedHomeRecsProvidersKey = providers;
-            cachedHomeRecsAccountKey = accountKey;
-            writePersistedHomeRecs(accountKey, providers, tracks);
+            if (isCacheableHomeRecs(tracks, isOffline)) {
+              cachedHomeRecs = tracks;
+              cachedHomeRecsProvidersKey = providers;
+              cachedHomeRecsAccountKey = accountKey;
+              writePersistedHomeRecs(accountKey, providers, tracks);
+            }
             setRecTracks(tracks);
             const firstWithArt = tracks.find((t) => Boolean(t?.artwork_url));
             if (firstWithArt?.artwork_url) {

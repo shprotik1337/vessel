@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useApp } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import type { MixItem } from "../../api/types";
+import { isCacheablePersonalMixes } from "../../lib/homeCacheGuard";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
@@ -63,6 +64,11 @@ export function MixesBlockContent({
       setLoadingMixes(false);
     };
     const onServerReconnected = () => {
+      cachedPersonalMixes = null;
+      cachedRecProvidersKey = null;
+      cachedMixesAccountKey = null;
+      setMixes([]);
+      setLoadingMixes(true);
       setReloadTick((t) => t + 1);
     };
     window.addEventListener("vessel:providers-changed", onProvidersChanged);
@@ -112,9 +118,11 @@ export function MixesBlockContent({
         const force = providersChanged;
         const res = await api.getPersonalMixes(force, recProviders || undefined);
         if (!cancelled) {
-          cachedPersonalMixes = res;
-          cachedRecProvidersKey = recProviders;
-          cachedMixesAccountKey = accountKey;
+          if (isCacheablePersonalMixes(res, isOffline)) {
+            cachedPersonalMixes = res;
+            cachedRecProvidersKey = recProviders;
+            cachedMixesAccountKey = accountKey;
+          }
           setMixes(res);
           setLoadingMixes(false);
         }
