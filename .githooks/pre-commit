@@ -7,10 +7,11 @@ if [ -z "$STAGED_FILES" ]; then
 fi
 
 # 1. Запрещённые приватные/локальные файлы (включая gitlink apps/vessel-server без слэша, NTFS регистр-независимо)
-FORBIDDEN_REGEX='^(agents\.md|gemini\.md|claude\.md|\.agents/|\.private/|\.claude/|\.codex/|\.skills/|\.gitnexus/|scratch/|scripts/|deploy.*\.py$|deploy/|apps/vessel-server($|/)|release_notes.*\.md$|vessel-rpc\.gif$|vesselserver\.zip$|(server|vessel-server|guest_accounts)\.toml$|vault\.key$|secrets\.json$|\.env$)'
-BAD_PATHS="$(printf '%s\n' "$STAGED_FILES" | grep -iE "$FORBIDDEN_REGEX" || true)"
-BAD_EXTS="$(printf '%s\n' "$STAGED_FILES" | grep -iE '\.(db|db-shm|db-wal|sqlite|sqlite3|log|pem|key)$' || true)"
-BAD_ENV="$(printf '%s\n' "$STAGED_FILES" | grep -iE '(^|/)\.env\.' | grep -viE '\.env\.example$' || true)"
+STAGED_ADDED_OR_MOD="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR)"
+FORBIDDEN_REGEX='^(agents\.md|gemini\.md|claude\.md|docs/|roadmap\.md$|tasks\.md$|contributing\.md$|spec/readme\.md$|spec/contracts\.md$|\.agents/|\.private/|\.claude/|\.codex/|\.skills/|\.gitnexus/|scratch/|scripts/|deploy.*\.py$|deploy/|apps/vessel-server($|/)|release_notes.*\.md$|vessel-rpc\.gif$|vesselserver\.zip$|(server|vessel-server|guest_accounts)\.toml$|vault\.key$|secrets\.json$|\.env$)'
+BAD_PATHS="$(printf '%s\n' "$STAGED_ADDED_OR_MOD" | grep -iE "$FORBIDDEN_REGEX" || true)"
+BAD_EXTS="$(printf '%s\n' "$STAGED_ADDED_OR_MOD" | grep -iE '\.(db|db-shm|db-wal|sqlite|sqlite3|log|pem|key)$' || true)"
+BAD_ENV="$(printf '%s\n' "$STAGED_ADDED_OR_MOD" | grep -iE '(^|/)\.env\.' | grep -viE '\.env\.example$' || true)"
 
 if [ -n "$BAD_PATHS$BAD_EXTS$BAD_ENV" ]; then
   echo "ОШИБКА pre-commit: запрещено коммитить локальные/приватные пути в публичный репозиторий:" >&2

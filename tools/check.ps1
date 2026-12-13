@@ -17,6 +17,8 @@ try {
 
     $forbiddenExactOrPrefix = @(
         "agents.md", "gemini.md", "claude.md",
+        "docs/", "roadmap.md", "tasks.md", "contributing.md",
+        "spec/readme.md", "spec/contracts.md",
         ".agents/", ".private/", ".claude/", ".codex/", ".skills/", ".gitnexus/",
         "scratch/", "scripts/", "deploy/",
         "apps/vessel-server", "apps/vessel-server/",
