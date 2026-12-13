@@ -37,7 +37,9 @@ static VISITOR_GEN: AtomicU64 = AtomicU64::new(1);
 static VISITOR_REFRESH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn cached_global_visitor_data_at(now: Instant) -> Option<(String, u64)> {
-    let guard = GLOBAL_VISITOR_DATA.read().unwrap();
+    let guard = GLOBAL_VISITOR_DATA
+        .read()
+        .unwrap_or_else(|p| p.into_inner());
     let entry = guard.as_ref()?;
     if entry.value.is_empty() || now.saturating_duration_since(entry.fetched_at) >= VISITOR_DATA_TTL {
         return None;
@@ -53,7 +55,9 @@ fn store_global_visitor_data(value: String) -> u64 {
     if value.is_empty() {
         return VISITOR_GEN.load(Ordering::Acquire);
     }
-    let mut guard = GLOBAL_VISITOR_DATA.write().unwrap();
+    let mut guard = GLOBAL_VISITOR_DATA
+        .write()
+        .unwrap_or_else(|p| p.into_inner());
     *guard = Some(CachedVisitorData {
         value,
         fetched_at: Instant::now(),
@@ -63,7 +67,9 @@ fn store_global_visitor_data(value: String) -> u64 {
 
 /// Инвалидирует анонимный кэш visitorData (например, при 403 / 1 MiB cap на VISIONOS).
 pub(crate) fn invalidate_visitor_data() -> u64 {
-    *GLOBAL_VISITOR_DATA.write().unwrap() = None;
+    *GLOBAL_VISITOR_DATA
+        .write()
+        .unwrap_or_else(|p| p.into_inner()) = None;
     VISITOR_GEN.fetch_add(1, Ordering::AcqRel) + 1
 }
 
@@ -93,13 +99,43 @@ impl Clone for YoutubeClient {
     fn clone(&self) -> Self {
         Self {
             http: self.http.clone(),
-            api_key: Mutex::new(self.api_key.lock().unwrap().clone()),
-            visitor_data: Mutex::new(self.visitor_data.lock().unwrap().clone()),
-            potoken_provider: Mutex::new(self.potoken_provider.lock().unwrap().clone()),
-            cookie: Mutex::new(self.cookie.lock().unwrap().clone()),
+            api_key: Mutex::new(
+                self.api_key
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
+            visitor_data: Mutex::new(
+                self.visitor_data
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
+            potoken_provider: Mutex::new(
+                self.potoken_provider
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
+            cookie: Mutex::new(
+                self.cookie
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
             oauth: Mutex::new(None),
-            oauth_token: Mutex::new(self.oauth_token.lock().unwrap().clone()),
-            oauth_refresh: Mutex::new(self.oauth_refresh.lock().unwrap().clone()),
+            oauth_token: Mutex::new(
+                self.oauth_token
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
+            oauth_refresh: Mutex::new(
+                self.oauth_refresh
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
         }
     }
 }
@@ -131,7 +167,10 @@ impl YoutubeClient {
     /// Задаёт OAuth refresh_token — тогда access_token берётся через него
     /// (для использования после перезапуска приложения).
     pub fn set_oauth_refresh(&self, refresh: Option<String>) {
-        *self.oauth_refresh.lock().unwrap() = refresh
+        *self
+            .oauth_refresh
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = refresh
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
     }
@@ -142,17 +181,23 @@ impl YoutubeClient {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
             .unwrap_or_default();
-        let mut guard = self.cookie.lock().unwrap();
+        let mut guard = self.cookie.lock().unwrap_or_else(|p| p.into_inner());
         if *guard != next {
             *guard = next;
-            *self.visitor_data.lock().unwrap() = (String::new(), 0);
+            *self
+                .visitor_data
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = (String::new(), 0);
         }
     }
 
     /// Сбрасывает локальный (и для анонимных клиентов — глобальный) visitorData,
     /// чтобы следующий запрос VISIONOS/innertube получил свежую сессию.
     pub(crate) fn invalidate_local_visitor_data(&self) {
-        *self.visitor_data.lock().unwrap() = (String::new(), 0);
+        *self
+            .visitor_data
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = (String::new(), 0);
         if self.cookie_value().is_empty() {
             invalidate_visitor_data();
         }
@@ -160,7 +205,10 @@ impl YoutubeClient {
 
     /// Текущий cookie-строку (для Kopuz-пути резолва стрима).
     pub fn cookie_value(&self) -> String {
-        self.cookie.lock().unwrap().clone()
+        self.cookie
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// Задаёт URL potoken-провайдера. Разрешены только публичные HTTPS-адреса (или loopback в debug).
@@ -197,13 +245,20 @@ impl YoutubeClient {
                     && matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]" | "::1");
                 (ok_https || ok_debug_local).then_some(value)
             });
-        *self.potoken_provider.lock().unwrap() = validated;
+        *self
+            .potoken_provider
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = validated;
     }
 
     /// Получает актуальный visitorData.
     pub async fn get_visitor_data(&self) -> String {
         self.ensure_visitor_data().await;
-        self.visitor_data.lock().unwrap().0.clone()
+        self.visitor_data
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .0
+            .clone()
     }
 
     /// OAuth: начало device code flow. Возвращает user_code и открывает браузер.
@@ -284,7 +339,7 @@ impl YoutubeClient {
             .unwrap_or(5)
             .clamp(1, 60);
 
-        *self.oauth.lock().unwrap() = Some(OAuthPending {
+        *self.oauth.lock().unwrap_or_else(|p| p.into_inner()) = Some(OAuthPending {
             device_code,
             interval,
             client_id,
@@ -308,7 +363,7 @@ impl YoutubeClient {
         let pending = self
             .oauth
             .lock()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .take()
             .context("OAuth не был начат — вызови oauth_begin сначала")?;
         let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(600);
@@ -348,7 +403,7 @@ impl YoutubeClient {
                 .unwrap_or("")
                 .to_string();
             if !access.is_empty() {
-                *self.oauth_token.lock().unwrap() = access;
+                *self.oauth_token.lock().unwrap_or_else(|p| p.into_inner()) = access;
             }
             return Ok(refresh);
         }
@@ -359,7 +414,7 @@ impl YoutubeClient {
         let refresh = self
             .oauth_refresh
             .lock()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .clone()
             .context("нет refresh_token для обновления")?;
         let yttv = self
@@ -421,7 +476,7 @@ impl YoutubeClient {
             .and_then(Value::as_str)
             .context("нет access_token в ответе refresh")?
             .to_string();
-        *self.oauth_token.lock().unwrap() = access;
+        *self.oauth_token.lock().unwrap_or_else(|p| p.into_inner()) = access;
         Ok(())
     }
 
@@ -430,7 +485,10 @@ impl YoutubeClient {
         let cookie_raw = self.cookie_value();
         if cookie_raw.is_empty() {
             if let Some((cached, generation)) = cached_global_visitor_data() {
-                let mut guard = self.visitor_data.lock().unwrap();
+                let mut guard = self
+                    .visitor_data
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
                 if guard.0 != cached || guard.1 != generation {
                     *guard = (cached, generation);
                 }
@@ -438,16 +496,25 @@ impl YoutubeClient {
             }
             let _refresh_guard = VISITOR_REFRESH_LOCK.lock().await;
             if let Some((cached, generation)) = cached_global_visitor_data() {
-                *self.visitor_data.lock().unwrap() = (cached, generation);
+                *self
+                    .visitor_data
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = (cached, generation);
                 return;
             }
             if let Ok(vid) = self.fetch_visitor_data_uncached(None).await {
                 let generation = store_global_visitor_data(vid.clone());
-                *self.visitor_data.lock().unwrap() = (vid, generation);
+                *self
+                    .visitor_data
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = (vid, generation);
             }
         } else {
             let needs_fetch = {
-                let guard = self.visitor_data.lock().unwrap();
+                let guard = self
+                    .visitor_data
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
                 guard.0.is_empty()
             };
             if needs_fetch {
@@ -456,7 +523,10 @@ impl YoutubeClient {
                     .await
                 {
                     let generation = VISITOR_GEN.load(Ordering::Acquire);
-                    *self.visitor_data.lock().unwrap() = (vid, generation);
+                    *self
+                        .visitor_data
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner()) = (vid, generation);
                 }
             }
         }
@@ -521,14 +591,14 @@ impl YoutubeClient {
     /// Возвращает актуальный Innertube API key, при необходимости получая его с music.youtube.com.
     async fn ensure_api_key(&self) -> Result<String> {
         {
-            let guard = self.api_key.lock().unwrap();
+            let guard = self.api_key.lock().unwrap_or_else(|p| p.into_inner());
             if !guard.is_empty() {
                 return Ok(guard.clone());
             }
         }
         if let Some(cached) = GLOBAL_INNERTUBE_API_KEY.get() {
             if !cached.is_empty() {
-                *self.api_key.lock().unwrap() = cached.clone();
+                *self.api_key.lock().unwrap_or_else(|p| p.into_inner()) = cached.clone();
                 return Ok(cached.clone());
             }
         }
@@ -538,9 +608,15 @@ impl YoutubeClient {
         let key = extract_config(&text, "INNERTUBE_API_KEY")
             .context("YouTube Music не отдал INNERTUBE_API_KEY")?;
         let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());
-        *self.api_key.lock().unwrap() = key.clone();
+        *self.api_key.lock().unwrap_or_else(|p| p.into_inner()) = key.clone();
 
-        if self.visitor_data.lock().unwrap().0.is_empty() {
+        if self
+            .visitor_data
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .0
+            .is_empty()
+        {
             if let Some(vid) = extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
                 .or_else(|| extract_config(&text, "VISITOR_DATA"))
             {
@@ -553,7 +629,10 @@ impl YoutubeClient {
                 } else {
                     VISITOR_GEN.load(Ordering::Acquire)
                 };
-                *self.visitor_data.lock().unwrap() = (vid, generation);
+                *self
+                    .visitor_data
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = (vid, generation);
             }
         }
 
@@ -578,7 +657,7 @@ impl YoutubeClient {
 
         if let Some(key) = extract_config(&text, "INNERTUBE_API_KEY") {
             let _ = GLOBAL_INNERTUBE_API_KEY.set(key.clone());
-            *self.api_key.lock().unwrap() = key;
+            *self.api_key.lock().unwrap_or_else(|p| p.into_inner()) = key;
         }
         extract_config(&text, "INNERTUBE_CONTEXT_CLIENT_VISITOR_DATA")
             .or_else(|| extract_config(&text, "VISITOR_DATA"))
@@ -594,7 +673,12 @@ impl YoutubeClient {
             "gl": "US",
             "utcOffsetMinutes": 0,
         });
-        let visitor_data = self.visitor_data.lock().unwrap().0.clone();
+        let visitor_data = self
+            .visitor_data
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .0
+            .clone();
         if !visitor_data.is_empty() {
             client["visitorData"] = Value::String(visitor_data);
         }
@@ -613,7 +697,12 @@ impl YoutubeClient {
             "osVersion": "14",
             "deviceModel": "Pixel 8",
         });
-        let visitor_data = self.visitor_data.lock().unwrap().0.clone();
+        let visitor_data = self
+            .visitor_data
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .0
+            .clone();
         if !visitor_data.is_empty() {
             client["visitorData"] = Value::String(visitor_data);
         }
@@ -623,8 +712,16 @@ impl YoutubeClient {
     /// POST в youtubei/v1/{endpoint}. Возвращает сырой JSON.
     async fn call(&self, base: &str, endpoint: &str, body: Value) -> Result<Value> {
         // Если есть сохранённый refresh_token, но нет access — обновляем
-        if self.oauth_token.lock().unwrap().is_empty()
-            && self.oauth_refresh.lock().unwrap().is_some()
+        if self
+            .oauth_token
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_empty()
+            && self
+                .oauth_refresh
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_some()
         {
             self.refresh_access_token().await.ok();
         }
@@ -635,14 +732,22 @@ impl YoutubeClient {
             .post(&url)
             .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
             .header(USER_AGENT, HeaderValue::from_static(BROWSER_UA));
-        let cookie = self.cookie.lock().unwrap().clone();
+        let cookie = self
+            .cookie
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
         if !cookie.is_empty() {
             request = request.header(
                 COOKIE,
                 HeaderValue::from_str(&cookie).context("повреждённая cookie YouTube")?,
             );
         }
-        let oauth_token = self.oauth_token.lock().unwrap().clone();
+        let oauth_token = self
+            .oauth_token
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
         if !oauth_token.is_empty() {
             request = request.header(
                 reqwest::header::AUTHORIZATION,
@@ -741,7 +846,11 @@ impl YoutubeClient {
     /// crate-видимость: player.rs использует как первичный источник POT
     /// (стабильнее локального BotGuard-mint на серверных IP).
     pub(crate) async fn fetch_po_token(&self, video_id: &str) -> Option<String> {
-        let provider = self.potoken_provider.lock().unwrap().clone()?;
+        let provider = self
+            .potoken_provider
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()?;
         let allow_debug_local = cfg!(any(test, debug_assertions));
         let base_url =
             crate::config::validate_public_url(&provider, !allow_debug_local, allow_debug_local)

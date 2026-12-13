@@ -640,12 +640,71 @@ pub struct ArtworkData {
     pub base64: String,
 }
 
-pub static IMAGE_CACHE: std::sync::OnceLock<
-    std::sync::RwLock<std::collections::HashMap<String, (String, Vec<u8>)>>,
-> = std::sync::OnceLock::new();
+const MAX_IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_IMAGE_ENTRY_BYTES: usize = 5 * 1024 * 1024;
 
-pub fn get_image_cache() -> &'static std::sync::RwLock<std::collections::HashMap<String, (String, Vec<u8>)>> {
-    IMAGE_CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
+#[derive(Default)]
+pub struct ImageCache {
+    entries: std::collections::HashMap<String, (String, Vec<u8>, u64)>,
+    order: std::collections::VecDeque<(String, u64)>,
+    total_bytes: usize,
+    seq: u64,
+}
+
+impl ImageCache {
+    pub fn get(&mut self, key: &str) -> Option<(String, Vec<u8>)> {
+        let entry = self.entries.get_mut(key)?;
+        self.seq = self.seq.wrapping_add(1);
+        entry.2 = self.seq;
+        let out = (entry.0.clone(), entry.1.clone());
+        self.order.push_back((key.to_string(), self.seq));
+        Some(out)
+    }
+
+    pub fn insert(&mut self, key: String, mime: String, bytes: Vec<u8>) {
+        if bytes.len() > MAX_IMAGE_ENTRY_BYTES || bytes.len() > MAX_IMAGE_CACHE_BYTES {
+            return;
+        }
+        if let Some((_, old_bytes, _)) = self.entries.remove(&key) {
+            self.total_bytes = self.total_bytes.saturating_sub(old_bytes.len());
+        }
+        while self.total_bytes.saturating_add(bytes.len()) > MAX_IMAGE_CACHE_BYTES {
+            let Some((old_key, old_seq)) = self.order.pop_front() else {
+                break;
+            };
+            if self
+                .entries
+                .get(&old_key)
+                .is_some_and(|(_, _, seq)| *seq == old_seq)
+            {
+                if let Some((_, removed_bytes, _)) = self.entries.remove(&old_key) {
+                    self.total_bytes = self.total_bytes.saturating_sub(removed_bytes.len());
+                }
+            }
+        }
+        self.seq = self.seq.wrapping_add(1);
+        let new_seq = self.seq;
+        self.total_bytes = self.total_bytes.saturating_add(bytes.len());
+        self.entries.insert(key.clone(), (mime, bytes, new_seq));
+        self.order.push_back((key, new_seq));
+    }
+
+    #[cfg(test)]
+    fn total_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+pub static IMAGE_CACHE: std::sync::OnceLock<std::sync::Mutex<ImageCache>> =
+    std::sync::OnceLock::new();
+
+pub fn get_image_cache() -> &'static std::sync::Mutex<ImageCache> {
+    IMAGE_CACHE.get_or_init(|| std::sync::Mutex::new(ImageCache::default()))
 }
 
 fn host_matches_domain(host: &str, domain: &str) -> bool {
@@ -654,7 +713,7 @@ fn host_matches_domain(host: &str, domain: &str) -> bool {
 
 pub fn detect_image_provider_segment(url: &str) -> Option<&'static str> {
     let parsed = url::Url::parse(url.trim()).ok()?;
-    if !matches!(parsed.scheme(), "http" | "https") {
+    if parsed.scheme() != "https" {
         return None;
     }
     let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
@@ -726,7 +785,7 @@ enum DirectImageFetch {
 async fn fetch_image_direct(target_url: &str) -> DirectImageFetch {
     let client = vessel_core::provider::download::shared_image_direct_client();
     let Ok(mut current_url) =
-        vessel_core::config::validate_public_url(target_url, false, false).await
+        vessel_core::config::validate_public_url(target_url, true, false).await
     else {
         return DirectImageFetch::BlockedSsrf;
     };
@@ -751,7 +810,7 @@ async fn fetch_image_direct(target_url: &str) -> DirectImageFetch {
                 return DirectImageFetch::BlockedSsrf;
             };
             let Ok(valid_next) =
-                vessel_core::config::validate_public_url(next.as_str(), false, false).await
+                vessel_core::config::validate_public_url(next.as_str(), true, false).await
             else {
                 return DirectImageFetch::BlockedSsrf;
             };
@@ -784,9 +843,9 @@ pub async fn fetch_image_bytes(
     allow_streaming_network: bool,
 ) -> Option<(String, Vec<u8>)> {
     let cache = get_image_cache();
-    if let Ok(guard) = cache.read() {
+    if let Ok(mut guard) = cache.lock() {
         if let Some(entry) = guard.get(target_url) {
-            return Some(entry.clone());
+            return Some(entry);
         }
     }
 
@@ -794,12 +853,12 @@ pub async fn fetch_image_bytes(
         return None;
     }
 
-    // Первичная проверка схемы и публичности URL до любого обращения к серверному прокси
-    if vessel_core::config::validate_public_url(target_url, false, false)
+    // Первичная проверка схемы (строго https://) и публичности URL до обращения к серверному прокси
+    if vessel_core::config::validate_public_url(target_url, true, false)
         .await
         .is_err()
     {
-        vessel_core::dlog!("[image] blocked unsafe/private image URL: {}", target_url);
+        vessel_core::dlog!("[image] blocked unsafe/non-https image URL: {}", target_url);
         return None;
     }
 
@@ -865,22 +924,12 @@ pub async fn fetch_image_bytes(
             return None;
         };
         let content_type = safe_mime.to_string();
-        const MAX_CACHED_IMAGES: usize = 256;
-        const MAX_IMAGE_ENTRY_BYTES: usize = 5 * 1024 * 1024;
-        if bytes_vec.len() <= MAX_IMAGE_ENTRY_BYTES {
-            if let Ok(mut guard) = cache.write() {
-                if guard.len() >= MAX_CACHED_IMAGES {
-                    let remove_count = guard.len() / 2;
-                    let keys: Vec<String> = guard.keys().take(remove_count).cloned().collect();
-                    for k in keys {
-                        guard.remove(&k);
-                    }
-                }
-                guard.insert(
-                    target_url.to_string(),
-                    (content_type.clone(), bytes_vec.clone()),
-                );
-            }
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(
+                target_url.to_string(),
+                content_type.clone(),
+                bytes_vec.clone(),
+            );
         }
         return Some((content_type, bytes_vec));
     }
@@ -943,6 +992,10 @@ async fn get_state(state: State<'_, Arc<Mutex<GuiCore>>>) -> Result<FullState, S
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     Ok(build_full_state(&core))
 }
+pub(crate) fn is_allowed_ipc_window(label: &str) -> bool {
+    label == "main"
+}
+
 fn guard_ipc<R: tauri::Runtime, F>(
     handler: F,
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static
@@ -950,7 +1003,7 @@ where
     F: Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
 {
     move |invoke| {
-        if invoke.message.webview_ref().label() != "main" {
+        if !is_allowed_ipc_window(invoke.message.webview_ref().label()) {
             invoke
                 .resolver
                 .reject("Доступ к командам приложения разрешён только главному окну");
@@ -1019,7 +1072,7 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("vessel-img", move |ctx, request, responder| {
             // Протокол vessel-img разрешён СТРОГО главному окну приложения (блокирует доступ из окон логина).
-            if ctx.webview_label() != "main" {
+            if !is_allowed_ipc_window(ctx.webview_label()) {
                 let forbidden = tauri::http::Response::builder()
                     .status(403)
                     .header("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -1207,7 +1260,7 @@ pub fn run() -> anyhow::Result<()> {
 
             if target_url.is_none() {
                 let path = uri.path();
-                if path.starts_with("/http://") || path.starts_with("/https://") {
+                if path.starts_with("/https://") {
                     target_url = Some(path[1..].to_string());
                 } else if path.len() > 1 {
                     let raw_path = &path[1..];
@@ -1215,7 +1268,7 @@ pub fn run() -> anyhow::Result<()> {
                         .find(|(k, _)| k == "url")
                         .map(|(_, v)| v.into_owned())
                         .unwrap_or_default();
-                    if decoded.starts_with("http://") || decoded.starts_with("https://") {
+                    if decoded.starts_with("https://") {
                         target_url = Some(decoded);
                     }
                 }
@@ -1233,7 +1286,7 @@ pub fn run() -> anyhow::Result<()> {
             };
 
             // Проверяем кэш в оперативной памяти (0.05 мс)
-            if let Ok(guard) = cache.read() {
+            if let Ok(mut guard) = cache.lock() {
                 if let Some((mime, bytes)) = guard.get(&target_url) {
                     let response = tauri::http::Response::builder()
                         .status(200)
@@ -1243,7 +1296,7 @@ pub fn run() -> anyhow::Result<()> {
                         .header("Content-Security-Policy", "default-src 'none'; sandbox")
                         .header("Content-Disposition", "inline")
                         .header("Cache-Control", "public, max-age=2592000, immutable")
-                        .body(bytes.clone())
+                        .body(bytes)
                         .unwrap();
                     responder.respond(attach_vessel_img_cors(response, cors_origin));
                     return;
@@ -2032,4 +2085,50 @@ async fn flush_telemetry_once(core: &Arc<Mutex<GuiCore>>) -> Result<(), String> 
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_ipc_allows_only_main_window() {
+        assert!(is_allowed_ipc_window("main"));
+        assert!(!is_allowed_ipc_window("spotify_login"));
+        assert!(!is_allowed_ipc_window("yandex_login"));
+        assert!(!is_allowed_ipc_window(""));
+    }
+
+    #[test]
+    fn detect_image_provider_segment_rejects_http() {
+        assert_eq!(
+            detect_image_provider_segment("https://i.scdn.co/image/abc"),
+            Some("spotify")
+        );
+        assert_eq!(
+            detect_image_provider_segment("http://i.scdn.co/image/abc"),
+            None
+        );
+    }
+
+    #[test]
+    fn image_cache_enforces_64mib_lru_cap() {
+        let mut cache = ImageCache::default();
+        let chunk = vec![0u8; 4 * 1024 * 1024]; // 4 MiB (< 5 MiB per entry)
+        for i in 0..20 {
+            if i > 0 {
+                // Touch k0 so it becomes MRU and k1 gets evicted first
+                let _ = cache.get("https://cdn.example/0.png");
+            }
+            cache.insert(
+                format!("https://cdn.example/{i}.png"),
+                "image/png".to_string(),
+                chunk.clone(),
+            );
+        }
+        assert!(cache.total_bytes() <= MAX_IMAGE_CACHE_BYTES);
+        assert_eq!(cache.len(), 16); // 16 * 4 MiB = 64 MiB
+        assert!(cache.get("https://cdn.example/0.png").is_some());
+        assert!(cache.get("https://cdn.example/1.png").is_none());
+    }
 }

@@ -81,7 +81,7 @@
 **Критерии приёмки:** при 401/403/410 или обрыве ссылки в процессе воспроизведения/перемотки `Runtime::try_recover_expired_stream` перезапрашивает источник у провайдера (до 2 попыток) и продолжает воспроизведение с `position_ms` через `AudioEngine::play_at`.
 
 ## PRIV-1. Синхронизировать JS `isPrivateExternalPlaylistUrl` с эталоном Rust (`src/model.rs`)
-**Статус:** todo  
+**Статус:** done  
 **Приоритет:** высокий  
 **Объём:** функция `isPrivateExternalPlaylistUrl` в `apps/vessel-gui/src/lib/utils.ts:595-665` не распознаёт сокращённый домен `youtu.be` (хотя Rust `is_private_external_playlist_url_str` на `src/model.rs:417-471` его разрешает) и расходится по неизвестным хостам и префиксам `FE*`/`MPRE*`. При создании/миграции UI может показывать некорректный статус приватности.  
 **Критерии приёмки:**
@@ -89,14 +89,14 @@
 - обе реализации проверяются одинаковым набором векторов `spec/vectors/client-contracts.json` (`C-PRIV-01`).
 
 ## PRIV-2. Удалить хардкод Linux VPS-путей и `ProtectHome=true` из публичного кода `vessel-core`
-**Статус:** todo  
+**Статус:** done  
 **Объём:** в `src/lyrics.rs:40-65` и `src/provider/deezer/cache.rs:35-65` присутствуют захардкоженные серверные каталоги окружения и комментарий про `ProtectHome=true`, которые не должны оставаться в публичном клиентском ядре `G:\vessel`.  
 **Критерии приёмки:**
 - упоминания серверных Linux-каталогов и unit-конфигурации удалены из `src/lyrics.rs` и `src/provider/deezer/cache.rs` (передача каталога кэша идёт через конфиг/API);
 - сканеры публичной гигиены и единый прогон `tools/check.ps1` проходят без ошибок.
 
 ## BUILD-1. Починить релизные и CI workflow (`.github/workflows/package.yml` и `ci.yml`)
-**Статус:** todo  
+**Статус:** done  
 **Приоритет:** высокий  
 **Объём:**
 1. В `.github/workflows/package.yml` отсутствует проброс переменной `VESSEL_OFFICIAL_SERVER_URL_EU` (`src/config.rs:68-84` поддерживает 3 узла RU/PL/EU), а комментарий всё ещё ссылается на ветку `main` вместо `release`.
@@ -106,7 +106,7 @@
 - `.github/workflows/ci.yml` проверяет `spec/` контракты, запрет `deno_core`/`v8` в `vessel` (`cargo tree`) и тесты `--no-default-features`.
 
 ## SEC-3. Усилить изоляцию OAuth WebView, кэш `IMAGE_CACHE`, локальный шрифт Inter и политику `http://`
-**Статус:** todo  
+**Статус:** done  
 **Приоритет:** высокий  
 **Объём:** закрыть поверхность атаки, выявленную при аудите `apps/vessel-gui/src-tauri` и UI:
 1. В `build_isolated_login_window` (`apps/vessel-gui/src-tauri/src/commands/providers.rs:165-174`) добавить `.on_new_window` (блокировка всплывающих окон / редиректа в дефолтный браузер с IPC-контекстом) и разделить общий `COMMON_SSO_DOMAINS` (`apps/vessel-gui/src-tauri/src/commands/providers.rs:67-92`) по конкретному провайдеру.
@@ -116,7 +116,7 @@
 **Критерии приёмки:** пункты 1–4 реализованы, `apps/vessel-gui/src-tauri` и `tools/check.ps1` проходят с кодом `0`.
 
 ## SEC-4. Устранить legacy `get_database_path` и мёртвый `%TEMP%` апдейтер (`src/updater.rs`)
-**Статус:** todo  
+**Статус:** done  
 **Объём:**
 1. IPC-команда `get_database_path` (`apps/vessel-gui/src-tauri/src/commands/system.rs:268-271`) возвращает устаревший `core.paths.database_file` вместо реального пути активного профиля `UserManager` (`{data_dir}/Users/{profile}/library.sqlite3`).
 2. Рабочий `install_verified_update` (`apps/vessel-gui/src-tauri/src/commands/system.rs:580`) уже качает релиз в приватный `update_staging_root(&core.paths.cache_dir)` через `download_verified_installer_to_private_dir`, однако в ядре осталась неиспользуемая функция `src/updater.rs:525-580` (`download_verified_installer`), создающая каталог в открытом `std::env::temp_dir()`.  
@@ -135,7 +135,7 @@
 **Критерии приёмки:** автотест в `apps/vessel-gui/src-tauri` стабильно проходит в `cargo test`.
 
 ## TEST-3. Двусторонний Rust-тест в `vessel-core` по golden-векторам `spec/vectors/client-contracts.json`
-**Статус:** todo  
+**Статус:** done  
 **Объём:** интеграционный тест, читающий `spec/vectors/client-contracts.json` (`schemaVersion: 2`) и сверяющий `TrackRef::canonical_key`, `provider_key`, `is_private_external_playlist_url_str`, `is_private_playlist_title`, `parse_semver`, `track_file_name`, `is_windows_reserved_device_name` и декодирование `UserCredentials::decode`.  
 **Критерии приёмки:** при расхождении эталонов `spec/` и Rust-кода падает `cargo test --locked -p vessel-core`.
 

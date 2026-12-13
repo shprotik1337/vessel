@@ -1,5 +1,6 @@
 ﻿param(
-    [switch]$Fast
+    [switch]$Fast,
+    [switch]$PublicCi
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,10 +82,14 @@ try {
 
     Write-Host "==> [4/5] Проверка изоляции зависимостей и сборки клиента vessel (INV-PRV-2)..."
     $env:CARGO_INCREMENTAL = "0"
-    $treeOut = cargo tree --locked -p vessel 2>&1 | Out-String
+    $treeOut = if ($PublicCi) {
+        cargo tree -p vessel 2>&1 | Out-String
+    } else {
+        cargo tree --locked -p vessel 2>&1 | Out-String
+    }
     if ($LASTEXITCODE -ne 0) {
         Write-Host $treeOut
-        throw "cargo tree --locked -p vessel завершился с ошибкой."
+        throw "cargo tree -p vessel завершился с ошибкой."
     }
     $forbiddenCratesRegex = '(?m)\b(deno_core|v8|rustypipe-botguard|yandex-music|blowfish|cbc|md5|aes)\s+v[0-9]'
     if ($treeOut -match $forbiddenCratesRegex) {
@@ -92,19 +97,35 @@ try {
     }
     Write-Host "OK: V8 и серверные крейты отсутствуют во всех типах зависимостей клиента vessel."
 
-    cargo check --locked -p vessel
-    if ($LASTEXITCODE -ne 0) { throw "cargo check --locked -p vessel завершился с ошибкой." }
+    if ($PublicCi) { cargo check -p vessel } else { cargo check --locked -p vessel }
+    if ($LASTEXITCODE -ne 0) { throw "cargo check -p vessel завершился с ошибкой." }
 
-    Write-Host "==> [5/5] Тесты ядра (--no-default-features и полные, lib + integration tests)..."
+    Write-Host "==> [5/5] Тесты клиента и ядра (--no-default-features и полные, lib + integration tests)..."
     $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $RepoRoot "target" }
     $depsDir = Join-Path $targetDir "debug\deps"
     if (Test-Path -LiteralPath $depsDir) {
         Get-ChildItem -LiteralPath $depsDir -Filter "vessel_core*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath $depsDir -Filter "vessel-*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     }
-    cargo test --locked -p vessel-core --no-default-features --lib --tests -- --test-threads=1
+    if ($PublicCi) {
+        cargo test -p vessel --lib -- --test-threads=1
+    } else {
+        cargo test --locked -p vessel --lib -- --test-threads=1
+    }
+    if ($LASTEXITCODE -ne 0) { throw "cargo test -p vessel --lib не прошёл." }
+
+    if ($PublicCi) {
+        cargo test -p vessel-core --no-default-features --lib --tests -- --test-threads=1
+    } else {
+        cargo test --locked -p vessel-core --no-default-features --lib --tests -- --test-threads=1
+    }
     if ($LASTEXITCODE -ne 0) { throw "cargo test --no-default-features не прошёл." }
 
-    cargo test --locked -p vessel-core --lib --tests -- --test-threads=1
+    if ($PublicCi) {
+        cargo test -p vessel-core --lib --tests -- --test-threads=1
+    } else {
+        cargo test --locked -p vessel-core --lib --tests -- --test-threads=1
+    }
     if ($LASTEXITCODE -ne 0) { throw "cargo test -p vessel-core не прошёл." }
 
     Write-Host "ALL CHECKS PASSED."

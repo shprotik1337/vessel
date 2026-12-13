@@ -267,7 +267,7 @@ pub async fn get_data_dir(core: CoreState<'_>) -> Result<String, String> {
 #[tauri::command]
 pub async fn get_database_path(core: CoreState<'_>) -> Result<String, String> {
     let core = lock(&core);
-    Ok(core.paths.database_file.display().to_string())
+    Ok(core.storage.path().display().to_string())
 }
 
 // ---------- Безопасное автообновление (Ed25519 + SHA-256, fail-closed) ----------

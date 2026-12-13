@@ -43,13 +43,17 @@ impl AuthManager {
 
     /// Получает (и кэширует) access_token через sp_dc.
     pub async fn access_token(&self, http: &Client) -> Result<(String, String)> {
-        if let Some((token, client_token, fetched_at)) = self.access_token.lock().unwrap().as_ref()
+        if let Some((token, client_token, fetched_at)) = self
+            .access_token
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
             && fetched_at.elapsed() < Duration::from_secs(25 * 60)
         {
             return Ok((token.clone(), client_token.clone()));
         }
         let (token, client_token) = self.fetch_access_token(http).await?;
-        *self.access_token.lock().unwrap() =
+        *self.access_token.lock().unwrap_or_else(|p| p.into_inner()) =
             Some((token.clone(), client_token.clone(), Instant::now()));
         Ok((token, client_token))
     }
@@ -138,11 +142,17 @@ impl AuthManager {
     }
 
     async fn get_totp_state(&self, http: &Client) -> Result<(Vec<u8>, String)> {
-        if let Some((ver, secret)) = self.totp_state.lock().unwrap().as_ref() {
+        if let Some((ver, secret)) = self
+            .totp_state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+        {
             return Ok((secret.clone(), ver.clone()));
         }
         let (secret, ver) = fetch_totp_secret(http).await?;
-        *self.totp_state.lock().unwrap() = Some((ver.clone(), secret.clone()));
+        *self.totp_state.lock().unwrap_or_else(|p| p.into_inner()) =
+            Some((ver.clone(), secret.clone()));
         Ok((secret, ver))
     }
 

@@ -548,3 +548,43 @@ pub const SOUNDCLOUD_HOOK_JS: &str = r#"(function(){
 
   setInterval(checkCookies, 500);
 })();"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detect_safe_raster_mime_allows_raster_and_rejects_svg_or_html() {
+        assert_eq!(detect_safe_raster_mime(b"\x89PNG\r\n\x1a\n\x00\x00"), Some("image/png"));
+        assert_eq!(detect_safe_raster_mime(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(detect_safe_raster_mime(b"GIF89a\x01\x00"), Some("image/gif"));
+        assert_eq!(detect_safe_raster_mime(b"RIFF\x00\x00\x00\x00WEBP"), Some("image/webp"));
+        assert_eq!(detect_safe_raster_mime(b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00"), Some("image/avif"));
+        assert_eq!(detect_safe_raster_mime(b"<svg xmlns='http://www.w3.org/2000/svg'/>"), None);
+        assert_eq!(detect_safe_raster_mime(b"<!DOCTYPE html><script>alert(1)</script>"), None);
+    }
+
+    #[test]
+    fn approved_picker_registry_and_path_safety_work() {
+        assert!(!is_safe_local_path(Path::new(r"\\server\share\track.mp3")));
+        assert!(!is_safe_local_path(Path::new(r"C:\music\track.mp3:hidden")));
+        assert!(verify_approved_picked_file(r"C:\nonexistent\unapproved.png").is_err());
+
+        let dir = std::env::temp_dir().join(format!("vessel-picker-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("cover.png");
+        std::fs::write(&file, b"\x89PNG\r\n\x1a\n").unwrap();
+
+        let file_str = file.to_string_lossy().to_string();
+        assert!(verify_approved_picked_file(&file_str).is_err());
+        approve_picked_file(&file_str);
+        assert!(verify_approved_picked_file(&file_str).is_ok());
+
+        let dir_str = dir.to_string_lossy().to_string();
+        assert!(verify_approved_picked_folder(&dir_str).is_err());
+        approve_picked_folder(&dir_str);
+        assert!(verify_approved_picked_folder(&dir_str).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -64,13 +64,47 @@ pub async fn set_spotify_playback_source(
 
 // Spotify proxy настройки управляются только на стороне официального сервера.
 
-const COMMON_SSO_DOMAINS: &[&str] = &[
-    "google.com",
+const SPOTIFY_LOGIN_DOMAINS: &[&str] = &[
+    "spotify.com",
+    "scdn.co",
+    "spotifycdn.com",
+    "accounts.google.com",
     "gstatic.com",
-    "apple.com",
-    "icloud.com",
+    "appleid.apple.com",
+    "idmsa.apple.com",
     "facebook.com",
     "fbcdn.net",
+];
+
+const SOUNDCLOUD_LOGIN_DOMAINS: &[&str] = &[
+    "soundcloud.com",
+    "sndcdn.com",
+    "accounts.google.com",
+    "gstatic.com",
+    "appleid.apple.com",
+    "idmsa.apple.com",
+    "facebook.com",
+    "fbcdn.net",
+];
+
+const DEEZER_LOGIN_DOMAINS: &[&str] = &[
+    "deezer.com",
+    "dzcdn.net",
+    "accounts.google.com",
+    "gstatic.com",
+    "appleid.apple.com",
+    "idmsa.apple.com",
+    "facebook.com",
+    "fbcdn.net",
+];
+
+const YANDEX_LOGIN_DOMAINS: &[&str] = &[
+    "yandex.ru",
+    "yandex.com",
+    "yandex.by",
+    "yandex.kz",
+    "ya.ru",
+    "yastatic.net",
 ];
 
 fn is_allowed_login_navigation(url: &url::Url, provider_domains: &[&str]) -> bool {
@@ -89,7 +123,6 @@ fn is_allowed_login_navigation(url: &url::Url, provider_domains: &[&str]) -> boo
     }
     let matches_suffix = |domain: &str| h == domain || h.ends_with(&format!(".{domain}"));
     provider_domains.iter().any(|d| matches_suffix(d))
-        || COMMON_SSO_DOMAINS.iter().any(|d| matches_suffix(d))
 }
 
 fn login_profiles_root_path(app: &AppHandle) -> std::path::PathBuf {
@@ -191,7 +224,8 @@ fn build_isolated_login_window(
         .min_inner_size(min_size.0, min_size.1)
         .data_directory(profile_dir)
         .initialization_script(POPUP_HOOK_JS)
-        .on_navigation(move |nav_url| is_allowed_login_navigation(nav_url, allowed_domains));
+        .on_navigation(move |nav_url| is_allowed_login_navigation(nav_url, allowed_domains))
+        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny);
     if let Some(script) = extra_init_script {
         builder = builder.initialization_script(script);
     }
@@ -231,7 +265,7 @@ pub async fn spotify_browser_login(app: AppHandle, core: CoreState<'_>) -> Resul
         "https://accounts.spotify.com/en/login?continue=https://open.spotify.com/",
         (900.0, 700.0),
         (600.0, 500.0),
-        &["spotify.com", "scdn.co", "spotifycdn.com"],
+        SPOTIFY_LOGIN_DOMAINS,
         None,
     )?;
     spawn_spotify_cookie_watcher(app, core);
@@ -410,7 +444,7 @@ pub async fn soundcloud_browser_login(app: AppHandle, core: CoreState<'_>) -> Re
         "https://soundcloud.com/signin",
         (1000.0, 720.0),
         (600.0, 500.0),
-        &["soundcloud.com", "sndcdn.com"],
+        SOUNDCLOUD_LOGIN_DOMAINS,
         Some(SOUNDCLOUD_HOOK_JS),
     )?;
     spawn_soundcloud_auth_watcher(app, core);
@@ -532,7 +566,7 @@ pub async fn deezer_browser_login(app: AppHandle, core: CoreState<'_>) -> Result
         "https://www.deezer.com/login",
         (1000.0, 720.0),
         (600.0, 500.0),
-        &["deezer.com", "dzcdn.net"],
+        DEEZER_LOGIN_DOMAINS,
         None,
     )?;
     spawn_deezer_arl_watcher(app, core);
@@ -630,14 +664,7 @@ pub async fn yandex_browser_login(app: AppHandle, core: CoreState<'_>) -> Result
         YANDEX_OAUTH_URL,
         (960.0, 720.0),
         (560.0, 480.0),
-        &[
-            "yandex.ru",
-            "yandex.com",
-            "yandex.by",
-            "yandex.kz",
-            "ya.ru",
-            "yastatic.net",
-        ],
+        YANDEX_LOGIN_DOMAINS,
         None,
     )?;
     spawn_yandex_oauth_watcher(app, core);
@@ -1012,4 +1039,53 @@ pub async fn remove_credential(core: CoreState<'_>, provider: String) -> Result<
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_navigation_enforces_per_provider_domains_and_https() {
+        let blank = url::Url::parse("about:blank").unwrap();
+        assert!(is_allowed_login_navigation(&blank, YANDEX_LOGIN_DOMAINS));
+
+        // Yandex must NOT allow Facebook or Google SSO domains
+        assert!(is_allowed_login_navigation(
+            &url::Url::parse("https://passport.yandex.ru/auth").unwrap(),
+            YANDEX_LOGIN_DOMAINS
+        ));
+        assert!(!is_allowed_login_navigation(
+            &url::Url::parse("https://www.facebook.com/login").unwrap(),
+            YANDEX_LOGIN_DOMAINS
+        ));
+        assert!(!is_allowed_login_navigation(
+            &url::Url::parse("https://accounts.google.com/o/oauth2/auth").unwrap(),
+            YANDEX_LOGIN_DOMAINS
+        ));
+
+        // Spotify allows its narrow SSO domains, rejects evil hosts
+        assert!(is_allowed_login_navigation(
+            &url::Url::parse("https://accounts.google.com/signin").unwrap(),
+            SPOTIFY_LOGIN_DOMAINS
+        ));
+        assert!(is_allowed_login_navigation(
+            &url::Url::parse("https://appleid.apple.com/auth/authorize").unwrap(),
+            SPOTIFY_LOGIN_DOMAINS
+        ));
+        assert!(!is_allowed_login_navigation(
+            &url::Url::parse("https://evil.example/phish").unwrap(),
+            SPOTIFY_LOGIN_DOMAINS
+        ));
+
+        // Reject http:// and localhost
+        assert!(!is_allowed_login_navigation(
+            &url::Url::parse("http://accounts.spotify.com/login").unwrap(),
+            SPOTIFY_LOGIN_DOMAINS
+        ));
+        assert!(!is_allowed_login_navigation(
+            &url::Url::parse("https://localhost/login").unwrap(),
+            SPOTIFY_LOGIN_DOMAINS
+        ));
+    }
 }

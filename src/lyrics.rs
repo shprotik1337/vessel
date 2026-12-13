@@ -27,9 +27,22 @@ pub struct LyricsMultiResponse {
 }
 
 static MXM_TOKEN_CACHE: OnceLock<RwLock<Option<(String, Instant)>>> = OnceLock::new();
+static LYRICS_DATA_DIR_OVERRIDE: OnceLock<std::sync::Mutex<Option<std::path::PathBuf>>> =
+    OnceLock::new();
 
 fn get_mxm_cache() -> &'static RwLock<Option<(String, Instant)>> {
     MXM_TOKEN_CACHE.get_or_init(|| RwLock::new(None))
+}
+
+fn lyrics_data_dir_override() -> &'static std::sync::Mutex<Option<std::path::PathBuf>> {
+    LYRICS_DATA_DIR_OVERRIDE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Задаёт каталог данных для кэшированного токена Musixmatch.
+pub fn set_lyrics_data_dir(dir: Option<std::path::PathBuf>) {
+    *lyrics_data_dir_override()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = dir;
 }
 
 const MXM_SECRET_NAME: &str = "musixmatch-user-token";
@@ -45,16 +58,12 @@ async fn read_json_capped<T: serde::de::DeserializeOwned>(resp: reqwest::Respons
 }
 
 fn persisted_token_file_path() -> Option<std::path::PathBuf> {
-    #[cfg(unix)]
+    if let Some(dir) = lyrics_data_dir_override()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
     {
-        // На Linux-сервере под systemd ProtectHome=true домашний каталог read-only,
-        // поэтому приоритетно используем серверный каталог данных /opt/vessel/data.
-        let p = std::path::PathBuf::from("/opt/vessel/data");
-        if std::fs::symlink_metadata(&p)
-            .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_dir())
-        {
-            return Some(p.join("musixmatch_token.txt"));
-        }
+        return Some(dir.join("musixmatch_token.txt"));
     }
     if let Ok(paths) = crate::config::AppPaths::discover() {
         return Some(paths.data_dir.join("musixmatch_token.txt"));

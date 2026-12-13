@@ -62,14 +62,14 @@ jobs:
         working-directory: apps/vessel-gui
         run: npm ci
 
-      - name: Тесты
+      - name: Полная проверка (секреты, spec/, фронт, cargo tree, тесты)
         shell: pwsh
         run: |
           if (Test-Path "apps/vessel-server/Cargo.toml") {
-            cargo test --lib --locked -j 2 -- --test-threads=1
-            cargo test -p vessel-server --locked -j 2
+            powershell -ExecutionPolicy Bypass -File tools/check.ps1
+            powershell -ExecutionPolicy Bypass -File apps/vessel-server/tools/check.ps1
           } else {
-            cargo test -p vessel-core --lib -j 2 -- --test-threads=1
+            powershell -ExecutionPolicy Bypass -File tools/check.ps1 -PublicCi
           }
 
       - name: Сборка GUI

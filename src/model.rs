@@ -466,6 +466,67 @@ fn is_private_youtube_list_id(list_id: &str) -> bool {
         || upper.starts_with("OLAK5UY_")
 }
 
+/// Проверяет, можно ли безопасно учитывать внешний URL плейлиста в публичных Чартах:
+/// отсекает приватные ссылки (`is_private_external_playlist_url`), альбомы и неизвестные хосты.
+pub fn is_shareable_external_playlist_url(url: &Url) -> bool {
+    if !matches!(url.scheme(), "https" | "http") || is_private_external_playlist_url(url) {
+        return false;
+    }
+    let host = url
+        .host_str()
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let segments: Vec<&str> = url
+        .path_segments()
+        .map(|s| s.filter(|p| !p.is_empty()).collect())
+        .unwrap_or_default();
+    if segments.iter().any(|s| *s == "album") {
+        return false;
+    }
+    if matches!(
+        host.as_str(),
+        "soundcloud.com" | "www.soundcloud.com" | "m.soundcloud.com"
+    ) {
+        return segments.len() == 3
+            && segments[1] == "sets"
+            && !segments[0].starts_with("s-")
+            && !segments[2].starts_with("s-");
+    }
+    if matches!(
+        host.as_str(),
+        "music.youtube.com" | "www.youtube.com" | "youtube.com"
+    ) {
+        let list_id = if segments.first() == Some(&"playlist") {
+            url.query_pairs()
+                .find_map(|(k, v)| (k == "list").then(|| v.into_owned()))
+        } else if segments.first() == Some(&"browse") && segments.len() == 2 {
+            segments[1].strip_prefix("VL").map(str::to_string)
+        } else {
+            None
+        };
+        let Some(id) = list_id else {
+            return false;
+        };
+        let upper = id.trim().to_ascii_uppercase();
+        return !is_private_youtube_list_id(&upper)
+            && !upper.starts_with("FE")
+            && !upper.starts_with("MPRE");
+    }
+    if matches!(
+        host.as_str(),
+        "music.yandex.ru" | "music.yandex.com" | "music.yandex.by" | "music.yandex.kz"
+    ) {
+        if segments.len() == 4 && segments[0] == "users" && segments[2] == "playlists" {
+            return segments[3] != "3";
+        }
+        return segments.len() == 2 && segments[0] == "playlists";
+    }
+    matches!(
+        host.as_str(),
+        "open.spotify.com" | "play.spotify.com" | "deezer.com" | "www.deezer.com"
+    )
+}
+
 /// Названия импортированных «Любимых»/«Лайков», которые при миграции должны остаться приватными.
 pub fn is_private_playlist_title(title: &str) -> bool {
     let lower = title.trim().to_lowercase();

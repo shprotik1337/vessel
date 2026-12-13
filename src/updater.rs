@@ -9,12 +9,10 @@
 //! 3. Скачанный `.exe` пишется в изолированный временный каталог, на лету хешируется SHA-256,
 //!    проверяется на совпадение с подписанным хешем и заголовок PE (`MZ`) до переименования и запуска.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use url::Url;
 
 pub const GITHUB_REPO: &str = "shprotik1337/vessel";
@@ -512,143 +510,13 @@ pub async fn check_for_verified_update(current_version: &str) -> Result<Option<V
     }))
 }
 
+#[cfg(test)]
 fn feed_head_magic(head_magic: &mut [u8; 2], head_filled: &mut usize, chunk: &[u8]) {
     if *head_filled < 2 {
         let take = (2 - *head_filled).min(chunk.len());
         head_magic[*head_filled..*head_filled + take].copy_from_slice(&chunk[..take]);
         *head_filled += take;
     }
-}
-
-/// Скачивает установщик во временный изолированный каталог, проверяет SHA-256 и PE-заголовок (`MZ`).
-/// При любом несовпадении немедленно удаляет временные файлы и возвращает ошибку.
-pub async fn download_verified_installer<F>(
-    download_url: &str,
-    installer_name: &str,
-    expected_sha256: &str,
-    mut on_progress: F,
-) -> Result<PathBuf>
-where
-    F: FnMut(u64, Option<u64>),
-{
-    ensure!(
-        is_allowed_release_asset_url(download_url),
-        "недоверенный URL установщика"
-    );
-    ensure!(
-        is_safe_installer_filename(installer_name),
-        "недопустимое имя файла установщика"
-    );
-    let expected = expected_sha256.trim().to_ascii_lowercase();
-    ensure!(
-        expected.len() == 64 && expected.chars().all(|c| c.is_ascii_hexdigit()),
-        "некорректный ожидаемый SHA-256 установщика"
-    );
-
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .dns_resolver(std::sync::Arc::new(
-            crate::config::PublicOnlyDnsResolver::strict(),
-        ))
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .user_agent(format!("Vessel-Desktop-Updater/{}", crate::APP_VERSION))
-        .build()
-        .context("не удалось создать HTTPS-клиент загрузки")?;
-
-    let mut resp = get_following_github_redirects(&client, download_url).await?;
-    ensure!(
-        resp.status().is_success(),
-        "сервер загрузки вернул HTTP {}",
-        resp.status()
-    );
-
-    let total_opt = resp.content_length();
-    if let Some(total) = total_opt {
-        ensure!(
-            total > 1024 && total <= MAX_INSTALLER_BYTES,
-            "недопустимый размер загружаемого файла ({total} байт)"
-        );
-    }
-
-    let staging_dir = std::env::temp_dir().join(format!(
-        "vessel-update-{}",
-        uuid::Uuid::new_v4().simple()
-    ));
-    tokio::fs::create_dir_all(&staging_dir)
-        .await
-        .context("не удалось создать временную папку обновления")?;
-
-    let part_path = staging_dir.join(format!("{installer_name}.part"));
-    let final_path = staging_dir.join(installer_name);
-
-    let download_res: Result<()> = async {
-        use tokio::io::AsyncWriteExt;
-        let mut file = tokio::fs::File::create(&part_path)
-            .await
-            .context("не удалось создать временный файл установщика")?;
-        let mut hasher = Sha256::new();
-        let mut downloaded: u64 = 0;
-        let mut head_magic = [0u8; 2];
-        let mut head_filled = 0usize;
-
-        on_progress(0, total_opt);
-
-        while let Some(chunk) = resp
-            .chunk()
-            .await
-            .context("обрыв соединения при скачивании обновления")?
-        {
-            if chunk.is_empty() {
-                continue;
-            }
-            downloaded = downloaded
-                .checked_add(chunk.len() as u64)
-                .context("переполнение счётчика загрузки")?;
-            ensure!(
-                downloaded <= MAX_INSTALLER_BYTES,
-                "превышен максимальный размер установщика"
-            );
-
-            feed_head_magic(&mut head_magic, &mut head_filled, &chunk);
-
-            hasher.update(&chunk);
-            file.write_all(&chunk)
-                .await
-                .context("ошибка записи файла обновления на диск")?;
-            on_progress(downloaded, total_opt);
-        }
-
-        file.flush().await.context("ошибка сброса буфера файла")?;
-        file.sync_all()
-            .await
-            .context("ошибка синхронизации файла на диске")?;
-        drop(file);
-
-        ensure!(
-            downloaded > 1024 && head_filled == 2 && &head_magic == b"MZ",
-            "скачанный файл не является корректным исполняемым файлом Windows (PE)"
-        );
-
-        let actual_hex = hex::encode(hasher.finalize());
-        ensure!(
-            actual_hex.eq_ignore_ascii_case(&expected),
-            "контрольная сумма SHA-256 скачанного файла ({actual_hex}) НЕ совпадает с подписанным манифестом ({expected})!"
-        );
-
-        tokio::fs::rename(&part_path, &final_path)
-            .await
-            .context("не удалось финализировать проверенный файл установщика")?;
-        Ok(())
-    }
-    .await;
-
-    if let Err(err) = download_res {
-        let _ = tokio::fs::remove_dir_all(&staging_dir).await;
-        return Err(err);
-    }
-
-    Ok(final_path)
 }
 
 #[cfg(test)]

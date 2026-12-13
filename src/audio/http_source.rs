@@ -179,7 +179,7 @@ impl SharedTrackBuffer {
     }
 
     pub(crate) fn total_length(&self) -> Option<u64> {
-        *self.total_length.lock().unwrap()
+        *self.total_length.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     pub(crate) fn url(&self) -> &str {
@@ -202,24 +202,31 @@ impl SharedTrackBuffer {
 
     #[allow(dead_code)]
     pub(crate) fn cached_chunk_count(&self) -> usize {
-        self.chunks.lock().unwrap().len()
+        self.chunks.lock().unwrap_or_else(|p| p.into_inner()).len()
     }
 
     #[allow(dead_code)]
     pub(crate) fn contains_chunk(&self, start: u64) -> bool {
-        self.chunks.lock().unwrap().contains_key(&start)
+        self.chunks
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&start)
     }
 
     pub(crate) fn get_chunk(&self, start: u64) -> Option<Arc<Vec<u8>>> {
-        self.chunks.lock().unwrap().get(&start).cloned()
+        self.chunks
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(&start)
+            .cloned()
     }
 
     pub(crate) fn is_fully_buffered(&self) -> bool {
-        let total_length = match *self.total_length.lock().unwrap() {
+        let total_length = match *self.total_length.lock().unwrap_or_else(|p| p.into_inner()) {
             Some(len) if len > 0 => len,
             _ => return false,
         };
-        let chunks = self.chunks.lock().unwrap();
+        let chunks = self.chunks.lock().unwrap_or_else(|p| p.into_inner());
         let mut expected_start = 0u64;
         while expected_start < total_length {
             if let Some(chunk) = chunks.get(&expected_start) {
@@ -242,13 +249,13 @@ impl SharedTrackBuffer {
         range_supported: bool,
     ) {
         if let Some(len) = length {
-            let mut total_len = self.total_length.lock().unwrap();
+            let mut total_len = self.total_length.lock().unwrap_or_else(|p| p.into_inner());
             if total_len.is_none() {
                 *total_len = Some(len);
             }
         }
         self.range_supported.store(range_supported, Ordering::Release);
-        let mut chunks = self.chunks.lock().unwrap();
+        let mut chunks = self.chunks.lock().unwrap_or_else(|p| p.into_inner());
         if chunks.len() >= MAX_CACHED_TRACK_CHUNKS && !chunks.contains_key(&start) {
             let play_pos = self.playback_offset.load(Ordering::Relaxed);
             if let Some(farthest_key) = chunks
@@ -279,7 +286,7 @@ impl SharedTrackBuffer {
 
         // Если чанк прямо сейчас загружается фоновым preloader'ом или открытым 200 OK стримом — ждём результат.
         {
-            let mut in_flight = self.in_flight.lock().unwrap();
+            let mut in_flight = self.in_flight.lock().unwrap_or_else(|p| p.into_inner());
             let start_wait = std::time::Instant::now();
             while in_flight.contains(&start) || self.non_range_stream_active.load(Ordering::Acquire)
             {
@@ -294,9 +301,13 @@ impl SharedTrackBuffer {
                 let (guard, _) = self
                     .in_flight_cond
                     .wait_timeout(in_flight, Duration::from_millis(50))
-                    .unwrap();
+                    .unwrap_or_else(|p| p.into_inner());
                 in_flight = guard;
-                if self.chunks.lock().unwrap().contains_key(&start)
+                if self
+                    .chunks
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .contains_key(&start)
                     || start >= self.blocked_from.load(Ordering::Acquire)
                 {
                     break;
@@ -353,7 +364,7 @@ impl SharedTrackBuffer {
                     spawn_non_range_reader(self, next_start, resp, total_len);
                 }
                 {
-                    let mut in_flight = self.in_flight.lock().unwrap();
+                    let mut in_flight = self.in_flight.lock().unwrap_or_else(|p| p.into_inner());
                     in_flight.remove(&start);
                     self.in_flight_cond.notify_all();
                 }
@@ -365,7 +376,7 @@ impl SharedTrackBuffer {
                     self.blocked_from.fetch_min(start, Ordering::AcqRel);
                 }
                 {
-                    let mut in_flight = self.in_flight.lock().unwrap();
+                    let mut in_flight = self.in_flight.lock().unwrap_or_else(|p| p.into_inner());
                     in_flight.remove(&start);
                     self.in_flight_cond.notify_all();
                 }
@@ -393,7 +404,7 @@ fn spawn_non_range_reader(
                 fn drop(&mut self) {
                     if let Some(buf) = self.0.upgrade() {
                         buf.non_range_stream_active.store(false, Ordering::Release);
-                        let _in_flight = buf.in_flight.lock().unwrap();
+                        let _in_flight = buf.in_flight.lock().unwrap_or_else(|p| p.into_inner());
                         buf.in_flight_cond.notify_all();
                     }
                 }
@@ -414,7 +425,7 @@ fn spawn_non_range_reader(
                     let ahead_count = buf
                         .chunks
                         .lock()
-                        .unwrap()
+                        .unwrap_or_else(|p| p.into_inner())
                         .range(play_chunk..)
                         .count();
                     drop(buf);
@@ -437,7 +448,7 @@ fn spawn_non_range_reader(
                     if let Some(buf) = weak.upgrade()
                         && total_len.is_none_or(|tot| pos >= tot)
                     {
-                        let mut tl = buf.total_length.lock().unwrap();
+                        let mut tl = buf.total_length.lock().unwrap_or_else(|p| p.into_inner());
                         if tl.is_none() {
                             *tl = Some(pos);
                         }
@@ -466,7 +477,7 @@ fn spawn_non_range_reader(
                 };
                 buf.apply_chunk(pos, chunk, effective_len, false);
                 {
-                    let _in_flight = buf.in_flight.lock().unwrap();
+                    let _in_flight = buf.in_flight.lock().unwrap_or_else(|p| p.into_inner());
                     buf.in_flight_cond.notify_all();
                 }
                 pos = pos.saturating_add(read_len);
@@ -510,8 +521,13 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
                 // Первый чанк ещё не загружен (deferred init): подхватываем 0..512KB в фоне,
                 // если декодер ещё не начал его качать.
                 let chunk0_busy_or_ready = {
-                    let in_flight = buffer.in_flight.lock().unwrap();
-                    in_flight.contains(&0) || buffer.chunks.lock().unwrap().contains_key(&0)
+                    let in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+                    in_flight.contains(&0)
+                        || buffer
+                            .chunks
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .contains_key(&0)
                 };
                 if chunk0_busy_or_ready {
                     thread::sleep(Duration::from_millis(50));
@@ -523,9 +539,13 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
 
         // Регистрируем чанк в in_flight
         {
-            let mut in_flight = buffer.in_flight.lock().unwrap();
+            let mut in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
             if in_flight.contains(&target_start)
-                || buffer.chunks.lock().unwrap().contains_key(&target_start)
+                || buffer
+                    .chunks
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .contains_key(&target_start)
             {
                 continue;
             }
@@ -561,7 +581,7 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
                         .store(true, Ordering::Release);
                     let next_start = chunk_data.start.saturating_add(chunk_len);
                     spawn_non_range_reader(&buffer, next_start, resp, total_len);
-                    let mut in_flight = buffer.in_flight.lock().unwrap();
+                    let mut in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
                     in_flight.remove(&target_start);
                     buffer.in_flight_cond.notify_all();
                     break;
@@ -581,7 +601,7 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
                 }
                 if permanent || consecutive_errors >= 5 {
                     crate::dlog!("[preload] unrecoverable HTTP error, stopping preloader");
-                    let mut in_flight = buffer.in_flight.lock().unwrap();
+                    let mut in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
                     in_flight.remove(&target_start);
                     buffer.in_flight_cond.notify_all();
                     break;
@@ -592,7 +612,7 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
 
         // Снимаем регистрацию из in_flight и оповещаем ожидающих СТРОГО ПОСЛЕ apply_chunk
         {
-            let mut in_flight = buffer.in_flight.lock().unwrap();
+            let mut in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
             in_flight.remove(&target_start);
             buffer.in_flight_cond.notify_all();
         }
@@ -608,8 +628,8 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
 fn select_next_missing_chunk(buffer: &SharedTrackBuffer, total_length: u64) -> Option<u64> {
     // Единый порядок захвата мьютексов (in_flight -> chunks), как в ensure_chunk_foreground и run_preloader,
     // чтобы исключить ABBA deadlock.
-    let in_flight = buffer.in_flight.lock().unwrap();
-    let chunks = buffer.chunks.lock().unwrap();
+    let in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+    let chunks = buffer.chunks.lock().unwrap_or_else(|p| p.into_inner());
 
     let is_missing = |start: u64| -> bool {
         !chunks.contains_key(&start) && !in_flight.contains(&start)
