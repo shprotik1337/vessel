@@ -60,7 +60,7 @@ impl QueueContext {
         }
 
         // Случайно перемешиваем пул кандидатов-артистов, чтобы не брать всегда одних и тех же
-        crate::app::shuffle_slice(&mut candidate_artists);
+        crate::util::shuffle_slice(&mut candidate_artists);
 
         // Приоритет артистам, которые еще не играли в session_played_keys
         for artist in candidate_artists {
@@ -73,7 +73,7 @@ impl QueueContext {
         }
 
         // Ротируем порядок сидов перед возвратом, чтобы провайдеры опрашивались не по шаблону A->B->C
-        crate::app::shuffle_slice(&mut seeds);
+        crate::util::shuffle_slice(&mut seeds);
         seeds
     }
 
@@ -103,7 +103,7 @@ impl QueueContext {
         }
 
         // Случайно перемешиваем пул доступных кандидатов очереди
-        crate::app::shuffle_slice(&mut pool);
+        crate::util::shuffle_slice(&mut pool);
 
         // Сначала пробуем отобрать треки от разных артистов
         for t in &pool {
@@ -137,7 +137,7 @@ impl QueueContext {
         }
 
         // Ротируем порядок сид-треков, чтобы исключить повторяемую цепочку запросов
-        crate::app::shuffle_slice(&mut seeds);
+        crate::util::shuffle_slice(&mut seeds);
         seeds
     }
 

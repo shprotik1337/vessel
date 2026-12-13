@@ -22,69 +22,14 @@ pub mod yandex;
 #[cfg(feature = "server-providers")]
 pub mod youtube;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SearchPage {
-    pub tracks: Vec<TrackRef>,
-    pub next_cursor: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ImportedPlaylist {
-    pub title: String,
-    pub description: String,
-    pub source_url: Url,
-    pub cover_url: Option<Url>,
-    pub tracks: Vec<TrackRef>,
-}
+pub use crate::protocol::{
+    ArtistProfile, CollectionItem, CollectionKind, ExternalLink, ImportedPlaylist, SearchPage,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Attribution {
     pub label: String,
     pub url: Url,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CollectionKind {
-    Playlist,
-    Album,
-    Artist,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct CollectionItem {
-    pub kind: CollectionKind,
-    pub provider: ProviderKind,
-    pub id: String,
-    pub title: String,
-    pub subtitle: String,
-    pub artwork_url: Option<Url>,
-    pub web_url: Url,
-    pub track_count: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ExternalLink {
-    pub name: String,
-    pub url: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ArtistProfile {
-    pub name: String,
-    pub avatar_url: Option<Url>,
-    pub popular_tracks: Vec<TrackRef>,
-    pub releases: Vec<CollectionItem>,
-    #[serde(default)]
-    pub header_image_url: Option<Url>,
-    #[serde(default)]
-    pub monthly_listeners: Option<u64>,
-    #[serde(default)]
-    pub verified: bool,
-    #[serde(default)]
-    pub biography: Option<String>,
-    #[serde(default)]
-    pub external_links: Vec<ExternalLink>,
 }
 
 #[async_trait]

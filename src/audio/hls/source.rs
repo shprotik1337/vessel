@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
+#[cfg(feature = "desktop-client")]
 use symphonia::core::io::MediaSource;
 use url::Url;
 
@@ -142,6 +143,7 @@ impl Seek for HlsSource {
     }
 }
 
+#[cfg(feature = "desktop-client")]
 impl MediaSource for HlsSource {
     fn is_seekable(&self) -> bool {
         false

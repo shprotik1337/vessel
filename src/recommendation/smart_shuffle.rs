@@ -68,7 +68,7 @@ pub async fn apply_smart_shuffle(
         // Fallback к библиотеке, если онлайн-провайдеры ничего не вернули
         if recommendations.is_empty() {
             if let Ok(mut lib) = storage.library_tracks() {
-                crate::app::shuffle_slice(&mut lib);
+                crate::util::shuffle_slice(&mut lib);
                 let mut seen_lib = HashSet::new();
                 for mut t in lib {
                     if t.provider == crate::model::ProviderKind::Spotify {
@@ -109,7 +109,7 @@ pub async fn apply_smart_shuffle(
 
     // Перемешиваем несыгранные оригинальные треки пользователя
     let mut unplayed_shuffled = unplayed_user_tracks;
-    crate::app::shuffle_slice(&mut unplayed_shuffled);
+    crate::util::shuffle_slice(&mut unplayed_shuffled);
 
     // Рассчитываем количество рекомендаций так, чтобы покрыть ВСЮ несыгранную очередь
     // с шагом 3:1 без искусственного потолка в 20 треков!
@@ -136,7 +136,7 @@ pub async fn apply_smart_shuffle(
     // Fallback: если онлайн-рекомендации не вернулись, берем треки со схожим вайбом из фонотеки
     if recommendations.is_empty() {
         if let Ok(mut lib) = storage.library_tracks() {
-            crate::app::shuffle_slice(&mut lib);
+            crate::util::shuffle_slice(&mut lib);
             let mut seen_lib = HashSet::new();
             for mut t in lib {
                 if t.provider == crate::model::ProviderKind::Spotify {

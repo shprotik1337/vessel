@@ -1138,6 +1138,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "hits live YouTube CDN"]
+    #[cfg(feature = "desktop-client")]
     async fn test_live_resolve_and_fetch() {
         let client = YoutubeClient::new().expect("client");
         let stream = resolve_stream(&client, "dQw4w9WgXcQ").await;
@@ -1183,6 +1184,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore]
+    #[cfg(feature = "desktop-client")]
     async fn test_live_twin_team() {
         use crate::provider::MusicProvider;
         let provider = super::super::YouTubeMusicProvider::new().unwrap();
@@ -1243,6 +1245,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "hits remote server"]
+    #[cfg(feature = "desktop-client")]
     async fn test_live_youtube_server_twin_team() {
         use crate::model::{PlaybackCapability, ProviderKind, TrackRef};
         use crate::provider::remote::ServerClient;

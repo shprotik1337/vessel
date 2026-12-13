@@ -5,6 +5,7 @@ pub mod config;
 pub mod credentials;
 pub mod effect;
 pub mod importer;
+pub mod http_util;
 #[cfg(feature = "server-providers")]
 pub mod lyrics;
 
@@ -40,6 +41,7 @@ pub mod secrets;
 pub mod storage;
 pub mod updater;
 pub mod user;
+pub mod util;
 pub mod vault_sync;
 pub mod wave;
 
@@ -114,9 +116,12 @@ pub fn log_message(msg: &str) {
         std::sync::Mutex<Option<(std::path::PathBuf, std::fs::File)>>,
     > = std::sync::OnceLock::new();
     let file_lock = LOG_FILE.get_or_init(|| {
+        #[cfg(feature = "desktop-client")]
         let path = crate::config::AppPaths::discover()
             .map(|p| p.data_dir.join("vessel.log"))
             .unwrap_or_else(|_| std::env::temp_dir().join("vessel.log"));
+        #[cfg(not(feature = "desktop-client"))]
+        let path = std::env::temp_dir().join("vessel.log");
         let file = open_safe_log_file(&path).map(|f| (path, f));
         std::sync::Mutex::new(file)
     });

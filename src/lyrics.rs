@@ -65,18 +65,21 @@ fn persisted_token_file_path() -> Option<std::path::PathBuf> {
     {
         return Some(dir.join("musixmatch_token.txt"));
     }
-    if let Ok(paths) = crate::config::AppPaths::discover() {
-        return Some(paths.data_dir.join("musixmatch_token.txt"));
-    }
-    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
-        return Some(dirs.data_dir().join("musixmatch_token.txt"));
+    #[cfg(feature = "desktop-client")]
+    {
+        if let Ok(paths) = crate::config::AppPaths::discover() {
+            return Some(paths.data_dir.join("musixmatch_token.txt"));
+        }
+        if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
+            return Some(dirs.data_dir().join("musixmatch_token.txt"));
+        }
     }
     // Никогда не откатываемся в /tmp — при отсутствии каталога данных токен живёт только в памяти.
     None
 }
 
 fn load_persisted_token() -> Option<String> {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop-client"))]
     if let Ok(paths) = crate::config::AppPaths::discover() {
         let store = crate::secrets::SecretStore::new(paths.secrets_file);
         if let Ok(Some(tok)) = store.get_named(MXM_SECRET_NAME) {
@@ -112,7 +115,7 @@ fn persist_token(token: &str) {
     if trimmed.is_empty() {
         return;
     }
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop-client"))]
     if let Ok(paths) = crate::config::AppPaths::discover() {
         let store = crate::secrets::SecretStore::new(paths.secrets_file);
         if store.set_named(MXM_SECRET_NAME, trimmed).is_ok() {
@@ -154,7 +157,7 @@ fn persist_token(token: &str) {
 }
 
 fn clear_persisted_token() {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop-client"))]
     if let Ok(paths) = crate::config::AppPaths::discover() {
         let store = crate::secrets::SecretStore::new(paths.secrets_file);
         let _ = store.remove_named(MXM_SECRET_NAME);

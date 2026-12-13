@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use ed25519_dalek::{Signer, SigningKey};
+#[cfg(feature = "desktop-client")]
 use keyring::Entry;
 use rand_core::RngCore;
 use serde::{Deserialize, Serialize};
@@ -115,6 +116,7 @@ impl SecretStore {
     }
 
     pub fn set(&self, key: SecretKey, value: &str) -> Result<SecretBackend> {
+        #[cfg(feature = "desktop-client")]
         if self.system_enabled {
             if let Ok(entry) = Entry::new(SERVICE_NAME, key.name()) {
                 if entry.set_password(value).is_ok() {
@@ -131,6 +133,7 @@ impl SecretStore {
     }
 
     pub fn get(&self, key: SecretKey) -> Result<Option<String>> {
+        #[cfg(feature = "desktop-client")]
         if self.system_enabled {
             if let Ok(value) =
                 Entry::new(SERVICE_NAME, key.name()).and_then(|entry| entry.get_password())
@@ -277,6 +280,7 @@ impl SecretStore {
     /// файловая копия удаляется, чтобы не хранить секреты в открытом файле.
     /// Если системный keyring недоступен, данные сохраняются в DPAPI-зашифрованный fallback-файл.
     pub fn set_named(&self, name: &str, value: &str) -> Result<SecretBackend> {
+        #[cfg(feature = "desktop-client")]
         if self.system_enabled {
             if let Ok(entry) = Entry::new(SERVICE_NAME, name) {
                 if entry.set_password(value).is_ok() {
@@ -292,6 +296,7 @@ impl SecretStore {
     }
 
     pub fn get_named(&self, name: &str) -> Result<Option<String>> {
+        #[cfg(feature = "desktop-client")]
         if self.system_enabled {
             if let Ok(value) = Entry::new(SERVICE_NAME, name).and_then(|entry| entry.get_password())
                 && !value.is_empty()
@@ -308,6 +313,7 @@ impl SecretStore {
     }
 
     pub fn remove_named(&self, name: &str) -> Result<()> {
+        #[cfg(feature = "desktop-client")]
         if self.system_enabled {
             if let Ok(entry) = Entry::new(SERVICE_NAME, name) {
                 let _ = entry.delete_credential();

@@ -28,9 +28,13 @@ pub fn track_cache_dir() -> PathBuf {
     if let Some(dir) = track_cache_override().lock().unwrap().as_ref() {
         return dir.clone();
     }
-    directories::ProjectDirs::from("dev", "vessel", "vessel")
-        .map(|dirs| dirs.cache_dir().to_path_buf())
-        .unwrap_or_else(|| std::env::temp_dir().join("vessel").join("cache"))
+    #[cfg(feature = "desktop-client")]
+    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
+        return dirs.cache_dir().to_path_buf().join("track-cache");
+    }
+    std::env::temp_dir()
+        .join("vessel")
+        .join("cache")
         .join("track-cache")
 }
 
@@ -317,6 +321,7 @@ pub struct AudioFileMetadata {
 }
 
 /// Быстро извлекает длительность и основные теги аудиофайла (через symphonia).
+#[cfg(feature = "desktop-client")]
 pub fn probe_audio_metadata(path: &Path) -> AudioFileMetadata {
     use symphonia::core::{
         formats::{FormatOptions, TrackType, probe::Hint},
@@ -430,10 +435,17 @@ const TEMP_PLAYBACK_CACHE_DIRS: &[&str] = &["deezer-cache", "spotify-cache"];
 ///
 /// Возвращает количество удалённых файлов и число ошибок удаления
 /// (Windows может держать файл открытым — проблема логируется).
+#[cfg(not(feature = "desktop-client"))]
+pub fn probe_audio_metadata(_path: &Path) -> AudioFileMetadata {
+    AudioFileMetadata::default()
+}
+
 pub fn cleanup_playback_caches() -> (usize, usize) {
     let offline = track_cache_dir();
     let legacy_temp = std::env::temp_dir().join("vessel");
+    #[allow(unused_mut)]
     let (mut removed, mut errors) = cleanup_caches_in(&legacy_temp, &offline);
+    #[cfg(feature = "desktop-client")]
     if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
         let cache_root = dirs.cache_dir();
         if cache_root != legacy_temp.as_path() {

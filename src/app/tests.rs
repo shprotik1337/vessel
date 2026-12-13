@@ -1,0 +1,208 @@
+use super::*;
+use crate::{
+    action::Action,
+    config::AppConfig,
+    effect::AppEffect,
+    model::{PlaybackCapability, ProviderKind},
+};
+use url::Url;
+
+fn test_track() -> TrackRef {
+    TrackRef {
+        provider: ProviderKind::SoundCloud,
+        id: "test".to_string(),
+        title: "Test Track".to_string(),
+        artists: vec!["Test Artist".to_string()],
+        duration_ms: Some(180_000),
+        artwork_url: None,
+        web_url: Url::parse("https://soundcloud.com/test/track").unwrap(),
+        capability: PlaybackCapability::Full,
+        genres: Vec::new(),
+        explicit: false,
+        drm: false,
+        isrc: None,
+        origin: crate::model::TrackOrigin::Original,
+        album_url: None,
+        album_title: None,
+    }
+}
+
+fn test_app() -> (tempfile::TempDir, App) {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = crate::storage::Storage::new(temp.path().join("db.sqlite3"));
+    storage.initialize().unwrap();
+    let app = App::load(&storage, &AppConfig::default()).unwrap();
+    (temp, app)
+}
+
+#[test]
+fn queue_roundtrip_works() {
+    let (_temp, mut app) = test_app();
+    let track = test_track();
+    app.control_play(track.clone());
+    assert_eq!(app.queue, vec![track.clone()]);
+    assert_eq!(app.queue_index, Some(0));
+    assert_eq!(app.now_playing, Some(track.clone()));
+    assert_eq!(app.take_effects(), vec![AppEffect::Play(Box::new(track))]);
+}
+
+#[test]
+fn toggle_like_adds_and_removes_from_library() {
+    let (_temp, mut app) = test_app();
+    let track = test_track();
+    assert!(app.gui_toggle_like_track(&track));
+    assert_eq!(app.library, vec![track.clone()]);
+    assert!(!app.gui_toggle_like_track(&track));
+    assert!(app.library.is_empty());
+}
+
+#[test]
+fn play_playlist_sets_queue_and_returns_true() {
+    let (_temp, mut app) = test_app();
+    let pl = Playlist::new("Test", 1);
+    let id = pl.id;
+    let track = test_track();
+    app.playlists.push(pl);
+    app.gui_add_to_playlist(id, track.clone());
+    assert!(app.gui_play_playlist(id));
+    assert_eq!(app.now_playing, Some(track));
+}
+
+#[test]
+fn audio_progress_clamps_to_duration() {
+    let (_temp, mut app) = test_app();
+    app.player.duration_ms = 100_000;
+    app.handle(Action::AudioProgress {
+        generation: app.playback_generation,
+        position_ms: 200_000,
+        buffered_ms: 50_000,
+        duration_ms: 0,
+    });
+    assert_eq!(app.player.position_ms, 100_000);
+    assert_eq!(app.player.buffered_ms, 50_000);
+}
+
+#[test]
+fn stale_progress_from_previous_track_ignored() {
+    let (_temp, mut app) = test_app();
+    let mut track_a = test_track();
+    track_a.id = "track_a".to_string();
+    track_a.duration_ms = Some(150_000);
+
+    let mut track_b = test_track();
+    track_b.id = "track_b".to_string();
+    track_b.duration_ms = Some(240_000);
+
+    app.control_play(track_a);
+    let gen_a = app.playback_generation;
+    let _ = app.take_effects();
+
+    app.control_play(track_b.clone());
+    let gen_b = app.playback_generation;
+    assert_ne!(gen_a, gen_b);
+    let _ = app.take_effects();
+
+    // Устаревшее событие прогресса от трека A с duration = 10000ms
+    app.handle(Action::AudioProgress {
+        generation: gen_a,
+        position_ms: 50_000,
+        buffered_ms: 60_000,
+        duration_ms: 10_000,
+    });
+
+    // Длительность и позиция трека B не должны были быть повреждены старым событием
+    assert_eq!(app.player.duration_ms, 240_000);
+    assert_eq!(app.player.position_ms, 0);
+
+    // Актуальное событие поколения B применяется корректно
+    app.handle(Action::AudioProgress {
+        generation: gen_b,
+        position_ms: 15_000,
+        buffered_ms: 30_000,
+        duration_ms: 240_000,
+    });
+    assert_eq!(app.player.position_ms, 15_000);
+    assert_eq!(app.player.buffered_ms, 30_000);
+}
+
+#[test]
+fn local_cache_failure_triggers_seamless_online_fallback_without_skipping() {
+    let (_temp, mut app) = test_app();
+    let mut track_a = test_track();
+    track_a.id = "track_a".to_string();
+
+    let mut track_b = test_track();
+    track_b.id = "track_b".to_string();
+
+    // Заполняем очередь двумя треками [A, B] и включаем трек A
+    app.gui_play_tracks(vec![track_a.clone(), track_b.clone()], 0);
+    assert_eq!(app.queue_index, Some(0));
+    assert_eq!(
+        app.now_playing.as_ref().map(|t| t.id.as_str()),
+        Some("track_a")
+    );
+    let _ = app.take_effects();
+
+    // Имитируем сбой открытия локального кэш-файла
+    app.handle(Action::Audio(crate::audio::AudioEvent::Failed(
+        "локальный кэш-файл не найден: Не удается найти указанный файл. (os error 2)"
+            .to_string(),
+    )));
+
+    // КРИТИЧНО: очередь НЕ должна была перескочить на трек B!
+    assert_eq!(app.queue_index, Some(0));
+    assert_eq!(
+        app.now_playing.as_ref().map(|t| t.id.as_str()),
+        Some("track_a")
+    );
+    assert_eq!(app.player.status, PlaybackStatus::Buffering);
+
+    // Должен быть порожден эффект PlayWithoutCache для трека A
+    let effects = app.take_effects();
+    assert_eq!(
+        effects,
+        vec![AppEffect::PlayWithoutCache(Box::new(track_a.clone()))]
+    );
+
+    // Если повторный онлайн-запуск тоже окончательно падает,
+    // то бесконечный цикл не возникает — статус переходит в Error без перескока очереди
+    app.handle(Action::Audio(crate::audio::AudioEvent::Failed(
+        "сбой локального кэша: сеть недоступна".to_string(),
+    )));
+    assert_eq!(app.player.status, PlaybackStatus::Error);
+    assert_eq!(app.queue_index, Some(0));
+    assert_eq!(
+        app.now_playing.as_ref().map(|t| t.id.as_str()),
+        Some("track_a")
+    );
+}
+
+#[test]
+fn fast_track_switch_prevents_stale_fallback_race() {
+    let (_temp, mut app) = test_app();
+    let mut track_a = test_track();
+    track_a.id = "track_a".to_string();
+
+    let mut track_b = test_track();
+    track_b.id = "track_b".to_string();
+
+    // Пользователь нажал A, а затем сразу B
+    app.control_play(track_a);
+    let _ = app.take_effects();
+
+    app.control_play(track_b.clone());
+    let _ = app.take_effects();
+
+    assert_eq!(
+        app.now_playing.as_ref().map(|t| t.id.as_str()),
+        Some("track_b")
+    );
+
+    // Успешный старт трека B очищает состояния fallback
+    app.handle(Action::Audio(crate::audio::AudioEvent::Playing));
+    assert_eq!(app.player.status, PlaybackStatus::Playing);
+    assert_eq!(
+        app.now_playing.as_ref().map(|t| t.id.as_str()),
+        Some("track_b")
+    );
+}

@@ -192,6 +192,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "desktop-client")]
     fn playback_outcome_classification_handles_seek_replay_and_skips() {
         use crate::runtime::playback::classify_playback_outcome;
         assert_eq!(

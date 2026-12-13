@@ -1,15 +1,20 @@
+#[cfg(feature = "desktop-client")]
 use std::sync::Arc;
 
+#[cfg(feature = "desktop-client")]
 use anyhow::Result;
+#[cfg(feature = "desktop-client")]
 use symphonia::core::io::MediaSource;
 
 use crate::model::PlaybackSource;
 
+#[cfg(feature = "desktop-client")]
 use super::{
     hls::HlsSource,
     http_source::{HttpRangeSource, SharedTrackBuffer},
 };
 
+#[cfg(feature = "desktop-client")]
 pub(super) struct OpenedMedia {
     pub(super) source: Box<dyn MediaSource>,
     pub(super) extension: Option<String>,
@@ -18,6 +23,7 @@ pub(super) struct OpenedMedia {
     pub(super) discard_ms: u64,
 }
 
+#[cfg(feature = "desktop-client")]
 pub(super) fn open_media(
     source: &PlaybackSource,
     position_ms: u64,

@@ -808,7 +808,9 @@ pub async fn get_or_generate_explore_content(
         artists: balanced_artists,
     };
 
-    if let Ok(json) = serde_json::to_string(&content) {
+    let has_real_artwork = content.albums.iter().any(|a| a.artwork_url.is_some())
+        || content.artists.iter().any(|a| a.artwork_url.is_some());
+    if has_real_artwork && let Ok(json) = serde_json::to_string(&content) {
         let _ = storage.set_cached_recommendation(&cache_key, &json);
     }
 

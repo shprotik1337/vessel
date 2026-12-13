@@ -10,7 +10,13 @@ license = "GPL-3.0-only"
 description = "Vessel — музыкальный клиент (ядро)"
 
 [features]
-default = ["server-providers"]
+default = ["desktop-client", "server-providers"]
+desktop-client = [
+    "dep:cpal",
+    "dep:symphonia",
+    "dep:keyring",
+    "dep:directories",
+]
 server-providers = [
     "dep:deno_core",
     "dep:rustypipe-botguard",
@@ -25,12 +31,12 @@ server-providers = [
 anyhow = "1"
 async-trait = "0.1"
 base64 = "0.22"
-cpal = "0.18"
+cpal = { version = "0.18", optional = true }
 crossbeam-channel = "0.5"
-directories = "6"
+directories = { version = "6", optional = true }
 futures-util = "0.3"
 hex = "0.4"
-keyring = "4"
+keyring = { version = "4", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "cookies", "http2", "json", "query", "rustls", "socks"] }
 rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
@@ -45,7 +51,7 @@ zeroize = "1.9"
 hmac = "0.12"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "net", "io-util", "process", "fs"] }
 toml = "0.9"
-symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "pcm", "vorbis", "wav"], optional = true }
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 yandex-music = { version = "0.4.8", optional = true }
@@ -54,7 +60,6 @@ cbc = { version = "0.1", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 md5 = { version = "0.7", optional = true }
 aes = { version = "0.8", optional = true }
-open = "5"
 
 [dev-dependencies]
 tempfile = "3"
@@ -71,6 +76,10 @@ overflow-checks = true
 # Инкрементальная компиляция в release раздувает target на гигабайты —
 # release собирается редко и целиком, кэш не нужен.
 incremental = false
+
+[profile.server-release]
+inherits = "release"
+opt-level = 3
 
 
 

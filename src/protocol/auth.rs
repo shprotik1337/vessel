@@ -1,0 +1,364 @@
+use serde::{Deserialize, Serialize};
+
+use super::redacted_opt;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct CaptchaItem {
+    pub id: usize,
+    #[serde(default)]
+    pub symbol: String, // пустая строка при серверном SVG-рендеринге (ответ не раскрывается в JSON)
+    pub x: f32,         // процент 10..90
+    pub y: f32,         // процент 15..85
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct CaptchaChallenge {
+    pub id: String,
+    #[serde(default)]
+    pub targets: Vec<String>, // пусто при серверном SVG-рендеринге (порядок виден только на изображении)
+    pub items: Vec<CaptchaItem>, // 6 координат кликабельных областей без текстовых ответов
+    pub expires_in_secs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_svg: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board_svg: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+impl std::fmt::Debug for ChangePasswordRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangePasswordRequest")
+            .field("current_password", &"[REDACTED]")
+            .field("new_password", &"[REDACTED]")
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct CaptchaSolution {
+    pub id: String,
+    pub clicks: Vec<usize>, // последовательность id нажатых символов
+}
+
+// ---------------------------------------------------------------------------
+// Auth DTOs
+// ---------------------------------------------------------------------------
+
+pub const ACCESS_TOKEN_PREFIX: &str = "vsl_acc_";
+pub const REFRESH_TOKEN_PREFIX: &str = "vsl_ref_";
+pub const DEVICE_TOKEN_PREFIX: &str = "vsl_dev_";
+pub const LEGACY_SESSION_PREFIX: &str = "vsl_usr_";
+pub const TOKEN_MODE_V2: &str = "v2";
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub captcha_id: String,
+    #[serde(default)]
+    pub captcha_clicks: Vec<usize>,
+    #[serde(default)]
+    pub installation_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+    /// Клиенты v1.8.0+ передают `Some("v2")` для получения пары `access_token` + `refresh_token`.
+    /// Старые клиенты поле не шлют и получают обратно-совместимую 30-дневную сессию.
+    #[serde(default)]
+    pub token_mode: Option<String>,
+}
+
+impl std::fmt::Debug for RegisterRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RegisterRequest")
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .field("captcha_id", &self.captcha_id)
+            .field("installation_id", &self.installation_id)
+            .field("device_label", &self.device_label)
+            .field("token_mode", &self.token_mode)
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct LoginRequest {
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub captcha_id: Option<String>,
+    #[serde(default)]
+    pub captcha_clicks: Option<Vec<usize>>,
+    #[serde(default)]
+    pub installation_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+    #[serde(default)]
+    pub token_mode: Option<String>,
+}
+
+impl std::fmt::Debug for LoginRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginRequest")
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .field("captcha_id", &self.captcha_id)
+            .field("installation_id", &self.installation_id)
+            .field("device_label", &self.device_label)
+            .field("token_mode", &self.token_mode)
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct UserInfo {
+    pub id: String,
+    pub username: String,
+    pub created_at_ms: i64,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+    #[serde(default)]
+    pub banner_url: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub bio: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct UpdateProfileRequest {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+    #[serde(default)]
+    pub banner_url: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub bio: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct AuthResponse {
+    pub token: String,
+    pub user: UserInfo,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_expires_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+}
+
+impl std::fmt::Debug for AuthResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthResponse")
+            .field("token", &"[REDACTED]")
+            .field("user", &self.user)
+            .field("access_token", &redacted_opt(&self.access_token))
+            .field("refresh_token", &redacted_opt(&self.refresh_token))
+            .field("access_expires_at_ms", &self.access_expires_at_ms)
+            .field("session_id", &self.session_id)
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct RefreshTokenRequest {
+    pub refresh_token: String,
+}
+
+impl std::fmt::Debug for RefreshTokenRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RefreshTokenRequest")
+            .field("refresh_token", &"[REDACTED]")
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct ExchangeLegacySessionRequest {
+    #[serde(default)]
+    pub installation_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ActiveSessionInfo {
+    pub id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
+    #[serde(default)]
+    pub device_label: Option<String>,
+    pub created_at_ms: i64,
+    pub last_active_at_ms: i64,
+    pub expires_at_ms: i64,
+    pub current: bool,
+    #[serde(default)]
+    pub legacy: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ActiveSessionsResponse {
+    pub sessions: Vec<ActiveSessionInfo>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceChallengeResponse {
+    pub challenge_id: String,
+    pub nonce: String,
+    pub difficulty_bits: u8,
+    pub expires_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceRegisterRequest {
+    pub device_id: String,
+    pub public_key_hex: String,
+    pub challenge_id: String,
+    pub pow_nonce: u64,
+    pub signature_hex: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct DeviceTokenRequest {
+    pub device_id: String,
+    pub timestamp_ms: i64,
+    pub nonce: String,
+    pub signature_hex: String,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+pub struct DeviceTokenResponse {
+    pub token: String,
+    pub expires_at_ms: i64,
+}
+
+impl std::fmt::Debug for DeviceTokenResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeviceTokenResponse")
+            .field("token", &"[REDACTED]")
+            .field("expires_at_ms", &self.expires_at_ms)
+            .finish()
+    }
+}
+
+pub fn device_register_signing_message(
+    device_id: &str,
+    challenge_id: &str,
+    pow_nonce: u64,
+) -> String {
+    format!("vessel-device-register:v1:{device_id}:{challenge_id}:{pow_nonce}")
+}
+
+pub fn device_token_signing_message(device_id: &str, timestamp_ms: i64, nonce: &str) -> String {
+    format!("vessel-device-token:v1:{device_id}:{timestamp_ms}:{nonce}")
+}
+
+pub fn device_pow_input(
+    challenge_id: &str,
+    challenge_nonce: &str,
+    device_id: &str,
+    pow_nonce: u64,
+) -> String {
+    format!("vessel-pow:v1:{challenge_id}:{challenge_nonce}:{device_id}:{pow_nonce}")
+}
+
+pub fn has_leading_zero_bits(bytes: &[u8], bits: u8) -> bool {
+    let full_bytes = (bits / 8) as usize;
+    let rem_bits = bits % 8;
+    if bytes.len() < full_bytes + usize::from(rem_bits > 0) {
+        return false;
+    }
+    if bytes[..full_bytes].iter().any(|&b| b != 0) {
+        return false;
+    }
+    if rem_bits > 0 {
+        let mask = 0xFFu8 << (8 - rem_bits);
+        if (bytes[full_bytes] & mask) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn verify_device_pow(
+    challenge_id: &str,
+    challenge_nonce: &str,
+    device_id: &str,
+    pow_nonce: u64,
+    difficulty_bits: u8,
+) -> bool {
+    use sha2::{Digest, Sha256};
+    let input = device_pow_input(challenge_id, challenge_nonce, device_id, pow_nonce);
+    let digest = Sha256::digest(input.as_bytes());
+    has_leading_zero_bits(&digest, difficulty_bits)
+}
+
+pub const MAX_DEVICE_POW_DIFFICULTY_BITS: u8 = 24;
+pub const MAX_DEVICE_POW_FIELD_LEN: usize = 128;
+
+fn cap_pow_field(s: &str) -> &str {
+    if s.len() <= MAX_DEVICE_POW_FIELD_LEN {
+        return s;
+    }
+    let mut end = MAX_DEVICE_POW_FIELD_LEN;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+pub fn solve_device_pow(
+    challenge_id: &str,
+    challenge_nonce: &str,
+    device_id: &str,
+    difficulty_bits: u8,
+) -> u64 {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    // Защита от CPU-блокировки клиента вредоносным/некорректным сервером (макс. 24 бита = ~16 млн хешей)
+    let capped = difficulty_bits.min(MAX_DEVICE_POW_DIFFICULTY_BITS);
+    let cid = cap_pow_field(challenge_id);
+    let cnonce = cap_pow_field(challenge_nonce);
+    let did = cap_pow_field(device_id);
+    let mut buf = Vec::with_capacity(
+        "vessel-pow:v1:".len() + cid.len() + cnonce.len() + did.len() + 3 + 24,
+    );
+    buf.extend_from_slice(b"vessel-pow:v1:");
+    buf.extend_from_slice(cid.as_bytes());
+    buf.push(b':');
+    buf.extend_from_slice(cnonce.as_bytes());
+    buf.push(b':');
+    buf.extend_from_slice(did.as_bytes());
+    buf.push(b':');
+    let prefix_len = buf.len();
+    let mut nonce: u64 = 0;
+    loop {
+        buf.truncate(prefix_len);
+        let _ = write!(&mut buf, "{nonce}");
+        let digest = Sha256::digest(&buf);
+        if has_leading_zero_bits(&digest, capped) {
+            return nonce;
+        }
+        nonce = nonce.wrapping_add(1);
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct SessionResponse {
+    pub user: UserInfo,
+    pub active: bool,
+}
+

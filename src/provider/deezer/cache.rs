@@ -41,10 +41,11 @@ pub fn deezer_cache_dir() -> PathBuf {
     {
         return dir.clone();
     }
-    directories::ProjectDirs::from("dev", "vessel", "vessel")
-        .map(|dirs| dirs.cache_dir().to_path_buf())
-        .unwrap_or_else(|| std::env::temp_dir().join("vessel"))
-        .join("deezer-cache")
+    #[cfg(feature = "desktop-client")]
+    if let Some(dirs) = directories::ProjectDirs::from("dev", "vessel", "vessel") {
+        return dirs.cache_dir().to_path_buf().join("deezer-cache");
+    }
+    std::env::temp_dir().join("vessel").join("deezer-cache")
 }
 
 pub fn cache_track_path(track_id: &str, extension: &str) -> Result<PathBuf> {

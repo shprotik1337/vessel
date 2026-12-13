@@ -51,7 +51,7 @@ pub async fn generate_autoplay_chunk(
         // 1. Недавняя история прослушивания (свежие предпочтения)
         if let Ok(history) = storage.recent_history(30) {
             let mut hist_candidates: Vec<TrackRef> = history.into_iter().map(|h| h.track).collect();
-            crate::app::shuffle_slice(&mut hist_candidates);
+            crate::util::shuffle_slice(&mut hist_candidates);
             for t in hist_candidates {
                 let sk = track_semantic_key(&t);
                 let art = crate::wave::clean_artist_name(&t.display_artist());
@@ -78,7 +78,7 @@ pub async fn generate_autoplay_chunk(
             && let Ok(mut lib) = storage.library_tracks()
             && !lib.is_empty()
         {
-            crate::app::shuffle_slice(&mut lib);
+            crate::util::shuffle_slice(&mut lib);
             for t in lib {
                 let sk = track_semantic_key(&t);
                 let art = crate::wave::clean_artist_name(&t.display_artist());
@@ -101,8 +101,8 @@ pub async fn generate_autoplay_chunk(
         }
     }
 
-    crate::app::shuffle_slice(&mut seed_tracks);
-    crate::app::shuffle_slice(&mut seed_artists);
+    crate::util::shuffle_slice(&mut seed_tracks);
+    crate::util::shuffle_slice(&mut seed_artists);
     let genre_vec = context.calculate_genre_vector();
 
     let semaphore = Arc::new(Semaphore::new(10));
@@ -289,7 +289,7 @@ pub async fn generate_autoplay_chunk(
     }
     if selected_chunk.len() < size {
         if let Ok(mut library) = storage.library_tracks() {
-            crate::app::shuffle_slice(&mut library);
+            crate::util::shuffle_slice(&mut library);
             for mut track in library {
                 if !context.is_already_used(&track)
                     && diversity_guard.can_add(&track, &selected_chunk)

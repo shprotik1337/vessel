@@ -164,6 +164,73 @@ fn has_value(secrets: &SecretStore, key: SecretKey) -> Result<bool> {
         .is_some_and(|value| !value.trim().is_empty()))
 }
 
+pub(crate) fn load_secret(
+    secrets: &SecretStore,
+    key: SecretKey,
+    notices: &mut Vec<String>,
+) -> Option<String> {
+    match secrets.get(key) {
+        Ok(value) => value,
+        Err(error) => {
+            notices.push(format!("Не удалось прочитать локальный ключ: {error}"));
+            None
+        }
+    }
+}
+
+/// Собирает учётные данные пользователя из SecretStore клиента — их клиент
+/// передаёт Vessel Server заголовком, чтобы сервер работал под аккаунтом
+/// пользователя, а не под своими сохранёнными аккаунтами.
+/// Чисто локальные refresh-токены Spotify никогда не передаются на удалённый сервер.
+pub fn collect_credentials(secrets: &SecretStore) -> crate::protocol::UserCredentials {
+    crate::protocol::UserCredentials {
+        soundcloud_client_id: load_secret(
+            secrets,
+            SecretKey::SoundCloudClientIdOverride,
+            &mut Vec::new(),
+        )
+        .filter(|value| !value.trim().is_empty()),
+        soundcloud_oauth_token: load_secret(
+            secrets,
+            SecretKey::SoundCloudOAuthToken,
+            &mut Vec::new(),
+        )
+        .filter(|value| !value.trim().is_empty()),
+        yandex_token: load_secret(secrets, SecretKey::YandexToken, &mut Vec::new())
+            .filter(|value| !value.trim().is_empty()),
+        deezer_arl: load_secret(secrets, SecretKey::DeezerArl, &mut Vec::new())
+            .filter(|value| !value.trim().is_empty()),
+        spotify_sp_dc: load_secret(secrets, SecretKey::SpotifySpDc, &mut Vec::new())
+            .filter(|value| !value.trim().is_empty()),
+        spotify_oauth_refresh: None,
+        youtube_cookie: load_secret(secrets, SecretKey::YouTubeCookie, &mut Vec::new())
+            .filter(|value| !value.trim().is_empty()),
+        youtube_oauth_refresh: load_secret(
+            secrets,
+            SecretKey::YouTubeOAuthRefresh,
+            &mut Vec::new(),
+        )
+        .filter(|value| !value.trim().is_empty()),
+    }
+}
+
+/// Собирает учётные данные с учётом целевого URL сервера:
+/// высокочувствительные локальные секреты (`youtube_cookie`, `youtube_oauth_refresh`)
+/// передаются ТОЛЬКО на скомпилированный официальный сервер (`is_official_server_url`),
+/// и никогда не утекают на произвольные/dev URL из `config.toml`.
+pub fn collect_credentials_for_target(
+    secrets: &SecretStore,
+    target_base: &str,
+) -> crate::protocol::UserCredentials {
+    let mut creds = collect_credentials(secrets);
+    if !crate::config::is_official_server_url(target_base) {
+        creds.youtube_cookie = None;
+        creds.youtube_oauth_refresh = None;
+        creds.spotify_oauth_refresh = None;
+    }
+    creds
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

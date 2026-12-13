@@ -831,7 +831,7 @@ fn send_blocking_get_safe_redirects(
 
         let mut filtered = HeaderMap::new();
         for (name, val) in headers.iter() {
-            if !same_origin && crate::provider::download::is_sensitive_header_name(name.as_str()) {
+            if !same_origin && crate::http_util::is_sensitive_header_name(name.as_str()) {
                 continue;
             }
             filtered.append(name.clone(), val.clone());

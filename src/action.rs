@@ -48,6 +48,11 @@ pub enum Action {
     TrackReplaced {
         new_track: TrackRef,
     },
+    /// Определён реальный источник воспроизведения (локальный кэш или сеть) без блокирующего I/O в App::apply
+    PlaybackSourceResolved {
+        generation: u64,
+        is_cached: bool,
+    },
     /// Некритичное предупреждение playback-пайплайна (например «играю
     /// клип-версию, полный трек недоступен») — показываем в статусной строке.
     PlaybackNotice(String),

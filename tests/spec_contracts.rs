@@ -203,3 +203,68 @@ fn client_contract_golden_vectors_match_vessel_core() {
         }
     }
 }
+
+#[test]
+fn entitlement_and_subscription_json_contract_matches_ts() {
+    use vessel_core::model::Playlist;
+    use vessel_core::protocol::{
+        AccountEntitlements, CosmeticEntitlements, PlanFeatures, PlanInfo, SubscriptionStatus,
+        UserRole,
+    };
+
+    let ent = AccountEntitlements {
+        user_id: "usr_1".to_string(),
+        role: UserRole::Admin,
+        plan_code: "pro".to_string(),
+        plan_name: "Vessel Pro".to_string(),
+        status: SubscriptionStatus::Active,
+        is_paid: true,
+        provider: Some("admin".to_string()),
+        current_period_end_ms: None,
+        features: PlanFeatures {
+            max_room_members: 15,
+            cosmetics: CosmeticEntitlements {
+                badge: Some("pro".to_string()),
+                custom_profile_theme: true,
+                animated_avatar: true,
+                animated_banner: false,
+                custom_status_emoji: true,
+                extra: std::collections::BTreeMap::new(),
+            },
+        },
+    };
+    let val = serde_json::to_value(&ent).unwrap();
+    for field in [
+        "user_id",
+        "role",
+        "plan_code",
+        "plan_name",
+        "status",
+        "is_paid",
+        "provider",
+        "current_period_end_ms",
+        "features",
+    ] {
+        assert!(val.get(field).is_some(), "missing field {field}");
+    }
+    assert_eq!(val["role"], "admin");
+    assert_eq!(val["status"], "active");
+    assert_eq!(val["features"]["max_room_members"], 15);
+    assert_eq!(val["features"]["cosmetics"]["badge"], "pro");
+    assert_eq!(val["features"]["cosmetics"]["custom_profile_theme"], true);
+
+    let plan = PlanInfo {
+        code: "free".to_string(),
+        name: "Free".to_string(),
+        active: true,
+        sort_order: 0,
+        features: PlanFeatures::default(),
+    };
+    let plan_val = serde_json::to_value(&plan).unwrap();
+    assert_eq!(plan_val["code"], "free");
+    assert_eq!(plan_val["features"]["max_room_members"], 5);
+
+    let playlist = Playlist::new("Roadtrip", 12345);
+    let pl_val = serde_json::to_value(&playlist).unwrap();
+    assert_eq!(pl_val["is_public"], true);
+}

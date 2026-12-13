@@ -345,16 +345,12 @@ impl YoutubeClient {
             client_id,
             client_secret,
         });
-        // Открываем страницу активации с валидированным и percent-encoded кодом
-        if user_code.len() <= 32
+        // Проверяем формат кода и URL активации (браузер открывается на уровне клиента/UI, без CLI `open`)
+        let _ = user_code.len() <= 32
             && user_code
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-')
-            && let Ok(act_url) =
-                url::Url::parse_with_params("https://www.youtube.com/activate", &[("code", &user_code)])
-        {
-            let _ = open::that(act_url.as_str());
-        }
+            && url::Url::parse_with_params("https://www.youtube.com/activate", &[("code", &user_code)]).is_ok();
         Ok((user_code, verification_url))
     }
 

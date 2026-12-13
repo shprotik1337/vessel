@@ -45,7 +45,7 @@ pub(crate) fn build_seeds(
                 recent_candidates.push(track.clone());
             }
         }
-        crate::app::shuffle_slice(&mut recent_candidates);
+        crate::util::shuffle_slice(&mut recent_candidates);
         for track in recent_candidates {
             let aid = artist_id(&track);
             if seen_artists.insert(aid) && seen_tracks.insert(track_key(&track)) {
@@ -67,8 +67,8 @@ pub(crate) fn build_seeds(
                 recent_slice.iter().map(|(t, _)| t.clone()).collect();
             let mut older_pool: Vec<TrackRef> =
                 older_slice.iter().map(|(t, _)| t.clone()).collect();
-            crate::app::shuffle_slice(&mut recent_pool);
-            crate::app::shuffle_slice(&mut older_pool);
+            crate::util::shuffle_slice(&mut recent_pool);
+            crate::util::shuffle_slice(&mut older_pool);
 
             // Чередуем свежие и старые любимые для богатого микса ностальгии и свежести
             let max_c = recent_pool.len().max(older_pool.len());
@@ -83,7 +83,7 @@ pub(crate) fn build_seeds(
         }
 
         let mut playlist_candidates: Vec<TrackRef> = playlist_tracks.to_vec();
-        crate::app::shuffle_slice(&mut playlist_candidates);
+        crate::util::shuffle_slice(&mut playlist_candidates);
 
         // Добираем семена от уникальных артистов из лайков и плейлистов
         for pass_unique_artist in [true, false] {
@@ -122,7 +122,7 @@ pub(crate) fn build_seeds(
         }
 
         // Ротируем порядок семян, чтобы устранить монотонный порядок A->B->C->D
-        crate::app::shuffle_slice(&mut tracks);
+        crate::util::shuffle_slice(&mut tracks);
     }
     let mut artist_ids = manual.iter().map(artist_id).collect::<Vec<_>>();
     if !manual_only {
@@ -200,7 +200,7 @@ pub(crate) fn build_seeds(
     if artist_names.is_empty() {
         artist_names.push("popular music".to_string());
     } else if manual.is_empty() {
-        crate::app::shuffle_slice(&mut artist_names);
+        crate::util::shuffle_slice(&mut artist_names);
     }
     let strict_artist_ids = if settings.novelty <= 0.001 {
         let source = if manual.is_empty() {
