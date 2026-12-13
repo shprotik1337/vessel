@@ -99,7 +99,7 @@ impl Runtime {
         if let Some(audio) = &self.audio {
             audio.get_equalizer()
         } else {
-            (false, vec![0.0; 10])
+            (false, vec![0.0; crate::audio::equalizer::EARS_BAND_COUNT])
         }
     }
 

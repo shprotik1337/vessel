@@ -150,6 +150,22 @@ impl AudioEngine {
         self.equalizer.get_params()
     }
 
+    pub(crate) fn copy_effects_from(&self, previous: &AudioEngine) {
+        self.equalizer.copy_from(&previous.equalizer);
+        self.preamp_db
+            .store(previous.preamp_db.load(Ordering::Acquire), Ordering::Release);
+        self.speed_rate
+            .store(previous.speed_rate.load(Ordering::Acquire), Ordering::Release);
+        self.crossfade_ms.store(
+            previous.crossfade_ms.load(Ordering::Acquire),
+            Ordering::Release,
+        );
+        self.agc_enabled.store(
+            previous.agc_enabled.load(Ordering::Acquire),
+            Ordering::Release,
+        );
+    }
+
     pub fn set_preamp(&self, db: f32) {
         let clamped = if db.is_finite() {
             db.clamp(0.0, 12.0)

@@ -105,7 +105,7 @@ where
     let mut chunk_generation = 0u64;
     let mut audible = false;
 
-    // Эквалайзер (10-полосный RBJ IIR каскад) и ресемплер скорости (без аллокаций в колбэке)
+    // Ears 11-полосный Biquad IIR каскад и ресемплер скорости (без аллокаций в колбэке)
     let sample_rate = config.sample_rate;
     let channels = usize::from(config.channels).max(1);
     let mut eq_dsp = crate::audio::equalizer::EqualizerDSP::new(sample_rate as f32, channels);
@@ -139,6 +139,7 @@ where
                 rms_sum = 0.0;
                 sample_count = 0;
                 current_gain = 1.0;
+                eq_dsp.reset_states();
             }
             if paused.load(Ordering::Acquire) {
                 output.fill(T::from_sample(0.0));
@@ -275,7 +276,7 @@ where
                     value *= fade;
                 }
 
-                // Применяем 10-полосный эквалайзер
+                // Применяем 11-полосный Ears-эквалайзер
                 value = eq_dsp.process_sample(out_ch, value);
 
                 // Применяем пользовательское усиление (preamp 0..+12 дБ) независимо от полос EQ
@@ -302,8 +303,8 @@ where
                     value *= current_gain;
                 }
 
-                // Плавный C1 soft limiter при AGC или усилении (без хрипа и жёсткого клиппинга)
-                if is_agc || preamp_mul > 1.001 {
+                // Плавный C1 soft limiter при AGC, усилении или положительном boost EQ (без хрипа и жёсткого клиппинга)
+                if is_agc || preamp_mul > 1.001 || eq_dsp.has_positive_boost() {
                     let abs = value.abs();
                     if abs > 0.75 {
                         let over = (abs - 0.75) / 0.25;

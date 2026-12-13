@@ -251,6 +251,9 @@ impl Runtime {
                     volume_percent,
                 } => match AudioEngine::new(output.as_deref(), volume_percent) {
                     Ok(audio) => {
+                        if let Some(prev) = &self.audio {
+                            audio.copy_effects_from(prev);
+                        }
                         let name = audio.status().output_name;
                         self.audio = Some(audio);
                         self.last_audio_status = None;
