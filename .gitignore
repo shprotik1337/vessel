@@ -31,6 +31,12 @@ GEMINI.md
 scratch/
 scripts/
 CLAUDE.md
+docs/
+ROADMAP.md
+TASKS.md
+CONTRIBUTING.md
+spec/README.md
+spec/contracts.md
 .env
 .env.*
 !.env.example
