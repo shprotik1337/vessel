@@ -1,7 +1,7 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { useEffect, useRef, useState } from "react";
 
-import { useApp } from "../store";
+import { useApp, useSearch } from "../store";
 import { useCustomization } from "../customization";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
@@ -33,11 +33,13 @@ export function Search() {
     showToast,
     refresh,
     lang,
+  } = useApp();
+  const {
     searchQuery: query,
     setSearchQuery: setQuery,
     searchProvider: provider,
     setSearchProvider: setProvider,
-  } = useApp();
+  } = useSearch();
 
   const { config } = useCustomization();
   const isSidebarTop = config.sidebar?.position === "top";

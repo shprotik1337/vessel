@@ -10,7 +10,10 @@ pub mod schema;
 pub mod telemetry;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+static NEXT_HISTORY_VERSION: AtomicU64 = AtomicU64::new(1);
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
@@ -35,6 +38,7 @@ pub struct Storage {
     path: PathBuf,
     history_limit: usize,
     conn: Arc<Mutex<Option<Connection>>>,
+    history_version: Arc<AtomicU64>,
 }
 
 impl std::fmt::Debug for Storage {
@@ -69,7 +73,21 @@ impl Storage {
             path,
             history_limit: 2000,
             conn: Arc::new(Mutex::new(None)),
+            history_version: Arc::new(AtomicU64::new(
+                NEXT_HISTORY_VERSION.fetch_add(1, Ordering::Relaxed),
+            )),
         }
+    }
+
+    pub fn history_version(&self) -> u64 {
+        self.history_version.load(Ordering::Acquire)
+    }
+
+    fn bump_history_version(&self) {
+        self.history_version.store(
+            NEXT_HISTORY_VERSION.fetch_add(1, Ordering::Relaxed),
+            Ordering::Release,
+        );
     }
 
     pub fn set_history_limit(&mut self, limit: usize) {
@@ -263,7 +281,9 @@ impl Storage {
 
     pub fn record_history(&self, entry: &HistoryEntry) -> Result<()> {
         let conn = self.connection()?;
-        HistoryRepository::record(&conn, entry, self.history_limit)
+        HistoryRepository::record(&conn, entry, self.history_limit)?;
+        self.bump_history_version();
+        Ok(())
     }
 
     pub fn recent_history(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
@@ -283,7 +303,9 @@ impl Storage {
 
     pub fn clear_history(&self) -> Result<()> {
         let conn = self.connection()?;
-        HistoryRepository::clear(&conn)
+        HistoryRepository::clear(&conn)?;
+        self.bump_history_version();
+        Ok(())
     }
 
     // --- Queue Operations ---
@@ -318,6 +340,7 @@ impl Storage {
             DELETE FROM telemetry_meta;
             ",
         )?;
+        self.bump_history_version();
         Ok(())
     }
 
@@ -339,6 +362,7 @@ impl Storage {
             DELETE FROM telemetry_meta;
             ",
         )?;
+        self.bump_history_version();
         Ok(())
     }
 

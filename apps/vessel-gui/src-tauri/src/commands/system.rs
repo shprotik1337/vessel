@@ -455,10 +455,7 @@ where
             if downloaded > MAX_UPDATE_INSTALLER_BYTES {
                 return Err("превышен максимальный размер установщика".to_string());
             }
-            while head_filled < 2 && head_filled < chunk.len() {
-                head_magic[head_filled] = chunk[head_filled];
-                head_filled += 1;
-            }
+            vessel_core::updater::feed_head_magic(&mut head_magic, &mut head_filled, &chunk);
             hasher.update(&chunk);
             file.write_all(&chunk)
                 .await

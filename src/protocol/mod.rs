@@ -8,6 +8,7 @@ mod auth;
 mod billing;
 mod catalog;
 mod community;
+pub mod image_hosts;
 mod telemetry;
 mod user;
 
@@ -18,6 +19,10 @@ pub use auth::*;
 pub use billing::*;
 pub use catalog::*;
 pub use community::*;
+pub use image_hosts::{
+    detect_image_provider_segment, is_allowed_image_host, is_allowed_image_url_with_official,
+    sanitize_allowed_image_url,
+};
 pub use telemetry::*;
 pub use user::*;
 

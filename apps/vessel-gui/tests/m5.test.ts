@@ -72,3 +72,15 @@ test("BUG-2: homeCacheGuard rejects offline, empty, and artwork-less placeholder
     true,
   );
 });
+
+test("Step 3.2.1: account switch invalidates in-flight loadMoreWaveArc request id", () => {
+  const initial = finishWaveRequest(beginWaveRequest(createWaveLifecycleState()).next, 1, {
+    initialized: true,
+  });
+  const capturedReqId = initial.requestId;
+  assert.equal(isWaveRequestCurrent(initial, capturedReqId), true);
+
+  // User switches account while loadMoreWaveArc is awaiting nextServerWave()
+  const afterAccountSwitch = cancelWaveOnAccountChange(initial);
+  assert.equal(isWaveRequestCurrent(afterAccountSwitch, capturedReqId), false);
+});

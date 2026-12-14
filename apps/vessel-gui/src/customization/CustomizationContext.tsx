@@ -1,4 +1,13 @@
-import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   CustomizationConfig,
   ThemePreset,
@@ -38,20 +47,25 @@ export function setGlobalDragStartX(x: number | null) {
 
 const CustomizationContext = createContext<CustomizationContextType | null>(null);
 
+import { QueueDrawerProvider } from "./QueueDrawerContext";
+
 export function CustomizationProvider({ children }: { children: ReactNode }) {
   const [savedConfig, setSavedConfig] = useState<CustomizationConfig>(readInitialCustomization);
   const [draftConfig, setDraftConfig] = useState<CustomizationConfig>(() => sanitizeConfig(savedConfig));
   const [isEditMode, setIsEditMode] = useState(false);
+
+  const savedConfigRef = useRef(savedConfig);
+  savedConfigRef.current = savedConfig;
+  const draftConfigRef = useRef(draftConfig);
+  draftConfigRef.current = draftConfig;
   const [activeDragTarget, setActiveDragTarget] = useState<"sidebar" | "player" | null>(null);
   const [activeDropZone, setActiveDropZone] = useState<"left" | "right" | "top" | "bottom" | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // User preset slots (up to 3 slots)
   const [userPresets, setUserPresets] = useState<(ThemePreset | null)[]>(readInitialUserPresets);
-
-  // Queue drawer state
-  const [isQueueOpen, setIsQueueOpen] = useState(false);
-  const toggleQueue = () => setIsQueueOpen((prev) => !prev);
+  const userPresetsRef = useRef(userPresets);
+  userPresetsRef.current = userPresets;
 
   // Fullscreen theme preview state
   const [previewPreset, setPreviewPreset] = useState<ThemePreset | null>(null);
@@ -68,55 +82,64 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     setPrePreviewConfig,
   });
 
-  const rawActiveConfig = sanitizeConfig(isEditMode ? draftConfig : savedConfig);
-  const activeConfig = resolveActiveConfig(rawActiveConfig, systemPrefersDark);
+  const rawActiveConfig = useMemo(
+    () => sanitizeConfig(isEditMode ? draftConfig : savedConfig),
+    [isEditMode, draftConfig, savedConfig],
+  );
+  const activeConfig = useMemo(
+    () => resolveActiveConfig(rawActiveConfig, systemPrefersDark),
+    [rawActiveConfig, systemPrefersDark],
+  );
 
   // Dynamically inject CSS variables into document.documentElement
   useEffect(() => {
     applyThemeVariables(activeConfig);
   }, [activeConfig]);
 
-  const enterEditMode = () => {
-    setDraftConfig(JSON.parse(JSON.stringify(savedConfig)));
+  const enterEditMode = useCallback(() => {
+    setDraftConfig(JSON.parse(JSON.stringify(savedConfigRef.current)));
     setIsEditMode(true);
-  };
+  }, []);
 
-  const saveEditMode = () => {
-    setSavedConfig(draftConfig);
+  const saveEditMode = useCallback(() => {
+    const draft = draftConfigRef.current;
+    setSavedConfig(draft);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(draftConfig));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
     } catch (e) {
       console.error("Failed to save customization config to localStorage", e);
     }
-    void api.saveCustomization(draftConfig, userPresets).catch(() => {});
+    void api.saveCustomization(draft, userPresetsRef.current).catch(() => {});
     setIsEditMode(false);
-  };
+  }, []);
 
-  const cancelEditMode = () => {
-    setDraftConfig(JSON.parse(JSON.stringify(savedConfig)));
+  const cancelEditMode = useCallback(() => {
+    setDraftConfig(JSON.parse(JSON.stringify(savedConfigRef.current)));
     setIsEditMode(false);
-  };
+  }, []);
 
-  const updateDraft = (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
+  const updateDraft = useCallback((updater: (prev: CustomizationConfig) => CustomizationConfig) => {
     setDraftConfig((prev) => sanitizeConfig(updater(prev)));
-  };
+  }, []);
 
-  const persistOrDraft = (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
-    if (isEditMode) {
-      updateDraft(updater);
-    } else {
-      setSavedConfig((prev) => {
-        const next = sanitizeConfig(updater(prev));
+  const persistOrDraft = useCallback(
+    (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
+      if (isEditMode) {
+        updateDraft(updater);
+      } else {
+        const next = sanitizeConfig(updater(savedConfigRef.current));
+        savedConfigRef.current = next;
+        setSavedConfig(next);
+        setDraftConfig(next);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         } catch {}
-        void api.saveCustomization(next, userPresets).catch(() => {});
+        void api.saveCustomization(next, userPresetsRef.current).catch(() => {});
         notifySettingsDirty();
-        return next;
-      });
-      setDraftConfig((prev) => sanitizeConfig(updater(prev)));
-    }
-  };
+      }
+    },
+    [isEditMode, updateDraft],
+  );
 
   const chrome = useChromeControls({
     activeConfig,
@@ -141,31 +164,45 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     setBorderRadius: chrome.setBorderRadius,
   });
 
+  const contextValue = useMemo(
+    () => ({
+      config: activeConfig,
+      isEditMode,
+      enterEditMode,
+      saveEditMode,
+      cancelEditMode,
+      updateDraft,
+      ...chrome,
+      previewPreset,
+      ...presets,
+      userPresets,
+      isAddModalOpen,
+      setIsAddModalOpen,
+      activeDragTarget,
+      setActiveDragTarget,
+      activeDropZone,
+      setActiveDropZone,
+    }),
+    [
+      activeConfig,
+      isEditMode,
+      enterEditMode,
+      saveEditMode,
+      cancelEditMode,
+      updateDraft,
+      chrome,
+      previewPreset,
+      presets,
+      userPresets,
+      isAddModalOpen,
+      activeDragTarget,
+      activeDropZone,
+    ],
+  );
+
   return (
-    <CustomizationContext.Provider
-      value={{
-        config: activeConfig,
-        isEditMode,
-        enterEditMode,
-        saveEditMode,
-        cancelEditMode,
-        updateDraft,
-        ...chrome,
-        isQueueOpen,
-        setIsQueueOpen,
-        toggleQueue,
-        previewPreset,
-        ...presets,
-        userPresets,
-        isAddModalOpen,
-        setIsAddModalOpen,
-        activeDragTarget,
-        setActiveDragTarget,
-        activeDropZone,
-        setActiveDropZone,
-      }}
-    >
-      {children}
+    <CustomizationContext.Provider value={contextValue}>
+      <QueueDrawerProvider>{children}</QueueDrawerProvider>
     </CustomizationContext.Provider>
   );
 }

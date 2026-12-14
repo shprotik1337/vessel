@@ -93,3 +93,12 @@ fn track_metadata_is_normalized() {
         PlaybackCapability::Unavailable { .. }
     ));
 }
+
+#[test]
+fn artist_id_rejects_path_traversal() {
+    assert!(super::artist::validate_artist_id("123456").is_ok());
+    assert!(super::artist::validate_artist_id("../users/me").is_err());
+    assert!(super::artist::validate_artist_id("123/albums").is_err());
+    assert!(super::artist::validate_artist_id("123?foo=bar").is_err());
+    assert!(super::artist::validate_artist_id("").is_err());
+}

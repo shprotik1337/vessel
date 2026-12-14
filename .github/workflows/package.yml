@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Версия релиза (например 1.8.5)
+        description: Версия релиза (например 1.8.6)
         required: true
-        default: 1.8.5
+        default: 1.8.6
         type: string
       release_notes:
         description: Дополнительное описание изменений релиза (опционально)
@@ -69,16 +69,6 @@ jobs:
             throw "apps/vessel-gui/src-tauri/Cargo.toml содержит $guiVer, ожидалась $env:PACKAGE_VERSION"
           }
 
-      - name: Исключение приватного vessel-server из workspace
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "apps/vessel-server/Cargo.toml")) {
-            $toml = Get-Content "Cargo.toml" -Raw
-            $toml = $toml -replace ',\s*"apps/vessel-server"', ''
-            Set-Content "Cargo.toml" -Value $toml -NoNewline
-            Write-Host "apps/vessel-server отсутствует — исключён из workspace для CI-сборки"
-          }
-
       - name: Проверка URL официальных серверов (без доступа к ключу подписи)
         shell: pwsh
         env:
@@ -101,9 +91,9 @@ jobs:
         run: |
           if (Test-Path "apps/vessel-server/Cargo.toml") {
             cargo test --lib --locked -j 2 -- --test-threads=1
-            cargo test -p vessel-server --locked -j 2
+            cargo test --manifest-path apps/vessel-server/Cargo.toml -p vessel-server --locked -j 2 -- --test-threads=1
           } else {
-            cargo test -p vessel-core --lib -j 2 -- --test-threads=1
+            cargo test -p vessel-core --lib --locked -j 2 -- --test-threads=1
           }
 
       - name: Зависимости GUI
@@ -116,7 +106,7 @@ jobs:
           VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
           VESSEL_OFFICIAL_SERVER_URL_EU: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_EU }}
-        run: npm run tauri build
+        run: npm run tauri build -- -- --locked
 
       - name: Проверка бинарных артефактов Windows
         shell: pwsh

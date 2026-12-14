@@ -32,12 +32,170 @@ import {
 } from "./player/playerIcons";
 import { artistLabel, formatTime, isFavorite, resolveArtworkUrl, trackKey } from "../lib/utils";
 import * as api from "../api/commands";
-import type { RoomMemberInfo, RoomTrackSuggestion, TrackRef } from "../api/types";
+import type { RoomMemberInfo, RoomPlaybackState, RoomTrackSuggestion, TrackRef } from "../api/types";
 
 interface MemberContextMenu {
   member: RoomMemberInfo;
   x: number;
   y: number;
+}
+
+function RoomPlaybackProgress({
+  isHost,
+  roomTrack,
+  roomPlayback,
+  playerPositionMs,
+  playerDurationMs,
+  clockOffsetMs,
+  refresh,
+  showToast,
+}: {
+  isHost: boolean;
+  roomTrack: TrackRef;
+  roomPlayback: RoomPlaybackState | null | undefined;
+  playerPositionMs: number | undefined;
+  playerDurationMs: number | undefined;
+  clockOffsetMs: number;
+  refresh: () => Promise<void>;
+  showToast: (msg: string, isError?: boolean) => void;
+}) {
+  const progress = usePlaybackProgress();
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [dragPercent, setDragPercent] = useState<number | null>(null);
+  const seekBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isHost || !roomPlayback?.is_playing) return;
+    const id = window.setInterval(() => setNowTick(Date.now()), 300);
+    return () => window.clearInterval(id);
+  }, [isHost, roomPlayback?.is_playing]);
+
+  const durationMs = isHost
+    ? progress.duration_ms || roomTrack.duration_ms || playerDurationMs || 0
+    : roomTrack.duration_ms || progress.duration_ms || 0;
+
+  const displayedPosMs = useMemo(() => {
+    if (isHost) {
+      return progress.position_ms ?? playerPositionMs ?? 0;
+    }
+    if (!roomPlayback) return 0;
+    let raw = roomPlayback.anchor_pos_ms;
+    if (roomPlayback.is_playing) {
+      const serverNow = nowTick + clockOffsetMs;
+      raw = roomPlayback.anchor_pos_ms + Math.max(0, serverNow - roomPlayback.anchor_server_ts_ms);
+    }
+    return durationMs > 0 ? Math.min(durationMs, raw) : raw;
+  }, [isHost, progress.position_ms, playerPositionMs, roomPlayback, nowTick, clockOffsetMs, durationMs]);
+
+  const progressPct =
+    durationMs > 0 ? Math.min(100, Math.max(0, (displayedPosMs / durationMs) * 100)) : 0;
+  const shownPercent = dragPercent ?? progressPct;
+  const shownMs =
+    dragPercent != null && durationMs > 0 ? (dragPercent / 100) * durationMs : displayedPosMs;
+
+  const seekFromEvent = async (clientX: number, commit: boolean) => {
+    if (!isHost || !seekBarRef.current) return;
+    const rect = seekBarRef.current.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const pct = ratio * 100;
+    if (!commit) {
+      setDragPercent(pct);
+      return;
+    }
+    if (durationMs <= 0) {
+      setDragPercent(null);
+      return;
+    }
+    try {
+      await api.seek(Math.round(ratio * durationMs));
+      await refresh();
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setDragPercent(null);
+    }
+  };
+
+  const handleHostSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isHost) return;
+    e.preventDefault();
+    void seekFromEvent(e.clientX, false);
+    const onMove = (ev: PointerEvent) => {
+      ev.preventDefault();
+      void seekFromEvent(ev.clientX, false);
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      void seekFromEvent(ev.clientX, true);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <div
+        ref={seekBarRef}
+        onPointerDown={isHost ? handleHostSeekPointerDown : undefined}
+        className={`room-progress-bar${isHost ? " seekable" : ""}`}
+        style={{
+          width: "100%",
+          height: 5,
+          borderRadius: 3,
+          position: "relative",
+          cursor: isHost ? "pointer" : "default",
+          marginBottom: 7,
+        }}
+      >
+        <div
+          className="room-progress-fill"
+          style={{
+            width: `${shownPercent}%`,
+            height: "100%",
+            background: "var(--text)",
+            borderRadius: 3,
+            transition: dragPercent == null ? "width 0.1s linear" : "none",
+          }}
+        />
+      </div>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          fontSize: 12,
+          color: "var(--text3)",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        <span>{formatTime(shownMs)}</span>
+        <span>{formatTime(durationMs)}</span>
+      </div>
+    </div>
+  );
+}
+
+function RoomPlatformSwitchButton({
+  track,
+  isHost,
+  playerPositionMs,
+  anchorPosMs,
+}: {
+  track: TrackRef;
+  isHost: boolean;
+  playerPositionMs: number | undefined;
+  anchorPosMs: number | undefined;
+}) {
+  const progress = usePlaybackProgress();
+  const positionMs = isHost
+    ? progress.position_ms ?? playerPositionMs ?? 0
+    : anchorPosMs ?? 0;
+
+  return (
+    <div style={!isHost ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+      <PlatformSwitchMenu track={track} positionMs={positionMs} size={42} />
+    </div>
+  );
 }
 
 export function Room() {
@@ -55,7 +213,6 @@ export function Room() {
     smartShuffle,
     cycleShuffleMode,
   } = useApp();
-  const progress = usePlaybackProgress();
   const { config } = useCustomization();
 
   const myUserId =
@@ -66,14 +223,11 @@ export function Room() {
   const [searchingSuggest, setSearchingSuggest] = useState(false);
 
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
-  const [nowTick, setNowTick] = useState(() => Date.now());
   const [contextMenu, setContextMenu] = useState<MemberContextMenu | null>(null);
   const [queueMenu, setQueueMenu] = useState<ContextMenuState | null>(null);
   const [busyMemberAction, setBusyMemberAction] = useState(false);
-  const [dragPercent, setDragPercent] = useState<number | null>(null);
   const [isEqOpen, setIsEqOpen] = useState(false);
 
-  const seekBarRef = useRef<HTMLDivElement | null>(null);
   const ctxMenuRef = useRef<HTMLDivElement | null>(null);
   const eqBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -99,11 +253,6 @@ export function Room() {
       })
       .catch(() => {});
   }, [setActiveRoom]);
-
-  useEffect(() => {
-    const t = window.setInterval(() => setNowTick(Date.now()), 300);
-    return () => window.clearInterval(t);
-  }, []);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -167,43 +316,6 @@ export function Room() {
   const isPlaying = isHost
     ? state?.player.status === "playing" || state?.player.status === "buffering"
     : Boolean(room?.playback.is_playing);
-
-  const durationMs = useMemo(() => {
-    if (isHost) {
-      return progress.duration_ms || roomTrack?.duration_ms || state?.player.duration_ms || 0;
-    }
-    return roomTrack?.duration_ms || progress.duration_ms || 0;
-  }, [isHost, progress.duration_ms, roomTrack?.duration_ms, state?.player.duration_ms]);
-
-  const displayedPosMs = useMemo(() => {
-    if (!roomTrack) return 0;
-    if (isHost) {
-      return progress.position_ms ?? state?.player.position_ms ?? 0;
-    }
-    const pb = room?.playback;
-    if (!pb) return 0;
-    let raw = pb.anchor_pos_ms;
-    if (pb.is_playing) {
-      const serverNow = nowTick + clockOffsetMs;
-      raw = pb.anchor_pos_ms + Math.max(0, serverNow - pb.anchor_server_ts_ms);
-    }
-    return durationMs > 0 ? Math.min(durationMs, raw) : raw;
-  }, [
-    isHost,
-    roomTrack,
-    progress.position_ms,
-    state?.player.position_ms,
-    room?.playback,
-    nowTick,
-    clockOffsetMs,
-    durationMs,
-  ]);
-
-  const progressPct =
-    durationMs > 0 ? Math.min(100, Math.max(0, (displayedPosMs / durationMs) * 100)) : 0;
-  const shownPercent = dragPercent ?? progressPct;
-  const shownMs =
-    dragPercent != null && durationMs > 0 ? (dragPercent / 100) * durationMs : displayedPosMs;
 
   if (!room) {
     return (
@@ -285,46 +397,6 @@ export function Room() {
     } catch (err) {
       showToast(String(err), true);
     }
-  };
-
-  const seekFromEvent = async (clientX: number, commit: boolean) => {
-    if (!isHost || !seekBarRef.current) return;
-    const rect = seekBarRef.current.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const pct = ratio * 100;
-    if (!commit) {
-      setDragPercent(pct);
-      return;
-    }
-    if (durationMs <= 0) {
-      setDragPercent(null);
-      return;
-    }
-    try {
-      await api.seek(Math.round(ratio * durationMs));
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    } finally {
-      setDragPercent(null);
-    }
-  };
-
-  const handleHostSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isHost) return;
-    e.preventDefault();
-    void seekFromEvent(e.clientX, false);
-    const onMove = (ev: PointerEvent) => {
-      ev.preventDefault();
-      void seekFromEvent(ev.clientX, false);
-    };
-    const onUp = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      void seekFromEvent(ev.clientX, true);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
   };
 
   const handleHostRepeat = async () => {
@@ -627,44 +699,16 @@ export function Room() {
                   </button>
 
                   {/* Полоса прогресса как в большом плеере (интерактивна только у создателя) */}
-                  <div style={{ marginBottom: 18 }}>
-                    <div
-                      ref={seekBarRef}
-                      onPointerDown={isHost ? handleHostSeekPointerDown : undefined}
-                      className={`room-progress-bar${isHost ? " seekable" : ""}`}
-                      style={{
-                        width: "100%",
-                        height: 5,
-                        borderRadius: 3,
-                        position: "relative",
-                        cursor: isHost ? "pointer" : "default",
-                        marginBottom: 7,
-                      }}
-                    >
-                      <div
-                        className="room-progress-fill"
-                        style={{
-                          width: `${shownPercent}%`,
-                          height: "100%",
-                          background: "var(--text)",
-                          borderRadius: 3,
-                          transition: dragPercent == null ? "width 0.1s linear" : "none",
-                        }}
-                      />
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        fontSize: 12,
-                        color: "var(--text3)",
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      <span>{formatTime(shownMs)}</span>
-                      <span>{formatTime(durationMs)}</span>
-                    </div>
-                  </div>
+                  <RoomPlaybackProgress
+                    isHost={isHost}
+                    roomTrack={roomTrack}
+                    roomPlayback={room.playback}
+                    playerPositionMs={state?.player.position_ms}
+                    playerDurationMs={state?.player.duration_ms}
+                    clockOffsetMs={clockOffsetMs}
+                    refresh={refresh}
+                    showToast={showToast}
+                  />
 
                   {/* Панель управления как в большом плеере: слева транспорт (заблокирован для гостя), справа утилиты */}
                   <div
@@ -802,13 +846,12 @@ export function Room() {
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                      <div style={!isHost ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-                        <PlatformSwitchMenu
-                          track={roomTrack}
-                          positionMs={shownMs}
-                          size={42}
-                        />
-                      </div>
+                      <RoomPlatformSwitchButton
+                        track={roomTrack}
+                        isHost={isHost}
+                        playerPositionMs={state?.player.position_ms}
+                        anchorPosMs={room.playback.anchor_pos_ms}
+                      />
 
                       <button
                         type="button"

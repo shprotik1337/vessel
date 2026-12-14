@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp, usePlaybackProgress } from "../store";
-import { useCustomization } from "../customization";
+import { useCustomization, useQueueDrawer } from "../customization";
 import { Artwork } from "./Artwork";
 import { IconSparkle, IconInfinity, IconWaveStream } from "./Icons";
 import { formatDuration, filterValidArtists, isFavorite, trackKey } from "../lib/utils";
@@ -266,7 +266,8 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
 
 export function QueueDrawer() {
   const { state, refresh, showToast, lang, smartShuffle, cycleShuffleMode, smartTrackKeys } = useApp();
-  const { isQueueOpen, toggleQueue, config } = useCustomization();
+  const { config } = useCustomization();
+  const { isQueueOpen, toggleQueue } = useQueueDrawer();
   const drawerRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<"queue" | "lyrics">("queue");
   const [menu, setMenu] = useState<ContextMenuState | null>(null);

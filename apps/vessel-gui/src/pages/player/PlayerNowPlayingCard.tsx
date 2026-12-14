@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { TrackRef, PlayerState } from "../../api/types";
+import { usePlaybackProgress } from "../../store";
 import { formatTime, filterValidArtists } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
 import { Artwork } from "../../components/Artwork";
@@ -9,6 +10,7 @@ import { MorphPlayIcon } from "../../components/MorphPlayIcon";
 import { EqualizerPopover } from "../../components/player/EqualizerPopover";
 import { loadStoredEqualizer, isAudioEffectsActive } from "../../components/player/equalizerData";
 import { usePlaybackRate } from "../../components/player/usePlaybackRate";
+import { usePlayerProgress } from "./usePlayerProgress";
 import {
   HEART_SVG,
   SHUFFLE_SVG,
@@ -21,6 +23,92 @@ import {
   EQUALIZER_SVG,
 } from "./playerIcons";
 
+interface PlayerNowPlayingSeekBarProps {
+  track: TrackRef;
+  player: PlayerState | null | undefined;
+  guestLocked: boolean;
+  refresh: () => Promise<void>;
+  showToast: (msg: string, isError?: boolean) => void;
+}
+
+function PlayerNowPlayingSeekBar({
+  track,
+  player,
+  guestLocked,
+  refresh,
+  showToast,
+}: PlayerNowPlayingSeekBarProps) {
+  usePlaybackRate();
+  const progress = usePlaybackProgress();
+  const durationMs = progress.duration_ms || track.duration_ms || player?.duration_ms || 0;
+  const { dragPercent, shownPercent, shownMs, seekBarRef, onSeekPointerDown } = usePlayerProgress({
+    positionMs: progress.position_ms ?? player?.position_ms ?? 0,
+    durationMs,
+    playerStatus: player?.status,
+    refresh,
+    showToast,
+  });
+
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <div
+        ref={seekBarRef}
+        onPointerDown={guestLocked ? undefined : onSeekPointerDown}
+        style={{
+          width: "100%",
+          height: 5,
+          background: "rgba(255, 255, 255, 0.15)",
+          borderRadius: 3,
+          position: "relative",
+          cursor: guestLocked ? "default" : "pointer",
+          marginBottom: 7,
+        }}
+      >
+        <div
+          style={{
+            width: `${shownPercent}%`,
+            height: "100%",
+            background: "#ffffff",
+            borderRadius: 3,
+            transition: dragPercent == null ? "width 0.1s linear" : "none",
+          }}
+        />
+      </div>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          fontSize: 12,
+          color: "var(--text3, rgba(255,255,255,0.45))",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        <span>{formatTime(shownMs)}</span>
+        <span>{formatTime(durationMs)}</span>
+      </div>
+    </div>
+  );
+}
+
+function PlayerPlatformSwitchButton({
+  track,
+  playerPositionMs,
+  guestLocked,
+}: {
+  track: TrackRef;
+  playerPositionMs: number | undefined;
+  guestLocked: boolean;
+}) {
+  const progress = usePlaybackProgress();
+  const positionMs = progress.position_ms ?? playerPositionMs ?? 0;
+
+  return (
+    <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+      <PlatformSwitchMenu track={track} positionMs={positionMs} size={42} />
+    </div>
+  );
+}
+
 interface PlayerNowPlayingCardProps {
   track: TrackRef | null | undefined;
   player: PlayerState | null | undefined;
@@ -32,13 +120,9 @@ interface PlayerNowPlayingCardProps {
   guestLocked?: boolean;
   lang: Lang;
   customTrackArt?: string | null;
-  shownPercent: number;
-  shownMs: number;
-  durationMs: number;
-  dragPercent: number | null;
-  seekBarRef: React.RefObject<HTMLDivElement>;
   volBarRef: React.RefObject<HTMLDivElement>;
-  onSeekPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  refresh: () => Promise<void>;
+  showToast: (msg: string, isError?: boolean) => void;
   onVolPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onToggle: () => void;
   onPrev: () => void;
@@ -62,13 +146,9 @@ export function PlayerNowPlayingCard({
   guestLocked = false,
   lang,
   customTrackArt,
-  shownPercent,
-  shownMs,
-  durationMs,
-  dragPercent,
-  seekBarRef,
   volBarRef,
-  onSeekPointerDown,
+  refresh,
+  showToast,
   onVolPointerDown,
   onToggle,
   onPrev,
@@ -82,7 +162,6 @@ export function PlayerNowPlayingCard({
 }: PlayerNowPlayingCardProps) {
   const [isEqOpen, setIsEqOpen] = useState(false);
   const eqBtnRef = useRef<HTMLButtonElement>(null);
-  usePlaybackRate();
   const eqActive = isAudioEffectsActive(loadStoredEqualizer());
 
   return (
@@ -211,43 +290,13 @@ export function PlayerNowPlayingCard({
             </div>
 
             {/* Progress seekbar */}
-            <div style={{ marginBottom: 18 }}>
-              <div
-                ref={seekBarRef}
-                onPointerDown={guestLocked ? undefined : onSeekPointerDown}
-                style={{
-                  width: "100%",
-                  height: 5,
-                  background: "rgba(255, 255, 255, 0.15)",
-                  borderRadius: 3,
-                  position: "relative",
-                  cursor: guestLocked ? "default" : "pointer",
-                  marginBottom: 7,
-                }}
-              >
-                <div
-                  style={{
-                    width: `${shownPercent}%`,
-                    height: "100%",
-                    background: "#ffffff",
-                    borderRadius: 3,
-                    transition: dragPercent == null ? "width 0.1s linear" : "none",
-                  }}
-                />
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 12,
-                  color: "var(--text3, rgba(255,255,255,0.45))",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                <span>{formatTime(shownMs)}</span>
-                <span>{formatTime(durationMs)}</span>
-              </div>
-            </div>
+            <PlayerNowPlayingSeekBar
+              track={track}
+              player={player}
+              guestLocked={guestLocked}
+              refresh={refresh}
+              showToast={showToast}
+            />
 
             {/* Playback Controls & Volume Row */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -343,13 +392,11 @@ export function PlayerNowPlayingCard({
               {/* Platform Switch, Like, Expand & Volume slider */}
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 {/* Platform Switch Menu (BEFORE Like) */}
-                <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-                  <PlatformSwitchMenu
-                    track={track}
-                    positionMs={shownMs}
-                    size={42}
-                  />
-                </div>
+                <PlayerPlatformSwitchButton
+                  track={track}
+                  playerPositionMs={player?.position_ms}
+                  guestLocked={guestLocked}
+                />
 
                 {/* Like button */}
                 <button

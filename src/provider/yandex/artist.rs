@@ -21,10 +21,19 @@ const POPULAR_LIMIT: usize = 10;
 const ALBUM_PAGE_SIZE: u32 = 100;
 const MAX_ALBUM_PAGES: u32 = 20;
 
+pub(super) fn validate_artist_id(artist_id: &str) -> Result<&str> {
+    let trimmed = artist_id.trim();
+    if trimmed.is_empty() || trimmed.len() > 32 || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        anyhow::bail!("Некорректный ID артиста Яндекс Музыки");
+    }
+    Ok(trimmed)
+}
+
 pub(super) async fn artist_profile(
     client: &YandexMusicClient,
     artist_id: &str,
 ) -> Result<ArtistProfile> {
+    let artist_id = validate_artist_id(artist_id)?;
     let info = client
         .get_artist(&GetArtistOptions::new(artist_id))
         .await
@@ -103,6 +112,7 @@ pub(super) async fn artist_all_tracks(
     client: &YandexMusicClient,
     artist_id: &str,
 ) -> Result<Vec<TrackRef>> {
+    let artist_id = validate_artist_id(artist_id)?;
     let mut tracks = Vec::new();
     let mut page = 0u32;
     loop {

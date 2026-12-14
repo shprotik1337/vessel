@@ -28,6 +28,7 @@ import { useNavigationState } from "./useNavigationState";
 import { useAccountState } from "./useAccountState";
 import { useAutoplayAndQueue } from "./useAutoplayAndQueue";
 import { AccountSubscriptionProvider } from "./AccountContext";
+import { SearchProvider } from "./SearchContext";
 
 const AppContext = createContext<AppStore | null>(null);
 
@@ -37,8 +38,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [cacheProgress, setCacheProgress] = useState<CacheProgressPayload | null>(null);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [searchProvider, setSearchProvider] = useState<string>("soundcloud");
   const [activeRoom, setActiveRoom] = useState<RoomDetail | null>(null);
 
   const hasCheckedAuthOnStartupRef = useRef(false);
@@ -99,6 +98,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [state?.library]);
 
   const lang = normalizeLang(state?.language);
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const triggerAutoplayLast = useCallback((fresh: FullState) => {
     if (hasTriggeredAutoplayRef.current) return;
@@ -443,61 +444,85 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [state?.image_proxy]);
 
   useEffect(() => {
+    let cancelled = false;
     void refresh();
 
-    const unlistenState = listen<FullState>("state", (event) => {
-      setState(event.payload);
-      setPlaylists(event.payload.playlists);
-      if (event.payload.account_state?.kind === "signed_out") {
-        setIsSettingsOpen(false);
-        setView("auth");
-      }
-      if (
-        event.payload.player?.status === "playing" ||
-        event.payload.player?.status === "buffering"
-      ) {
-        setHasEverPlayed(true);
-      }
-    });
-    const unlistenReconnected = listen("server-reconnected", () => {
-      void refresh();
-      void syncCloudSettings();
-      window.dispatchEvent(new CustomEvent("vessel:server-reconnected"));
-      showToast(
-        lang === "ru"
-          ? "Подключение к серверу восстановлено"
-          : "Server connection restored",
-      );
-    });
-    const unlistenCacheProgress = listen<CacheProgressPayload>("cache-progress", (event) => {
-      setCacheProgress(event.payload);
-    });
-    const unlistenCacheComplete = listen<CacheCompletePayload>("cache-complete", (event) => {
-      setCacheProgress(null);
-      void refresh();
-      const res = event.payload;
-      if (res.downloaded === 0 && res.failed === 0) {
+    const registerUnlisten = (promise: Promise<() => void>) => {
+      void promise.then((fn) => {
+        if (cancelled) fn();
+      });
+      return promise;
+    };
+
+    const unlistenState = registerUnlisten(
+      listen<FullState>("state", (event) => {
+        setState(event.payload);
+        setPlaylists(event.payload.playlists);
+        if (event.payload.account_state?.kind === "signed_out") {
+          setIsSettingsOpen(false);
+          setView("auth");
+        }
+        if (
+          event.payload.player?.status === "playing" ||
+          event.payload.player?.status === "buffering"
+        ) {
+          setHasEverPlayed(true);
+        }
+      }),
+    );
+    const unlistenReconnected = registerUnlisten(
+      listen("server-reconnected", () => {
+        void refresh();
+        void syncCloudSettings();
+        window.dispatchEvent(new CustomEvent("vessel:server-reconnected"));
         showToast(
-          lang === "ru"
-            ? `Все треки уже в кэше (${res.skipped})`
-            : `All tracks are already cached (${res.skipped})`,
-          false,
-          5000,
+          langRef.current === "ru"
+            ? "Подключение к серверу восстановлено"
+            : "Server connection restored",
         );
-      } else {
-        const parts: string[] = [];
-        if (res.downloaded > 0) {
-          parts.push(lang === "ru" ? `Скачано в кэш: ${res.downloaded}` : `Downloaded: ${res.downloaded}`);
+      }),
+    );
+    const unlistenCacheProgress = registerUnlisten(
+      listen<CacheProgressPayload>("cache-progress", (event) => {
+        setCacheProgress(event.payload);
+      }),
+    );
+    const unlistenCacheComplete = registerUnlisten(
+      listen<CacheCompletePayload>("cache-complete", (event) => {
+        setCacheProgress(null);
+        void refresh();
+        const res = event.payload;
+        if (res.downloaded === 0 && res.failed === 0) {
+          showToast(
+            langRef.current === "ru"
+              ? `Все треки уже в кэше (${res.skipped})`
+              : `All tracks are already cached (${res.skipped})`,
+            false,
+            5000,
+          );
+        } else {
+          const parts: string[] = [];
+          if (res.downloaded > 0) {
+            parts.push(
+              langRef.current === "ru"
+                ? `Скачано в кэш: ${res.downloaded}`
+                : `Downloaded: ${res.downloaded}`,
+            );
+          }
+          if (res.skipped > 0) {
+            parts.push(
+              langRef.current === "ru"
+                ? `уже в кэше: ${res.skipped}`
+                : `already cached: ${res.skipped}`,
+            );
+          }
+          if (res.failed > 0) {
+            parts.push(langRef.current === "ru" ? `сбоев: ${res.failed}` : `failed: ${res.failed}`);
+          }
+          showToast(parts.join(" · "), res.failed > 0 && res.downloaded === 0, 5500);
         }
-        if (res.skipped > 0) {
-          parts.push(lang === "ru" ? `уже в кэше: ${res.skipped}` : `already cached: ${res.skipped}`);
-        }
-        if (res.failed > 0) {
-          parts.push(lang === "ru" ? `сбоев: ${res.failed}` : `failed: ${res.failed}`);
-        }
-        showToast(parts.join(" · "), res.failed > 0 && res.downloaded === 0, 5500);
-      }
-    });
+      }),
+    );
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -507,40 +532,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
+      cancelled = true;
       document.removeEventListener("visibilitychange", onVisibilityChange);
       void unlistenState.then((fn) => fn());
       void unlistenReconnected.then((fn) => fn());
       void unlistenCacheProgress.then((fn) => fn());
       void unlistenCacheComplete.then((fn) => fn());
     };
-  }, [refresh, lang, showToast, syncCloudSettings, setView, setIsSettingsOpen]);
+  }, [refresh, showToast, syncCloudSettings, setView, setIsSettingsOpen]);
 
   useEffect(() => {
+    let cancelled = false;
     void api.communityRoomCurrent().then((res) => {
-      if (res.room) setActiveRoom(res.room);
+      if (!cancelled && res.room) setActiveRoom(res.room);
     }).catch(() => {});
 
-    const unlistenRoomUpdated = listen<RoomDetail | null>("vessel:room-updated", (event) => {
-      setActiveRoom(event.payload ?? null);
-    });
-    const unlistenRoomClosed = listen<{ room_id: string; reason: string }>("vessel:room-closed", (event) => {
-      setActiveRoom(null);
-      if (event.payload?.reason) {
-        showToast(event.payload.reason, false);
-      }
-      setView((cur) => (cur === "room" ? "community" : cur));
-    });
-    const unlistenRoomKicked = listen<{ room_id: string; reason: string }>("vessel:room-kicked", (event) => {
-      setActiveRoom(null);
-      showToast(event.payload?.reason || "Вас исключили из комнаты", true);
-      setView((cur) => (cur === "room" ? "community" : cur));
-    });
-    const unlistenRoomError = listen<string>("vessel:room-error", (event) => {
-      if (event.payload) {
-        showToast(event.payload, true);
-      }
-    });
+    const registerUnlisten = (promise: Promise<() => void>) => {
+      void promise.then((fn) => {
+        if (cancelled) fn();
+      });
+      return promise;
+    };
+
+    const unlistenRoomUpdated = registerUnlisten(
+      listen<RoomDetail | null>("vessel:room-updated", (event) => {
+        setActiveRoom(event.payload ?? null);
+      }),
+    );
+    const unlistenRoomClosed = registerUnlisten(
+      listen<{ room_id: string; reason: string }>("vessel:room-closed", (event) => {
+        setActiveRoom(null);
+        if (event.payload?.reason) {
+          showToast(event.payload.reason, false);
+        }
+        setView((cur) => (cur === "room" ? "community" : cur));
+      }),
+    );
+    const unlistenRoomKicked = registerUnlisten(
+      listen<{ room_id: string; reason: string }>("vessel:room-kicked", (event) => {
+        setActiveRoom(null);
+        showToast(event.payload?.reason || "Вас исключили из комнаты", true);
+        setView((cur) => (cur === "room" ? "community" : cur));
+      }),
+    );
+    const unlistenRoomError = registerUnlisten(
+      listen<string>("vessel:room-error", (event) => {
+        if (event.payload) {
+          showToast(event.payload, true);
+        }
+      }),
+    );
     return () => {
+      cancelled = true;
       void unlistenRoomUpdated.then((fn) => fn());
       void unlistenRoomClosed.then((fn) => fn());
       void unlistenRoomKicked.then((fn) => fn());
@@ -650,10 +693,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cycleShuffleMode,
       fullscreenOpen,
       setFullscreenOpen,
-      searchQuery,
-      setSearchQuery,
-      searchProvider,
-      setSearchProvider,
       hasEverPlayed,
       setHasEverPlayed,
       isAuthModalOpen,
@@ -730,8 +769,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleSmartShuffle,
       cycleShuffleMode,
       fullscreenOpen,
-      searchQuery,
-      searchProvider,
       hasEverPlayed,
       isAuthModalOpen,
       setIsAuthModalOpen,
@@ -748,13 +785,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={storeValue}>
-      <AccountSubscriptionProvider
-        isAuthenticated={isAuthenticated}
-        serverOffline={isServerOffline}
-        userId={authenticatedUserId}
-      >
-        {children}
-      </AccountSubscriptionProvider>
+      <SearchProvider>
+        <AccountSubscriptionProvider
+          isAuthenticated={isAuthenticated}
+          serverOffline={isServerOffline}
+          userId={authenticatedUserId}
+        >
+          {children}
+        </AccountSubscriptionProvider>
+      </SearchProvider>
     </AppContext.Provider>
   );
 }

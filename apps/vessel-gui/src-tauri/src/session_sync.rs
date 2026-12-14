@@ -339,106 +339,98 @@ pub(crate) fn spawn_background_workers(
     core: Arc<Mutex<GuiCore>>,
     community_mgr_bg: Arc<community::CommunityManager>,
 ) {
-    std::thread::spawn(move || {
-        let runtime = match tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                vessel_core::dlog!("[vessel] tokio runtime: {error}");
-                return;
-            }
+    let core_session = Arc::clone(&core);
+    tauri::async_runtime::spawn(async move {
+        let token_opt = {
+            let core = core_session.lock().unwrap_or_else(|p| p.into_inner());
+            let secrets = SecretStore::new(core.paths.secrets_file.clone());
+            secrets.get_named("vessel-user-session").ok().flatten()
         };
-        let _guard = runtime.enter();
 
-        let core_session = Arc::clone(&core);
-        tokio::spawn(async move {
-            let token_opt = {
-                let core = core_session.lock().unwrap_or_else(|p| p.into_inner());
-                let secrets = SecretStore::new(core.paths.secrets_file.clone());
-                secrets.get_named("vessel-user-session").ok().flatten()
-            };
-
-            if let Some(token) = token_opt {
-                match restore_and_hydrate_session(&core_session, &token).await {
-                    SessionRestoreOutcome::Authenticated => {}
-                    SessionRestoreOutcome::Unauthorized => {
-                        apply_unauthorized_cleanup(&core_session).await;
-                    }
-                    SessionRestoreOutcome::Offline => {
-                        let mut core = core_session.lock().unwrap_or_else(|p| p.into_inner());
-                        core.server_offline = true;
-                        core.last_state_hash = 0;
-                    }
+        if let Some(token) = token_opt {
+            match restore_and_hydrate_session(&core_session, &token).await {
+                SessionRestoreOutcome::Authenticated => {}
+                SessionRestoreOutcome::Unauthorized => {
+                    apply_unauthorized_cleanup(&core_session).await;
+                }
+                SessionRestoreOutcome::Offline => {
+                    let mut core = core_session.lock().unwrap_or_else(|p| p.into_inner());
+                    core.server_offline = true;
+                    core.last_state_hash = 0;
                 }
             }
-        });
-
-        let core_health = Arc::clone(&core);
-        let app_health = app_handle.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            ticker.tick().await;
-            loop {
-                ticker.tick().await;
-                let (should_probe, secrets_file) = {
-                    let core = core_health.lock().unwrap_or_else(|p| p.into_inner());
-                    let should_probe = core.server_offline
-                        || matches!(
-                            core.account_state,
-                            vessel_core::user::AccountState::Restoring
-                        );
-                    (should_probe, core.paths.secrets_file.clone())
-                };
-                if !should_probe {
-                    continue;
-                }
-                let _ = vessel_core::config::resolve_best_official_server_url().await;
-                let Ok(client) = commands::official_client_async().await else {
-                    continue;
-                };
-                if !client.health_check().await {
-                    continue;
-                }
-                let secrets = SecretStore::new(secrets_file);
-                let Some(token) = secrets.get_named("vessel-user-session").ok().flatten() else {
-                    apply_unauthorized_cleanup(&core_health).await;
-                    continue;
-                };
-                match restore_and_hydrate_session(&core_health, &token).await {
-                    SessionRestoreOutcome::Authenticated => {
-                        let _ = app_health.emit("server-reconnected", ());
-                        let _ = flush_telemetry_once(&core_health).await;
-                    }
-                    SessionRestoreOutcome::Unauthorized => {
-                        apply_unauthorized_cleanup(&core_health).await;
-                    }
-                    SessionRestoreOutcome::Offline => {}
-                }
-            }
-        });
-
-        let core_telemetry = Arc::clone(&core);
-        tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(6)).await;
-            let _ = flush_telemetry_once(&core_telemetry).await;
-            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(20));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                ticker.tick().await;
-                let _ = flush_telemetry_once(&core_telemetry).await;
-            }
-        });
-
-        let core_comm = Arc::clone(&core);
-        let mgr_comm = Arc::clone(&community_mgr_bg);
-        let app_comm = app_handle.clone();
-        tokio::spawn(async move {
-            community::run_community_background_loop(core_comm, mgr_comm, app_comm).await;
-        });
-
-        driver_loop(core, community_mgr_bg, app_handle);
+        }
     });
+
+    let core_health = Arc::clone(&core);
+    let app_health = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let (should_probe, secrets_file) = {
+                let core = core_health.lock().unwrap_or_else(|p| p.into_inner());
+                let should_probe = core.server_offline
+                    || matches!(
+                        core.account_state,
+                        vessel_core::user::AccountState::Restoring
+                    );
+                (should_probe, core.paths.secrets_file.clone())
+            };
+            if !should_probe {
+                continue;
+            }
+            let _ = vessel_core::config::resolve_best_official_server_url().await;
+            let Ok(client) = commands::official_client_async().await else {
+                continue;
+            };
+            if !client.health_check().await {
+                continue;
+            }
+            let secrets = SecretStore::new(secrets_file);
+            let Some(token) = secrets.get_named("vessel-user-session").ok().flatten() else {
+                apply_unauthorized_cleanup(&core_health).await;
+                continue;
+            };
+            match restore_and_hydrate_session(&core_health, &token).await {
+                SessionRestoreOutcome::Authenticated => {
+                    let _ = app_health.emit("server-reconnected", ());
+                    let _ = flush_telemetry_once(&core_health).await;
+                }
+                SessionRestoreOutcome::Unauthorized => {
+                    apply_unauthorized_cleanup(&core_health).await;
+                }
+                SessionRestoreOutcome::Offline => {}
+            }
+        }
+    });
+
+    let core_telemetry = Arc::clone(&core);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+        let _ = flush_telemetry_once(&core_telemetry).await;
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(20));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticker.tick().await;
+            let _ = flush_telemetry_once(&core_telemetry).await;
+        }
+    });
+
+    let core_comm = Arc::clone(&core);
+    let mgr_comm = Arc::clone(&community_mgr_bg);
+    let app_comm = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        community::run_community_background_loop(core_comm, mgr_comm, app_comm).await;
+    });
+
+    std::thread::Builder::new()
+        .name("vessel-driver".to_string())
+        .spawn(move || {
+            let _guard = tauri::async_runtime::handle().inner().enter();
+            driver_loop(core, community_mgr_bg, app_handle);
+        })
+        .expect("spawn vessel-driver thread");
 }

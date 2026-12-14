@@ -112,10 +112,6 @@ export interface AppStore {
   cycleShuffleMode: () => Promise<void>;
   fullscreenOpen: boolean;
   setFullscreenOpen: (open: boolean) => void;
-  searchQuery: string;
-  setSearchQuery: (query: string) => void;
-  searchProvider: string;
-  setSearchProvider: (provider: string) => void;
   setView: (view: string) => void;
   navigateTo: (
     view: string,

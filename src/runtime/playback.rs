@@ -159,7 +159,14 @@ impl Runtime {
                 return;
             }
             let file_path = match track.web_url.to_file_path() {
-                Ok(p) if !is_unc_fs_path(&p) && p.is_file() => p,
+                Ok(p)
+                    if !is_unc_fs_path(&p)
+                        && std::fs::symlink_metadata(&p)
+                            .map(|m| !m.file_type().is_symlink() && m.is_file())
+                            .unwrap_or(false) =>
+                {
+                    p
+                }
                 _ => {
                     actions.push(Action::PlaybackFailed(format!(
                         "Локальный файл для «{}» не найден на диске",

@@ -162,9 +162,6 @@ export interface CustomizationContextType {
   loadFromUserSlot: (slotIndex: number) => void;
   deleteUserSlot: (slotIndex: number) => void;
   resetToDefaults: () => void;
-  isQueueOpen: boolean;
-  setIsQueueOpen: (open: boolean) => void;
-  toggleQueue: () => void;
   setShowMiniPlayer: (show: boolean) => void;
   setQueuePosition: (pos: "right" | "left" | "bottom") => void;
   setFullscreenFollowTrack: (follow: boolean) => void;

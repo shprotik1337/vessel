@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import type { TrackRef } from "../../api/types";
 import { formatTime, filterValidArtists } from "../../lib/utils";
 import { Artwork } from "../../components/Artwork";
@@ -22,7 +22,7 @@ interface PlayerQueueCardProps {
   onContextMenuRow: (e: React.MouseEvent, track: TrackRef, index: number) => void;
 }
 
-export function PlayerQueueCard({
+export const PlayerQueueCard = memo(function PlayerQueueCard({
   queue,
   currentIndex,
   playing,
@@ -213,4 +213,4 @@ export function PlayerQueueCard({
       </div>
     </div>
   );
-}
+});

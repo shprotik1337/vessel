@@ -63,6 +63,9 @@ release_notes*.md
 # Local demo/archive artifacts
 vessel-rpc.gif
 vesselserver.zip
+*.rar
+*.7z
+docs.*
 
 # Server standalone repo
 apps/vessel-server/

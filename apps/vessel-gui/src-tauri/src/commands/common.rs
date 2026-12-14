@@ -133,6 +133,135 @@ pub fn is_local_or_file_track(track: &vessel_core::model::TrackRef) -> bool {
     track.provider == ProviderKind::Local || track.web_url.scheme().eq_ignore_ascii_case("file")
 }
 
+pub fn is_approved_local_track_canon(
+    canon: &Path,
+    local_tracks: &[vessel_core::model::TrackRef],
+    download_dir: Option<&Path>,
+    cache_dir: &Path,
+) -> bool {
+    if let Ok(cache_root) = std::fs::canonicalize(cache_dir) {
+        if canon.starts_with(&cache_root) {
+            return true;
+        }
+    }
+    if let Some(dl) = download_dir {
+        if let Ok(dl_root) = std::fs::canonicalize(dl) {
+            if canon.starts_with(&dl_root) {
+                return true;
+            }
+        }
+    }
+    if let Ok(reg) = picker_registry().lock() {
+        if reg.files.contains(canon)
+            || reg.folders.iter().any(|dir| canon.starts_with(dir))
+            || reg
+                .local_tracks
+                .iter()
+                .any(|p| canon == p || (p.is_dir() && canon.starts_with(p)))
+        {
+            return true;
+        }
+    }
+    for item in local_tracks {
+        if item.web_url.scheme().eq_ignore_ascii_case("file") {
+            if let Ok(p) = item.web_url.to_file_path() {
+                if let Some(item_canon) = normalize_for_registry(&p) {
+                    if canon == item_canon {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn validate_playable_tracks_with_context(
+    tracks: &[vessel_core::model::TrackRef],
+    local_tracks: &[vessel_core::model::TrackRef],
+    download_dir: Option<&Path>,
+    cache_dir: &Path,
+) -> Result<(), String> {
+    for track in tracks {
+        let is_file_scheme = track.web_url.scheme().eq_ignore_ascii_case("file");
+        if track.provider == ProviderKind::Local && !is_file_scheme {
+            return Err("Локальный трек обязан использовать локальный file:// URL".to_string());
+        }
+        if !is_file_scheme {
+            continue;
+        }
+        let has_remote_host = track
+            .web_url
+            .host_str()
+            .is_some_and(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"));
+        if has_remote_host {
+            return Err("Сетевые UNC-пути file:// запрещены".to_string());
+        }
+        let path = track
+            .web_url
+            .to_file_path()
+            .map_err(|_| "Некорректный локальный путь трека".to_string())?;
+        if !is_safe_local_path(&path) || !path.is_absolute() {
+            return Err("Недопустимый локальный путь трека".to_string());
+        }
+        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                return Err("Симлинки и нестандартные файлы запрещены для треков".to_string());
+            }
+        }
+        let canon = if path.exists() {
+            std::fs::canonicalize(&path)
+                .map_err(|_| "Не удалось разрешить локальный путь трека".to_string())?
+        } else {
+            canonicalize_nearest_existing_ancestor(&path)?
+        };
+        if track.provider != ProviderKind::Local {
+            let allowed_cache = std::fs::canonicalize(cache_dir).ok();
+            let in_cache = allowed_cache
+                .as_ref()
+                .is_some_and(|root| canon.starts_with(root));
+            if !in_cache {
+                return Err("Недопустимый URL file:// для сетевого трека".to_string());
+            }
+        } else if !is_approved_local_track_canon(&canon, local_tracks, download_dir, cache_dir) {
+            return Err("Доступ запрещён: локальный файл не подтверждён пользователем".to_string());
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_playable_tracks(
+    core: &GuiCore,
+    tracks: &[vessel_core::model::TrackRef],
+) -> Result<(), String> {
+    let needs_local_ctx = tracks.iter().any(|t| {
+        t.provider == ProviderKind::Local || t.web_url.scheme().eq_ignore_ascii_case("file")
+    });
+    if !needs_local_ctx {
+        return Ok(());
+    }
+    let local_tracks = core
+        .storage
+        .list_local_tracks()
+        .map_err(|e| e.to_string())?;
+    let download_dir = super::downloads::resolve_download_dir(core);
+    let download_path = (!download_dir.trim().is_empty()).then(|| PathBuf::from(download_dir));
+    let cache_dir = PathBuf::from(super::downloads::resolve_track_cache_dir(core));
+    validate_playable_tracks_with_context(
+        tracks,
+        &local_tracks,
+        download_path.as_deref(),
+        &cache_dir,
+    )
+}
+
+pub fn validate_playable_track(
+    core: &GuiCore,
+    track: &vessel_core::model::TrackRef,
+) -> Result<(), String> {
+    validate_playable_tracks(core, std::slice::from_ref(track))
+}
+
 fn normalize_for_registry(raw: &Path) -> Option<PathBuf> {
     if !is_safe_local_path(raw) {
         return None;
@@ -584,6 +713,71 @@ mod tests {
         assert!(verify_approved_picked_folder(&dir_str).is_err());
         approve_picked_folder(&dir_str);
         assert!(verify_approved_picked_folder(&dir_str).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validate_playable_tracks_blocks_unapproved_local_files_and_allows_approved() {
+        use vessel_core::model::{PlaybackCapability, TrackOrigin, TrackRef};
+        let dir = std::env::temp_dir().join(format!("vessel-local-guard-{}", uuid::Uuid::new_v4()));
+        let cache_dir = dir.join("cache");
+        let unapproved_dir = dir.join("outside");
+        let approved_dir = dir.join("picked");
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        std::fs::create_dir_all(&unapproved_dir).unwrap();
+        std::fs::create_dir_all(&approved_dir).unwrap();
+
+        let outside_file = unapproved_dir.join("secret.mp3");
+        let picked_file = approved_dir.join("song.mp3");
+        let cached_file = cache_dir.join("cached.mp3");
+        std::fs::write(&outside_file, b"ID3").unwrap();
+        std::fs::write(&picked_file, b"ID3").unwrap();
+        std::fs::write(&cached_file, b"ID3").unwrap();
+
+        let make_local = |p: &Path| TrackRef {
+            provider: ProviderKind::Local,
+            id: "loc-1".to_string(),
+            title: "Song".to_string(),
+            artists: vec!["Artist".to_string()],
+            duration_ms: Some(1000),
+            artwork_url: None,
+            web_url: url::Url::from_file_path(p).unwrap(),
+            capability: PlaybackCapability::Full,
+            genres: vec![],
+            explicit: false,
+            drm: false,
+            isrc: None,
+            origin: TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
+        };
+
+        let outside_track = make_local(&outside_file);
+        assert!(
+            validate_playable_tracks_with_context(&[outside_track], &[], None, &cache_dir)
+                .is_err()
+        );
+
+        let picked_track = make_local(&picked_file);
+        assert!(
+            validate_playable_tracks_with_context(
+                std::slice::from_ref(&picked_track),
+                &[],
+                None,
+                &cache_dir
+            )
+            .is_err()
+        );
+        approve_local_track_path(&picked_file);
+        assert!(
+            validate_playable_tracks_with_context(&[picked_track], &[], None, &cache_dir).is_ok()
+        );
+
+        let cached_track = make_local(&cached_file);
+        assert!(
+            validate_playable_tracks_with_context(&[cached_track], &[], None, &cache_dir).is_ok()
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

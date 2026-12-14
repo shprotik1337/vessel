@@ -1,11 +1,10 @@
-import React, { useState } from "react";
-import { useApp, usePlaybackProgress } from "../store";
+import { useState } from "react";
+import { useApp } from "../store";
 import { useCustomization } from "../customization";
 import { isFavorite } from "../lib/utils";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 import {
-  usePlayerProgress,
   usePlayerVolume,
   useQueueReorder,
   PlayerNowPlayingCard,
@@ -28,7 +27,6 @@ export function PlayerPage() {
     playNextTrack,
     activeRoom,
   } = useApp();
-  const progress = usePlaybackProgress();
   const { config } = useCustomization();
   const track = state?.now_playing;
   const player = state?.player;
@@ -38,23 +36,6 @@ export function PlayerPage() {
   const currentIndex = state?.queue_index ?? -1;
   const fav = track && state ? isFavorite(state.library, track) : false;
   const playing = player?.status === "playing" || player?.status === "buffering";
-  const durationMs = progress.duration_ms || track?.duration_ms || player?.duration_ms || 0;
-
-  // Playback Progress & Seek
-  const {
-    dragPercent,
-    shownPercent,
-    shownMs,
-    seekBarRef,
-    onSeekPointerDown,
-  } = usePlayerProgress({
-    positionMs: progress.position_ms ?? player?.position_ms ?? 0,
-
-    durationMs,
-    playerStatus: player?.status,
-    refresh,
-    showToast,
-  });
 
   // Volume & Mute
   const {
@@ -206,13 +187,9 @@ export function PlayerPage() {
         guestLocked={guestLocked}
         lang={lang}
         customTrackArt={config.theme?.customTrackArt}
-        shownPercent={shownPercent}
-        shownMs={shownMs}
-        durationMs={durationMs}
-        dragPercent={dragPercent}
-        seekBarRef={seekBarRef}
         volBarRef={volBarRef}
-        onSeekPointerDown={onSeekPointerDown}
+        refresh={refresh}
+        showToast={showToast}
         onVolPointerDown={onVolPointerDown}
         onToggle={handleToggle}
         onPrev={handlePrev}

@@ -2,6 +2,7 @@ export * from "./storeTypes";
 export * from "./storeUtils";
 export * from "./PlaybackProgressContext";
 export * from "./AccountContext";
+export * from "./SearchContext";
 export * from "./useToastState";
 export * from "./useNavigationState";
 export * from "./useAccountState";

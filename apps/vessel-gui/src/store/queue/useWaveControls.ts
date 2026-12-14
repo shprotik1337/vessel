@@ -355,6 +355,8 @@ export function useWaveControls({
 
   const loadMoreWaveArc = useCallback(async () => {
     if (waveBuildingRef.current || !waveSessionIdRef.current) return;
+    const startRequestId = waveLifecycleRef.current.requestId;
+    const startAccountKey = accountKeyRef.current;
     waveBuildingRef.current = true;
     try {
       const existingKeys = waveTracks.map(trackKey);
@@ -363,6 +365,12 @@ export function useWaveControls({
         size: 16,
         excludeCanonicalKeys: existingKeys.slice(-80),
       });
+      if (
+        !isWaveRequestCurrent(waveLifecycleRef.current, startRequestId) ||
+        accountKeyRef.current !== startAccountKey
+      ) {
+        return;
+      }
       waveSessionIdRef.current = resp.session_id;
       const existingSet = new Set(existingKeys);
       const fresh = dedupe(resp.tracks).filter((t) => !existingSet.has(trackKey(t)));

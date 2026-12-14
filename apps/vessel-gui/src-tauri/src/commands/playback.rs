@@ -16,38 +16,17 @@ fn ensure_not_room_guest(community: &CommunityState<'_>) -> Result<(), String> {
 
 /// Проверяет безопасность URL трека перед воспроизведением:
 /// - запрещает сетевые UNC `file://server/...` и небезопасные пути;
-/// - запрещает не-Local трекам указывать произвольный `file://` вне офлайн-кэша треков.
-fn validate_playable_track(track: &TrackRef) -> Result<(), String> {
-    if track.web_url.scheme().eq_ignore_ascii_case("file") {
-        let has_remote_host = track
-            .web_url
-            .host_str()
-            .is_some_and(|h| !h.is_empty() && !h.eq_ignore_ascii_case("localhost"));
-        if has_remote_host {
-            return Err("Сетевые UNC-пути file:// запрещены".to_string());
-        }
-        let path = track
-            .web_url
-            .to_file_path()
-            .map_err(|_| "Некорректный локальный путь трека".to_string())?;
-        if !super::common::is_safe_local_path(&path) {
-            return Err("Недопустимый локальный путь трека".to_string());
-        }
-        if track.provider != vessel_core::model::ProviderKind::Local {
-            let allowed_cache = std::fs::canonicalize(
-                vessel_core::provider::cache::track_cache_dir(),
-            )
-            .ok();
-            let canon = std::fs::canonicalize(&path).ok();
-            let in_cache = match (&allowed_cache, &canon) {
-                (Some(root), Some(target)) => target.starts_with(root),
-                _ => false,
-            };
-            if !in_cache {
-                return Err("Недопустимый URL file:// для сетевого трека".to_string());
-            }
-        }
-    }
+#[tauri::command]
+pub async fn set_playback_context(
+    core: CoreState<'_>,
+    context: Option<String>,
+    wave_session_id: Option<String>,
+    collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
+) -> Result<(), String> {
+    let mut core = lock(&core);
+    core.runtime
+        .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
+    core.runtime.set_playback_collection_context(collection);
     Ok(())
 }
 
@@ -67,20 +46,6 @@ fn parse_telemetry_context(raw: Option<&str>) -> vessel_core::protocol::Telemetr
 }
 
 #[tauri::command]
-pub async fn set_playback_context(
-    core: CoreState<'_>,
-    context: Option<String>,
-    wave_session_id: Option<String>,
-    collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
-) -> Result<(), String> {
-    let mut core = lock(&core);
-    core.runtime
-        .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
-    core.runtime.set_playback_collection_context(collection);
-    Ok(())
-}
-
-#[tauri::command]
 pub async fn play(
     core: CoreState<'_>,
     community: CommunityState<'_>,
@@ -90,8 +55,8 @@ pub async fn play(
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
-    validate_playable_track(&track)?;
     let mut core = lock(&core);
+    super::common::validate_playable_track(&core, &track)?;
     if !track.capability.can_play() {
         return Err("Этот трек недоступен для воспроизведения".to_string());
     }
@@ -118,10 +83,8 @@ pub async fn play_tracks(
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
-    for track in &tracks {
-        validate_playable_track(track)?;
-    }
     let mut core = lock(&core);
+    super::common::validate_playable_tracks(&core, &tracks)?;
     if tracks.is_empty() {
         return Err("нет треков".to_string());
     }
@@ -257,8 +220,8 @@ pub async fn add_to_queue(
     track: TrackRef,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
-    validate_playable_track(&track)?;
     let mut core = lock(&core);
+    super::common::validate_playable_track(&core, &track)?;
     core.app.gui_add_to_queue(track);
     Ok(())
 }
@@ -270,8 +233,8 @@ pub async fn play_next(
     track: TrackRef,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
-    validate_playable_track(&track)?;
     let mut core = lock(&core);
+    super::common::validate_playable_track(&core, &track)?;
     core.app.gui_play_next(track);
     Ok(())
 }
@@ -314,10 +277,8 @@ pub async fn reorder_queue(
     tracks: Vec<TrackRef>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
-    for track in &tracks {
-        validate_playable_track(track)?;
-    }
     let mut core = lock(&core);
+    super::common::validate_playable_tracks(&core, &tracks)?;
     if tracks.is_empty() && !core.app.queue.is_empty() {
         return Err("пустой порядок очереди".to_string());
     }
@@ -361,6 +322,15 @@ pub async fn play_playlist(
     ensure_not_room_guest(&community)?;
     let mut core = lock(&core);
     let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let playlist_tracks = core
+        .app
+        .playlists
+        .iter()
+        .find(|p| p.id == id)
+        .map(|p| p.tracks.clone());
+    if let Some(ref tracks) = playlist_tracks {
+        super::common::validate_playable_tracks(&core, tracks)?;
+    }
     let pl_meta = core.app.playlists.iter().find(|p| p.id == id).map(|p| {
         let ctx = if p.is_album {
             vessel_core::protocol::TelemetryContext::Album

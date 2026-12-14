@@ -36,8 +36,9 @@ try {
             }
         }
         if ($norm -match '^deploy.*\.py$' -or $norm -match '^release_notes.*\.md$' -or
+            $norm -match '^docs\.' -or
             ($norm -match '(^|/)\.env(\.|$)' -and $norm -notmatch '\.env\.example$') -or
-            $norm -match '\.(db|db-shm|db-wal|sqlite|sqlite3|log|pem|key)$') {
+            $norm -match '\.(db|db-shm|db-wal|sqlite|sqlite3|log|pem|key|rar|7z)$') {
             throw "Запрещённый служебный/секретный файл в индексе Git: $f"
         }
     }
@@ -90,11 +91,7 @@ try {
 
     Write-Host "==> [4/5] Проверка изоляции зависимостей и сборки клиента vessel (INV-PRV-2)..."
     $env:CARGO_INCREMENTAL = "0"
-    $treeOut = if ($PublicCi) {
-        cargo tree -p vessel 2>&1 | Out-String
-    } else {
-        cargo tree --locked -p vessel 2>&1 | Out-String
-    }
+    $treeOut = cargo tree --locked -p vessel 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) {
         Write-Host $treeOut
         throw "cargo tree -p vessel завершился с ошибкой."
@@ -105,14 +102,10 @@ try {
     }
     Write-Host "OK: V8 и серверные крейты отсутствуют во всех типах зависимостей клиента vessel."
 
-    if ($PublicCi) { cargo check -p vessel } else { cargo check --locked -p vessel }
+    cargo check --locked -p vessel
     if ($LASTEXITCODE -ne 0) { throw "cargo check -p vessel завершился с ошибкой." }
 
-    $coreTreeOut = if ($PublicCi) {
-        cargo tree -p vessel-core 2>&1 | Out-String
-    } else {
-        cargo tree --locked -p vessel-core 2>&1 | Out-String
-    }
+    $coreTreeOut = cargo tree --locked -p vessel-core 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) {
         Write-Host $coreTreeOut
         throw "cargo tree -p vessel-core завершился с ошибкой."
@@ -122,7 +115,7 @@ try {
     }
 
     if ($hasServerWorkspace -and -not $PublicCi) {
-        $serverTreeOut = cargo tree --locked -p vessel-server 2>&1 | Out-String
+        $serverTreeOut = cargo tree --locked --manifest-path (Join-Path $RepoRoot "apps\vessel-server\Cargo.toml") -p vessel-server 2>&1 | Out-String
         if ($LASTEXITCODE -ne 0) {
             Write-Host $serverTreeOut
             throw "cargo tree -p vessel-server завершился с ошибкой."
@@ -141,39 +134,19 @@ try {
         Get-ChildItem -LiteralPath $depsDir -Filter "vessel_core*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         Get-ChildItem -LiteralPath $depsDir -Filter "vessel-*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     }
-    if ($PublicCi) {
-        cargo test -p vessel --lib -- --test-threads=1
-    } else {
-        cargo test --locked -p vessel --lib -- --test-threads=1
-    }
+    cargo test --locked -p vessel --lib -- --test-threads=1
     if ($LASTEXITCODE -ne 0) { throw "cargo test -p vessel --lib не прошёл." }
 
-    if ($PublicCi) {
-        cargo test -p vessel-core --no-default-features --lib --tests -- --test-threads=1
-    } else {
-        cargo test --locked -p vessel-core --no-default-features --lib --tests -- --test-threads=1
-    }
+    cargo test --locked -p vessel-core --no-default-features --lib --tests -- --test-threads=1
     if ($LASTEXITCODE -ne 0) { throw "cargo test --no-default-features не прошёл." }
 
-    if ($PublicCi) {
-        cargo test -p vessel-core --no-default-features --features desktop-client --lib --tests -- --test-threads=1
-    } else {
-        cargo test --locked -p vessel-core --no-default-features --features desktop-client --lib --tests -- --test-threads=1
-    }
+    cargo test --locked -p vessel-core --no-default-features --features desktop-client --lib --tests -- --test-threads=1
     if ($LASTEXITCODE -ne 0) { throw "cargo test --features desktop-client не прошёл." }
 
-    if ($PublicCi) {
-        cargo check -p vessel-core --no-default-features --features server-providers --tests
-    } else {
-        cargo check --locked -p vessel-core --no-default-features --features server-providers --tests
-    }
+    cargo check --locked -p vessel-core --no-default-features --features server-providers --tests
     if ($LASTEXITCODE -ne 0) { throw "cargo check --features server-providers не прошёл." }
 
-    if ($PublicCi) {
-        cargo test -p vessel-core --lib --tests -- --test-threads=1
-    } else {
-        cargo test --locked -p vessel-core --lib --tests -- --test-threads=1
-    }
+    cargo test --locked -p vessel-core --lib --tests -- --test-threads=1
     if ($LASTEXITCODE -ne 0) { throw "cargo test -p vessel-core не прошёл." }
 
     Write-Host "ALL CHECKS PASSED."

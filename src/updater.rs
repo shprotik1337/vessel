@@ -510,8 +510,7 @@ pub async fn check_for_verified_update(current_version: &str) -> Result<Option<V
     }))
 }
 
-#[cfg(test)]
-fn feed_head_magic(head_magic: &mut [u8; 2], head_filled: &mut usize, chunk: &[u8]) {
+pub fn feed_head_magic(head_magic: &mut [u8; 2], head_filled: &mut usize, chunk: &[u8]) {
     if *head_filled < 2 {
         let take = (2 - *head_filled).min(chunk.len());
         head_magic[*head_filled..*head_filled + take].copy_from_slice(&chunk[..take]);

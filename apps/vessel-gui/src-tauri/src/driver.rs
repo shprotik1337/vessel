@@ -32,6 +32,8 @@ pub struct GuiCore {
     pub migration_pending: bool,
     pub last_state_hash: u64,
     pub last_progress_at: Instant,
+    /// Кэшированная история воспроизведения (версия в `Storage` + последние 100 записей).
+    pub cached_history: Mutex<(u64, Vec<HistoryEntry>)>,
 }
 
 #[derive(Serialize, Clone)]
@@ -240,6 +242,16 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
         }
     };
 
+    let history = {
+        let ver = core.storage.history_version();
+        let mut cache = core.cached_history.lock().unwrap_or_else(|p| p.into_inner());
+        if cache.0 != ver {
+            cache.1 = core.storage.recent_history(100).unwrap_or_default();
+            cache.0 = ver;
+        }
+        cache.1.clone()
+    };
+
     FullState {
         player,
         queue: core.app.queue.clone(),
@@ -247,7 +259,7 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
         now_playing: core.app.now_playing.clone(),
         library: core.app.library.clone(),
         playlists: core.app.playlists.clone(),
-        history: core.storage.recent_history(100).unwrap_or_default(),
+        history,
         providers: provider_statuses(core),
         volume_percent: core.app.player.volume_percent,
         soundcloud_enabled: core.app.soundcloud_enabled,
@@ -359,6 +371,27 @@ fn trigger_offline_probe(core_arc: Arc<Mutex<GuiCore>>) {
     });
 }
 
+fn discord_rpc_state_hash(msg: &discord_rpc::RpcMessage) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    msg.client_id.hash(&mut hasher);
+    msg.enabled.hash(&mut hasher);
+    msg.settings.hash(&mut hasher);
+    msg.language.hash(&mut hasher);
+    format!("{:?}", msg.status).hash(&mut hasher);
+    msg.now_playing
+        .as_ref()
+        .map(|t| (t.provider_key(), &t.title, &t.artists, &t.artwork_url))
+        .hash(&mut hasher);
+    msg.duration_ms.hash(&mut hasher);
+    msg.room
+        .as_ref()
+        .map(|r| (&r.id, &r.title, r.is_private, r.member_count, r.max_members))
+        .hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Основной цикл: гоняет runtime, персистит состояние, шлёт события.
 pub(crate) fn driver_loop(
     core: Arc<Mutex<GuiCore>>,
@@ -367,6 +400,8 @@ pub(crate) fn driver_loop(
 ) {
     let discord = discord_rpc::DiscordRpcHandle::default();
     let core_arc = Arc::clone(&core);
+    let mut last_rpc_hash: u64 = 0;
+    let mut last_rpc_sent_at: Option<Instant> = None;
     loop {
         let mut core = match core_arc.lock() {
             Ok(guard) => guard,
@@ -421,7 +456,18 @@ pub(crate) fn driver_loop(
         }
         rpc_msg.room = room_rpc;
 
-        discord.send_update(rpc_msg);
+        let rpc_hash = discord_rpc_state_hash(&rpc_msg);
+        let now_rpc = Instant::now();
+        let should_send_rpc = rpc_hash != last_rpc_hash
+            || last_rpc_sent_at.map_or(true, |prev| {
+                rpc_msg.status == PlaybackStatus::Playing
+                    && now_rpc.duration_since(prev) >= Duration::from_secs(1)
+            });
+        if should_send_rpc {
+            last_rpc_hash = rpc_hash;
+            last_rpc_sent_at = Some(now_rpc);
+            discord.send_update(rpc_msg);
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -620,5 +666,6 @@ pub(crate) fn load_core(paths: &AppPaths) -> anyhow::Result<GuiCore> {
         migration_pending: false,
         last_state_hash: 0,
         last_progress_at: Instant::now(),
+        cached_history: Mutex::new((0, Vec::new())),
     })
 }

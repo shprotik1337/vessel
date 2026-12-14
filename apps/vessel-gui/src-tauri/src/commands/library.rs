@@ -71,6 +71,14 @@ pub async fn toggle_favorite(core: CoreState<'_>, track: TrackRef) -> Result<boo
     let is_local = super::common::is_local_or_file_track(&track);
     let (liked, auth_ctx) = {
         let mut core = lock(&core);
+        let already_liked = core
+            .app
+            .library
+            .iter()
+            .any(|t| t.provider_key() == track.provider_key());
+        if !already_liked {
+            super::common::validate_playable_track(&core, &track)?;
+        }
         let liked = core.app.gui_toggle_like_track(&track);
         let ctx = if core.account_state.is_authenticated() && !is_local {
             let secrets = vessel_core::secrets::SecretStore::new(core.paths.secrets_file.clone());
@@ -438,6 +446,7 @@ pub async fn add_to_playlist(
     track: TrackRef,
 ) -> Result<bool, String> {
     let mut core = lock(&core);
+    super::common::validate_playable_track(&core, &track)?;
     let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     let res = core.app.gui_add_to_playlist(uuid, track.clone());
     if res
@@ -551,8 +560,24 @@ pub async fn set_playlist_cover(
             }
             let parsed = url::Url::parse(trimmed).map_err(|e| e.to_string())?;
             match parsed.scheme() {
-                "http" | "https" => {
+                "https" => {
                     validate_http_url(&parsed, "cover_url")?;
+                    let official_url = vessel_core::config::active_official_server_url();
+                    if !vessel_core::protocol::is_allowed_image_url_with_official(
+                        trimmed,
+                        official_url,
+                    ) {
+                        return Err(
+                            "Внешняя ссылка обложки должна вести на доверенный медиа-CDN или используйте загрузку файла"
+                                .to_string(),
+                        );
+                    }
+                }
+                "http" => {
+                    return Err(
+                        "Для обложки допустимы только https:// ссылки доверенных медиа-CDN или растровые data:image/"
+                            .to_string(),
+                    );
                 }
                 "data" => {
                     use base64::Engine;
@@ -678,6 +703,7 @@ pub async fn import_tracks_batch(
 ) -> Result<usize, String> {
     let mut added = 0;
     let mut core = lock(&core);
+    super::common::validate_playable_tracks(&core, &tracks)?;
     let now = now_ms();
     for track in tracks {
         let key = track.provider_key();

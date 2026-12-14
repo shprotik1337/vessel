@@ -723,11 +723,16 @@ pub async fn resolve_multi_default(
     duration_secs: Option<f64>,
     include_vessel_meta: bool,
 ) -> LyricsMultiResponse {
-    let http = reqwest::Client::builder()
+    let Ok(http) = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(std::sync::Arc::new(
+            crate::config::PublicOnlyDnsResolver::strict(),
+        ))
         .timeout(Duration::from_secs(8))
         .build()
-        .unwrap_or_default();
+    else {
+        return LyricsMultiResponse::default();
+    };
     resolve_multi(&http, title, artist, album, duration_secs, include_vessel_meta).await
 }
 

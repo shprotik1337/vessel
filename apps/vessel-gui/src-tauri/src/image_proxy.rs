@@ -69,32 +69,8 @@ pub fn get_image_cache() -> &'static std::sync::Mutex<ImageCache> {
     IMAGE_CACHE.get_or_init(|| std::sync::Mutex::new(ImageCache::default()))
 }
 
-fn host_matches_domain(host: &str, domain: &str) -> bool {
-    host == domain || host.ends_with(&format!(".{domain}"))
-}
-
 pub fn detect_image_provider_segment(url: &str) -> Option<&'static str> {
-    let parsed = url::Url::parse(url.trim()).ok()?;
-    if parsed.scheme() != "https" {
-        return None;
-    }
-    let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
-    if host_matches_domain(&host, "scdn.co") || host_matches_domain(&host, "spotifycdn.com") {
-        Some("spotify")
-    } else if host_matches_domain(&host, "dzcdn.net") || host_matches_domain(&host, "deezer.com") {
-        Some("deezer")
-    } else if host_matches_domain(&host, "googleusercontent.com")
-        || host_matches_domain(&host, "ytimg.com")
-        || host_matches_domain(&host, "ggpht.com")
-    {
-        Some("youtube_music")
-    } else if host_matches_domain(&host, "sndcdn.com") || host_matches_domain(&host, "soundcloud.com") {
-        Some("soundcloud")
-    } else if host_matches_domain(&host, "yandex.net") || host_matches_domain(&host, "yandex.ru") {
-        Some("yandex_music")
-    } else {
-        None
-    }
+    vessel_core::protocol::detect_image_provider_segment(url)
 }
 
 fn resolve_official_image_proxy_url() -> String {
@@ -144,7 +120,11 @@ enum DirectImageFetch {
     NetworkFailed,
 }
 
-async fn fetch_image_direct(target_url: &str) -> DirectImageFetch {
+async fn fetch_image_direct(target_url: &str, official_server_url: &str) -> DirectImageFetch {
+    if !vessel_core::protocol::is_allowed_image_url_with_official(target_url, official_server_url)
+    {
+        return DirectImageFetch::BlockedSsrf;
+    }
     let client = vessel_core::provider::download::shared_image_direct_client();
     let Ok(mut current_url) =
         vessel_core::config::validate_public_url(target_url, true, false).await
@@ -171,6 +151,12 @@ async fn fetch_image_direct(target_url: &str) -> DirectImageFetch {
             let Ok(next) = current_url.join(loc) else {
                 return DirectImageFetch::BlockedSsrf;
             };
+            if !vessel_core::protocol::is_allowed_image_url_with_official(
+                next.as_str(),
+                official_server_url,
+            ) {
+                return DirectImageFetch::BlockedSsrf;
+            }
             let Ok(valid_next) =
                 vessel_core::config::validate_public_url(next.as_str(), true, false).await
             else {
@@ -215,6 +201,13 @@ pub async fn fetch_image_bytes(
         return None;
     }
 
+    let official_server_url = resolve_official_image_proxy_url();
+    if !vessel_core::protocol::is_allowed_image_url_with_official(target_url, &official_server_url)
+    {
+        vessel_core::dlog!("[image] blocked untrusted image host: {}", target_url);
+        return None;
+    }
+
     // Первичная проверка схемы (строго https://) и публичности URL до обращения к серверному прокси
     if vessel_core::config::validate_public_url(target_url, true, false)
         .await
@@ -226,7 +219,7 @@ pub async fn fetch_image_bytes(
 
     let raw_bytes_opt: Option<Vec<u8>> = if !is_server_routed {
         vessel_core::dlog!("[image] local direct fetch for {}", target_url);
-        match fetch_image_direct(target_url).await {
+        match fetch_image_direct(target_url, &official_server_url).await {
             DirectImageFetch::Ok(bytes) => Some(bytes),
             DirectImageFetch::BlockedSsrf => None,
             DirectImageFetch::NetworkFailed => {
@@ -263,7 +256,7 @@ pub async fn fetch_image_bytes(
                         "[image] server proxy unavailable, fallback to direct fetch for {}",
                         target_url
                     );
-                    match fetch_image_direct(target_url).await {
+                    match fetch_image_direct(target_url, &official_server_url).await {
                         DirectImageFetch::Ok(bytes) => Some(bytes),
                         _ => None,
                     }
@@ -568,6 +561,20 @@ mod tests {
             detect_image_provider_segment("http://i.scdn.co/image/abc"),
             None
         );
+    }
+
+    #[test]
+    fn untrusted_image_host_is_rejected_fail_closed() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let res = rt.block_on(fetch_image_bytes(
+            "https://attacker.example/hit.png",
+            false,
+            true,
+        ));
+        assert!(res.is_none());
     }
 
     #[test]
