@@ -4,6 +4,7 @@ use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
 
 use crate::{
     action::Action,
+    audio::equalizer::{EARS_BAND_COUNT, EarsBandParams},
     model::{ProviderKind, TrackRef},
     provider::MusicProvider,
     storage::HistoryEntry,
@@ -89,18 +90,15 @@ impl Runtime {
         }
     }
 
-    pub fn set_audio_equalizer(&self, enabled: bool, gains: &[f32]) {
-        if let Some(audio) = &self.audio {
-            audio.set_equalizer(enabled, gains);
-        }
-    }
-
-    pub fn get_audio_equalizer(&self) -> (bool, Vec<f32>) {
-        if let Some(audio) = &self.audio {
-            audio.get_equalizer()
-        } else {
-            (false, vec![0.0; crate::audio::equalizer::EARS_BAND_COUNT])
-        }
+    /// `None`, если аудиовыход недоступен; иначе частота дискретизации DSP.
+    pub fn set_audio_equalizer(
+        &self,
+        enabled: bool,
+        bands: &[EarsBandParams; EARS_BAND_COUNT],
+    ) -> Option<u32> {
+        self.audio
+            .as_ref()
+            .map(|audio| audio.set_equalizer(enabled, bands))
     }
 
     pub fn set_audio_preamp(&self, db: f32) {

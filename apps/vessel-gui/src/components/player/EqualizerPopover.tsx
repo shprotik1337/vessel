@@ -1,9 +1,6 @@
 import React, { useRef, useState, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  EQ_BANDS,
-  EQ_MAX_DB,
-  EQ_MIN_DB,
   EQ_PRESETS,
   EQ_MAX_CUSTOM_PRESETS,
   EQ_PRESET_NAME_MAX,
@@ -14,13 +11,13 @@ import {
   SPEED_MAX,
   SPEED_STEP,
   SPEED_PRESETS,
-  clampEqGain,
   clampPreampDb,
   clampSpeedRate,
-  formatDb,
-  formatEqFrequency,
   formatSpeedRate,
   findEqPreset,
+  flatEqBands,
+  isEqFlat,
+  presetBands,
   findEqCustomPreset,
   loadStoredEqualizer,
   saveStoredEqualizer,
@@ -29,6 +26,9 @@ import {
   type EqualizerStoredState,
   type SpeedMode,
 } from "./equalizerData";
+import { EqualizerGraph } from "./EqualizerGraph";
+import type { EqBand } from "./equalizerResponse";
+import { syncEqualizer } from "./equalizerSync";
 import * as api from "../../api/commands";
 
 interface EqualizerPopoverProps {
@@ -37,166 +37,8 @@ interface EqualizerPopoverProps {
   anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
-interface BandSliderProps {
-  frequency: number;
-  value: number;
-  dimmed: boolean;
-  onChange: (db: number) => void;
-}
-
-function BandSlider({ frequency, value, dimmed, onChange }: BandSliderProps) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const label = `${formatEqFrequency(frequency)} Hz`;
-
-  const setFromPointer = (clientY: number) => {
-    const rect = trackRef.current?.getBoundingClientRect();
-    if (!rect || rect.height <= 0) return;
-    const ratio = 1 - (clientY - rect.top) / rect.height;
-    const db = clampEqGain(EQ_MIN_DB + ratio * (EQ_MAX_DB - EQ_MIN_DB));
-    if (db !== value) onChange(db);
-  };
-
-  const ratio = (value - EQ_MIN_DB) / (EQ_MAX_DB - EQ_MIN_DB);
-  const zero = (0 - EQ_MIN_DB) / (EQ_MAX_DB - EQ_MIN_DB);
-  const fillBottom = Math.min(ratio, zero);
-  const fillHeight = Math.abs(ratio - zero);
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 6,
-        userSelect: "none",
-      }}
-    >
-      <span
-        style={{
-          height: 13,
-          fontSize: 10,
-          fontWeight: 600,
-          fontVariantNumeric: "tabular-nums",
-          color: Math.abs(value) > 0.01 ? "var(--text)" : "var(--text3)",
-          transition: "color 0.15s ease",
-        }}
-      >
-        {formatDb(value)}
-      </span>
-
-      <div
-        ref={trackRef}
-        role="slider"
-        tabIndex={0}
-        aria-label={label}
-        aria-valuemin={EQ_MIN_DB}
-        aria-valuemax={EQ_MAX_DB}
-        aria-valuenow={value}
-        aria-valuetext={`${formatDb(value)} dB`}
-        title={label}
-        style={{
-          position: "relative",
-          height: 110,
-          width: 22,
-          cursor: "ns-resize",
-          touchAction: "none",
-          outline: "none",
-          opacity: dimmed ? 0.45 : 1,
-          transition: "opacity 0.2s ease",
-        }}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setFromPointer(e.clientY);
-        }}
-        onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            setFromPointer(e.clientY);
-          }
-        }}
-        onDoubleClick={() => onChange(0)}
-        onWheel={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          onChange(clampEqGain(value + (e.deltaY < 0 ? 0.5 : -0.5)));
-        }}
-        onKeyDown={(e) => {
-          const delta = e.key === "ArrowUp" ? 0.5 : e.key === "ArrowDown" ? -0.5 : 0;
-          if (delta !== 0) {
-            e.preventDefault();
-            onChange(clampEqGain(value + delta));
-          }
-        }}
-      >
-        {/* Track center rail */}
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            left: "50%",
-            width: 4,
-            transform: "translateX(-50%)",
-            borderRadius: 9999,
-            background: "var(--elev)",
-          }}
-        />
-
-        {/* 0 dB center line marker */}
-        <div
-          style={{
-            position: "absolute",
-            bottom: "50%",
-            left: "50%",
-            width: 10,
-            height: 1,
-            transform: "translateX(-50%)",
-            background: "var(--border2, rgba(255,255,255,0.2))",
-          }}
-        />
-
-        {/* Fill from 0 dB line */}
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            width: 4,
-            transform: "translateX(-50%)",
-            borderRadius: 9999,
-            background: "var(--accent, var(--text))",
-            bottom: `${fillBottom * 100}%`,
-            height: `${fillHeight * 100}%`,
-          }}
-        />
-
-        {/* Knob handle */}
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            width: 14,
-            height: 10,
-            transform: "translate(-50%, 50%)",
-            borderRadius: 3,
-            background: "var(--text)",
-            boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
-            bottom: `${ratio * 100}%`,
-          }}
-        />
-      </div>
-
-      <span
-        style={{
-          fontSize: 10,
-          fontWeight: 500,
-          color: "var(--text3)",
-        }}
-      >
-        {formatEqFrequency(frequency)}
-      </span>
-    </div>
-  );
-}
+const POPOVER_WIDTH = 440;
+const VIEWPORT_MARGIN = 16;
 
 interface PopoverPos {
   top?: number;
@@ -208,7 +50,11 @@ interface PopoverPos {
 function computePopoverPos(anchorRef?: React.RefObject<HTMLElement | null>): PopoverPos {
   if (typeof window !== "undefined" && anchorRef?.current) {
     const rect = anchorRef.current.getBoundingClientRect();
-    const right = Math.max(16, Math.min(window.innerWidth - 352, window.innerWidth - rect.right - 12));
+    const width = Math.min(POPOVER_WIDTH, window.innerWidth - 2 * VIEWPORT_MARGIN);
+    const right = Math.max(
+      VIEWPORT_MARGIN,
+      Math.min(window.innerWidth - width - VIEWPORT_MARGIN, window.innerWidth - rect.right - 12),
+    );
     if (rect.top < window.innerHeight / 2) {
       const top = Math.max(16, rect.bottom + 12);
       return { top, right, placement: "top" };
@@ -223,9 +69,9 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
   const [eqState, setEqState] = useState(() => loadStoredEqualizer());
   const [tab, setTab] = useState<EqCategory>(() => {
     const initial = loadStoredEqualizer();
-    const custom = findEqCustomPreset(initial.customPresets, initial.gains);
+    const custom = findEqCustomPreset(initial.customPresets, initial.bands);
     if (custom) return "custom";
-    const preset = findEqPreset(initial.gains);
+    const preset = findEqPreset(initial.bands);
     return preset?.category ?? "enhance";
   });
 
@@ -240,8 +86,25 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
     return () => window.removeEventListener("resize", update);
   }, [anchorRef]);
 
+  // Высота зависит от вкладки; не даём окну уйти за край, если якорь стоит в середине экрана.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [cardHeight, setCardHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const update = () => setCardHeight(el.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const clampOffset = (offset: number) =>
+    Math.max(VIEWPORT_MARGIN, Math.min(offset, window.innerHeight - cardHeight - VIEWPORT_MARGIN));
+
+  const [sampleRate, setSampleRate] = useState(48000);
+
   const isEnabled = eqState.enabled;
-  const gains = eqState.gains;
+  const bands = eqState.bands;
   const customPresets = eqState.customPresets;
   const preampDb = eqState.preampDb;
   const speedMode = eqState.speedMode;
@@ -250,36 +113,34 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
   const preampTrackRef = useRef<HTMLDivElement>(null);
   const speedTrackRef = useRef<HTMLDivElement>(null);
 
-  const activePreset = findEqPreset(gains);
-  const activeCustom = activePreset ? null : findEqCustomPreset(customPresets, gains);
+  const activePreset = findEqPreset(bands);
+  const activeCustom = activePreset ? null : findEqCustomPreset(customPresets, bands);
+
+  const stateRef = useRef(eqState);
 
   // Sync full state to Rust DSP & LocalStorage
   const persistState = (
     patch: Partial<EqualizerStoredState>,
     syncFlags: { eq?: boolean; preamp?: boolean; speed?: boolean } = {},
   ) => {
-    setEqState((prev) => {
-      const updated: EqualizerStoredState = {
-        ...prev,
-        ...patch,
-      };
-      saveStoredEqualizer(updated);
-      if (syncFlags.eq) {
-        void api.setEqualizer(updated.enabled, updated.gains).catch(() => {});
-      }
-      if (syncFlags.preamp) {
-        void api.setAudioPreamp(updated.preampDb).catch(() => {});
-      }
-      if (syncFlags.speed) {
-        void api.setPlaybackSpeed(updated.playbackRate).catch(() => {});
-      }
-      return updated;
-    });
+    const updated: EqualizerStoredState = { ...stateRef.current, ...patch };
+    stateRef.current = updated;
+    setEqState(updated);
+    saveStoredEqualizer(updated);
+    if (syncFlags.eq) {
+      syncEqualizer(updated.enabled, updated.bands, setSampleRate);
+    }
+    if (syncFlags.preamp) {
+      void api.setAudioPreamp(updated.preampDb).catch(() => {});
+    }
+    if (syncFlags.speed) {
+      void api.setPlaybackSpeed(updated.playbackRate).catch(() => {});
+    }
   };
 
   // Sync EQ, preamp & speed on initial mount
   useEffect(() => {
-    void api.setEqualizer(isEnabled, gains).catch(() => {});
+    syncEqualizer(isEnabled, bands, setSampleRate);
     void api.setAudioPreamp(preampDb).catch(() => {});
     void api.setPlaybackSpeed(playbackRate).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,15 +158,18 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
     persistState({ enabled: !isEnabled }, { eq: true });
   };
 
-  const setBandGain = (index: number, db: number) => {
-    const nextGains = [...gains];
-    nextGains[index] = db;
+  const setBand = (index: number, band: EqBand) => {
+    const nextBands = stateRef.current.bands.map((prev, i) => (i === index ? band : prev));
     // Touching any band automatically activates EQ
-    persistState({ enabled: true, gains: nextGains }, { eq: true });
+    persistState({ enabled: true, bands: nextBands }, { eq: true });
   };
 
-  const applyPresetGains = (presetGains: number[]) => {
-    persistState({ enabled: true, gains: presetGains }, { eq: true });
+  const applyBands = (nextBands: EqBand[]) => {
+    persistState({ enabled: true, bands: nextBands }, { eq: true });
+  };
+
+  const resetBands = () => {
+    persistState({ bands: flatEqBands() }, { eq: true });
   };
 
   const selectSpeedMode = (mode: SpeedMode) => {
@@ -350,11 +214,11 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
     const newCustom: EqCustomPreset = {
       id,
       name: name.slice(0, EQ_PRESET_NAME_MAX),
-      gains: [...gains],
+      bands,
     };
 
     const nextCustomList = [newCustom, ...customPresets].slice(0, EQ_MAX_CUSTOM_PRESETS);
-    persistState({ enabled: true, gains, customPresets: nextCustomList }, { eq: true });
+    persistState({ enabled: true, customPresets: nextCustomList }, { eq: true });
     setDraftName("");
     setIsNaming(false);
   };
@@ -400,23 +264,27 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
         }}
       />
       <div
+        ref={cardRef}
         className="equalizer-popover"
         data-placement={pos.placement}
         style={{
           position: "fixed",
-          ...(pos.top !== undefined ? { top: pos.top } : { bottom: pos.bottom }),
+          ...(pos.top !== undefined
+            ? { top: clampOffset(pos.top) }
+            : { bottom: clampOffset(pos.bottom ?? VIEWPORT_MARGIN) }),
           right: pos.right,
           zIndex: 9999,
-          width: 336,
+          width: POPOVER_WIDTH,
+          maxWidth: `calc(100vw - ${2 * VIEWPORT_MARGIN}px)`,
           maxHeight: "calc(100vh - 32px)",
           overflowY: "auto",
           background: "var(--card-bg)",
           border: "1px solid var(--border)",
           borderRadius: "var(--radius-panel, 14px)",
-          padding: 16,
+          padding: 14,
           display: "flex",
           flexDirection: "column",
-          gap: 14,
+          gap: 12,
           boxShadow: "0 16px 48px rgba(0, 0, 0, 0.75)",
           backdropFilter: "blur(24px)",
           WebkitBackdropFilter: "blur(24px)",
@@ -633,50 +501,74 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
             {lang === "ru" ? "Эквалайзер" : "Equalizer"}
           </div>
           <div style={{ fontSize: 11, color: "var(--text3)", marginTop: 1 }}>
-            {lang === "ru" ? "Настройка звука по частотам" : "Frequency sound adjustments"}
+            {lang === "ru"
+              ? "Shift — точнее, двойной клик — сброс"
+              : "Shift for precision, double-click to reset"}
           </div>
         </div>
 
-        <label
-          style={{
-            position: "relative",
-            display: "inline-block",
-            width: 36,
-            height: 20,
-            cursor: "pointer",
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={isEnabled}
-            onChange={toggleEnabled}
-            style={{ opacity: 0, width: 0, height: 0 }}
-          />
-          <span
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          <button
+            type="button"
+            disabled={isEqFlat(bands)}
+            onClick={resetBands}
             style={{
-              position: "absolute",
-              inset: 0,
-              borderRadius: 9999,
-              background: isEnabled ? "var(--accent)" : "var(--elev)",
-              border: "1px solid var(--border)",
-              transition: "background 0.2s ease",
+              height: 24,
+              padding: "0 10px",
+              borderRadius: 6,
+              border: "none",
+              fontSize: 11,
+              fontWeight: 600,
+              background: "var(--elev)",
+              color: "var(--text2)",
+              cursor: isEqFlat(bands) ? "default" : "pointer",
+              opacity: isEqFlat(bands) ? 0.5 : 1,
+              transition: "opacity 0.15s ease",
             }}
           >
+            {lang === "ru" ? "Сбросить" : "Reset"}
+          </button>
+          <label
+            style={{
+              position: "relative",
+              display: "inline-block",
+              width: 36,
+              height: 20,
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={isEnabled}
+              onChange={toggleEnabled}
+              style={{ opacity: 0, width: 0, height: 0 }}
+            />
             <span
               style={{
                 position: "absolute",
-                top: 2,
-                left: isEnabled ? 18 : 2,
-                width: 14,
-                height: 14,
-                borderRadius: "50%",
-                background: isEnabled ? "var(--accent-contrast-text, var(--text))" : "var(--text)",
-                boxShadow: "0 1px 3px rgba(0,0,0,0.4)",
-                transition: "left 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+                inset: 0,
+                borderRadius: 9999,
+                background: isEnabled ? "var(--accent)" : "var(--elev)",
+                border: "1px solid var(--border)",
+                transition: "background 0.2s ease",
               }}
-            />
-          </span>
-        </label>
+            >
+              <span
+                style={{
+                  position: "absolute",
+                  top: 2,
+                  left: isEnabled ? 18 : 2,
+                  width: 14,
+                  height: 14,
+                  borderRadius: "50%",
+                  background: isEnabled ? "var(--accent-contrast-text, var(--text))" : "var(--text)",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.4)",
+                  transition: "left 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+                }}
+              />
+            </span>
+          </label>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -736,7 +628,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => applyPresetGains(p.gains)}
+                  onClick={() => applyBands(presetBands(p))}
                   title={p.hint}
                   style={{
                     height: 26,
@@ -782,7 +674,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
                     >
                       <button
                         type="button"
-                        onClick={() => applyPresetGains(p.gains)}
+                        onClick={() => applyBands(p.bands)}
                         style={{
                           width: "100%",
                           height: 26,
@@ -919,25 +811,13 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
         )}
       </div>
 
-      {/* 10 Band Sliders Grid */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(10, 1fr)",
-          gap: 2,
-          padding: "4px 0",
-        }}
-      >
-        {EQ_BANDS.map((frequency, i) => (
-          <BandSlider
-            key={frequency}
-            frequency={frequency}
-            value={gains[i] ?? 0}
-            dimmed={!isEnabled}
-            onChange={(db) => setBandGain(i, db)}
-          />
-        ))}
-      </div>
+      <EqualizerGraph
+        lang={lang}
+        bands={bands}
+        sampleRate={sampleRate}
+        dimmed={!isEnabled}
+        onChange={setBand}
+      />
 
       {/* Sound Gain Boost (Усиление 0 .. +12 дБ) */}
       {(() => {

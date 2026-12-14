@@ -9,6 +9,7 @@ import { IconSparkle } from "./Icons";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { EqualizerPopover } from "./player/EqualizerPopover";
 import { loadStoredEqualizer, isAudioEffectsActive } from "./player/equalizerData";
+import { syncEqualizer } from "./player/equalizerSync";
 import { usePlaybackRate } from "./player/usePlaybackRate";
 import { PlayerContextMenu, type ContextMenuState } from "../pages/player";
 import type { TrackRef } from "../api/types";
@@ -128,7 +129,7 @@ export function BottomPlayer() {
   // Восстанавливаем глобальные настройки эквалайзера, усиления и скорости на старте приложения
   useEffect(() => {
     const initial = loadStoredEqualizer();
-    void api.setEqualizer(initial.enabled, initial.gains).catch(() => {});
+    syncEqualizer(initial.enabled, initial.bands);
     void api.setAudioPreamp(initial.preampDb).catch(() => {});
     void api.setPlaybackSpeed(initial.playbackRate).catch(() => {});
   }, []);
