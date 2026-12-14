@@ -14,10 +14,6 @@ export interface FullscreenHeaderProps {
   lang: Lang;
   trackKey?: string;
   hasWordSync?: boolean;
-  visualMode?: "full" | "balanced";
-  onSetVisualMode?: (mode: "full" | "balanced") => void;
-  blurEnabled?: boolean;
-  onToggleBlur?: () => void;
 }
 
 export function FullscreenHeader({
@@ -25,27 +21,15 @@ export function FullscreenHeader({
   lang,
   trackKey = "",
   hasWordSync = true,
-  visualMode = "full",
-  onSetVisualMode,
-  blurEnabled,
-  onToggleBlur,
 }: FullscreenHeaderProps) {
-  const showLyricsSettings = Boolean(onSetVisualMode || onToggleBlur);
-
   return (
     <div className="fs-top-bar">
       <div className="fs-top-left">
-        {showLyricsSettings && (
-          <LyricsProviderIsland
-            trackKey={trackKey}
-            hasWordSync={hasWordSync}
-            visualMode={visualMode}
-            onSetVisualMode={onSetVisualMode}
-            blurEnabled={blurEnabled}
-            onToggleBlur={onToggleBlur}
-            lang={lang}
-          />
-        )}
+        <LyricsProviderIsland
+          trackKey={trackKey}
+          hasWordSync={hasWordSync}
+          lang={lang}
+        />
       </div>
 
       <div className="fs-top-right">

@@ -84,10 +84,10 @@ pub async fn search_collections(
         None => None,
     };
     let all_kinds = [
-        vessel_core::model::ProviderKind::SoundCloud,
+        vessel_core::model::ProviderKind::YouTubeMusic,
         vessel_core::model::ProviderKind::Deezer,
         vessel_core::model::ProviderKind::YandexMusic,
-        vessel_core::model::ProviderKind::YouTubeMusic,
+        vessel_core::model::ProviderKind::SoundCloud,
     ];
     let kinds: Vec<vessel_core::model::ProviderKind> = if let Some(tk) = target_kind {
         if tk != vessel_core::model::ProviderKind::Spotify && registry.get(tk).is_some() {
@@ -95,6 +95,13 @@ pub async fn search_collections(
         } else {
             return Ok(Vec::new());
         }
+    } else if kind == CollectionKind::Artist {
+        // Для карточек артистов опрашиваем все подключённые не-Spotify платформы
+        // в приоритете официальных каталогов (не обрезая по recommendation_providers).
+        all_kinds
+            .into_iter()
+            .filter(|k| registry.get(*k).is_some())
+            .collect()
     } else {
         match filter_kinds {
             Some(explicit) => explicit
@@ -172,6 +179,9 @@ pub async fn artist_profile(
     artist_id: String,
 ) -> Result<vessel_core::provider::ArtistProfile, String> {
     let kind = provider_kind_from_str(&provider)?;
+    if kind == vessel_core::model::ProviderKind::Spotify {
+        return Err("Spotify не используется для карточек артистов".to_string());
+    }
     let registry = {
         let core = lock(&core);
         core.runtime.provider_registry()
@@ -192,6 +202,9 @@ pub async fn artist_all_tracks(
     artist_id: String,
 ) -> Result<Vec<TrackRef>, String> {
     let kind = provider_kind_from_str(&provider)?;
+    if kind == vessel_core::model::ProviderKind::Spotify {
+        return Err("Spotify не используется для карточек артистов".to_string());
+    }
     let registry = {
         let core = lock(&core);
         core.runtime.provider_registry()

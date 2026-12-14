@@ -109,6 +109,28 @@ export function useArtistData({
 
         // 1. If explicit provider and id were passed (and it's not Spotify), attempt loading it first
         const isSpotifyOrigin = provider === "spotify";
+        const effectiveProvider = isSpotifyOrigin ? "youtube_music" : provider;
+        const normalizeArtistName = (value: string): string =>
+          value
+            .toLowerCase()
+            .replace(/\s*[-–—]\s*topic$/i, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        const artistProviderRank = (candidateProvider: string): number => {
+          if (
+            effectiveProvider &&
+            effectiveProvider !== "soundcloud" &&
+            candidateProvider === effectiveProvider
+          ) {
+            return 100;
+          }
+          if (candidateProvider === "youtube_music") return 30;
+          if (candidateProvider === "deezer") return 20;
+          if (candidateProvider === "yandex_music") return 15;
+          if (candidateProvider === "soundcloud") return 5;
+          return 1;
+        };
+
         if (provider && artistId && !isSpotifyOrigin) {
           try {
             loadedProfile = await api.artistProfile(provider, artistId);
@@ -118,27 +140,41 @@ export function useArtistData({
           }
         }
 
-        // 2. If not loaded, search for artist across non-Spotify providers (preferring Deezer / YouTube Music for Spotify tracks)
+        // 2a. For an explicit official source provider (and Spotify -> YouTube Music first), search it directly
+        if (!loadedProfile && effectiveProvider && effectiveProvider !== "soundcloud") {
+          const directFound = await api.searchCollections(artist, "artists", effectiveProvider).catch(() => []);
+          if (cancelled) return;
+          const normQuery = normalizeArtistName(artist);
+          const directExact = directFound.filter(
+            (c) => c.provider === effectiveProvider && normalizeArtistName(c.title) === normQuery,
+          );
+          for (const cand of directExact) {
+            if (cancelled) return;
+            try {
+              const p = await api.artistProfile(cand.provider, cand.id);
+              if (p && (p.name || (p.popular_tracks && p.popular_tracks.length > 0))) {
+                loadedProfile = p;
+                activeTarget = { provider: cand.provider, id: cand.id };
+                break;
+              }
+            } catch {}
+          }
+        }
+
+        // 2b. Otherwise search across all connected non-Spotify providers (priority: source -> YouTube Music -> Deezer -> Yandex -> SoundCloud)
         if (!loadedProfile) {
           const found = await api.searchCollections(artist, "artists").catch(() => []);
           if (cancelled) return;
-          const lower = artist.toLowerCase().trim();
+          const normQuery = normalizeArtistName(artist);
 
           const candidates = found
             .filter((c) => c.provider !== "spotify")
             .sort((a, b) => {
-              const aExact = a.title.toLowerCase().trim() === lower ? 1 : 0;
-              const bExact = b.title.toLowerCase().trim() === lower ? 1 : 0;
+              const aExact = normalizeArtistName(a.title) === normQuery ? 1 : 0;
+              const bExact = normalizeArtistName(b.title) === normQuery ? 1 : 0;
               if (aExact !== bExact) return bExact - aExact;
-              if (isSpotifyOrigin) {
-                const rank = (p: string) => (p === "deezer" ? 2 : p === "youtube_music" ? 1 : 0);
-                const diff = rank(b.provider) - rank(a.provider);
-                if (diff !== 0) return diff;
-              } else if (provider) {
-                const aProv = a.provider === provider ? 1 : 0;
-                const bProv = b.provider === provider ? 1 : 0;
-                if (aProv !== bProv) return bProv - aProv;
-              }
+              const rankDiff = artistProviderRank(b.provider) - artistProviderRank(a.provider);
+              if (rankDiff !== 0) return rankDiff;
               return 0;
             });
 
@@ -159,10 +195,11 @@ export function useArtistData({
         // build a dynamic profile from search tracks so the user NEVER sees "Артист не найден"!
         if (!loadedProfile) {
           try {
-            const searchProv = isSpotifyOrigin ? "deezer" : (provider || undefined);
+            const searchProv = isSpotifyOrigin ? "youtube_music" : (provider || undefined);
             let searchRes = await api.search(artist, searchProv).catch(() => null);
             if (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0) {
-              searchRes = await api.search(artist, "youtube_music").catch(() => null);
+              const secondProv = searchProv === "youtube_music" ? "deezer" : "youtube_music";
+              searchRes = await api.search(artist, secondProv).catch(() => null);
             }
             if (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0) {
               searchRes = await api.search(artist, undefined).catch(() => null);
@@ -431,7 +468,7 @@ export function useArtistData({
     if (!profile) return;
     const targetId = activeTargetState?.id || artistId || artist;
     const rawProv = activeTargetState?.provider || provider;
-    const targetProv = !rawProv || rawProv === "spotify" ? "deezer" : rawProv;
+    const targetProv = !rawProv || rawProv === "spotify" ? "youtube_music" : rawProv;
     const artistName = profile.name || artist;
     setFollowLoading(true);
     try {

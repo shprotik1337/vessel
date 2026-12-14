@@ -17,15 +17,9 @@ import {
   type LyricsAnimation,
 } from "./lyricsTypography";
 
-export type VisualMode = "full" | "balanced";
-
 export interface LyricsProviderIslandProps {
   trackKey?: string;
   hasWordSync?: boolean;
-  visualMode?: VisualMode;
-  onSetVisualMode?: (mode: VisualMode) => void;
-  blurEnabled?: boolean;
-  onToggleBlur?: () => void;
   lang?: string;
 }
 
@@ -55,33 +49,12 @@ function cycleOption<T extends string>(options: readonly { id: T }[], current: T
   return options[(idx + 1) % options.length].id;
 }
 
-const VISUAL_MODES = [
-  {
-    key: "full" as const,
-    titleRu: "Все эффекты",
-    titleEn: "All effects",
-    hintRu: "Живой фон и мягкое размытие уходящих строк",
-    hintEn: "Live background and soft lyrics edge blur",
-  },
-  {
-    key: "balanced" as const,
-    titleRu: "Сбалансированный",
-    titleEn: "Balanced",
-    hintRu: "Живой фон с четкими краями текста",
-    hintEn: "Live background with crisp lyrics edges",
-  },
-];
-
 export function LyricsProviderIsland({
   trackKey = "",
   hasWordSync = true,
-  visualMode = "full",
-  onSetVisualMode,
-  blurEnabled = true,
-  onToggleBlur,
   lang = "ru",
 }: LyricsProviderIslandProps) {
-  const [visualQualityOpen, setVisualQualityOpen] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [typo, setTypo] = useState<LyricsTypography>(() => loadLyricsTypography());
   const [offsetMs, setOffsetMs] = useState<number>(() => loadTrackLyricOffset(trackKey));
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -137,15 +110,15 @@ export function LyricsProviderIsland({
   };
 
   useEffect(() => {
-    if (!visualQualityOpen) return;
+    if (!popoverOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setVisualQualityOpen(false);
+        setPopoverOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setVisualQualityOpen(false);
+        setPopoverOpen(false);
       }
     };
     document.addEventListener("mousedown", onMouseDown);
@@ -154,78 +127,30 @@ export function LyricsProviderIsland({
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [visualQualityOpen]);
-
-  if (!onSetVisualMode && !onToggleBlur) {
-    return null;
-  }
+  }, [popoverOpen]);
 
   return (
     <div ref={containerRef} className="fs-lyrics-island">
       <button
         type="button"
-        className={`fs-island-blur-btn ${visualMode === "full" || blurEnabled ? "active" : ""}`}
+        className={`fs-island-blur-btn ${popoverOpen ? "active" : ""}`}
         onClick={(e) => {
           e.stopPropagation();
-          if (onSetVisualMode) {
-            setVisualQualityOpen((prev) => !prev);
-          } else if (onToggleBlur) {
-            onToggleBlur();
-          }
+          setPopoverOpen((prev) => !prev);
         }}
-        title={lang === "ru" ? "Настройка текста и визуалов" : "Lyrics & visual settings"}
-        aria-label="Lyrics and visual settings"
+        title={lang === "ru" ? "Настройка текста" : "Lyrics settings"}
+        aria-label="Lyrics settings"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z" />
         </svg>
       </button>
 
-      {/* Visual Quality Popover */}
-      {visualQualityOpen && onSetVisualMode && (
+      {/* Lyrics Settings Popover */}
+      {popoverOpen && (
         <div className="fs-visual-quality-popover" onClick={(e) => e.stopPropagation()} role="dialog">
-          <div className="fs-vq-header">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="fs-vq-icon">
-              <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z" />
-            </svg>
-            <span className="fs-vq-title">{lang === "ru" ? "Визуальные эффекты" : "Visual effects"}</span>
-          </div>
-          <p className="fs-vq-desc">
-            {lang === "ru"
-              ? "Настройка отображения текста песни и градиентного размытия краев."
-              : "Adjust lyrics presentation and edge blur effects."}
-          </p>
-          <div className="fs-vq-options">
-            {VISUAL_MODES.map((opt) => {
-              const active = visualMode === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  className={`fs-vq-option ${active ? "active" : ""}`}
-                  onClick={() => {
-                    onSetVisualMode(opt.key);
-                  }}
-                >
-                  <div className="fs-vq-opt-text">
-                    <span className="fs-vq-opt-title">{lang === "ru" ? opt.titleRu : opt.titleEn}</span>
-                    <span className="fs-vq-opt-hint">{lang === "ru" ? opt.hintRu : opt.hintEn}</span>
-                  </div>
-                  {active && (
-                    <svg className="fs-vq-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Divider */}
-          <div className="fs-vq-divider" />
-
           {/* Typography Settings Section */}
-          <div className="fs-vq-header fs-vq-typo-header">
+          <div className="fs-vq-header">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="fs-vq-icon">
               <polyline points="4 7 4 4 20 4 20 7" />
               <line x1="9" y1="20" x2="15" y2="20" />

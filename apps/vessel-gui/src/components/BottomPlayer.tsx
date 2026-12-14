@@ -513,7 +513,7 @@ export function BottomPlayer() {
 
     // 4. Fallback на профиль артиста
     if (primaryArtist) {
-      navigateTo("artist", { artist: primaryArtist, provider: track.provider === "spotify" ? "deezer" : track.provider });
+      navigateTo("artist", { artist: primaryArtist, provider: track.provider === "spotify" ? "youtube_music" : track.provider });
     }
   };
 
@@ -668,7 +668,7 @@ export function BottomPlayer() {
                       className="pl-artist-link"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigateTo("artist", { artist, provider: track.provider === "spotify" ? "deezer" : track.provider });
+                        navigateTo("artist", { artist, provider: track.provider === "spotify" ? "youtube_music" : track.provider });
                       }}
                     >
                       {artist}

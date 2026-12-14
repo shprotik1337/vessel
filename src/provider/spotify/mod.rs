@@ -470,7 +470,136 @@ pub async fn import_public_embed(http: &Client, source: &Url) -> Result<Imported
     let html = String::from_utf8_lossy(&buf);
     let next_data = extract_next_data_json(&html)
         .context("в ответе Spotify embed отсутствует __NEXT_DATA__")?;
-    parse_embed_next_data_json(next_data, source)
+    let mut playlist = parse_embed_next_data_json(next_data, source)?;
+    if kind == "playlist" {
+        enrich_embed_track_artworks(http, &mut playlist.tracks).await;
+    }
+    Ok(playlist)
+}
+
+fn is_allowed_spotify_artwork_url(url: &Url) -> bool {
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    matches!(
+        host.as_str(),
+        "i.scdn.co" | "mosaic.scdn.co" | "lineup-images.scdn.co" | "image-cdn-ak.spotifycdn.com" | "image-cdn-fa.spotifycdn.com"
+    ) || host.ends_with(".scdn.co")
+        || host.ends_with(".spotifycdn.com")
+}
+
+async fn enrich_embed_track_artworks(http: &Client, tracks: &mut [TrackRef]) {
+    use futures_util::stream::{self, StreamExt};
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+    const MAX_CACHE_ENTRIES: usize = 4096;
+    const OEMBED_CONCURRENCY: usize = 8;
+    const OEMBED_BUDGET: Duration = Duration::from_secs(8);
+    const MAX_OEMBED_BYTES: usize = 32 * 1024;
+
+    static ARTWORK_CACHE: OnceLock<Mutex<HashMap<String, (Url, Instant)>>> = OnceLock::new();
+    let cache = ARTWORK_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+
+    let mut missing: Vec<(usize, String)> = Vec::new();
+    {
+        let mut guard = cache.lock().unwrap_or_else(|p| p.into_inner());
+        let now = Instant::now();
+        for (idx, track) in tracks.iter_mut().enumerate() {
+            if track.artwork_url.is_some() {
+                continue;
+            }
+            if let Some((cached_url, ts)) = guard.get(&track.id) {
+                if now.duration_since(*ts) < CACHE_TTL {
+                    track.artwork_url = Some(cached_url.clone());
+                    continue;
+                }
+            }
+            if !track.id.is_empty()
+                && track.id.len() <= 64
+                && track.id.bytes().all(|b| b.is_ascii_alphanumeric())
+            {
+                missing.push((idx, track.id.clone()));
+            }
+        }
+        if guard.len() > MAX_CACHE_ENTRIES {
+            guard.retain(|_, (_, ts)| now.duration_since(*ts) < CACHE_TTL);
+            if guard.len() > MAX_CACHE_ENTRIES {
+                guard.clear();
+            }
+        }
+    }
+
+    if missing.is_empty() {
+        return;
+    }
+
+    let mut fetches = stream::iter(missing)
+        .map(|(idx, track_id)| {
+            let http = http.clone();
+            async move {
+                let oembed_url = format!(
+                    "https://open.spotify.com/oembed?url=https://open.spotify.com/track/{track_id}"
+                );
+                let Ok(mut resp) = http
+                    .get(&oembed_url)
+                    .header("Accept", "application/json")
+                    .timeout(Duration::from_secs(3))
+                    .send()
+                    .await
+                else {
+                    return (idx, track_id, None);
+                };
+                if !resp.status().is_success() {
+                    return (idx, track_id, None);
+                }
+                let mut body = Vec::with_capacity(2048);
+                while let Ok(Some(chunk)) = resp.chunk().await {
+                    if body.len().saturating_add(chunk.len()) > MAX_OEMBED_BYTES {
+                        return (idx, track_id, None);
+                    }
+                    body.extend_from_slice(&chunk);
+                }
+                let parsed: Option<Url> = serde_json::from_slice::<Value>(&body)
+                    .ok()
+                    .and_then(|v| v.get("thumbnail_url").and_then(Value::as_str).map(str::to_string))
+                    .and_then(|raw| Url::parse(raw.trim()).ok())
+                    .filter(|u| is_allowed_spotify_artwork_url(u));
+                (idx, track_id, parsed)
+            }
+        })
+        .buffer_unordered(OEMBED_CONCURRENCY);
+
+    let deadline = tokio::time::Instant::now() + OEMBED_BUDGET;
+    let mut newly_found: Vec<(String, Url)> = Vec::new();
+    loop {
+        match tokio::time::timeout_at(deadline, fetches.next()).await {
+            Ok(Some((idx, track_id, Some(url)))) => {
+                if let Some(track) = tracks.get_mut(idx) {
+                    track.artwork_url = Some(url.clone());
+                }
+                newly_found.push((track_id, url));
+            }
+            Ok(Some((_, _, None))) => {}
+            Ok(None) | Err(_) => break,
+        }
+    }
+
+    if !newly_found.is_empty() {
+        let mut guard = cache.lock().unwrap_or_else(|p| p.into_inner());
+        let now = Instant::now();
+        for (track_id, url) in newly_found {
+            if guard.len() >= MAX_CACHE_ENTRIES {
+                break;
+            }
+            guard.insert(track_id, (url, now));
+        }
+    }
 }
 
 fn extract_next_data_json(html: &str) -> Option<&str> {
@@ -493,6 +622,12 @@ pub(crate) fn parse_embed_next_data_json(
     let entity = root
         .pointer("/props/pageProps/state/data/entity")
         .context("Spotify embed не содержит данных плейлиста")?;
+
+    let is_album = client::entity_id(source, "album").is_some()
+        || entity
+            .get("type")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t.eq_ignore_ascii_case("album"));
 
     let title = entity
         .get("name")
@@ -559,13 +694,24 @@ pub(crate) fn parse_embed_next_data_json(
         let Ok(web_url) = Url::parse(&format!("https://open.spotify.com/track/{track_id}")) else {
             continue;
         };
+        let item_artwork = item
+            .pointer("/coverArt/sources")
+            .and_then(Value::as_array)
+            .and_then(|sources| mapping::best_image_source(sources))
+            .or_else(|| {
+                item.pointer("/album/images")
+                    .and_then(Value::as_array)
+                    .and_then(|sources| mapping::best_image_source(sources))
+            })
+            .and_then(|u| Url::parse(u).ok())
+            .or_else(|| if is_album { cover_url.clone() } else { None });
         tracks.push(TrackRef {
             provider: ProviderKind::Spotify,
             id: track_id.to_string(),
             title: track_title,
             artists,
             duration_ms,
-            artwork_url: cover_url.clone(),
+            artwork_url: item_artwork,
             web_url,
             capability: PlaybackCapability::Full,
             genres: Vec::new(),
@@ -640,5 +786,13 @@ mod embed_tests {
         assert_eq!(pl.tracks[0].artists, vec!["Don Toliver", "Tame Impala"]);
         assert_eq!(pl.tracks[0].duration_ms, Some(187906));
         assert!(pl.tracks[0].explicit);
+        assert!(pl.tracks[0].artwork_url.is_none());
+
+        let album_source = Url::parse("https://open.spotify.com/album/4yP0hdKOZPNshxUOjY0cZj").unwrap();
+        let album = parse_embed_next_data_json(json, &album_source).expect("parse album embed");
+        assert_eq!(
+            album.tracks[0].artwork_url.as_ref().map(Url::as_str),
+            Some("https://i.scdn.co/image/cover1")
+        );
     }
 }

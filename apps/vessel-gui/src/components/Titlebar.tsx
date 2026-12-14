@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "../store";
 import { t } from "../i18n";
 import * as api from "../api/commands";
@@ -16,9 +16,12 @@ const UPDATE_DOWNLOAD_SVG = (
   </svg>
 );
 
+const MAXIMIZE_GUARD_MS = 350;
+
 export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
   const { lang } = useApp();
   const [isMaximized, setIsMaximized] = useState(false);
+  const lastMaximizeAtRef = useRef<number>(0);
 
   useEffect(() => {
     void api.windowIsMaximized().then(setIsMaximized).catch(() => {});
@@ -30,13 +33,21 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  const stopBtnEvent = (e: React.MouseEvent) => {
+    e.stopPropagation();
+  };
+
   const handleMinimize = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (Date.now() - lastMaximizeAtRef.current < MAXIMIZE_GUARD_MS) return;
     void api.windowMinimize();
   };
 
   const handleToggleMaximize = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    const now = Date.now();
+    if (now - lastMaximizeAtRef.current < 180) return;
+    lastMaximizeAtRef.current = now;
     void api.windowToggleMaximize().then(() => {
       void api.windowIsMaximized().then(setIsMaximized).catch(() => {});
     });
@@ -44,34 +55,37 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
 
   const handleClose = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (Date.now() - lastMaximizeAtRef.current < MAXIMIZE_GUARD_MS) return;
     void api.windowClose();
   };
 
-  const handleDoubleClick = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest("button")) return;
+  const handleDragSpaceDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
     handleToggleMaximize();
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    // Only primary mouse button (left-click) starts window dragging
-    if (e.button === 0 && !(e.target as HTMLElement).closest("button")) {
+  const handleDragSpaceMouseDown = (e: React.MouseEvent) => {
+    // Only single primary click on drag space starts window dragging (never on dblclick or buttons)
+    if (e.button === 0 && e.detail === 1) {
       void api.windowStartDragging();
     }
   };
 
   return (
-    <header
-      className="titlebar"
-      data-tauri-drag-region
-      onMouseDown={handleMouseDown}
-      onDoubleClick={handleDoubleClick}
-    >
-      <div className="titlebar-drag-space" data-tauri-drag-region />
+    <header className="titlebar">
+      <div
+        className="titlebar-drag-space"
+        onMouseDown={handleDragSpaceMouseDown}
+        onDoubleClick={handleDragSpaceDoubleClick}
+      />
 
-      <div className="titlebar-right" data-tauri-drag-region="false">
+      <div className="titlebar-right">
         {hasUpdate && (
           <button
+            type="button"
             className="titlebar-update-btn"
+            onMouseDown={stopBtnEvent}
+            onDoubleClick={stopBtnEvent}
             onClick={(e) => {
               e.stopPropagation();
               onOpenUpdate?.();
@@ -84,7 +98,10 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
           </button>
         )}
         <button
+          type="button"
           className="titlebar-btn minimize"
+          onMouseDown={stopBtnEvent}
+          onDoubleClick={stopBtnEvent}
           onClick={handleMinimize}
           title={t(lang, "titlebar.minimize")}
           aria-label="Minimize"
@@ -102,7 +119,10 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
         </button>
 
         <button
+          type="button"
           className="titlebar-btn maximize"
+          onMouseDown={stopBtnEvent}
+          onDoubleClick={stopBtnEvent}
           onClick={handleToggleMaximize}
           title={
             isMaximized
@@ -138,7 +158,10 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
         </button>
 
         <button
+          type="button"
           className="titlebar-btn close"
+          onMouseDown={stopBtnEvent}
+          onDoubleClick={stopBtnEvent}
           onClick={handleClose}
           title={t(lang, "titlebar.close")}
           aria-label="Close"

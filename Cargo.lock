@@ -6668,7 +6668,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vessel"
-version = "1.8.6"
+version = "1.8.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -6691,7 +6691,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-core"
-version = "1.8.6"
+version = "1.8.7"
 dependencies = [
  "aes",
  "anyhow",

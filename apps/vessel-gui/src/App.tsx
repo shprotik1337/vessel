@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode, useEffect, useState } from "react";
+import { Component, ErrorInfo, ReactNode, useEffect, useRef, useState } from "react";
 import { AppProvider, PlaybackProgressProvider, useApp } from "./store";
 import { UpdateModal } from "./components/UpdateModal";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
@@ -180,6 +180,25 @@ function AppContent() {
 
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const contentRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (el) {
+      el.scrollTop = 0;
+    }
+  }, [view, playlistId, artist, artistId, targetUserId]);
+
+  useEffect(() => {
+    const handleScrollTop = () => {
+      const el = contentRef.current;
+      if (el) {
+        el.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+    window.addEventListener("vessel:scroll-content-top", handleScrollTop);
+    return () => window.removeEventListener("vessel:scroll-content-top", handleScrollTop);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -429,6 +448,7 @@ function AppContent() {
             } ${showBottomPlayer && config.player?.position === "right" ? "player-at-right" : ""}`}
           >
             <main
+              ref={contentRef}
               className={`content ${showBottomPlayer && isPlayerTop ? "player-dock-top" : ""} ${
                 showBottomPlayer && config.player?.position === "left" ? "player-dock-left" : ""
               } ${showBottomPlayer && config.player?.position === "right" ? "player-dock-right" : ""} ${

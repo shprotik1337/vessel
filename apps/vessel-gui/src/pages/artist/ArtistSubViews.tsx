@@ -77,7 +77,7 @@ export function ArtistReleasesView({
   onOpenRelease: (release: CollectionItem) => void;
 }) {
   return (
-    <div key={mode} style={{ animation: "fade .18s ease", width: "100%", padding: "24px 32px" }}>
+    <div key={mode} style={{ animation: "fade .18s ease", width: "100%", padding: "24px 32px var(--safe-area-bottom)" }}>
       <ArtistSubHeader title={profile?.name || artistName} mode={mode} back={true} lang={lang} goBack={goBack} />
       {loading && !profile && (
         <div
@@ -152,7 +152,7 @@ export function ArtistAllTracksView({
   onArtistClick: (name: string, provider?: string) => void;
 }) {
   return (
-    <div key="tracks" style={{ animation: "fade .18s ease", width: "100%", padding: "24px 32px" }}>
+    <div key="tracks" style={{ animation: "fade .18s ease", width: "100%", padding: "24px 32px var(--safe-area-bottom)" }}>
       <ArtistSubHeader title={profileName || artistName} mode="tracks" back={true} lang={lang} goBack={goBack} />
       {loading && (!displayedAllTracks || displayedAllTracks.length === 0) && (
         <div className="tracklist">

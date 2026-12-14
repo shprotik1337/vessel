@@ -206,6 +206,13 @@ export function Sidebar() {
 
   const isCompactRail = (config.sidebar?.variant || "standard") === "compact";
 
+  const handleNavClick = (v: string) => {
+    if (view === v) {
+      window.dispatchEvent(new CustomEvent("vessel:scroll-content-top"));
+    }
+    navigateTo(v);
+  };
+
   const nav = (v: string) => {
     const meta = getNavMeta(v);
     const isActive = view === v || (v === "community" && view === "room");
@@ -215,7 +222,7 @@ export function Sidebar() {
         <button
           key={v}
           className={`nav-item icon-only ${isActive ? "active" : ""}`}
-          onClick={() => navigateTo(v)}
+          onClick={() => handleNavClick(v)}
           title={meta.count !== undefined ? `${meta.label} (${meta.count})` : meta.label}
           aria-label={meta.label}
         >
@@ -228,7 +235,7 @@ export function Sidebar() {
       <button
         key={v}
         className={`nav-item ${isActive ? "active" : ""}`}
-        onClick={() => navigateTo(v)}
+        onClick={() => handleNavClick(v)}
         title={meta.label}
       >
         <span className="nav-item-icon">{meta.icon}</span>
@@ -260,7 +267,7 @@ export function Sidebar() {
             <div className="island-nav-items">
               <button
                 className={`island-nav-item ${view === "home" ? "active" : ""}`}
-                onClick={() => navigateTo("home")}
+                onClick={() => handleNavClick("home")}
                 title={t(lang, "nav.home")}
               >
                 <span className="island-nav-icon">{getNavMeta("home").icon}</span>
@@ -272,7 +279,7 @@ export function Sidebar() {
                   <button
                     key={v}
                     className={`island-nav-item ${isActive ? "active" : ""}`}
-                    onClick={() => navigateTo(v)}
+                    onClick={() => handleNavClick(v)}
                     title={meta.label}
                   >
                     <span className="island-nav-icon">{meta.icon}</span>
@@ -330,7 +337,7 @@ export function Sidebar() {
               <div className="top-nav-left">
                 <button
                   className={`nav-item top-nav-item ${view === "home" ? "active" : ""}`}
-                  onClick={() => navigateTo("home")}
+                  onClick={() => handleNavClick("home")}
                   title={t(lang, "nav.home")}
                 >
                   <span className="nav-item-icon">{getNavMeta("home").icon}</span>
@@ -344,7 +351,7 @@ export function Sidebar() {
                     <button
                       key={v}
                       className={`nav-item top-nav-item ${isActive ? "active" : ""}`}
-                      onClick={() => navigateTo(v)}
+                      onClick={() => handleNavClick(v)}
                       title={meta.label}
                     >
                       <span className="nav-item-icon">{meta.icon}</span>
@@ -399,7 +406,7 @@ export function Sidebar() {
           <div className="sidebar-header collapsed" style={{ display: "flex", justifyContent: "center", padding: "6px 0", width: "100%" }}>
             <button
               className={`nav-item icon-only ${view === "home" ? "active" : ""}`}
-              onClick={() => navigateTo("home")}
+              onClick={() => handleNavClick("home")}
               title={t(lang, "nav.home")}
               aria-label={t(lang, "nav.home")}
             >

@@ -69,7 +69,7 @@ pub fn run() -> anyhow::Result<()> {
     let community_mgr = Arc::new(community::CommunityManager::new());
     let core_for_img = Arc::clone(&core);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("vessel-img", move |ctx, request, responder| {
@@ -323,8 +323,31 @@ pub fn run() -> anyhow::Result<()> {
 
             vessel_core::dlog!("[setup] done");
             Ok(())
-        })
-        .run(tauri::generate_context!())?;
+        });
+
+    #[cfg(feature = "dev-mcp")]
+    let mut context = tauri::generate_context!();
+    #[cfg(not(feature = "dev-mcp"))]
+    let context = tauri::generate_context!();
+
+    #[cfg(feature = "dev-mcp")]
+    if let Ok(raw_port) = std::env::var("VESSEL_DEV_CDP_PORT") {
+        if let Ok(port) = raw_port.trim().parse::<u16>() {
+            if port >= 1024 {
+                if let Some(win) = context.config_mut().app.windows.first_mut() {
+                    let mut args = win.additional_browser_args.clone().unwrap_or_default();
+                    if !args.is_empty() {
+                        args.push(' ');
+                    }
+                    // WebView2 слушает --remote-debugging-port только на loopback (127.0.0.1).
+                    args.push_str(&format!("--remote-debugging-port={port}"));
+                    win.additional_browser_args = Some(args);
+                }
+            }
+        }
+    }
+
+    builder.run(context)?;
 
     Ok(())
 }

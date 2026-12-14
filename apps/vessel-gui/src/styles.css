@@ -142,8 +142,8 @@ button{font-family:inherit}
 }
 
 /* Titlebar (Custom Frameless Window Topbar) */
-.titlebar{display:flex;align-items:center;height:34px;background:transparent !important;border:none !important;border-bottom:none !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;user-select:none;z-index:1000;position:absolute;top:0;left:0;right:0;flex-shrink:0;-webkit-app-region:drag;cursor:default;padding:0;transition:background .2s ease,border-color .2s ease}
-.titlebar-drag-space{flex:1;height:100%;-webkit-app-region:drag}
+.titlebar{display:flex;align-items:center;height:34px;background:transparent !important;border:none !important;border-bottom:none !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;user-select:none;z-index:1000;position:absolute;top:0;left:0;right:0;flex-shrink:0;cursor:default;padding:0;transition:background .2s ease,border-color .2s ease}
+.titlebar-drag-space{flex:1;height:100%}
 .titlebar-right{display:flex;align-items:center;height:100%;justify-content:flex-end;flex-shrink:0;margin-left:auto;-webkit-app-region:no-drag}
 .titlebar-btn{display:flex;align-items:center;justify-content:center;width:46px;height:100%;border:none;background:transparent;color:var(--text3);cursor:pointer;transition:background .1s ease,color .1s ease;outline:none;-webkit-app-region:no-drag}
 .titlebar-btn:hover{background:var(--sett-surface, rgba(255,255,255,0.08));color:var(--text)}

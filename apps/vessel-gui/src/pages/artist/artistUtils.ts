@@ -22,11 +22,29 @@ if (typeof window !== "undefined") {
   });
 }
 
+function normalizeCacheProvider(provider: string | null): string | null {
+  if (!provider) return null;
+  const lower = provider.toLowerCase().trim();
+  if (lower === "spotify") return "youtube_music";
+  return lower;
+}
+
 export function getCacheKey(artist: string, provider: string | null, artistId?: string | null): string {
-  if (artistId) {
-    return `${(provider || "any").toLowerCase()}:id:${artistId}`;
+  const isSpotify = provider?.toLowerCase().trim() === "spotify";
+  const normProv = normalizeCacheProvider(provider);
+  if (artistId && !isSpotify) {
+    return `${normProv || "any"}:id:${artistId}`;
   }
-  return `${(provider || "any").toLowerCase()}:${artist.toLowerCase().trim()}`;
+  return `${normProv || "any"}:${artist.toLowerCase().trim()}`;
+}
+
+function cacheEntryRank(entry: CachedArtistEntry): number {
+  const p = entry.activeTarget?.provider;
+  if (p === "youtube_music") return 30;
+  if (p === "deezer") return 20;
+  if (p === "yandex_music") return 15;
+  if (p === "soundcloud") return 5;
+  return 10;
 }
 
 export function findInCache(
@@ -34,21 +52,30 @@ export function findInCache(
   provider: string | null,
   artistId?: string | null,
 ): CachedArtistEntry | undefined {
-  if (artistId) {
+  const isSpotify = provider?.toLowerCase().trim() === "spotify";
+  if (artistId && !isSpotify) {
     const byId = artistCache.get(getCacheKey(artist, provider, artistId));
     if (byId) return byId;
   }
   const byName = artistCache.get(getCacheKey(artist, provider));
   if (byName) return byName;
-  if (!provider) {
+  if (!provider || isSpotify) {
+    const target = artist.toLowerCase().trim();
+    let best: CachedArtistEntry | undefined;
+    let bestRank = -1;
     for (const [k, v] of artistCache.entries()) {
       if (
-        k.endsWith(`:${artist.toLowerCase().trim()}`) ||
-        v.profile.name.toLowerCase().trim() === artist.toLowerCase().trim()
+        k.endsWith(`:${target}`) ||
+        v.profile.name.toLowerCase().trim() === target
       ) {
-        return v;
+        const rank = cacheEntryRank(v);
+        if (rank > bestRank) {
+          best = v;
+          bestRank = rank;
+        }
       }
     }
+    return best;
   }
   return undefined;
 }

@@ -290,11 +290,23 @@ impl MusicProvider for YouTubeMusicProvider {
         } else {
             Some(url.clone())
         };
-        // В album/playlist-шельфах у треков нет thumbnail — подставляем
-        // обложку релиза каждому треку, а для альбомов — также метаданные альбома.
+        // Для альбомов у треков нет индивидуального thumbnail — подставляем обложку релиза
+        // и метаданные альбома. Для плейлистов никогда не размазываем обложку плейлиста по трекам:
+        // если thumbnail не распарсился, берём индивидуальный превью видео.
         for track in &mut tracks {
             if track.artwork_url.is_none() {
-                track.artwork_url = cover_url.clone();
+                if is_album_browse {
+                    track.artwork_url = cover_url.clone();
+                } else if !track.id.is_empty()
+                    && track
+                        .id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                {
+                    track.artwork_url =
+                        Url::parse(&format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", track.id))
+                            .ok();
+                }
             }
             if is_album_browse {
                 if track.album_title.is_none() && !title.trim().is_empty() {

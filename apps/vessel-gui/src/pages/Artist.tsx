@@ -154,7 +154,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
               />
 
               {/* Page content below banner */}
-              <div className="artist-content" style={{ padding: "0 32px", position: "relative", zIndex: 2 }}>
+              <div className="artist-content" style={{ padding: "0 32px var(--safe-area-bottom)", position: "relative", zIndex: 2 }}>
                 {/* Popular Tracks Section (Top 5 + Show all toggle) */}
                 {popular.length > 0 && (
                   <div className="section" style={{ marginBottom: "32px" }}>

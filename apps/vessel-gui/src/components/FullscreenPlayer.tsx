@@ -11,8 +11,6 @@ import {
   KawarpBackground,
 } from "./fullscreen";
 
-export type VisualMode = "full" | "balanced";
-
 export function FullscreenPlayer() {
   const { fullscreenOpen } = useApp();
   const [isRendered, setIsRendered] = useState(fullscreenOpen);
@@ -106,30 +104,6 @@ function FullscreenPlayerInner({
     lang,
     defaultProvider: "Vessel",
   });
-
-  const [visualMode, setVisualMode] = useState<VisualMode>(() => {
-    try {
-      const saved = localStorage.getItem("vessel_visual_mode") as VisualMode | null;
-      if (saved && (saved === "full" || saved === "balanced")) {
-        return saved;
-      }
-      const legacyBlur = localStorage.getItem("vessel_lyrics_blur_enabled");
-      if (legacyBlur === "false") return "balanced";
-      return "full";
-    } catch {
-      return "full";
-    }
-  });
-
-  const handleSetVisualMode = (mode: VisualMode) => {
-    setVisualMode(mode);
-    try {
-      localStorage.setItem("vessel_visual_mode", mode);
-      localStorage.setItem("vessel_lyrics_blur_enabled", String(mode === "full"));
-    } catch {}
-  };
-
-  const blurEnabled = visualMode === "full";
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -240,7 +214,6 @@ function FullscreenPlayerInner({
       playerStatus={player.status}
       lang={lang}
       lyrics={lyrics}
-      blurEnabled={blurEnabled}
     />
   );
 
@@ -260,9 +233,6 @@ function FullscreenPlayerInner({
         lang={lang}
         trackKey={track ? `${track.provider}:${track.id}` : ""}
         hasWordSync={Boolean(lyrics.lyricsData?.hasWordSync)}
-        visualMode={visualMode}
-        onSetVisualMode={handleSetVisualMode}
-        blurEnabled={blurEnabled}
       />
 
       {/* Main Content Layout (Split View: Controls + Lyrics) */}
