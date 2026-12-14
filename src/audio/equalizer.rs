@@ -1,12 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// 10-band UI center frequencies (preserved for UI compatibility).
-pub const EQ_BANDS: [f32; 10] = [
-    32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
-];
-pub const EQ_BAND_Q: f32 = 0.7071;
-
 /// Ears Audio Toolkit 11-band equalizer configuration.
 pub const EARS_BAND_COUNT: usize = 11;
 pub const EARS_BANDS: [f32; EARS_BAND_COUNT] = [
@@ -24,9 +18,14 @@ pub const EARS_MAX_MASTER_GAIN: f32 = 10.0;
 pub const EARS_BASS_BOOST_FREQ: f32 = 340.0;
 pub const EARS_BASS_BOOST_GAIN_DB: f32 = 5.0;
 
-const UI_BASS_ACCENT_GAINS: [f32; 10] = [6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-const UI_DEEP_BASS_ACCENT_GAINS: [f32; 10] = [9.0, 8.0, 5.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-const UI_LESS_BASS_ACCENT_GAINS: [f32; 10] = [-6.0, -5.0, -3.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+/// Постоянная времени сглаживания параметров: перетаскивание точки звучит слитно, без щелчков.
+const PARAM_SMOOTHING_SECS: f32 = 0.02;
+/// Шаг пересчёта коэффициентов во время сглаживания (в кадрах).
+const RAMP_FRAMES: usize = 32;
+/// Восстановление пикового лимитера. Постоянная скорость в дБ, а не экспонента к единице: иначе
+/// при глубоком подавлении усиление успевало бы дрейфовать внутри периода баса и искажало его.
+const LIMITER_RELEASE_DB_PER_SEC: f32 = 20.0;
+const ACTIVE_GAIN_DB: f32 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EarsFilterKind {
@@ -98,73 +97,6 @@ fn sanitize_master_gain(gain: f32) -> f32 {
     } else {
         1.0
     }
-}
-
-#[inline]
-fn approx_eq_10(a: &[f32; 10], b: &[f32; 10]) -> bool {
-    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 0.05)
-}
-
-/// Maps the 10-band UI equalizer curve (32..16k Hz) onto the 11-band Ears DSP topology.
-/// Bass accent presets are mapped to Ears low-shelf Bass Boost behavior (e.g. 340 Hz +5 dB).
-pub fn map_ui_10_to_ears_11(ui_gains: &[f32]) -> [EarsBandParams; EARS_BAND_COUNT] {
-    let mut padded = [0.0f32; 10];
-    for (i, slot) in padded.iter_mut().enumerate() {
-        let raw = ui_gains.get(i).copied().unwrap_or(0.0);
-        *slot = if raw.is_finite() {
-            raw.clamp(EARS_MIN_DB, EARS_MAX_DB)
-        } else {
-            0.0
-        };
-    }
-
-    let mut out = std::array::from_fn(EarsBandParams::default_for_band);
-
-    if approx_eq_10(&padded, &UI_BASS_ACCENT_GAINS) {
-        out[0].frequency = EARS_BASS_BOOST_FREQ;
-        out[0].gain_db = EARS_BASS_BOOST_GAIN_DB;
-        out[0].q = EARS_DEFAULT_Q;
-        return out;
-    }
-
-    if approx_eq_10(&padded, &UI_DEEP_BASS_ACCENT_GAINS) {
-        out[0].frequency = 260.0;
-        out[0].gain_db = 8.5;
-        out[0].q = EARS_DEFAULT_Q;
-        out[4].gain_db = -1.0;
-        return out;
-    }
-
-    if approx_eq_10(&padded, &UI_LESS_BASS_ACCENT_GAINS) {
-        out[0].frequency = EARS_BASS_BOOST_FREQ;
-        out[0].gain_db = -5.5;
-        out[0].q = EARS_DEFAULT_Q;
-        return out;
-    }
-
-    for (i, slot) in out.iter_mut().enumerate() {
-        let target_freq = EARS_BANDS[i];
-        let gain_db = if target_freq <= EQ_BANDS[0] {
-            padded[0]
-        } else if target_freq >= EQ_BANDS[9] {
-            padded[9]
-        } else {
-            let mut interpolated = 0.0f32;
-            for j in 0..9 {
-                let f0 = EQ_BANDS[j];
-                let f1 = EQ_BANDS[j + 1];
-                if target_freq >= f0 && target_freq <= f1 {
-                    let t = (target_freq.log2() - f0.log2()) / (f1.log2() - f0.log2());
-                    interpolated = padded[j] * (1.0 - t) + padded[j + 1] * t;
-                    break;
-                }
-            }
-            interpolated
-        };
-        slot.gain_db = sanitize_gain(gain_db);
-    }
-
-    out
 }
 
 /// 64-bit RBJ / W3C Web Audio BiquadFilterNode coefficients for numerical stability at 20 Hz.
@@ -344,20 +276,6 @@ impl SharedEqualizer {
         self.version.fetch_add(1, Ordering::Release);
     }
 
-    /// Accepts either 10-band UI gains (mapped to 11 Ears bands) or direct 11-band Ears gains.
-    pub fn set_params(&self, enabled: bool, gains: &[f32]) {
-        let bands = if gains.len() == EARS_BAND_COUNT {
-            std::array::from_fn(|i| EarsBandParams {
-                frequency: EARS_BANDS[i],
-                gain_db: sanitize_gain(gains[i]),
-                q: EARS_DEFAULT_Q,
-            })
-        } else {
-            map_ui_10_to_ears_11(gains)
-        };
-        self.store_bands(enabled, &bands);
-    }
-
     /// Sets full 11-band Ears configuration (frequencies, gains, Qs, master gain).
     pub fn set_ears_params(
         &self,
@@ -411,16 +329,6 @@ impl SharedEqualizer {
         self.store_bands(false, &bands);
     }
 
-    pub fn get_params(&self) -> (bool, Vec<f32>) {
-        let enabled = self.enabled.load(Ordering::Acquire);
-        let gains = self
-            .gains
-            .iter()
-            .map(|g| f32::from_bits(g.load(Ordering::Acquire)))
-            .collect();
-        (enabled, gains)
-    }
-
     pub fn get_ears_params(&self) -> (bool, f32, [EarsBandParams; EARS_BAND_COUNT]) {
         let enabled = self.enabled.load(Ordering::Acquire);
         let master_gain = f32::from_bits(self.master_gain.load(Ordering::Acquire));
@@ -442,32 +350,46 @@ impl SharedEqualizer {
 pub struct EqualizerDSP {
     sample_rate: f32,
     channels: usize,
-    enabled: bool,
     cached_version: u64,
     master_gain: f64,
-    has_positive_boost: bool,
+    target_master_gain: f64,
+    current: [EarsBandParams; EARS_BAND_COUNT],
+    target: [EarsBandParams; EARS_BAND_COUNT],
+    settling: bool,
+    ramp_countdown: usize,
+    smoothing: f32,
     coeffs: [BiquadCoeffs; EARS_BAND_COUNT],
     active_flags: [bool; EARS_BAND_COUNT],
     active_indices: [usize; EARS_BAND_COUNT],
     active_count: usize,
     channel_states: Vec<[BiquadState; EARS_BAND_COUNT]>,
+    limiter_gain: f32,
+    limiter_release: f32,
 }
 
 impl EqualizerDSP {
     pub fn new(sample_rate: f32, channels: usize) -> Self {
         let ch = channels.max(1);
+        let sr = sample_rate.max(1.0);
+        let flat = std::array::from_fn(EarsBandParams::default_for_band);
         Self {
             sample_rate,
             channels: ch,
-            enabled: false,
             cached_version: u64::MAX,
             master_gain: 1.0,
-            has_positive_boost: false,
+            target_master_gain: 1.0,
+            current: flat,
+            target: flat,
+            settling: false,
+            ramp_countdown: 0,
+            smoothing: 1.0 - (-(RAMP_FRAMES as f32) / (PARAM_SMOOTHING_SECS * sr)).exp(),
             coeffs: [BiquadCoeffs::default(); EARS_BAND_COUNT],
             active_flags: [false; EARS_BAND_COUNT],
             active_indices: [0; EARS_BAND_COUNT],
             active_count: 0,
             channel_states: vec![[BiquadState::default(); EARS_BAND_COUNT]; ch],
+            limiter_gain: 1.0,
+            limiter_release: 10.0f32.powf(LIMITER_RELEASE_DB_PER_SEC / 20.0 / sr),
         }
     }
 
@@ -477,82 +399,122 @@ impl EqualizerDSP {
                 s.reset();
             }
         }
+        self.limiter_gain = 1.0;
     }
 
-    #[inline(always)]
-    pub fn has_positive_boost(&self) -> bool {
-        self.has_positive_boost
-    }
-
+    /// Забирает новые параметры как цель сглаживания. Выключенный эквалайзер — это цель 0 дБ
+    /// на всех полосах. Самая первая синхронизация применяется сразу.
     #[inline]
     pub fn sync_from_shared(&mut self, shared: &SharedEqualizer) {
         let new_version = shared.version.load(Ordering::Acquire);
         if new_version == self.cached_version {
             return;
         }
+        let first_sync = self.cached_version == u64::MAX;
         self.cached_version = new_version;
 
-        let new_enabled = shared.enabled.load(Ordering::Acquire);
-        let new_master_gain = f64::from(sanitize_master_gain(f32::from_bits(
-            shared.master_gain.load(Ordering::Acquire),
-        )));
-        self.master_gain = new_master_gain;
+        let (enabled, master_gain, bands) = shared.get_ears_params();
+        self.target_master_gain = f64::from(sanitize_master_gain(master_gain));
+        for (i, band) in bands.iter().enumerate() {
+            self.target[i] = EarsBandParams {
+                frequency: sanitize_freq(band.frequency, EARS_BANDS[i]),
+                gain_db: if enabled {
+                    sanitize_gain(band.gain_db)
+                } else {
+                    0.0
+                },
+                q: sanitize_q(band.q),
+            };
+            // Молчащая полоса стартует сразу с новой частоты, а не «проезжает» к ней по спектру.
+            if !self.active_flags[i] {
+                self.current[i].frequency = self.target[i].frequency;
+                self.current[i].q = self.target[i].q;
+            }
+        }
 
-        let mut new_active_count = 0usize;
-        let mut any_positive_band = false;
+        if first_sync {
+            self.current = self.target;
+            self.master_gain = self.target_master_gain;
+            self.rebuild_filters();
+        } else {
+            self.settling = true;
+        }
+    }
 
+    fn advance_ramp(&mut self) {
+        let k = self.smoothing;
+        let mut settled = true;
+        for (cur, target) in self.current.iter_mut().zip(self.target.iter()) {
+            let gain_diff = target.gain_db - cur.gain_db;
+            let freq_ratio = target.frequency / cur.frequency;
+            let q_ratio = target.q / cur.q;
+            if gain_diff.abs() < 0.01
+                && (freq_ratio - 1.0).abs() < 1e-3
+                && (q_ratio - 1.0).abs() < 1e-3
+            {
+                *cur = *target;
+            } else {
+                settled = false;
+                cur.gain_db += gain_diff * k;
+                cur.frequency *= freq_ratio.powf(k);
+                cur.q *= q_ratio.powf(k);
+            }
+        }
+
+        let master_diff = self.target_master_gain - self.master_gain;
+        if master_diff.abs() < 1e-4 {
+            self.master_gain = self.target_master_gain;
+        } else {
+            settled = false;
+            self.master_gain += master_diff * f64::from(k);
+        }
+
+        self.rebuild_filters();
+        self.settling = !settled;
+    }
+
+    fn rebuild_filters(&mut self) {
+        self.active_count = 0;
         for i in 0..EARS_BAND_COUNT {
-            let freq = f32::from_bits(shared.frequencies[i].load(Ordering::Acquire));
-            let gain_db = f32::from_bits(shared.gains[i].load(Ordering::Acquire));
-            let q = f32::from_bits(shared.qs[i].load(Ordering::Acquire));
-
-            let band_active = new_enabled && gain_db.is_finite() && gain_db.abs() >= 0.01;
-            if band_active {
+            let band = self.current[i];
+            let active = band.gain_db.abs() >= ACTIVE_GAIN_DB
+                || self.target[i].gain_db.abs() >= ACTIVE_GAIN_DB;
+            if active {
                 self.coeffs[i] = compute_biquad_coeffs(
                     filter_kind_for_band(i),
-                    freq,
+                    band.frequency,
                     self.sample_rate,
-                    gain_db,
-                    q,
+                    band.gain_db,
+                    band.q,
                 );
-                self.active_indices[new_active_count] = i;
-                new_active_count += 1;
-                if gain_db > 0.01 {
-                    any_positive_band = true;
-                }
-            } else {
+                self.active_indices[self.active_count] = i;
+                self.active_count += 1;
+            } else if self.active_flags[i] {
                 self.coeffs[i] = BiquadCoeffs::default();
-                if self.active_flags[i] {
-                    for states in &mut self.channel_states {
-                        states[i].reset();
-                    }
+                for states in &mut self.channel_states {
+                    states[i].reset();
                 }
             }
-            self.active_flags[i] = band_active;
+            self.active_flags[i] = active;
         }
-
-        if !new_enabled && self.enabled {
-            self.reset_states();
-        }
-
-        self.active_count = new_active_count;
-        self.enabled = new_enabled;
-        self.has_positive_boost =
-            (new_enabled && any_positive_band) || new_master_gain > 1.001;
     }
 
     #[inline(always)]
     pub fn process_sample(&mut self, channel: usize, sample: f32) -> f32 {
-        let apply_master = (self.master_gain - 1.0).abs() >= 1e-4;
-        if !self.enabled || self.active_count == 0 {
-            return if apply_master {
-                (f64::from(sample) * self.master_gain) as f32
-            } else {
-                sample
-            };
+        let ch = channel % self.channels;
+        if self.settling && ch == 0 {
+            if self.ramp_countdown == 0 {
+                self.advance_ramp();
+                self.ramp_countdown = RAMP_FRAMES;
+            }
+            self.ramp_countdown -= 1;
         }
 
-        let ch = channel % self.channels;
+        let apply_master = (self.master_gain - 1.0).abs() >= 1e-4;
+        if self.active_count == 0 && !apply_master {
+            return sample;
+        }
+
         let states = &mut self.channel_states[ch];
         let mut x = f64::from(sample);
 
@@ -568,11 +530,38 @@ impl EqualizerDSP {
 
         x as f32
     }
+
+    /// Пиковый лимитер после каскада: сумма соседних полос легко выходит за 0 dBFS.
+    /// Он меняет общее усиление (мгновенная атака, плавное восстановление, одно значение на все
+    /// каналы), а не форму волны, и не трогает сигнал, который и так помещается в `ceiling`.
+    #[inline(always)]
+    pub fn limit_peaks(&mut self, channel: usize, sample: f32, ceiling: f32) -> f32 {
+        if self.active_count == 0 && self.master_gain <= 1.0 && self.limiter_gain >= 1.0 {
+            return sample;
+        }
+        if channel == 0 {
+            self.limiter_gain = (self.limiter_gain * self.limiter_release).min(1.0);
+        }
+        let peak = sample.abs();
+        if peak * self.limiter_gain > ceiling {
+            self.limiter_gain = ceiling / peak;
+        }
+        sample * self.limiter_gain
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Сдвигает полосы только по усилению, частоты остаются стандартными.
+    fn set_gains(shared: &SharedEqualizer, gains: &[f32; EARS_BAND_COUNT]) {
+        let bands = std::array::from_fn(|i| EarsBandParams {
+            gain_db: gains[i],
+            ..EarsBandParams::default_for_band(i)
+        });
+        shared.set_ears_params(true, 1.0, &bands);
+    }
 
     fn measure_sine_rms(
         dsp: &mut EqualizerDSP,
@@ -605,23 +594,6 @@ mod tests {
     }
 
     #[test]
-    fn test_shared_equalizer_10_to_11_mapping_and_no_auto_attenuation() {
-        let shared = SharedEqualizer::new();
-        shared.set_params(true, &[3.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
-        let (enabled, gains) = shared.get_params();
-        assert!(enabled);
-        assert_eq!(gains.len(), EARS_BAND_COUNT);
-        assert!((gains[0] - 3.0).abs() < 1e-4);
-        assert!((gains[EARS_BAND_COUNT - 1] - 1.0).abs() < 1e-4);
-
-        let mut dsp = EqualizerDSP::new(44100.0, 2);
-        dsp.sync_from_shared(&shared);
-        assert!(dsp.enabled);
-        assert!(dsp.has_positive_boost());
-        assert!((dsp.master_gain - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
     fn test_ears_11_bands_affect_audio_and_gain_direction() {
         let sr = 48_000.0f32;
         for (band_idx, &freq) in EARS_BANDS.iter().enumerate() {
@@ -639,7 +611,7 @@ mod tests {
             let mut boost_gains = [0.0f32; EARS_BAND_COUNT];
             boost_gains[band_idx] = 12.0;
             let shared_boost = SharedEqualizer::new();
-            shared_boost.set_params(true, &boost_gains);
+            set_gains(&shared_boost, &boost_gains);
             let mut boost_dsp = EqualizerDSP::new(sr, 1);
             boost_dsp.sync_from_shared(&shared_boost);
             let rms_boost = measure_sine_rms(&mut boost_dsp, test_freq, sr, 48_000);
@@ -647,7 +619,7 @@ mod tests {
             let mut cut_gains = [0.0f32; EARS_BAND_COUNT];
             cut_gains[band_idx] = -12.0;
             let shared_cut = SharedEqualizer::new();
-            shared_cut.set_params(true, &cut_gains);
+            set_gains(&shared_cut, &cut_gains);
             let mut cut_dsp = EqualizerDSP::new(sr, 1);
             cut_dsp.sync_from_shared(&shared_cut);
             let rms_cut = measure_sine_rms(&mut cut_dsp, test_freq, sr, 48_000);
@@ -664,27 +636,16 @@ mod tests {
     }
 
     #[test]
-    fn test_ears_30db_range_and_bass_boost() {
+    fn test_gain_is_clamped_to_dsp_range() {
         let shared = SharedEqualizer::new();
         let mut extreme = [0.0f32; EARS_BAND_COUNT];
         extreme[0] = 45.0;
         extreme[1] = -45.0;
-        shared.set_params(true, &extreme);
-        let (_, gains) = shared.get_params();
-        assert!((gains[0] - 30.0).abs() < 1e-4);
-        assert!((gains[1] + 30.0).abs() < 1e-4);
+        set_gains(&shared, &extreme);
+        let (_, _, bands) = shared.get_ears_params();
+        assert!((bands[0].gain_db - 30.0).abs() < 1e-4);
+        assert!((bands[1].gain_db + 30.0).abs() < 1e-4);
 
-        // Bass accent from Vessel UI maps to Ears Bass Boost (340 Hz lowshelf +5 dB)
-        shared.set_params(true, &UI_BASS_ACCENT_GAINS);
-        let (enabled, master, bands) = shared.get_ears_params();
-        assert!(enabled);
-        assert!((master - 1.0).abs() < 1e-6);
-        assert!((bands[0].frequency - 340.0).abs() < 1e-4);
-        assert!((bands[0].gain_db - 5.0).abs() < 1e-4);
-        assert!((bands[0].q - EARS_DEFAULT_Q).abs() < 1e-4);
-        for b in &bands[1..] {
-            assert!(b.gain_db.abs() < 1e-4);
-        }
     }
 
     #[test]
@@ -702,9 +663,9 @@ mod tests {
         assert!((high_rms / unity_rms - 2.0).abs() < 0.05);
 
         shared.reset_band(0);
-        let (enabled, gains) = shared.get_params();
+        let (enabled, _, bands) = shared.get_ears_params();
         assert!(!enabled);
-        assert!(gains.iter().all(|g| g.abs() < 1e-6));
+        assert!(bands.iter().all(|b| b.gain_db.abs() < 1e-6));
 
         shared.set_master_gain(3.0);
         shared.reset_all();
@@ -714,53 +675,153 @@ mod tests {
     }
 
     #[test]
-    fn test_ui_10_bands_affect_audio_through_ears_dsp() {
-        let sr = 48_000.0f32;
-        for (band_idx, &freq) in EQ_BANDS.iter().enumerate() {
-            let mut flat_dsp = EqualizerDSP::new(sr, 1);
-            let shared_flat = SharedEqualizer::new();
-            flat_dsp.sync_from_shared(&shared_flat);
-            let rms_flat = measure_sine_rms(&mut flat_dsp, freq, sr, 48_000);
-
-            let mut boost_ui = [0.0f32; 10];
-            boost_ui[band_idx] = 12.0;
-            let shared_boost = SharedEqualizer::new();
-            shared_boost.set_params(true, &boost_ui);
-            let mut boost_dsp = EqualizerDSP::new(sr, 1);
-            boost_dsp.sync_from_shared(&shared_boost);
-            let rms_boost = measure_sine_rms(&mut boost_dsp, freq, sr, 48_000);
-
-            let mut cut_ui = [0.0f32; 10];
-            cut_ui[band_idx] = -12.0;
-            let shared_cut = SharedEqualizer::new();
-            shared_cut.set_params(true, &cut_ui);
-            let mut cut_dsp = EqualizerDSP::new(sr, 1);
-            cut_dsp.sync_from_shared(&shared_cut);
-            let rms_cut = measure_sine_rms(&mut cut_dsp, freq, sr, 48_000);
-
-            assert!(
-                rms_boost > rms_flat * 1.2,
-                "UI band {band_idx} ({freq} Hz) boost failed: flat={rms_flat}, boost={rms_boost}"
-            );
-            assert!(
-                rms_cut < rms_flat * 0.85,
-                "UI band {band_idx} ({freq} Hz) cut failed: flat={rms_flat}, cut={rms_cut}"
-            );
-        }
-    }
-
-    #[test]
     fn test_dynamic_bypass_skips_zero_bands() {
         let shared = SharedEqualizer::new();
         let mut gains = [0.0f32; EARS_BAND_COUNT];
         gains[3] = 4.0;
         gains[7] = -3.0;
-        shared.set_params(true, &gains);
+        set_gains(&shared, &gains);
 
         let mut dsp = EqualizerDSP::new(48_000.0, 2);
         dsp.sync_from_shared(&shared);
         assert_eq!(dsp.active_count, 2);
         assert_eq!(dsp.active_indices[0], 3);
         assert_eq!(dsp.active_indices[1], 7);
+    }
+
+    /// График в UI строится TS-портом этих формул (`equalizerResponse.ts`), который и
+    /// сгенерировал эталон: расхождение означает, что кривая на экране врёт.
+    #[test]
+    fn test_response_matches_ui_curve_vectors() {
+        let doc: serde_json::Value =
+            serde_json::from_str(include_str!("../../spec/vectors/equalizer-response.json"))
+                .unwrap();
+        let num = |v: &serde_json::Value| v.as_f64().unwrap();
+        for case in doc["cases"].as_array().unwrap() {
+            let sr = num(&case["sampleRate"]);
+            let bands = case["bands"].as_array().unwrap();
+            assert_eq!(bands.len(), EARS_BAND_COUNT);
+            for point in case["response"].as_array().unwrap() {
+                let w = 2.0 * std::f64::consts::PI * num(&point[0]) / sr;
+                let total: f64 = bands
+                    .iter()
+                    .enumerate()
+                    .map(|(i, b)| {
+                        let c = compute_biquad_coeffs(
+                            filter_kind_for_band(i),
+                            num(&b["frequency"]) as f32,
+                            sr as f32,
+                            num(&b["gainDb"]) as f32,
+                            num(&b["q"]) as f32,
+                        );
+                        let power = |k0: f64, k1: f64, k2: f64| {
+                            let re = k0 + k1 * w.cos() + k2 * (2.0 * w).cos();
+                            let im = k1 * w.sin() + k2 * (2.0 * w).sin();
+                            re * re + im * im
+                        };
+                        10.0 * (power(c.b0, c.b1, c.b2) / power(1.0, c.a1, c.a2)).log10()
+                    })
+                    .sum();
+                assert!(
+                    (total - num(&point[1])).abs() < 0.01,
+                    "{} @ {} Hz: dsp={total}, ui={}",
+                    case["id"],
+                    point[0],
+                    point[1]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_moving_band_changes_audio_at_its_new_frequency() {
+        let sr = 48_000.0f32;
+        let shared = SharedEqualizer::new();
+        let mut dsp = EqualizerDSP::new(sr, 1);
+        dsp.sync_from_shared(&shared);
+
+        let mut bands: [EarsBandParams; EARS_BAND_COUNT] =
+            std::array::from_fn(EarsBandParams::default_for_band);
+        bands[5].gain_db = 12.0;
+        bands[5].frequency = 3000.0;
+        shared.set_ears_params(true, 1.0, &bands);
+        dsp.sync_from_shared(&shared);
+
+        let flat = 0.25 / 2.0f32.sqrt();
+        let at_new = measure_sine_rms(&mut dsp, 3000.0, sr, 48_000) / flat;
+        let at_old = measure_sine_rms(&mut dsp, 640.0, sr, 48_000) / flat;
+        assert!((20.0 * at_new.log10() - 12.0).abs() < 0.1, "{at_new}");
+        assert!(20.0 * at_old.log10() < 1.5, "{at_old}");
+    }
+
+    #[test]
+    fn test_parameter_jump_is_smoothed_without_clicks() {
+        let sr = 48_000.0f32;
+        let shared = SharedEqualizer::new();
+        let mut dsp = EqualizerDSP::new(sr, 1);
+        dsp.sync_from_shared(&shared);
+
+        let mut bands: [EarsBandParams; EARS_BAND_COUNT] =
+            std::array::from_fn(EarsBandParams::default_for_band);
+        let sine =
+            |n: usize| 0.25 * (2.0 * std::f32::consts::PI * 80.0 * n as f32 / sr).sin();
+        let (mut prev, mut max_step) = (0.0f32, 0.0f32);
+        for n in 0..48_000 {
+            // Худший случай: полоса прыгает между крайними значениями, затем EQ выключается.
+            if n % 6_000 == 0 {
+                bands[2].gain_db = if (n / 6_000) % 2 == 0 { 12.0 } else { -12.0 };
+                bands[2].frequency = if (n / 6_000) % 2 == 0 { 80.0 } else { 400.0 };
+                shared.set_ears_params(n < 36_000, 1.0, &bands);
+                dsp.sync_from_shared(&shared);
+            }
+            let out = dsp.process_sample(0, sine(n));
+            max_step = max_step.max((out - prev).abs());
+            prev = out;
+        }
+        // Наклон самого синуса 80 Гц с +12 дБ — 0.0104 на сэмпл.
+        assert!(max_step < 0.015, "step={max_step}");
+        assert_eq!(dsp.active_count, 0);
+    }
+
+    #[test]
+    fn test_limiter_prevents_clipping_and_keeps_waveform() {
+        let sr = 48_000.0f32;
+        let shared = SharedEqualizer::new();
+        set_gains(&shared, &[12.0; EARS_BAND_COUNT]);
+        let mut dsp = EqualizerDSP::new(sr, 1);
+        dsp.sync_from_shared(&shared);
+
+        let n_total = 96_000usize;
+        let (mut re, mut im, mut power) = (0.0f64, 0.0f64, 0.0f64);
+        for n in 0..n_total {
+            let phase = 2.0 * std::f64::consts::PI * 100.0 * n as f64 / f64::from(sr);
+            let out = dsp.process_sample(0, 0.9 * phase.sin() as f32);
+            let out = dsp.limit_peaks(0, out, 0.98);
+            assert!(out.abs() <= 0.9801);
+            if n >= n_total / 2 {
+                let y = f64::from(out);
+                re += y * phase.sin();
+                im += y * phase.cos();
+                power += y * y;
+            }
+        }
+        let half = (n_total / 2) as f64;
+        let fundamental = 2.0 * (re * re + im * im) / (half * half);
+        let distortion = ((power / half - fundamental).max(0.0) / fundamental).sqrt();
+        assert!(distortion < 0.03, "distortion={distortion}");
+    }
+
+    #[test]
+    fn test_limiter_is_transparent_below_ceiling() {
+        let shared = SharedEqualizer::new();
+        let mut gains = [0.0f32; EARS_BAND_COUNT];
+        gains[5] = 3.0;
+        set_gains(&shared, &gains);
+        let mut dsp = EqualizerDSP::new(48_000.0, 2);
+        dsp.sync_from_shared(&shared);
+        for n in 0..1000 {
+            let x = 0.9 * (n as f32 * 0.1).sin();
+            assert_eq!(dsp.limit_peaks(n % 2, x, 0.98), x);
+        }
     }
 }

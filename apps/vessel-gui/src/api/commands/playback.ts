@@ -1,3 +1,4 @@
+import type { EqBand } from "../../components/player/equalizerResponse";
 import { invoke } from "@tauri-apps/api/core";
 import type { PlaybackCollectionContext, RepeatMode, TrackRef } from "../types";
 
@@ -64,8 +65,9 @@ export async function setAudioAgc(enabled: boolean): Promise<void> {
   return invoke("set_audio_agc", { enabled });
 }
 
-export async function setEqualizer(enabled: boolean, gains: number[]): Promise<void> {
-  return invoke("set_equalizer", { enabled, gains });
+/** Возвращает частоту дискретизации DSP или `null`, если аудиовыход недоступен. */
+export async function setEqualizer(enabled: boolean, bands: EqBand[]): Promise<number | null> {
+  return invoke("set_equalizer", { enabled, bands });
 }
 
 export async function setAudioPreamp(db: number): Promise<void> {

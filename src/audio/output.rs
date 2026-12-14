@@ -160,6 +160,13 @@ where
                 1.0
             };
             eq_dsp.sync_from_shared(&equalizer);
+            // Громкость применяется последней, поэтому при убавленном звуке у эквалайзера есть
+            // запас: лимитер вмешивается, только если пик реально не поместится в выход.
+            let eq_ceiling = if is_agc || preamp_mul > 1.001 {
+                0.98
+            } else {
+                0.98 / vol_mul.max(0.01)
+            };
 
             for target in output.iter_mut() {
                 if out_ch == 0 {
@@ -278,6 +285,7 @@ where
 
                 // Применяем 11-полосный Ears-эквалайзер
                 value = eq_dsp.process_sample(out_ch, value);
+                value = eq_dsp.limit_peaks(out_ch, value, eq_ceiling);
 
                 // Применяем пользовательское усиление (preamp 0..+12 дБ) независимо от полос EQ
                 if preamp_mul > 1.001 {
@@ -303,8 +311,8 @@ where
                     value *= current_gain;
                 }
 
-                // Плавный C1 soft limiter при AGC, усилении или положительном boost EQ (без хрипа и жёсткого клиппинга)
-                if is_agc || preamp_mul > 1.001 || eq_dsp.has_positive_boost() {
+                // Плавный C1 soft limiter при AGC или усилении (пики эквалайзера уже сняты limit_peaks)
+                if is_agc || preamp_mul > 1.001 {
                     let abs = value.abs();
                     if abs > 0.75 {
                         let over = (abs - 0.75) / 0.25;

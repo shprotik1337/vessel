@@ -1,4 +1,12 @@
-export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+import type { EqBand } from "./equalizerResponse";
+
+/** Центры полос DSP (`EARS_BANDS` в `src/audio/equalizer.rs`): по одной на октаву. */
+const EQ_BAND_FREQUENCIES = [20, 40, 80, 160, 320, 640, 1280, 2560, 5120, 10240, 20480];
+const EQ_DEFAULT_Q = 0.7071;
+export const EQ_FREQ_MIN = 20;
+export const EQ_FREQ_MAX = 20480;
+/** Сетка, в которой заданы встроенные пресеты и старые сохранённые настройки. */
+const PRESET_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 export const EQ_MIN_DB = -12;
 export const EQ_MAX_DB = 12;
 export const EQ_MAX_CUSTOM_PRESETS = 12;
@@ -19,7 +27,13 @@ export const PREAMP_MIN_DB = 0;
 export const PREAMP_MAX_DB = 12;
 export const PREAMP_STEP_DB = 0.5;
 
-export const FLAT_EQ: number[] = EQ_BANDS.map(() => 0);
+export function defaultEqBand(index: number): EqBand {
+  return { frequency: EQ_BAND_FREQUENCIES[index], gainDb: 0, q: EQ_DEFAULT_Q };
+}
+
+export function flatEqBands(): EqBand[] {
+  return EQ_BAND_FREQUENCIES.map((_, i) => defaultEqBand(i));
+}
 
 export type EqCategory = "enhance" | "genre" | "accent" | "custom";
 
@@ -29,12 +43,14 @@ export interface EqPreset {
   name: string;
   hint: string;
   gains: number[];
+  /** Точная форма вместо интерполяции `gains`: [номер полосы, частота, усиление]. */
+  exact?: [index: number, frequency: number, gainDb: number][];
 }
 
 export interface EqCustomPreset {
   id: string;
   name: string;
-  gains: number[];
+  bands: EqBand[];
 }
 
 export const EQ_PRESETS: EqPreset[] = [
@@ -175,6 +191,7 @@ export const EQ_PRESETS: EqPreset[] = [
     name: "Басы",
     hint: "Больше низких частот",
     gains: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+    exact: [[0, 340, 5]],
   },
   {
     id: "deep_bass",
@@ -182,6 +199,7 @@ export const EQ_PRESETS: EqPreset[] = [
     name: "Глубокий бас",
     hint: "Максимум саба",
     gains: [9, 8, 5, 1, -1, 0, 0, 0, 0, 0],
+    exact: [[0, 260, 8.5], [4, 320, -1]],
   },
   {
     id: "less_bass",
@@ -189,6 +207,7 @@ export const EQ_PRESETS: EqPreset[] = [
     name: "Меньше баса",
     hint: "Убирает гул на басовитых треках или колонках",
     gains: [-6, -5, -3, -1, 0, 0, 0, 0, 0, 0],
+    exact: [[0, 340, -5.5]],
   },
   {
     id: "vocal",
@@ -214,39 +233,101 @@ export const EQ_PRESETS: EqPreset[] = [
 ];
 
 export function clampEqGain(db: number): number {
-  return Math.min(EQ_MAX_DB, Math.max(EQ_MIN_DB, Math.round(db * 2) / 2));
+  if (!Number.isFinite(db)) return 0;
+  return Math.min(EQ_MAX_DB, Math.max(EQ_MIN_DB, Math.round(db * 10) / 10)) || 0;
 }
 
-export function isEqFlat(gains: number[]): boolean {
-  return gains.every((gain) => Math.abs(gain) < 0.01);
+export function clampEqFrequency(hz: number): number {
+  if (!Number.isFinite(hz)) return EQ_FREQ_MIN;
+  return Math.min(EQ_FREQ_MAX, Math.max(EQ_FREQ_MIN, Math.round(hz * 10) / 10));
 }
 
-export function isEqActive(enabled: boolean, gains: number[]): boolean {
-  return enabled && !isEqFlat(gains);
+/** Переводит 10 значений сетки пресетов в 11 полос DSP линейной интерполяцией по октавам. */
+function interpolateGains(gains: number[]): EqBand[] {
+  return flatEqBands().map((band) => {
+    const upper = PRESET_FREQUENCIES.findIndex((hz) => hz >= band.frequency);
+    let gainDb: number;
+    if (upper === 0) gainDb = gains[0];
+    else if (upper === -1) gainDb = gains[gains.length - 1];
+    else {
+      const from = PRESET_FREQUENCIES[upper - 1];
+      const t = Math.log2(band.frequency / from) / Math.log2(PRESET_FREQUENCIES[upper] / from);
+      gainDb = gains[upper - 1] * (1 - t) + gains[upper] * t;
+    }
+    return { ...band, gainDb: clampEqGain(gainDb) };
+  });
 }
 
-export function sameEqGains(a: number[], b: number[]): boolean {
-  return a.every((gain, i) => Math.abs(gain - (b[i] ?? 0)) < 0.01);
+export function presetBands(preset: EqPreset): EqBand[] {
+  if (!preset.exact) return interpolateGains(preset.gains);
+  const bands = flatEqBands();
+  for (const [index, frequency, gainDb] of preset.exact) {
+    bands[index] = { ...bands[index], frequency, gainDb };
+  }
+  return bands;
 }
 
-export function findEqPreset(gains: number[]): EqPreset | null {
-  return EQ_PRESETS.find((preset) => sameEqGains(preset.gains, gains)) ?? null;
+/** Версии до графика хранили 10 усилений; переносим их с тем же звучанием. */
+function bandsFromLegacyGains(gains: number[]): EqBand[] {
+  const preset = EQ_PRESETS.find((p) => p.gains.every((g, i) => Math.abs(g - gains[i]) < 0.01));
+  return preset ? presetBands(preset) : interpolateGains(gains);
+}
+
+function parseStoredBands(source: { bands?: unknown; gains?: unknown } | null): EqBand[] | null {
+  const bands = source?.bands;
+  if (Array.isArray(bands) && bands.length === EQ_BAND_FREQUENCIES.length) {
+    return bands.map((band, i) => ({
+      frequency: clampEqFrequency(Number(band?.frequency ?? EQ_BAND_FREQUENCIES[i])),
+      gainDb: clampEqGain(Number(band?.gainDb)),
+      q: EQ_DEFAULT_Q,
+    }));
+  }
+  const gains = source?.gains;
+  if (Array.isArray(gains) && gains.length === PRESET_FREQUENCIES.length) {
+    return bandsFromLegacyGains(gains.map((gain) => clampEqGain(Number(gain))));
+  }
+  return null;
+}
+
+export function isEqFlat(bands: EqBand[]): boolean {
+  return bands.every((band) => Math.abs(band.gainDb) < 0.01);
+}
+
+export function isEqActive(enabled: boolean, bands: EqBand[]): boolean {
+  return enabled && !isEqFlat(bands);
+}
+
+/** Частота полосы с нулевым усилением на звук не влияет, поэтому не сравнивается. */
+function sameEqBands(a: EqBand[], b: EqBand[]): boolean {
+  return a.every(
+    (band, i) =>
+      Math.abs(band.gainDb - b[i].gainDb) < 0.05 &&
+      (Math.abs(band.gainDb) < 0.05 || Math.abs(band.frequency - b[i].frequency) < 0.05),
+  );
+}
+
+export function findEqPreset(bands: EqBand[]): EqPreset | null {
+  return EQ_PRESETS.find((preset) => sameEqBands(presetBands(preset), bands)) ?? null;
 }
 
 export function findEqCustomPreset(
   presets: EqCustomPreset[],
-  gains: number[],
+  bands: EqBand[],
 ): EqCustomPreset | null {
-  return presets.find((preset) => sameEqGains(preset.gains, gains)) ?? null;
+  return presets.find((preset) => sameEqBands(preset.bands, bands)) ?? null;
 }
 
-export function formatDb(db: number): string {
-  const rounded = Math.round(db * 2) / 2;
-  return `${rounded > 0 ? "+" : ""}${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}`;
+export function formatEqGain(db: number, lang: string): string {
+  const rounded = Math.round(db * 10) / 10;
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "";
+  const digits = rounded === 0 ? "0" : Math.abs(rounded).toFixed(1);
+  return `${sign}${digits} ${lang === "ru" ? "дБ" : "dB"}`;
 }
 
-export function formatEqFrequency(hz: number): string {
-  return hz >= 1000 ? `${hz / 1000}k` : String(hz);
+export function formatEqFrequency(hz: number, lang: string): string {
+  const ru = lang === "ru";
+  if (hz < 999.5) return `${Math.round(hz)} ${ru ? "Гц" : "Hz"}`;
+  return `${(hz / 1000).toFixed(hz < 10000 ? 2 : 1)} ${ru ? "кГц" : "kHz"}`;
 }
 
 const STORAGE_KEY = "vessel_equalizer_state_v1";
@@ -254,7 +335,7 @@ export const PLAYBACK_RATE_EVENT = "vessel-playback-rate-changed";
 
 export interface EqualizerStoredState {
   enabled: boolean;
-  gains: number[];
+  bands: EqBand[];
   customPresets: EqCustomPreset[];
   preampDb: number;
   speedMode: SpeedMode;
@@ -277,7 +358,7 @@ export function formatSpeedRate(rate: number): string {
 
 export function isAudioEffectsActive(state: EqualizerStoredState): boolean {
   return (
-    isEqActive(state.enabled, state.gains) ||
+    isEqActive(state.enabled, state.bands) ||
     state.preampDb > 0.01 ||
     Math.abs(state.playbackRate - 1.0) > 0.01
   );
@@ -303,12 +384,14 @@ export function loadStoredEqualizer(): EqualizerStoredState {
           : SPEED_PRESETS[speedMode];
       return {
         enabled: Boolean(parsed.enabled),
-        gains:
-          Array.isArray(parsed.gains) && parsed.gains.length === 10
-            ? parsed.gains.map(clampEqGain)
-            : FLAT_EQ,
+        bands: parseStoredBands(parsed) ?? flatEqBands(),
         customPresets: Array.isArray(parsed.customPresets)
-          ? parsed.customPresets.slice(0, EQ_MAX_CUSTOM_PRESETS)
+          ? (parsed.customPresets as (EqCustomPreset & { gains?: unknown })[])
+              .slice(0, EQ_MAX_CUSTOM_PRESETS)
+              .flatMap((preset) => {
+                const bands = parseStoredBands(preset);
+                return bands ? [{ id: String(preset.id), name: String(preset.name), bands }] : [];
+              })
           : [],
         preampDb: typeof parsed.preampDb === "number" ? clampPreampDb(parsed.preampDb) : 0,
         speedMode,
@@ -318,7 +401,7 @@ export function loadStoredEqualizer(): EqualizerStoredState {
   } catch {}
   return {
     enabled: false,
-    gains: FLAT_EQ,
+    bands: flatEqBands(),
     customPresets: [],
     preampDb: 0,
     speedMode: "default",

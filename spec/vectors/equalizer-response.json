@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "bass-shelf-340",
+      "sampleRate": 48000,
+      "bands": [
+        {"frequency":340,"gainDb":5,"q":0.7071},
+        {"frequency":40,"gainDb":0,"q":0.7071},
+        {"frequency":80,"gainDb":0,"q":0.7071},
+        {"frequency":160,"gainDb":0,"q":0.7071},
+        {"frequency":320,"gainDb":0,"q":0.7071},
+        {"frequency":640,"gainDb":0,"q":0.7071},
+        {"frequency":1280,"gainDb":0,"q":0.7071},
+        {"frequency":2560,"gainDb":0,"q":0.7071},
+        {"frequency":5120,"gainDb":0,"q":0.7071},
+        {"frequency":10240,"gainDb":0,"q":0.7071},
+        {"frequency":20480,"gainDb":0,"q":0.7071}
+      ],
+      "response": [[20,4.99994],[60,4.99489],[200,4.4449],[340,2.5],[1000,0.06914],[2750,0.00118],[6400,0.00003],[12000,0],[15500,0]]
+    },
+    {
+      "id": "every-band-mixed",
+      "sampleRate": 48000,
+      "bands": [
+        {"frequency":20,"gainDb":6,"q":0.7071},
+        {"frequency":40,"gainDb":-4,"q":0.7071},
+        {"frequency":80,"gainDb":3,"q":0.7071},
+        {"frequency":160,"gainDb":-12,"q":0.7071},
+        {"frequency":320,"gainDb":12,"q":0.7071},
+        {"frequency":640,"gainDb":-2.5,"q":0.7071},
+        {"frequency":1280,"gainDb":1,"q":0.7071},
+        {"frequency":2560,"gainDb":8,"q":0.7071},
+        {"frequency":5120,"gainDb":-7,"q":0.7071},
+        {"frequency":10240,"gainDb":5,"q":0.7071},
+        {"frequency":20480,"gainDb":-6,"q":0.7071}
+      ],
+      "response": [[20,1.12638],[60,-2.90114],[200,-2.49582],[340,6.00837],[1000,3.11718],[2750,5.34973],[6400,-0.87934],[12000,3.25076],[15500,1.67123]]
+    },
+    {
+      "id": "moved-points-44k1",
+      "sampleRate": 44100,
+      "bands": [
+        {"frequency":120,"gainDb":-9,"q":0.7071},
+        {"frequency":40,"gainDb":0,"q":0.7071},
+        {"frequency":80,"gainDb":0,"q":0.7071},
+        {"frequency":2750.5,"gainDb":11.3,"q":0.7071},
+        {"frequency":320,"gainDb":0,"q":0.7071},
+        {"frequency":640,"gainDb":0,"q":0.7071},
+        {"frequency":1280,"gainDb":0,"q":0.7071},
+        {"frequency":2560,"gainDb":0,"q":0.7071},
+        {"frequency":5120,"gainDb":0,"q":0.7071},
+        {"frequency":10240,"gainDb":0,"q":0.7071},
+        {"frequency":6400,"gainDb":7,"q":0.7071}
+      ],
+      "response": [[20,-8.99023],[60,-8.37699],[200,-1.00602],[340,0.26598],[1000,3.14188],[2750,11.50148],[6400,7.32615],[12000,7.58737],[15500,7.26087]]
+    },
+    {
+      "id": "near-nyquist-32k",
+      "sampleRate": 32000,
+      "bands": [
+        {"frequency":20,"gainDb":0,"q":0.7071},
+        {"frequency":40,"gainDb":0,"q":0.7071},
+        {"frequency":80,"gainDb":0,"q":0.7071},
+        {"frequency":160,"gainDb":0,"q":0.7071},
+        {"frequency":320,"gainDb":0,"q":0.7071},
+        {"frequency":640,"gainDb":0,"q":0.7071},
+        {"frequency":1280,"gainDb":0,"q":0.7071},
+        {"frequency":2560,"gainDb":0,"q":0.7071},
+        {"frequency":5120,"gainDb":0,"q":0.7071},
+        {"frequency":10240,"gainDb":6,"q":0.7071},
+        {"frequency":20480,"gainDb":-12,"q":0.7071}
+      ],
+      "response": [[20,0.00002],[60,0.00018],[200,0.00202],[340,0.00583],[1000,0.0506],[2750,0.39414],[6400,2.46136],[12000,4.28585],[15500,0.05179]]
+    }
+  ]
+}

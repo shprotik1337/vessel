@@ -17,6 +17,7 @@ use crate::model::PlaybackSource;
 
 use super::{
     decoder::decode_source,
+    equalizer::{EARS_BAND_COUNT, EarsBandParams},
     http_source::{SharedTrackBuffer, spawn_preloader},
     output::{AudioChunk, build_stream},
     types::{AudioEvent, AudioStatus},
@@ -142,12 +143,14 @@ impl AudioEngine {
         self.agc_enabled.store(enabled, Ordering::Release);
     }
 
-    pub fn set_equalizer(&self, enabled: bool, gains: &[f32]) {
-        self.equalizer.set_params(enabled, gains);
-    }
-
-    pub fn get_equalizer(&self) -> (bool, Vec<f32>) {
-        self.equalizer.get_params()
+    /// Возвращает частоту дискретизации, на которой работает каскад (нужна UI для точной кривой).
+    pub fn set_equalizer(
+        &self,
+        enabled: bool,
+        bands: &[EarsBandParams; EARS_BAND_COUNT],
+    ) -> u32 {
+        self.equalizer.set_ears_params(enabled, 1.0, bands);
+        self.output_rate
     }
 
     pub(crate) fn copy_effects_from(&self, previous: &AudioEngine) {

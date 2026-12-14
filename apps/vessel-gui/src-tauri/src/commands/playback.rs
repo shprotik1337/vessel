@@ -1,4 +1,8 @@
-use vessel_core::{model::TrackRef, storage::HistoryEntry};
+use vessel_core::{
+    audio::equalizer::{EARS_BAND_COUNT, EarsBandParams},
+    model::TrackRef,
+    storage::HistoryEntry,
+};
 
 use super::common::{lock, repeat_from_str, CoreState};
 use super::community::CommunityState;
@@ -429,15 +433,32 @@ pub async fn set_audio_agc(core: CoreState<'_>, enabled: bool) -> Result<(), Str
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EqualizerBandDto {
+    frequency: f32,
+    gain_db: f32,
+    q: f32,
+}
+
 #[tauri::command]
 pub async fn set_equalizer(
     core: CoreState<'_>,
     enabled: bool,
-    gains: Vec<f32>,
-) -> Result<(), String> {
+    bands: Vec<EqualizerBandDto>,
+) -> Result<Option<u32>, String> {
+    let bands: [EarsBandParams; EARS_BAND_COUNT] = bands
+        .iter()
+        .map(|band| EarsBandParams {
+            frequency: band.frequency,
+            gain_db: band.gain_db,
+            q: band.q,
+        })
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(|_| format!("Эквалайзер ожидает {EARS_BAND_COUNT} полос"))?;
     let core = lock(&core);
-    core.runtime.set_audio_equalizer(enabled, &gains);
-    Ok(())
+    Ok(core.runtime.set_audio_equalizer(enabled, &bands))
 }
 
 #[tauri::command]
