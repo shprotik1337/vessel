@@ -3,7 +3,7 @@ import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 import { useApp } from "../store";
 import { PlatformIcon } from "./PlatformIcon";
-import { getPlatformColor } from "../pages/player/playerIcons";
+import { getPlatformColor } from "./player/playerIcons";
 import { providerLabel } from "../lib/utils";
 
 export interface PlatformSwitchMenuProps {

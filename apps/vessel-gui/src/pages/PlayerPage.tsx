@@ -5,13 +5,13 @@ import { isFavorite } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
+import { MiniContextMenu, type MiniContextMenuState } from "../components/MiniContextMenu";
+import { usePlaybackControls } from "../components/player/usePlaybackControls";
 import {
   usePlayerVolume,
   useQueueReorder,
   PlayerNowPlayingCard,
   PlayerQueueCard,
-  PlayerContextMenu,
-  type ContextMenuState,
 } from "./player";
 
 export function PlayerPage() {
@@ -62,49 +62,23 @@ export function PlayerPage() {
     showToast,
   });
 
-  // Playback Action Handlers
-  const handleToggle = async () => {
-    try {
-      await api.togglePlayback();
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
-
-  const handlePrev = async () => {
-    try {
-      await api.previous();
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
-
-  const handleNext = async () => {
-    await playNextTrack();
-  };
-
-  const handleRepeat = async () => {
-    if (!player) return;
-    const nextMode = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
-    try {
-      await api.setRepeat(nextMode);
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
-
-  const handleFav = async () => {
-    if (!track) return;
-    try {
-      await api.toggleFavorite(track);
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
+  // Unified Playback Action Handlers
+  const {
+    handleToggle,
+    handlePrev,
+    handleNext,
+    handleRepeat,
+    handleFav,
+    handleCycleShuffle,
+  } = usePlaybackControls({
+    track,
+    player,
+    guestLocked,
+    refresh,
+    showToast,
+    playNextTrack,
+    cycleShuffleMode,
+  });
 
   const handleClearQueue = async () => {
     try {
@@ -122,7 +96,7 @@ export function PlayerPage() {
   };
 
   // Context Menu State & Actions
-  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
 
   const handleContextMenu = (e: React.MouseEvent, targetTrack: TrackRef, index: number) => {
     e.preventDefault();
@@ -138,27 +112,6 @@ export function PlayerPage() {
       await api.playNext(targetTrack);
       await refresh();
       showToast(`${lang === "ru" ? "Будет играть следующим:" : "Play next:"} ${targetTrack.title}`);
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleToggleFavTrack = async (targetTrack: TrackRef) => {
-    setMenu(null);
-    try {
-      await api.toggleFavorite(targetTrack);
-      await refresh();
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleCacheTrack = async (targetTrack: TrackRef) => {
-    setMenu(null);
-    try {
-      showToast(lang === "ru" ? "Сохранение в кэш…" : "Saving to cache…");
-      await api.downloadTrackToCache(targetTrack);
-      showToast(lang === "ru" ? "Сохранено в кэш" : "Saved to cache");
     } catch (e) {
       showToast(String(e), true);
     }
@@ -202,7 +155,7 @@ export function PlayerPage() {
         onRepeat={handleRepeat}
         onFav={handleFav}
         onMute={handleMute}
-        onCycleShuffle={() => { if (!guestLocked) void cycleShuffleMode(); }}
+        onCycleShuffle={handleCycleShuffle}
         onToggleFullscreen={() => setFullscreenOpen(!fullscreenOpen)}
         onNavigateArtist={(artist, provider) => navigateTo("artist", { artist, provider })}
       />
@@ -227,14 +180,11 @@ export function PlayerPage() {
       />
 
       {/* Context Menu Portal */}
-      <PlayerContextMenu
+      <MiniContextMenu
         menu={menu}
         onClose={() => setMenu(null)}
         onPlayNext={handlePlayNext}
-        onToggleFavorite={handleToggleFavTrack}
-        onCacheTrack={handleCacheTrack}
         onRemoveTrack={handleRemoveTrack}
-        isFav={Boolean(menu && state && isFavorite(state.library, menu.track))}
         lang={lang}
       />
     </div>

@@ -2,7 +2,7 @@ import React, { memo } from "react";
 import type { TrackRef } from "../../api/types";
 import { formatTime, filterValidArtists } from "../../lib/utils";
 import { Artwork } from "../../components/Artwork";
-import { TRASH_SVG } from "./playerIcons";
+import { TRASH_SVG } from "../../components/player/playerIcons";
 
 interface PlayerQueueCardProps {
   queue: TrackRef[];

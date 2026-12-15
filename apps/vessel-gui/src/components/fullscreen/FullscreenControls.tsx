@@ -11,10 +11,10 @@ import {
   PREV_SVG,
   NEXT_SVG,
   REPEAT_SVG,
-} from "../../pages/player/playerIcons";
+} from "../player/playerIcons";
 import { MorphPlayIcon } from "../MorphPlayIcon";
-import { usePlayerVolume } from "../../pages/player/usePlayerVolume";
-import { usePlayerProgress } from "../../pages/player/usePlayerProgress";
+import { usePlayerVolume } from "../player/usePlayerVolume";
+import { usePlayerProgress } from "../player/usePlayerProgress";
 
 const FS_VOLUME_SOLID_SVG = (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">

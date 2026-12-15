@@ -1,12 +1,12 @@
 import { useState, useRef } from "react";
 
 import { useApp } from "../store";
-import { artistLabel, formatTime, trackKey, isFavorite } from "../lib/utils";
+import { artistLabel, formatTime, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import { Artwork } from "../components/Artwork";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { IconSparkle, IconInfinity, IconWaveStream } from "../components/Icons";
-import { PlayerContextMenu, type ContextMenuState } from "./player";
+import { MiniContextMenu, type MiniContextMenuState } from "../components/MiniContextMenu";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 
@@ -15,7 +15,7 @@ export function Queue() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const dragStartRef = useRef<{ index: number; startY: number; isDragging: boolean } | null>(null);
-  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
 
   const renderOriginBadge = (t: TrackRef) => {
     const isSmart = t.origin === "smart_shuffle" || smartTrackKeys?.has(trackKey(t));
@@ -206,27 +206,6 @@ export function Queue() {
     }
   };
 
-  const handleToggleFav = async (targetTrack: TrackRef) => {
-    setMenu(null);
-    try {
-      await api.toggleFavorite(targetTrack);
-      await refresh();
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleCacheTrack = async (targetTrack: TrackRef) => {
-    setMenu(null);
-    try {
-      showToast(lang === "ru" ? "Сохранение в кэш…" : "Saving to cache…");
-      await api.downloadTrackToCache(targetTrack);
-      showToast(lang === "ru" ? "Сохранено в кэш" : "Saved to cache");
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
   const renderRow = (track: TrackRef, realIndex: number) => (
     <div
       key={trackKey(track) + realIndex}
@@ -372,17 +351,14 @@ export function Queue() {
         </>
       )}
 
-      <PlayerContextMenu
+      <MiniContextMenu
         menu={menu}
         onClose={() => setMenu(null)}
         onPlayNext={(t) => void handlePlayNext(t)}
-        onToggleFavorite={(t) => void handleToggleFav(t)}
-        onCacheTrack={(t) => void handleCacheTrack(t)}
         onRemoveTrack={(idx) => {
           setMenu(null);
           void removeAt(idx);
         }}
-        isFav={Boolean(menu && state && isFavorite(state.library, menu.track))}
         lang={lang}
       />
     </div>

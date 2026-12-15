@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
 
 import { useApp, usePlaybackProgress } from "../store";
 import { useCustomization, useQueueDrawer, resolveEffectiveTrackArt } from "../customization";
@@ -8,22 +8,22 @@ import { Artwork } from "./Artwork";
 import { IconSparkle } from "./Icons";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { EqualizerPopover } from "./player/EqualizerPopover";
-import { useAudioEffectsActive, usePlaybackRate } from "./player/usePlaybackRate";
+import { useAudioEffectsActive } from "./player/usePlaybackRate";
+import { useInterpolatedProgress } from "./player/useInterpolatedProgress";
+import {
+  HEART_SVG,
+  SHUFFLE_SVG,
+  REPEAT_SVG,
+  EQUALIZER_SVG,
+  EXPAND_SVG as FULLSCREEN_SVG,
+} from "./player/playerIcons";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
-import { PlayerContextMenu, type ContextMenuState } from "../pages/player";
+import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import type { TrackRef } from "../api/types";
 import { rememberVolumeBeforeMute, volumeAfterUnmute } from "../hotkeys/volume";
 import * as api from "../api/commands";
 
-
-const HEART_SVG = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
-);
-
-const SHUFFLE_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-);
 
 const PREV_SVG = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -37,10 +37,6 @@ const NEXT_SVG = (
     <path d="M6.25 6.1C5.42 5.58 4.35 6.18 4.35 7.15V16.85C4.35 17.82 5.42 18.42 6.25 17.9L14.35 13.05C15.15 12.57 15.15 11.43 14.35 10.95L6.25 6.1Z" />
     <rect x="17.1" y="5.5" width="2.4" height="13" rx="1.2" />
   </svg>
-);
-
-const REPEAT_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
 );
 
 const VOLUME_LOW_SVG = (
@@ -66,29 +62,6 @@ const MUTE_SVG = (
   </svg>
 );
 
-const EQUALIZER_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="4" y1="21" x2="4" y2="14" />
-    <line x1="4" y1="10" x2="4" y2="3" />
-    <line x1="12" y1="21" x2="12" y2="12" />
-    <line x1="12" y1="8" x2="12" y2="3" />
-    <line x1="20" y1="21" x2="20" y2="16" />
-    <line x1="20" y1="12" x2="20" y2="3" />
-    <line x1="1" y1="14" x2="7" y2="14" />
-    <line x1="9" y1="8" x2="15" y2="8" />
-    <line x1="17" y1="16" x2="23" y2="16" />
-  </svg>
-);
-
-const FULLSCREEN_SVG = (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="15 3 21 3 21 9" />
-    <polyline points="9 21 3 21 3 15" />
-    <line x1="21" y1="3" x2="14" y2="10" />
-    <line x1="3" y1="21" x2="10" y2="14" />
-  </svg>
-);
-
 function useBottomPlayerProgress({
   playerStatus,
   playerPositionMs,
@@ -101,38 +74,14 @@ function useBottomPlayerProgress({
   trackDurationMs: number | null | undefined;
 }) {
   const progress = usePlaybackProgress();
-  const playbackRate = usePlaybackRate();
   const durationMs = progress.duration_ms || playerDurationMs || trackDurationMs || 0;
   const currentPosMs = progress.position_ms ?? playerPositionMs ?? 0;
-
-  const [interpolatedPos, setInterpolatedPos] = useState(currentPosMs);
-  const syncRef = useRef({ pos: currentPosMs, time: Date.now(), rate: playbackRate });
-
-  useEffect(() => {
-    syncRef.current = { pos: currentPosMs, time: Date.now(), rate: playbackRate };
-    setInterpolatedPos(currentPosMs);
-  }, [currentPosMs, playerStatus]);
-
-  useEffect(() => {
-    const now = Date.now();
-    const prevElapsed = (now - syncRef.current.time) * syncRef.current.rate;
-    syncRef.current = {
-      pos: syncRef.current.pos + (playerStatus === "playing" ? prevElapsed : 0),
-      time: now,
-      rate: playbackRate,
-    };
-  }, [playbackRate, playerStatus]);
-
-  useEffect(() => {
-    if (playerStatus !== "playing") return;
-    const interval = window.setInterval(() => {
-      const elapsed = (Date.now() - syncRef.current.time) * syncRef.current.rate;
-      const cur = syncRef.current.pos + elapsed;
-      const max = durationMs || Infinity;
-      setInterpolatedPos(Math.min(max, cur));
-    }, 60);
-    return () => window.clearInterval(interval);
-  }, [playerStatus, durationMs, playbackRate]);
+  const { posMs: interpolatedPos } = useInterpolatedProgress({
+    positionMs: currentPosMs,
+    durationMs,
+    isPlaying: playerStatus === "playing",
+    intervalMs: 60,
+  });
 
   const activePosMs = playerStatus === "playing" ? interpolatedPos : currentPosMs;
   const percent =
@@ -281,7 +230,7 @@ export function BottomPlayer() {
   const [isEqOpen, setIsEqOpen] = useState(false);
   const eqBtnRef = useRef<HTMLButtonElement>(null);
   const footerRef = useRef<HTMLElement>(null);
-  const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<MiniContextMenuState | null>(null);
 
   const isVertical = config.player?.position === "left" || config.player?.position === "right";
   const isProgressFill = config.player?.style === "progress_fill";
@@ -538,27 +487,6 @@ export function BottomPlayer() {
       await api.playNext(targetTrack);
       showToast(`${t(lang, "trackrow.playNextToast")} ${targetTrack.title}`);
       await refresh();
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleCtxToggleFav = async (targetTrack: TrackRef) => {
-    setCtxMenu(null);
-    try {
-      await api.toggleFavorite(targetTrack);
-      await refresh();
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleCtxCache = async (targetTrack: TrackRef) => {
-    setCtxMenu(null);
-    try {
-      showToast(lang === "ru" ? "Сохранение в кэш…" : "Saving to cache…");
-      await api.downloadTrackToCache(targetTrack);
-      showToast(lang === "ru" ? "Сохранено в кэш" : "Saved to cache");
     } catch (e) {
       showToast(String(e), true);
     }
@@ -856,13 +784,10 @@ export function BottomPlayer() {
       />
     )}
 
-    <PlayerContextMenu
+    <MiniContextMenu
       menu={ctxMenu}
       onClose={() => setCtxMenu(null)}
       onPlayNext={(t) => void handleCtxPlayNext(t)}
-      onToggleFavorite={(t) => void handleCtxToggleFav(t)}
-      onCacheTrack={(t) => void handleCtxCache(t)}
-      isFav={Boolean(ctxMenu && state && isFavorite(state.library, ctxMenu.track))}
       lang={lang}
     />
     </>

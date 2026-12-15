@@ -3,11 +3,11 @@ import { useApp, usePlaybackProgress } from "../store";
 import { useCustomization, useQueueDrawer } from "../customization";
 import { Artwork } from "./Artwork";
 import { IconSparkle, IconInfinity, IconWaveStream } from "./Icons";
-import { formatDuration, filterValidArtists, isFavorite, trackKey } from "../lib/utils";
+import { formatDuration, filterValidArtists, trackKey } from "../lib/utils";
 import type { TrackRef } from "../api/types";
 import { fetchLyricsMulti, parseCandidateToLyricsData, type LyricsData } from "../lib/lyrics";
 import * as api from "../api/commands";
-import { PlayerContextMenu, type ContextMenuState } from "../pages/player";
+import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
 import { usePlaybackRate } from "./player/usePlaybackRate";
 import {
   LYRICS_SETTINGS_EVENT,
@@ -311,7 +311,7 @@ export function QueueDrawer() {
   const { isQueueOpen, toggleQueue } = useQueueDrawer();
   const drawerRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<"queue" | "lyrics">("queue");
-  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropOverIndex, setDropOverIndex] = useState<number | null>(null);
@@ -484,27 +484,6 @@ export function QueueDrawer() {
       await api.playNext(track);
       await refresh();
       showToast(`${lang === "ru" ? "Будет играть следующим:" : "Play next:"} ${track.title}`);
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleToggleFav = async (track: TrackRef) => {
-    setMenu(null);
-    try {
-      await api.toggleFavorite(track);
-      await refresh();
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleCache = async (track: TrackRef) => {
-    setMenu(null);
-    try {
-      showToast(lang === "ru" ? "Сохранение в кэш…" : "Saving to cache…");
-      await api.downloadTrackToCache(track);
-      showToast(lang === "ru" ? "Сохранено в кэш" : "Saved to cache");
     } catch (e) {
       showToast(String(e), true);
     }
@@ -742,14 +721,11 @@ export function QueueDrawer() {
         )}
       </aside>
 
-      <PlayerContextMenu
+      <MiniContextMenu
         menu={menu}
         onClose={() => setMenu(null)}
         onPlayNext={(t) => void handlePlayNext(t)}
-        onToggleFavorite={(t) => void handleToggleFav(t)}
-        onCacheTrack={(t) => void handleCache(t)}
         onRemoveTrack={(idx) => void handleRemoveTrack(idx)}
-        isFav={menu && state ? isFavorite(state.library, menu.track) : false}
         lang={lang}
       />
     </>

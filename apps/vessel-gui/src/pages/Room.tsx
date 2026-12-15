@@ -13,13 +13,9 @@ import { isRoomCoHost, isRoomHost } from "../lib/roomPermissions";
 import { useAudioEffectsActive, usePlaybackRate } from "../components/player/usePlaybackRate";
 import { KawarpBackground } from "../components/fullscreen";
 import { UserAvatar } from "../components/UserAvatar";
-import {
-  useQueueReorder,
-  PlayerQueueCard,
-  PlayerContextMenu,
-  type ContextMenuState,
-} from "./player";
-import { usePlayerVolume } from "./player/usePlayerVolume";
+import { MiniContextMenu, type MiniContextMenuState } from "../components/MiniContextMenu";
+import { useQueueReorder, PlayerQueueCard } from "./player";
+import { usePlayerVolume } from "../components/player/usePlayerVolume";
 import {
   HEART_SVG,
   SHUFFLE_SVG,
@@ -30,7 +26,7 @@ import {
   MUTE_SVG,
   EXPAND_SVG,
   EQUALIZER_SVG,
-} from "./player/playerIcons";
+} from "../components/player/playerIcons";
 import { artistLabel, formatTime, isFavorite, resolveArtworkUrl } from "../lib/utils";
 import * as api from "../api/commands";
 import type { RoomMemberInfo, RoomPlaybackState, RoomTrackSuggestion, TrackRef } from "../api/types";
@@ -294,7 +290,7 @@ export function Room() {
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [roomLoading, setRoomLoading] = useState(() => !activeRoom);
   const [contextMenu, setContextMenu] = useState<MemberContextMenu | null>(null);
-  const [queueMenu, setQueueMenu] = useState<ContextMenuState | null>(null);
+  const [queueMenu, setQueueMenu] = useState<MiniContextMenuState | null>(null);
   const [busyMemberAction, setBusyMemberAction] = useState(false);
   const [isEqOpen, setIsEqOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -652,27 +648,6 @@ export function Room() {
       await api.playNext(targetTrack);
       await refresh();
       showToast(`${lang === "ru" ? "Будет играть следующим:" : "Play next:"} ${targetTrack.title}`);
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleQueueToggleFav = async (targetTrack: TrackRef) => {
-    setQueueMenu(null);
-    try {
-      await api.toggleFavorite(targetTrack);
-      await refresh();
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  };
-
-  const handleQueueCacheTrack = async (targetTrack: TrackRef) => {
-    setQueueMenu(null);
-    try {
-      showToast(lang === "ru" ? "Сохранение в кэш…" : "Saving to cache…");
-      await api.downloadTrackToCache(targetTrack);
-      showToast(lang === "ru" ? "Сохранено в кэш" : "Saved to cache");
     } catch (e) {
       showToast(String(e), true);
     }
@@ -1484,14 +1459,11 @@ export function Room() {
       </div>
 
       {/* Контекстное меню очереди (ПКМ для ведущего, как в PlayerPage) */}
-      <PlayerContextMenu
+      <MiniContextMenu
         menu={queueMenu}
         onClose={() => setQueueMenu(null)}
         onPlayNext={handleQueuePlayNext}
-        onToggleFavorite={handleQueueToggleFav}
-        onCacheTrack={handleQueueCacheTrack}
         onRemoveTrack={handleQueueRemoveTrack}
-        isFav={Boolean(queueMenu && state && isFavorite(state.library, queueMenu.track))}
         lang={lang}
       />
 

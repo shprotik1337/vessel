@@ -11,7 +11,7 @@ import { EqualizerPopover } from "../../components/player/EqualizerPopover";
 import { loadStoredEqualizer, isAudioEffectsActive } from "../../components/player/equalizerData";
 import { usePlaybackRate } from "../../components/player/usePlaybackRate";
 import { ThemeSlot } from "../../themes/ThemeSlot";
-import { usePlayerProgress } from "./usePlayerProgress";
+import { usePlayerProgress } from "../../components/player/usePlayerProgress";
 import {
   HEART_SVG,
   SHUFFLE_SVG,
@@ -22,7 +22,7 @@ import {
   MUTE_SVG,
   EXPAND_SVG,
   EQUALIZER_SVG,
-} from "./playerIcons";
+} from "../../components/player/playerIcons";
 
 interface PlayerNowPlayingSeekBarProps {
   track: TrackRef;

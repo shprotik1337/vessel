@@ -4,9 +4,9 @@ import { ThemeSlot } from "../themes/ThemeSlot";
 import { useCustomization, resolveEffectiveTrackArt } from "../customization";
 import { isFavorite, resolveArtworkUrl } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
+import { usePlaybackControls } from "./player/usePlaybackControls";
 import type { TrackRef } from "../api/types";
 import type { Lang } from "../i18n";
-import * as api from "../api/commands";
 import {
   FullscreenHeader,
   FullscreenControls,
@@ -161,51 +161,22 @@ function FullscreenPlayerInner({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [fullscreenOpen]);
 
-  const handleToggle = async () => {
-    if (guestLocked) return;
-    try {
-      await api.togglePlayback();
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
-
-  const handlePrev = async () => {
-    if (guestLocked) return;
-    try {
-      await api.previous();
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
-
-  const handleNext = async () => {
-    if (guestLocked) return;
-    await playNextTrack();
-  };
-
-  const handleRepeat = async () => {
-    if (!player || guestLocked) return;
-    const next = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
-    try {
-      await api.setRepeat(next);
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
-
-  const handleFav = async () => {
-    if (!track) return;
-    try {
-      await api.toggleFavorite(track);
-      await refresh();
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
+  const {
+    handleToggle,
+    handlePrev,
+    handleNext,
+    handleRepeat,
+    handleFav,
+    handleCycleShuffle,
+  } = usePlaybackControls({
+    track,
+    player,
+    guestLocked,
+    refresh,
+    showToast,
+    playNextTrack,
+    cycleShuffleMode,
+  });
 
   const handleNavigateArtist = (artist: string, provider?: string) => {
     setFullscreenOpen(false);
@@ -237,7 +208,7 @@ function FullscreenPlayerInner({
       onNext={handleNext}
       onRepeat={handleRepeat}
       onFav={handleFav}
-      onCycleShuffle={() => { if (!guestLocked) void cycleShuffleMode(); }}
+      onCycleShuffle={handleCycleShuffle}
       onNavigateArtist={handleNavigateArtist}
       refresh={refresh}
       showToast={showToast}
