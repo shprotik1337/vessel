@@ -7,6 +7,8 @@ import { FRUTIGER_AERO_SLOTS } from "./frutiger-aero";
 import { FrutigerAeroPreview } from "./frutiger-aero/Preview";
 import { OPIUM_ARCHIVE_SLOTS } from "./opium-archive";
 import { OpiumArchivePreview } from "./opium-archive/Preview";
+import { SUGAR_KITTY_SLOTS } from "./sugar-kitty";
+import { SugarKittyPreview } from "./sugar-kitty/Preview";
 
 /**
  * Библиотека тем в порядке показа. Новая тема добавляется так: идентификатор в
@@ -68,10 +70,20 @@ export const THEME_LIBRARY: ThemeDefinition[] = [
     },
     Preview: OpiumArchivePreview,
   },
+  {
+    id: "sugar-kitty",
+    name: "Sugar Kitty",
+    description: {
+      ru: "Ночная кондитерская: глазурь, бантики, сладости и розовый неон.",
+      en: "A candy shop at night: icing, bows, sweets and pink neon.",
+    },
+    Preview: SugarKittyPreview,
+  },
 ];
 
 export const SKIN_SLOTS: Record<ThemeSkinId, ThemeSlots> = {
   "industrial-press": INDUSTRIAL_PRESS_SLOTS,
   "frutiger-aero": FRUTIGER_AERO_SLOTS,
   "opium-archive": OPIUM_ARCHIVE_SLOTS,
+  "sugar-kitty": SUGAR_KITTY_SLOTS,
 };

@@ -1,0 +1,168 @@
+/*
+ * Sugar Kitty: палитра и шрифты.
+ *
+ * Общие переменные Vessel (--accent, --text, --card-bg…) приложение записывает
+ * прямо в style корня, поэтому здесь они переопределены с !important. Экраны,
+ * о которых тема ничего не знает, через них тоже получают её цвета.
+ */
+@font-face {
+  font-family: "Shantell Sans";
+  font-weight: 800;
+  font-display: block;
+  src: url("../assets/fonts/shantell-sans-latin-800.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Shantell Sans";
+  font-weight: 800;
+  font-display: block;
+  src: url("../assets/fonts/shantell-sans-cyrillic-800.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-weight: 500;
+  font-display: block;
+  src: url("../assets/fonts/m-plus-rounded-1c-latin-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-weight: 500;
+  font-display: block;
+  src: url("../assets/fonts/m-plus-rounded-1c-cyrillic-500.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-weight: 700;
+  font-display: block;
+  src: url("../assets/fonts/m-plus-rounded-1c-latin-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-weight: 700;
+  font-display: block;
+  src: url("../assets/fonts/m-plus-rounded-1c-cyrillic-700.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-weight: 800;
+  font-display: block;
+  src: url("../assets/fonts/m-plus-rounded-1c-latin-800.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-weight: 800;
+  font-display: block;
+  src: url("../assets/fonts/m-plus-rounded-1c-cyrillic-800.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:root[data-theme="sugar-kitty"] {
+  color-scheme: dark;
+
+  --sk-display: "Shantell Sans", "Trebuchet MS", sans-serif;
+  --sk-text: "M PLUS Rounded 1c", "Segoe UI", sans-serif;
+
+  /* Ночь */
+  --sk-night: #12070d;
+  --sk-dusk: #1c0d15;
+  --sk-plum: #2a1420;
+  --sk-jam: #421d31;
+  /* Сладкое */
+  --sk-icing: #ff8fc1;
+  --sk-hot: #ff4f9a;
+  --sk-syrup: #c92c71;
+  --sk-blush: #ffc9e1;
+  --sk-milk: #fff5fa;
+  --sk-ink: #2a0f1c;
+  --sk-rose: #e3a6c2;
+
+  /* Неон: светлая трубка и розовое свечение вокруг */
+  --sk-glow: 0 0 4px #ff4f9a, 0 0 14px rgba(255, 79, 154, 0.75), 0 0 34px rgba(255, 79, 154, 0.45);
+  --sk-tube: drop-shadow(0 0 3px #ff4f9a) drop-shadow(0 0 12px rgba(255, 79, 154, 0.8));
+
+  /* Рисунок для панелей и скатерть под списками */
+  --sk-doodles: url("../assets/doodles.svg") 0 0 / 300px 300px;
+  --sk-cloth: var(--sk-doodles), rgba(28, 13, 21, 0.95);
+
+  --sk-gingham:
+    linear-gradient(90deg, rgba(255, 79, 154, 0.22) 50%, transparent 0) 0 0 / 24px 24px,
+    linear-gradient(rgba(255, 79, 154, 0.22) 50%, transparent 0) 0 0 / 24px 24px;
+  --sk-candy: repeating-linear-gradient(115deg, var(--sk-hot) 0 10px, #ff77b1 10px 20px);
+
+  /* Формы. Что какой формы, решает shapes.css */
+  --sk-form-kitty: url("../assets/form-kitty.svg") center / 100% 100% no-repeat;
+  --sk-form-heart: url("../assets/form-heart.svg") center / 100% 100% no-repeat;
+  --sk-form-flower: url("../assets/form-flower.svg") center / 100% 100% no-repeat;
+  --sk-form-pillow: url("../assets/form-pillow.svg") center / 100% 100% no-repeat;
+
+  --sk-boing: cubic-bezier(0.34, 1.8, 0.5, 1);
+
+  /* Общие переменные Vessel */
+  --accent: #ff6fae !important;
+  --accent-hover: var(--sk-icing) !important;
+  --accent-glow: rgba(255, 79, 154, 0.4) !important;
+  --accent-contrast-text: var(--sk-ink) !important;
+  --text: var(--sk-milk) !important;
+  --text2: var(--sk-rose) !important;
+  --text3: #b98aa1 !important;
+  --disabled: #7d5468;
+  --red: var(--sk-hot);
+  --redborder: var(--sk-hot);
+
+  --bg: var(--sk-night) !important;
+  --app-bg: var(--sk-night) !important;
+  --panel: var(--sk-dusk) !important;
+  --panel2: var(--sk-plum) !important;
+  --sidebar-bg: var(--sk-night) !important;
+  --sidebar-icon: var(--sk-rose) !important;
+  --sidebar-icon-active: var(--sk-ink) !important;
+  --player-bg: var(--sk-dusk) !important;
+  --player-blur-bg: var(--sk-dusk) !important;
+  --player-bg-glass: var(--sk-dusk) !important;
+  --panel-bg-glass: var(--sk-dusk) !important;
+  --player-contrast-text: var(--sk-milk) !important;
+  --card-bg: var(--sk-plum) !important;
+  --card-bg-glass: var(--sk-plum) !important;
+  --elev: #35192a !important;
+  --elev2: var(--sk-jam) !important;
+  --hover: var(--sk-jam) !important;
+  --track: rgba(255, 143, 193, 0.2) !important;
+  --track2: rgba(255, 143, 193, 0.28) !important;
+  --track3: rgba(255, 143, 193, 0.38) !important;
+  --border: rgba(255, 143, 193, 0.2) !important;
+  --border2: rgba(255, 143, 193, 0.4) !important;
+  --border3: rgba(255, 143, 193, 0.28) !important;
+  --glass-border: rgba(255, 143, 193, 0.24) !important;
+
+  --radius-card: 24px !important;
+  --radius-panel: 28px !important;
+  --radius-btn: 16px !important;
+  --radius-player: 24px !important;
+
+  --trow-bg: transparent !important;
+  --trow-border: none !important;
+  --trow-filter: none !important;
+  --trow-now-bg: transparent !important;
+  --trow-now-border: transparent !important;
+
+  --sett-modal-sidebar: var(--sk-night) !important;
+  --sett-modal-content: var(--sk-dusk) !important;
+  --sett-card-bg: #26121d !important;
+  --sett-surface: #35192a !important;
+  --sett-surface-hover: var(--sk-jam) !important;
+  --sett-active-pill: var(--sk-jam) !important;
+  --sett-backdrop: rgba(18, 7, 13, 0.82) !important;
+  --sett-shadow: 0 24px 70px #000 !important;
+  --sett-switch-off: var(--sk-jam) !important;
+  --sett-switch-thumb-off: var(--sk-rose) !important;
+  --sett-switch-thumb-on: var(--sk-milk) !important;
+}

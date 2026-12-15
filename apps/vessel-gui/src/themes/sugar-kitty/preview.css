@@ -1,0 +1,66 @@
+/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета здесь свои. */
+.sk-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(#2a1220 12%, transparent 14%) 0 0 / 16px 16px, #12070d;
+}
+
+.sk-preview > i {
+  position: absolute;
+  background: center / contain no-repeat;
+}
+
+.sk-preview > .sk-preview-glaze {
+  inset: 0 0 auto;
+  height: 46%;
+  background: url("./assets/drip.svg") 0 100% / 150px auto repeat-x, linear-gradient(#ff8fc1 calc(100% - 36px), transparent 0);
+}
+
+.sk-preview-kitty {
+  bottom: 20%;
+  left: 50%;
+  width: 34%;
+  aspect-ratio: 1;
+  background-image: url("./assets/kitty-sit.webp") !important;
+  translate: -50%;
+}
+
+.sk-preview-neon {
+  top: 40%;
+  right: 7%;
+  width: 18%;
+  aspect-ratio: 120 / 92;
+  background-image: url("./assets/neon-bow.svg") !important;
+  filter: drop-shadow(0 0 5px #ff4f9a);
+  rotate: 8deg;
+}
+
+.sk-preview-berry {
+  top: 6%;
+  left: 7%;
+  width: 17%;
+  aspect-ratio: 1;
+  background-image: url("./assets/berry.svg") !important;
+  rotate: -12deg;
+}
+
+.sk-preview-cupcake {
+  bottom: 24%;
+  left: 12%;
+  width: 18%;
+  aspect-ratio: 1;
+  background-image: url("./assets/cupcake.svg") !important;
+}
+
+.sk-preview span {
+  position: absolute;
+  right: 0;
+  bottom: 5%;
+  left: 0;
+  color: #fff5fa;
+  font: 800 27px/1 "Shantell Sans", "Trebuchet MS", sans-serif;
+  text-align: center;
+  -webkit-text-stroke: 7px #ff4f9a;
+  paint-order: stroke fill;
+}

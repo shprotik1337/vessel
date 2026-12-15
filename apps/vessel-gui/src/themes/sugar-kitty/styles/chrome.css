@@ -1,0 +1,105 @@
+/* Рамка окна и навигация: простые розовые иконки, открытый раздел на мармеладке. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .titlebar-btn {
+    border-radius: 10px;
+    background: var(--sk-night);
+    opacity: 1;
+    color: var(--sk-blush);
+  }
+
+  .titlebar-btn:hover {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+
+  .titlebar-update-btn {
+    background: var(--sk-hot);
+    box-shadow: none;
+    color: #fff;
+  }
+
+  .sidebar:not(.island-dock) {
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* «Круглую» и «остров» выбрал пользователь: панель остаётся отдельной */
+  .sidebar.style-round,
+  .island-dock-wrap .sidebar.island-dock {
+    border: 2px solid var(--sk-icing) !important;
+    background: var(--sk-plum) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .nav-item.icon-only,
+  .nav-item.top-nav-item,
+  .island-nav-item {
+    border-radius: 15px !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--sk-rose) !important;
+    transition: color 0.2s ease, scale 0.3s var(--sk-boing) !important;
+  }
+
+  .nav-item.top-nav-item {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item) .nav-item-icon {
+    color: inherit !important;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover {
+    color: #fff !important;
+    transform: none;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover svg {
+    animation: sk-wiggle 0.5s ease;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):active {
+    scale: 0.86;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
+    background: var(--sk-hot) !important;
+    color: #fff !important;
+    animation: sk-pop 0.45s var(--sk-boing);
+  }
+
+  .server-offline-banner {
+    border: 2px solid var(--sk-icing);
+    border-radius: 20px;
+    background: var(--sk-plum);
+    box-shadow: 0 10px 30px #000;
+    color: var(--sk-milk);
+    backdrop-filter: none;
+  }
+
+  .server-offline-banner-title {
+    color: var(--sk-milk);
+  }
+
+  .server-offline-banner-sub {
+    color: var(--sk-rose);
+  }
+
+  .server-offline-banner-icon {
+    border-color: transparent;
+    background: none;
+    color: var(--sk-icing);
+  }
+
+  .server-offline-banner-btn {
+    border: none;
+    border-radius: 12px;
+    background: var(--sk-hot);
+    color: #fff;
+  }
+}

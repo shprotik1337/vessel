@@ -1,0 +1,218 @@
+/*
+ * Движение. Постоянно живут только лёгкие слои (transform и opacity), остальное
+ * откликается на музыку или на руку. Героиня — готовая картинка, она стоит на месте.
+ * При «уменьшить движение» всё замирает, см. base.css.
+ */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  /* Над сценой всплывают сердечки и мерцают звёзды */
+  .app-shell::before,
+  .app-shell::after {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .app-shell::before {
+    inset: 0 0 -600px;
+    background: url("../assets/float-hearts.svg") 0 0 / 760px 600px;
+    opacity: 0.6;
+    animation: sk-rise 34s linear infinite;
+  }
+
+  .app-shell::after {
+    inset: 0;
+    background: url("../assets/twinkle.svg") 0 0 / 700px 500px;
+    animation: sk-twinkle 2.6s ease-in-out infinite alternate;
+  }
+
+  /* Глазурь: наклейки покачиваются, с потёков срываются капли */
+  .sk-shop > .sk-shop-berry {
+    animation: sk-sway 2.8s ease-in-out infinite alternate;
+  }
+
+  .sk-shop > .sk-shop-flower {
+    animation: sk-spin 18s linear infinite;
+  }
+
+  .sk-shop > .sk-shop-star {
+    animation: sk-sway 2.1s ease-in-out -1s infinite alternate-reverse;
+  }
+
+  .sk-shop::before,
+  .sk-shop::after {
+    content: "";
+    position: absolute;
+    bottom: 10px;
+    left: 18.5%;
+    width: 13px;
+    height: 18px;
+    border: 3px solid var(--sk-ink);
+    border-radius: 50% 50% 50% 50% / 68% 68% 34% 34%;
+    background: var(--sk-icing);
+    opacity: 0;
+    animation: sk-drop 5.5s ease-in infinite;
+  }
+
+  .sk-shop::after {
+    left: 73%;
+    animation-delay: 2.6s;
+  }
+
+  /* Неон изредка моргает, как настоящая вывеска */
+  .home-section-title-wrap::before,
+  .sk-eq-head[data-live] .sk-neon {
+    animation: sk-flicker 7s linear infinite;
+  }
+
+  .home-section-title-wrap:hover::before {
+    animation: sk-wiggle 0.5s ease;
+  }
+
+  /* Карточки впрыгивают по очереди */
+  :is(.home-rec-card, .home-mix-card, .home-artist-card, .home-explore-card, .search-hero-rec-card, .library-grid-card,
+    .library-artist-card, .search-artist-card, .search-collection-card, .artist-release-item, .comm-room-card,
+    .sk-showcase > div, .sk-recent button) {
+    animation: sk-arrive 0.5s var(--sk-boing) backwards;
+  }
+
+  :is(.home-cards-scroll-row, .search-hero-recs-row, .library-cards-grid, .search-artists-grid, .search-collections-grid,
+    .artist-release-grid, .comm-rooms-strip, .sk-showcase, .sk-recent) {
+    & > :nth-child(2) { animation-delay: 0.05s; }
+    & > :nth-child(3) { animation-delay: 0.1s; }
+    & > :nth-child(4) { animation-delay: 0.15s; }
+    & > :nth-child(5) { animation-delay: 0.2s; }
+    & > :nth-child(6) { animation-delay: 0.25s; }
+    & > :nth-child(n + 7) { animation-delay: 0.3s; }
+  }
+
+  /* Угощения на полке и на торте дышат */
+  .sk-showcase .sk-sticker {
+    animation: sk-sway 2.4s ease-in-out infinite alternate;
+  }
+
+  .sk-showcase > div:nth-child(even) .sk-sticker {
+    animation-delay: -1.2s;
+  }
+
+  .sk-edition:not([data-kind="favorites"], [data-kind="downloads"], [data-kind="local"], [data-kind="recent"]) .sk-edition-treat,
+  .artist-header-row::before {
+    animation: sk-sway 2.6s ease-in-out infinite alternate;
+  }
+
+  /* Первое место в чартах и печать на конверте */
+  .vessel-chart-row:first-child .vessel-chart-rank-cell {
+    animation: sk-heartbeat 1.6s ease-in-out infinite;
+  }
+
+  .vessel-chart-row:hover .vessel-chart-art,
+  .trow:hover .t-art-wrap,
+  .player-qrow:hover .queue-art-container {
+    animation: sk-wiggle 0.5s ease;
+  }
+
+  /* Пока играет музыка: сердце бьётся, полоски бегут */
+  :is(.p-play, .np-play-btn, .fs-play-btn)[aria-label="Pause"] {
+    animation: sk-heartbeat 1.2s ease-in-out infinite;
+  }
+
+  .player:has(.p-play[aria-label="Pause"]) .pl-bar .fill {
+    background-size: 22.07px 100%;
+    animation: sk-stripes 0.9s linear infinite;
+  }
+
+  .player-main-card:has(.np-play-btn[aria-label="Pause"]) .np-seek-fill,
+  .fs-left:has(.fs-play-btn[aria-label="Pause"]) .fs-seek-bar .fill,
+  .room-fs-page:has(.np-play-btn[aria-label="Pause"]) .room-progress-fill {
+    background-size: 22.07px 100% !important;
+    animation: sk-stripes 0.9s linear infinite;
+  }
+
+  .sk-lyrics-ribbon::after {
+    animation: sk-sway 1.4s ease-in-out infinite alternate;
+  }
+
+  .sk-paw-switch[aria-checked="true"] {
+    animation: sk-sway 1.8s ease-in-out infinite alternate;
+  }
+
+  /* Лайк: вокруг сердца разлетаются искры */
+  :is(.heart, .fs-heart-btn).active {
+    position: relative;
+  }
+
+  :is(.heart, .fs-heart-btn).active:hover::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+    background:
+      radial-gradient(circle, var(--sk-icing) 2.5px, transparent 3px) 50% 0 / 8px 8px no-repeat,
+      radial-gradient(circle, var(--sk-hot) 2.5px, transparent 3px) 92% 28% / 8px 8px no-repeat,
+      radial-gradient(circle, var(--sk-icing) 2.5px, transparent 3px) 80% 92% / 8px 8px no-repeat,
+      radial-gradient(circle, var(--sk-hot) 2.5px, transparent 3px) 20% 92% / 8px 8px no-repeat,
+      radial-gradient(circle, var(--sk-icing) 2.5px, transparent 3px) 8% 28% / 8px 8px no-repeat;
+    opacity: 0;
+    pointer-events: none;
+    animation: sk-sparks 0.6s ease-out;
+  }
+
+  /* Меню и окна раскрываются с отскоком */
+  :is(.mini-ctx-menu, .sort-dropdown-menu, .search-provider-flyout, .ov-card, .toast) {
+    animation: sk-pop 0.32s var(--sk-boing);
+  }
+}
+
+@keyframes sk-rise {
+  to { transform: translateY(-600px); }
+}
+
+@keyframes sk-twinkle {
+  from { opacity: 0.05; }
+  to { opacity: 0.5; }
+}
+
+@keyframes sk-sway {
+  from { transform: translateY(3px) rotate(-7deg); }
+  to { transform: translateY(-4px) rotate(7deg); }
+}
+
+@keyframes sk-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sk-drop {
+  0%, 45% { opacity: 0; transform: translateY(-14px) scale(0.3); }
+  58% { opacity: 1; transform: translateY(-4px) scale(1); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(190px) scale(0.9, 1.15); }
+}
+
+@keyframes sk-flicker {
+  0%, 90%, 94%, 100% { opacity: 1; }
+  92%, 96% { opacity: 0.35; }
+}
+
+@keyframes sk-arrive {
+  from { opacity: 0; transform: translateY(26px) scale(0.88); }
+}
+
+@keyframes sk-pop {
+  from { transform: scale(0.8); }
+}
+
+@keyframes sk-heartbeat {
+  0%, 40%, 100% { transform: scale(1); }
+  12% { transform: scale(1.1); }
+  24% { transform: scale(0.98); }
+  32% { transform: scale(1.05); }
+}
+
+@keyframes sk-stripes {
+  to { background-position-x: 22.07px; }
+}
+
+@keyframes sk-sparks {
+  0% { opacity: 1; transform: scale(0.35); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.25); }
+}

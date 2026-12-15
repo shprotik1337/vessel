@@ -1,0 +1,172 @@
+/* Нижний плеер: чёрная карамель в розовой обёртке. Прослушанное закрашено полосками. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .player.bg-theme {
+    border: none !important;
+    background: var(--sk-dusk) !important;
+    box-shadow: inset 0 0 0 3px var(--sk-icing), 0 0 22px rgba(255, 79, 154, 0.35), 0 0 0 8px var(--sk-night) !important;
+    backdrop-filter: none !important;
+  }
+
+  .player.bg-theme:not(.player-vertical) {
+    border-radius: 24px !important;
+  }
+
+  .player.style-progress-fill .pl-progress-fill-bg {
+    background:
+      linear-gradient(90deg, var(--sk-dusk), transparent 30%),
+      repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.42) 0 12px, rgba(255, 143, 193, 0.28) 12px 24px);
+    opacity: 1;
+  }
+
+  .player .pl-art {
+    width: 52px !important;
+    height: 52px !important;
+    min-width: 52px !important;
+    min-height: 52px !important;
+    background: var(--sk-milk) !important;
+  }
+
+  .player.bg-theme .ttl {
+    color: var(--sk-milk) !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    line-height: 1.25;
+  }
+
+  .player.bg-theme .pl-sub {
+    color: var(--sk-blush) !important;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .player :is(.pl-title-link, .pl-artist-link):hover {
+    color: var(--sk-icing) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn) {
+    border-radius: 12px;
+    background: transparent;
+    color: var(--sk-blush) !important;
+    opacity: 1;
+    filter: none;
+    transform: none;
+    transition: background 0.2s ease, scale 0.25s var(--sk-boing);
+  }
+
+  .player.bg-theme .ctrl-btn.muted {
+    color: var(--sk-rose) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):hover {
+    background: var(--sk-jam);
+    color: #fff !important;
+    scale: 1.08;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn):disabled {
+    opacity: 0.4;
+  }
+
+  /* Включённый режим горит неоном */
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
+    color: #ffe3f0 !important;
+    filter: var(--sk-tube);
+  }
+
+  .ctrl-btn .rep-one {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+
+  .smart-sparkle-badge {
+    color: currentColor !important;
+  }
+
+  /* Пуск — сердечко */
+  .player .p-play,
+  .np-play-btn,
+  .fs-play-btn {
+    border-radius: 0 !important;
+    background: url("../assets/heart-plain.svg") center / contain no-repeat !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    filter: drop-shadow(0 0 8px rgba(255, 79, 154, 0.8));
+    opacity: 1;
+    transform: none !important;
+    transition: scale 0.3s var(--sk-boing) !important;
+  }
+
+  .player .p-play {
+    width: 56px !important;
+    height: 52px !important;
+  }
+
+  /* Где полоса времени стоит под кнопками, сердечку места меньше */
+  .pl-controls:has(+ .pl-progress) .p-play {
+    width: 42px !important;
+    height: 38px !important;
+  }
+
+  :is(.player .p-play, .np-play-btn, .fs-play-btn) svg {
+    width: 34%;
+    height: 34%;
+    margin-bottom: 9%;
+    color: #fff !important;
+    fill: #fff !important;
+  }
+
+  :is(.player .p-play, .np-play-btn, .fs-play-btn):hover {
+    scale: 1.12;
+  }
+
+  .player .pl-left .heart {
+    color: var(--sk-rose);
+    opacity: 1;
+  }
+
+  .player .pl-left .heart:is(:hover, .active) {
+    color: var(--sk-hot) !important;
+    transform: none;
+  }
+
+  .player .vol-bar,
+  .pl-bar {
+    height: 7px !important;
+    border-radius: 9px;
+    background: var(--sk-jam);
+  }
+
+  .player :is(.vol-bar, .pl-bar) .fill {
+    height: 100%;
+    border-radius: 9px;
+    background: var(--sk-candy);
+  }
+
+  .player :is(.vol-bar, .pl-bar) .knob {
+    width: 20px;
+    height: 18px;
+    border-radius: 0;
+    background: url("../assets/heart-plain.svg") center / contain no-repeat;
+    box-shadow: none;
+  }
+
+  .player .pl-right {
+    padding: 0 10px 0 14px;
+  }
+
+  .pl-time {
+    color: var(--sk-rose);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .player .err-banner {
+    border: none;
+    background: var(--sk-hot);
+    color: #fff;
+  }
+
+  .player .err-banner span:first-child {
+    color: #fff !important;
+  }
+}

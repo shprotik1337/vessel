@@ -1,0 +1,324 @@
+/* Сообщество, комнаты, профиль и статистика. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .comm-section-title,
+  .comm-section-title-btn,
+  .stats-card-title,
+  .comm-auth-banner-title,
+  .user-prof-sec-title {
+    font-size: 27px !important;
+  }
+
+  .stats-card .stats-card-title,
+  .comm-empty-title {
+    font-size: 21px !important;
+  }
+
+  .comm-auth-banner {
+    min-height: 150px;
+    padding-left: 170px !important;
+    border: none !important;
+    border-radius: 34px !important;
+    background:
+      url("../assets/kitty-wave.webp") 22px 50% / auto 128px no-repeat,
+      var(--sk-gingham),
+      #2b1220 !important;
+    box-shadow: none !important;
+  }
+
+  .stats-card,
+  .comm-listeners-card,
+  .comm-friend-card,
+  .comm-incoming-pill,
+  .user-prof-section,
+  .user-prof-stat-tile {
+    border: none !important;
+    border-radius: 28px !important;
+    background: var(--sk-plum) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .stats-card {
+    padding: 18px 20px !important;
+  }
+
+  .comm-friend-card,
+  .comm-incoming-pill {
+    border-radius: 20px !important;
+  }
+
+  .comm-friend-card:hover {
+    background: var(--sk-jam) !important;
+  }
+
+  .comm-friends-popover,
+  .comm-create-popover {
+    border: 3px solid var(--sk-icing) !important;
+    border-radius: 26px !important;
+    background: var(--sk-plum) !important;
+    box-shadow: 0 0 26px rgba(255, 79, 154, 0.35), 0 20px 50px #000 !important;
+    backdrop-filter: none !important;
+  }
+
+  .comm-listener-row,
+  .stats-track-row,
+  .user-prof-track-row {
+    border: none !important;
+    border-radius: 16px !important;
+  }
+
+  :is(.comm-listener-row, .stats-track-row, .user-prof-track-row):hover {
+    background: var(--sk-jam) !important;
+  }
+
+  .comm-listener-row img {
+    border-radius: 50% !important;
+  }
+
+  :is(.stats-track-row, .user-prof-track-row) img {
+    border-radius: 0 !important;
+    -webkit-mask: var(--sk-form-kitty);
+    mask: var(--sk-form-kitty);
+  }
+
+  .comm-listener-rank,
+  .stats-rank,
+  .stats-artist-rank {
+    color: var(--sk-icing) !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+  }
+
+  .comm-you-badge,
+  .comm-listener-hours,
+  .comm-room-tag,
+  .stats-artist-pill,
+  .room-sugg-status {
+    border-radius: 10px !important;
+    font-weight: 700;
+  }
+
+  .stats-period-pills {
+    border-radius: 16px !important;
+  }
+
+  .stats-period-btn {
+    border-radius: 12px !important;
+  }
+
+  .stats-artist-pill {
+    background: var(--sk-jam);
+  }
+
+  .room-sugg-status.approved {
+    color: var(--sk-icing);
+  }
+
+  .comm-online-dot,
+  .room-sync-dot.live {
+    background: var(--sk-hot);
+    box-shadow: 0 0 10px var(--sk-hot);
+  }
+
+  .comm-mini-btn,
+  .comm-card-mini-act {
+    border: none !important;
+    border-radius: 12px !important;
+    background: var(--sk-jam) !important;
+    box-shadow: none !important;
+    color: var(--sk-blush) !important;
+  }
+
+  :is(.comm-mini-btn, .comm-card-mini-act):hover {
+    background: var(--sk-hot) !important;
+    color: #fff !important;
+  }
+
+  /* Комната — приглашение: конверт с клапаном и сердечком-печатью */
+  .comm-rooms-strip {
+    gap: 22px;
+    padding: 10px 6px 18px;
+  }
+
+  .comm-room-card {
+    width: 262px;
+    height: 178px;
+    padding: 84px 20px 14px;
+    overflow: hidden;
+    border: 4px solid #fff;
+    border-radius: 22px;
+    background:
+      url("../assets/heart-plain.svg") 50% 46px / 42px auto no-repeat,
+      linear-gradient(to top right, transparent calc(50% - 2px), var(--sk-ink) calc(50% - 2px) calc(50% + 2px), var(--sk-flap) calc(50% + 2px)) 0 0 / 50.2% 66px no-repeat,
+      linear-gradient(to top left, transparent calc(50% - 2px), var(--sk-ink) calc(50% - 2px) calc(50% + 2px), var(--sk-flap) calc(50% + 2px)) 100% 0 / 50.2% 66px no-repeat,
+      var(--sk-paper);
+    box-shadow: 0 0 0 4px var(--sk-ink), 0 0 20px rgba(255, 79, 154, 0.35);
+    color: var(--sk-ink);
+    transition: rotate 0.3s var(--sk-boing), box-shadow 0.3s ease;
+    --sk-flap: #ffaccf;
+    --sk-paper: var(--sk-blush);
+  }
+
+  .comm-room-card:nth-child(even) {
+    --sk-flap: var(--sk-blush);
+    --sk-paper: var(--sk-gingham), var(--sk-milk);
+  }
+
+  .comm-room-card:hover {
+    rotate: -2deg;
+    transform: none;
+  }
+
+  .comm-room-card.current {
+    box-shadow: 0 0 0 4px var(--sk-hot), 0 0 34px rgba(255, 79, 154, 0.8);
+  }
+
+  .comm-room-card-glow {
+    display: none;
+  }
+
+  .comm-room-card-title {
+    color: var(--sk-ink);
+    font-family: var(--sk-display);
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+
+  .comm-room-card :is(.comm-room-card-footer, .comm-room-card-footer *) {
+    color: #7a2f52;
+    font-weight: 700;
+  }
+
+  /* Внутри комнаты */
+  .room-fs-scrim {
+    background: linear-gradient(rgba(18, 7, 13, 0.45), rgba(18, 7, 13, 0.78)), url("../assets/scene-stage.svg") 50% 100% / cover no-repeat !important;
+  }
+
+  .room-fs-backdrop > :not(.room-fs-scrim) {
+    display: none;
+  }
+
+  .room-fs-title {
+    margin-bottom: 8px;
+    padding: 4px 6px;
+    font-size: clamp(28px, 3.2vw, 44px);
+  }
+
+  .room-fs-pill-btn {
+    border: none;
+    border-radius: 15px;
+    background: var(--sk-jam);
+    box-shadow: inset 0 -3px 0 rgba(18, 7, 13, 0.4);
+    color: var(--sk-blush);
+    font-weight: 700;
+    backdrop-filter: none;
+  }
+
+  .room-fs-pill-btn:hover,
+  .room-fs-pill-btn.danger:hover {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+
+  .platform-switch-btn {
+    border-radius: 14px !important;
+  }
+
+  .room-progress-bar {
+    height: 10px !important;
+    border-radius: 9px !important;
+    background: var(--sk-jam);
+  }
+
+  .room-progress-fill {
+    border-radius: 9px !important;
+    background: var(--sk-candy) !important;
+  }
+
+  :is(.room-fs-art, .room-sugg-art) {
+    background: var(--sk-milk) !important;
+  }
+
+  .room-fs-track-title {
+    color: var(--sk-milk);
+    font-family: var(--sk-display);
+    font-size: clamp(25px, 3vw, 42px);
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.15;
+  }
+
+  .room-fs-track-artist {
+    color: var(--sk-blush);
+    font-weight: 700;
+  }
+
+  .room-fs-block,
+  .room-fs-members-col,
+  .room-no-track,
+  .room-fs-below > :not(.room-fs-block) {
+    border: none !important;
+    border-radius: 28px !important;
+    background: var(--sk-cloth) !important;
+    box-shadow: inset 0 0 0 3px #8d3a63 !important;
+    backdrop-filter: none !important;
+  }
+
+  .room-fs-block,
+  .room-fs-below > :not(.room-fs-block) {
+    padding: 16px 20px !important;
+  }
+
+  .sk-bill {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 10px;
+    padding-left: 58px;
+    background: url("../assets/neon-bow.svg") 0 50% / 46px auto no-repeat;
+    color: var(--sk-rose);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .sk-bill strong {
+    color: #ffe3f0;
+    font-family: var(--sk-display);
+    font-size: 23px;
+    font-weight: 800;
+    line-height: 1.2;
+    text-shadow: var(--sk-glow);
+  }
+
+  .room-suggest-search {
+    border: none;
+    border-radius: 15px;
+    background: var(--sk-jam);
+    color: var(--sk-milk);
+  }
+
+  .room-suggest-search:focus {
+    box-shadow: 0 0 0 3px var(--sk-icing);
+  }
+
+  .room-suggest-search::placeholder {
+    color: var(--sk-rose);
+    opacity: 1;
+  }
+
+  /* Профиль */
+  .user-prof-hero {
+    border: none !important;
+    border-radius: 34px !important;
+    box-shadow: none !important;
+  }
+
+  .user-prof-stat-val {
+    font-family: var(--sk-display);
+    font-size: 32px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0;
+    line-height: 1.1 !important;
+  }
+}

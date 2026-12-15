@@ -1,0 +1,163 @@
+/*
+ * Форма обложки говорит, что за ней: трек — с ушками, исполнитель — сердце,
+ * альбом — цветок, плейлист — подушка с оборкой, микс — подарок с бантом.
+ * Других правил для формы обложек в теме нет.
+ *
+ * Кромку даёт обёртка: она той же формы и чуть больше картинки внутри. В чартах
+ * вид записи задаёт столбец: треки, плейлисты, исполнители, альбомы.
+ */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .home-rec-cover-wrap,
+  .search-hero-rec-art-wrap,
+  .search-hero-rec-skel-art,
+  .vessel-chart-art,
+  .t-art-wrap,
+  .pl-art,
+  .np-art,
+  .fs-artwork-wrap,
+  .room-fs-art,
+  .room-sugg-art,
+  .queue-track-art,
+  .queue-art-container,
+  .home-artist-avatar-wrap,
+  .search-artist-avatar-wrap,
+  .library-artist-avatar,
+  .library-list-avatar,
+  .artist-round-avatar,
+  .library-card-cover-wrap,
+  .library-system-cover,
+  .library-list-thumb,
+  .library-list-system-thumb,
+  .search-collection-art-wrap,
+  .fav-cover-large,
+  .hero-ref-cover,
+  .artist-release-art,
+  .home-explore-card-cover {
+    --sk-form: var(--sk-form-kitty);
+    --sk-rim: 0.93;
+
+    overflow: hidden;
+    border: none !important;
+    border-radius: 0 !important;
+    background: var(--sk-milk);
+    box-shadow: none !important;
+    -webkit-mask: var(--sk-form);
+    mask: var(--sk-form);
+    transition: rotate 0.3s var(--sk-boing), scale 0.3s var(--sk-boing);
+  }
+
+  /* Исполнитель */
+  .home-artist-avatar-wrap,
+  .search-artist-avatar-wrap,
+  .library-artist-avatar,
+  .library-list-avatar,
+  .artist-round-avatar,
+  .vessel-charts-col:nth-child(3) .vessel-chart-art {
+    --sk-form: var(--sk-form-heart);
+
+    background: var(--sk-hot) !important;
+  }
+
+  /* Плейлист и свои подборки */
+  .library-card-cover-wrap,
+  .library-system-cover,
+  .library-list-thumb,
+  .library-list-system-thumb,
+  .search-collection-art-wrap,
+  .fav-cover-large,
+  .hero-ref-cover,
+  .vessel-charts-col:nth-child(2) .vessel-chart-art {
+    --sk-form: var(--sk-form-pillow);
+    --sk-rim: 0.84;
+
+    background: var(--sk-icing);
+  }
+
+  /* Альбом */
+  .artist-release-art,
+  .home-explore-card-cover,
+  .vessel-charts-col:nth-child(4) .vessel-chart-art,
+  .is-album .library-card-cover-wrap,
+  .is-album .search-collection-art-wrap,
+  .library-list-row:has([data-album]) .library-list-thumb,
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover {
+    --sk-form: var(--sk-form-flower);
+    --sk-rim: 0.93;
+
+    background: var(--sk-milk) !important;
+  }
+
+  /* Картинка повторяет форму обёртки и оставляет видимой её кромку */
+  .home-rec-cover-wrap > :is(div, img):first-child,
+  .search-hero-rec-art-wrap > :is(div, img):first-child,
+  .vessel-chart-art > :is(div, img):first-child,
+  .t-art-wrap > :is(div, img):first-child,
+  .pl-art > :is(div, img):first-child,
+  .np-art > :is(div, img):first-child,
+  .fs-artwork-wrap > :is(div, img):first-child,
+  .room-fs-art > :is(div, img):first-child,
+  .queue-track-art > :is(div, img):first-child,
+  .queue-art-container > :is(div, img):first-child,
+  .home-artist-avatar-wrap > :is(div, img):first-child,
+  .search-artist-avatar-wrap > :is(div, img):first-child,
+  .library-artist-avatar > :is(div, img):first-child,
+  .library-list-avatar > :is(div, img):first-child,
+  .artist-round-avatar > :is(div, img):first-child,
+  .library-card-cover-wrap > :is(div, img):first-child,
+  .library-list-thumb > :is(div, img):first-child,
+  .search-collection-art-wrap > :is(div, img):first-child,
+  .hero-ref-cover > :is(div, img):first-child,
+  .artist-release-art > :is(div, img):first-child,
+  .home-explore-card-cover > :is(div, img):first-child {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    scale: var(--sk-rim);
+    -webkit-mask: var(--sk-form);
+    mask: var(--sk-form);
+  }
+
+  /* У подушки внутри мягкий квадрат: оборка только по краю */
+  .library-card-cover-wrap > :is(div, img):first-child,
+  .library-list-thumb > :is(div, img):first-child,
+  .search-collection-art-wrap > :is(div, img):first-child,
+  .hero-ref-cover > :is(div, img):first-child,
+  .vessel-charts-col:nth-child(2) .vessel-chart-art > :is(div, img):first-child {
+    border-radius: 16% !important;
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .vessel-charts-col:nth-child(4) .vessel-chart-art > :is(div, img):first-child,
+  .is-album .library-card-cover-wrap > :is(div, img):first-child,
+  .is-album .search-collection-art-wrap > :is(div, img):first-child,
+  .library-list-row:has([data-album]) .library-list-thumb > :is(div, img):first-child,
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover > :is(div, img):first-child {
+    border-radius: 0 !important;
+    -webkit-mask: var(--sk-form);
+    mask: var(--sk-form);
+  }
+
+  /* Микс: на странице он такой же подарок, как на главной */
+  .hero-ref:has([data-kind="mix"]) .hero-ref-cover {
+    --sk-rim: 0.86;
+
+    border-radius: 24px !important;
+    background: var(--sk-candy) !important;
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .home-rec-card:hover .home-rec-cover-wrap,
+  .home-artist-card:hover .home-artist-avatar-wrap,
+  .home-explore-card:hover .home-explore-card-cover,
+  .library-grid-card:hover .library-card-cover-wrap,
+  .library-grid-card:hover .library-system-cover,
+  .library-artist-card:hover .library-artist-avatar,
+  .search-artist-card:hover .search-artist-avatar-wrap,
+  .search-collection-card:hover .search-collection-art-wrap,
+  .search-hero-rec-card:hover .search-hero-rec-art-wrap,
+  .artist-release-item:hover .artist-release-art {
+    rotate: -3deg;
+    scale: 1.05;
+  }
+}

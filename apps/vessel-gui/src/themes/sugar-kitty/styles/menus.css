@@ -1,0 +1,163 @@
+/* Меню, уведомления, диалоги и вход. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .mini-ctx-menu,
+  .sort-dropdown-menu {
+    padding: 8px !important;
+    border: 3px solid var(--sk-icing) !important;
+    border-radius: 22px !important;
+    background: var(--sk-plum) !important;
+    box-shadow: 0 0 22px rgba(255, 79, 154, 0.35), 0 16px 40px #000 !important;
+    backdrop-filter: none !important;
+  }
+
+  .mini-ctx-item,
+  .sort-dropdown-item {
+    border-radius: 13px !important;
+    color: var(--sk-milk) !important;
+    font-weight: 700;
+  }
+
+  .mini-ctx-item:hover,
+  .sort-dropdown-item:hover {
+    background: var(--sk-hot) !important;
+    color: #fff !important;
+  }
+
+  .toast {
+    border: 3px solid var(--sk-icing);
+    border-radius: 20px;
+    background: var(--sk-milk);
+    box-shadow: 0 0 22px rgba(255, 79, 154, 0.5);
+    color: var(--sk-ink);
+    font-weight: 700;
+    backdrop-filter: none;
+  }
+
+  .toast svg {
+    color: var(--sk-syrup) !important;
+  }
+
+  .toast.error {
+    border-color: var(--sk-milk);
+    background: var(--sk-syrup);
+    color: #fff;
+  }
+
+  .toast.error svg {
+    color: #fff !important;
+  }
+
+  .ov-card,
+  .create-import-playlist-card,
+  .settings-modal-window,
+  .auth-card,
+  .wave-tune-popover {
+    border: 3px solid var(--sk-icing) !important;
+    border-radius: 32px !important;
+    box-shadow: 0 0 40px rgba(255, 79, 154, 0.35), 0 30px 90px #000 !important;
+  }
+
+  .ov-card,
+  .create-import-playlist-card,
+  .wave-tune-popover {
+    background: var(--sk-doodles), var(--sk-dusk) !important;
+    backdrop-filter: none !important;
+  }
+
+  .ov-title,
+  .vessel-dialog-title,
+  .create-import-playlist-card h3,
+  .modal-title-row {
+    font-size: 23px !important;
+  }
+
+  /* Вход: слева анкета, справа глазурь с героиней */
+  .auth-card {
+    padding: 22px !important;
+    background: var(--sk-cloth) !important;
+  }
+
+  .auth-page-root,
+  .auth-left {
+    background:
+      linear-gradient(rgba(18, 7, 13, 0.45), rgba(18, 7, 13, 0.7)),
+      url("../assets/scene-sky.svg") 0 100% / cover no-repeat !important;
+  }
+
+  .auth-right {
+    position: relative;
+    overflow: hidden;
+    background: url("../assets/sprinkles.svg") 0 0 / 240px 200px, linear-gradient(#ffa9cf, var(--sk-icing)) !important;
+  }
+
+  .auth-right > * {
+    opacity: 0 !important;
+  }
+
+  .auth-right::before {
+    content: "";
+    position: absolute;
+    inset: 18% 8% 22%;
+    background: url("../assets/kitty-wave.webp") center / contain no-repeat;
+  }
+
+  .auth-right::after {
+    content: "Sugar Kitty";
+    position: absolute;
+    right: 0;
+    bottom: 34px;
+    left: 0;
+    color: var(--sk-milk);
+    font-family: var(--sk-display);
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1;
+    paint-order: stroke fill;
+    text-align: center;
+    -webkit-text-stroke: 11px var(--sk-ink);
+  }
+
+  .form-title {
+    margin-bottom: 10px !important;
+    padding-left: 5px;
+    font-size: 29px !important;
+  }
+
+  .form-subtitle {
+    color: var(--sk-rose) !important;
+  }
+
+  .tab-switcher {
+    border: none !important;
+    border-radius: 16px !important;
+    background: var(--sk-plum) !important;
+    box-shadow: none !important;
+  }
+
+  .tab-switcher .tab-pill {
+    border-radius: 13px !important;
+    background: var(--sk-icing) !important;
+    box-shadow: none !important;
+  }
+
+  .tab-switcher .tab-btn {
+    color: var(--sk-rose) !important;
+    font-weight: 700;
+  }
+
+  .tab-switcher .tab-btn.is-active {
+    color: var(--sk-ink) !important;
+  }
+
+  .auth-field-input {
+    border: none !important;
+    border-radius: 16px !important;
+    background: var(--sk-plum) !important;
+    box-shadow: none !important;
+    color: var(--sk-milk) !important;
+  }
+
+  .auth-field-input:focus {
+    box-shadow: 0 0 0 3px var(--sk-icing) !important;
+  }
+}

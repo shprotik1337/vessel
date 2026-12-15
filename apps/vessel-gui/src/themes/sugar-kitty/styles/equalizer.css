@@ -1,0 +1,304 @@
+/* Эквалайзер: лапка включает, ленточки с сердечками меняют скорость и усиление. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .equalizer-popover {
+    padding: 16px 18px 18px !important;
+    border: 3px solid var(--sk-icing) !important;
+    border-radius: 32px !important;
+    background: var(--sk-doodles), var(--sk-dusk) !important;
+    box-shadow: 0 0 34px rgba(255, 79, 154, 0.4), 0 20px 60px #000 !important;
+    backdrop-filter: none !important;
+  }
+
+  .sk-eq-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding-right: 38px;
+  }
+
+  .sk-eq-head .sk-neon {
+    flex: none;
+    width: 40px;
+    height: 31px;
+    background-image: url("../assets/neon-bow.svg");
+  }
+
+  .sk-eq-head:not([data-live]) .sk-neon {
+    filter: grayscale(1) brightness(0.45);
+  }
+
+  .sk-eq-head strong {
+    overflow: hidden;
+    font-family: var(--sk-display);
+    font-size: 23px;
+    font-weight: 800;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sk-eq-head:not([data-live]) strong {
+    color: var(--sk-rose);
+  }
+
+  /* Закрыть */
+  .eq-speed > div:first-child button {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    width: 32px;
+    height: 32px;
+    border: none !important;
+    border-radius: 12px !important;
+    background: var(--sk-plum) !important;
+    color: var(--sk-blush) !important;
+  }
+
+  .eq-speed > div:first-child button:hover {
+    background: var(--sk-hot) !important;
+    color: #fff !important;
+  }
+
+  .sk-eq-panel {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 18px;
+    align-items: center;
+  }
+
+  /* Выключатель: мягкая лапка, включённая светится */
+  .sk-paw-switch {
+    grid-row: span 2;
+    width: 86px;
+    height: 80px;
+    padding: 0;
+    border: none;
+    border-radius: 26px;
+    background: url("../assets/paw.svg") center / 64px auto no-repeat, var(--sk-plum);
+    filter: grayscale(0.75) brightness(0.75);
+    cursor: pointer;
+    transition: filter 0.3s ease, scale 0.3s var(--sk-boing);
+  }
+
+  .sk-paw-switch[aria-checked="true"] {
+    filter: drop-shadow(0 0 12px rgba(255, 79, 154, 0.8));
+  }
+
+  .sk-paw-switch:hover {
+    scale: 1.06;
+  }
+
+  .sk-paw-switch:active {
+    scale: 0.92;
+  }
+
+  .sk-ribbon {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    color: var(--sk-blush);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .sk-ribbon output {
+    color: #fff;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sk-ribbon input {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    appearance: none;
+    background:
+      var(--sk-candy) 0 50% / calc(12px + (100% - 24px) * var(--sk-done)) 8px no-repeat,
+      linear-gradient(var(--sk-jam) 0 0) 0 50% / 100% 8px no-repeat;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+
+  .sk-ribbon input::-webkit-slider-thumb {
+    width: 26px;
+    height: 24px;
+    appearance: none;
+    border: none;
+    border-radius: 0;
+    background: url("../assets/heart-plain.svg") center / contain no-repeat;
+    cursor: grab;
+  }
+
+  .sk-ribbon input:active::-webkit-slider-thumb {
+    cursor: grabbing;
+    scale: 1.15;
+  }
+
+  /* Пресеты */
+  .eq-chip,
+  .eq-bar button {
+    border: none !important;
+    border-radius: 11px !important;
+    background: var(--sk-jam) !important;
+    box-shadow: none !important;
+    color: var(--sk-blush) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+  }
+
+  .eq-chip:not(.is-active):hover,
+  .eq-bar button:not(:disabled):hover {
+    background: #5b2b45 !important;
+    color: #fff !important;
+  }
+
+  .eq-chip.is-active {
+    background: var(--sk-hot) !important;
+    box-shadow: 0 0 14px rgba(255, 79, 154, 0.55) !important;
+    color: #fff !important;
+  }
+
+  .eq-track {
+    border-radius: 12px !important;
+    background: var(--sk-plum) !important;
+  }
+
+  .eq-track > div:first-child {
+    border-radius: 12px !important;
+    background: var(--sk-syrup) !important;
+    opacity: 1 !important;
+  }
+
+  .eq-track > span {
+    color: #fff !important;
+  }
+
+  .eq-bar label > span {
+    border: none !important;
+    background: var(--sk-jam) !important;
+  }
+
+  .eq-bar label > span > span {
+    background: var(--sk-rose) !important;
+    box-shadow: none !important;
+  }
+
+  .eq-bar label > input:checked + span {
+    background: var(--sk-hot) !important;
+  }
+
+  .eq-bar label > input:checked + span > span {
+    background: #fff !important;
+  }
+
+  .eq-bar label:focus-within > span {
+    outline: 3px solid var(--sk-blush);
+    outline-offset: 2px;
+  }
+
+  .eq-tabs {
+    border-radius: 14px !important;
+    background: var(--sk-plum) !important;
+  }
+
+  .eq-tab {
+    border-radius: 11px !important;
+    color: var(--sk-rose) !important;
+    font-weight: 700 !important;
+  }
+
+  .eq-tab:hover {
+    color: #fff !important;
+  }
+
+  .eq-tab.is-active {
+    background: var(--sk-icing) !important;
+    box-shadow: none !important;
+    color: var(--sk-ink) !important;
+  }
+
+  /* График: кривая — неоновая трубка */
+  .eq-graph {
+    border-radius: 22px;
+    background: var(--sk-gingham), #1f0d17;
+  }
+
+  .eq-graph-grid {
+    stroke: rgba(255, 143, 193, 0.1);
+  }
+
+  .eq-graph-zero {
+    stroke: rgba(255, 143, 193, 0.45);
+  }
+
+  .eq-graph-label {
+    fill: var(--sk-rose);
+    font-weight: 700;
+  }
+
+  .eq-graph-curve {
+    stroke: #ffe3f0;
+    stroke-width: 3;
+    filter: drop-shadow(0 0 3px #ff4f9a) drop-shadow(0 0 8px #ff4f9a);
+  }
+
+  .eq-graph-area {
+    fill: rgba(255, 79, 154, 0.22);
+  }
+
+  .eq-graph-band {
+    stroke: rgba(255, 143, 193, 0.4);
+  }
+
+  .eq-graph-dot {
+    fill: var(--sk-hot);
+    stroke: #fff;
+    stroke-width: 2.5;
+  }
+
+  .eq-graph-dot-idle {
+    fill: var(--sk-jam);
+    stroke: var(--sk-rose);
+  }
+
+  .eq-graph-halo {
+    fill: rgba(255, 79, 154, 0.4);
+  }
+
+  .eq-graph-tip {
+    border: none;
+    border-radius: 12px;
+    background: var(--sk-milk);
+    box-shadow: none;
+    backdrop-filter: none;
+    color: #85405f;
+  }
+
+  .eq-graph-tip b {
+    color: var(--sk-ink);
+  }
+}
+
+@media (max-height: 760px) {
+  :root[data-theme="sugar-kitty"]:not(#_) {
+    .equalizer-popover {
+      gap: 9px !important;
+      padding: 12px 16px 14px !important;
+    }
+  }
+}
+
+/* В самом низком окне график поднимается к ленточкам, остальное прокручивается под ним */
+@media (max-height: 640px) {
+  :root[data-theme="sugar-kitty"]:not(#_) {
+    .equalizer-popover > :not(.sk-eq-head, .sk-eq-panel, .eq-graph) {
+      order: 2;
+    }
+
+    .equalizer-popover > .eq-graph {
+      order: 1;
+    }
+  }
+}

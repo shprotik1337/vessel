@@ -1,0 +1,193 @@
+/* Настройки, горячие клавиши и раздел «Темы». */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .sett-page-title {
+    margin-bottom: 12px !important;
+    padding-left: 5px;
+    font-size: 31px !important;
+  }
+
+  .sett-section-title,
+  .sett-section-label,
+  .sett-sidebar-group-title {
+    color: var(--sk-icing) !important;
+    font-weight: 800 !important;
+  }
+
+  .sett-group-card,
+  .sett-profile-preview-card,
+  .sett-discord-preview-card {
+    border: none !important;
+    border-radius: 24px !important;
+    box-shadow: none !important;
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item) {
+    border-radius: 14px !important;
+    font-weight: 700;
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item):hover {
+    background: var(--sk-plum) !important;
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item).active {
+    background: var(--sk-hot) !important;
+    box-shadow: 0 0 18px rgba(255, 79, 154, 0.5) !important;
+    color: #fff !important;
+  }
+
+  .settings-modal-window :is(button, input:not([type="range"]), select, [class*="sett-dropdown-btn"]):not([class*="card"]) {
+    border-radius: 13px !important;
+  }
+
+  .sett-nav-search-input {
+    border: none;
+    background: var(--sk-plum);
+  }
+
+  .sett-slider,
+  .sett-slider::before {
+    border-radius: 99px;
+    box-shadow: none !important;
+  }
+
+  .sett-pill-switch {
+    border: none;
+    border-radius: 16px;
+    background: var(--sk-plum);
+  }
+
+  .sett-pill-opt.active {
+    background: var(--sk-icing);
+    box-shadow: none;
+    color: var(--sk-ink);
+  }
+
+  .sett-btn-primary,
+  .sett-btn-secondary,
+  .sett-icon-btn,
+  .sett-btn-danger {
+    border: none;
+    background: var(--sk-jam);
+    box-shadow: inset 0 -3px 0 rgba(18, 7, 13, 0.4);
+    color: var(--sk-blush);
+    font-weight: 700;
+  }
+
+  :is(.sett-btn-secondary, .sett-icon-btn, .sett-btn-danger):hover {
+    background: #5b2b45;
+    color: #fff;
+  }
+
+  .sett-btn-primary,
+  .sett-btn-primary:hover {
+    background: var(--sk-hot);
+    box-shadow: inset 0 -3px 0 var(--sk-syrup);
+    color: #fff;
+  }
+
+  .settings-modal-window input[type="range"] {
+    accent-color: var(--sk-hot);
+  }
+
+  /* Горячие клавиши */
+  .hotkey-card {
+    border: none;
+    border-radius: 20px !important;
+    background: #26121d;
+    box-shadow: none;
+  }
+
+  .hotkey-card:hover {
+    background: #35192a;
+  }
+
+  .hotkey-card[data-state="recording"] {
+    background: var(--sk-jam);
+    box-shadow: 0 0 0 3px var(--sk-icing), 0 0 22px rgba(255, 79, 154, 0.5);
+  }
+
+  .hotkey-card[data-state="error"] {
+    box-shadow: 0 0 0 3px var(--sk-hot);
+  }
+
+  .hotkey-caption {
+    color: var(--sk-rose);
+  }
+
+  .hotkey-card:is([data-state="error"], [data-state="busy"]) .hotkey-caption {
+    color: var(--sk-blush);
+  }
+
+  .hotkey-icon {
+    border-radius: 14px;
+    background: var(--sk-jam);
+    box-shadow: none;
+    color: var(--sk-icing);
+  }
+
+  .hotkey-cap {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 8px 3px;
+    border: none;
+    border-radius: 9px;
+    background: var(--sk-blush);
+    box-shadow: inset 0 -3px 0 #e58fb6;
+    color: var(--sk-ink);
+    font-size: 11.5px;
+    font-weight: 800;
+  }
+
+  .sett-pill-opt.active .hotkeys-count {
+    background: var(--sk-ink);
+    color: var(--sk-blush);
+  }
+
+  .hotkey-clear {
+    border-radius: 11px !important;
+    background: var(--sk-jam);
+    box-shadow: none;
+    color: var(--sk-blush);
+  }
+
+  .hotkey-clear:hover {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+
+  /* Темы. Образцы других тем остаются в своих цветах */
+  .theme-card {
+    border: none !important;
+    border-radius: 28px;
+    background: var(--sk-plum) !important;
+    box-shadow: none;
+    transition: box-shadow 0.3s ease, rotate 0.3s var(--sk-boing);
+  }
+
+  .theme-card > span:first-child {
+    border-radius: 20px;
+  }
+
+  .theme-card:hover {
+    rotate: -0.7deg;
+    box-shadow: 0 0 0 3px var(--sk-jam);
+  }
+
+  .theme-card[aria-pressed="true"] {
+    box-shadow: 0 0 0 4px var(--sk-icing), 0 0 30px rgba(255, 79, 154, 0.5);
+  }
+
+  .theme-card > span:last-child > span:last-child {
+    border: none;
+    border-radius: 12px;
+    background: var(--sk-jam);
+    color: var(--sk-blush);
+    font-weight: 700;
+  }
+
+  .theme-card[aria-pressed="true"] > span:last-child > span:last-child {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+}

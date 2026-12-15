@@ -1,0 +1,82 @@
+/*
+ * Фоны-сцены. За стеклом кондитерской всегда что-то видно: на главной и в
+ * медиатеке город сладостей, в поиске небо, у списков и исполнителей сад, в
+ * плеере сцена с занавесом. Сцена стоит на месте, страница едет поверх неё.
+ */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .app-shell {
+    background:
+      linear-gradient(rgba(18, 7, 13, 0.5), rgba(18, 7, 13, 0.74)),
+      var(--sk-scene) 50% 100% / cover no-repeat,
+      var(--sk-night) !important;
+    --sk-scene: url("../assets/scene-town.svg");
+  }
+
+  .app-shell:has(.search-page, .themes-page) {
+    --sk-scene: url("../assets/scene-sky.svg");
+  }
+
+  .app-shell:has(.hero-ref, .artist-view) {
+    --sk-scene: url("../assets/scene-garden.svg");
+  }
+
+  .app-shell:has(.player-main-card) {
+    --sk-scene: url("../assets/scene-stage.svg");
+  }
+
+  /* Списки лежат на тёмной скатерти с рисунком, иначе строки спорили бы со сценой */
+  .tracklist,
+  .library-list-stack,
+  .player-queue-card,
+  .search-all-section:has(.trow) {
+    border-radius: 30px !important;
+    background: var(--sk-cloth) !important;
+    box-shadow: inset 0 0 0 3px #8d3a63, 0 10px 18px rgba(8, 2, 5, 0.6) !important;
+  }
+
+  .tracklist,
+  .library-list-stack {
+    padding: 10px !important;
+  }
+
+  .search-all-section:has(.trow) {
+    padding: 18px 18px 12px;
+  }
+
+  .search-all-section .tracklist {
+    padding: 0;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .player-queue-card {
+    padding: 22px 20px !important;
+  }
+
+  /* Вещи стоят перед сценой, поэтому отбрасывают тень */
+  :is(.home-rec-card, .home-mix-card, .search-hero-rec-card, .search-artist-card, .search-collection-card,
+    .library-grid-card, .library-artist-card, .artist-release-item, .sk-peek, .sk-recent) {
+    filter: drop-shadow(0 7px 9px rgba(8, 2, 5, 0.75));
+  }
+
+  .vessel-charts-col,
+  .home-explore-quadrant {
+    box-shadow: 0 10px 18px rgba(8, 2, 5, 0.6);
+  }
+
+  /* Подписи прямо на сцене обведены, как буквы в комиксе */
+  :is(.home-section-sub, .sk-charts-time, .home-rec-title, .home-rec-artist, .home-mix-artists,
+    .search-hero-rec-title, .search-hero-rec-artist, .sk-recent h2,
+    .search-artist-name, .search-collection-title, .search-collection-sub, .search-all-more-link,
+    .library-card-title, .library-card-sub, .library-card-count, .library-artist-name,
+    .artist-release-title, .artist-release-sub, .sec-link, .view-sub, .themes-page header p) {
+    color: var(--sk-milk) !important;
+    paint-order: stroke fill;
+    -webkit-text-stroke: 4px var(--sk-ink);
+  }
+
+  :is(.home-section-sub, .home-rec-artist, .search-hero-rec-artist, .search-collection-sub, .library-card-sub, .library-card-count,
+    .artist-release-sub) {
+    color: var(--sk-blush) !important;
+  }
+}
