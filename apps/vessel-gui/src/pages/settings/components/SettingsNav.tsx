@@ -4,6 +4,7 @@ import { PlatformIcon } from "../../../components/PlatformIcon";
 import {
   IconSearch,
   IconPlay,
+  IconKeyboard,
   IconInterface,
   IconPlayer,
   IconTabs,
@@ -50,6 +51,8 @@ function renderItemIcon(id: SettingsTab) {
   switch (id) {
     case "playback":
       return <IconPlay size={16} />;
+    case "hotkeys":
+      return <IconKeyboard size={16} />;
     case "appearance":
       return <IconInterface size={16} />;
     case "player":

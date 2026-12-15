@@ -7,6 +7,7 @@ mod commands;
 mod community;
 mod discord_rpc;
 mod driver;
+mod global_hotkeys;
 mod image_proxy;
 mod session_sync;
 mod tray;
@@ -174,6 +175,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::get_public_playlist,
             commands::import_likes,
             commands::reset_settings,
+            commands::set_global_hotkeys,
             commands::reset_data,
             commands::reorder_library,
             commands::reorder_queue,

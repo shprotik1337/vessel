@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode, useEffect, useState } from "react";
+import { Hotkeys } from "./hotkeys/Hotkeys";
 import { AppProvider, PlaybackProgressProvider, useApp } from "./store";
 import { UpdateModal } from "./components/UpdateModal";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
@@ -489,6 +490,7 @@ function AppContent() {
         </div>
       )}
       <FullscreenPlayer />
+      <Hotkeys />
       {isSettingsOpen && <Settings onClose={closeSettings} />}
       <QueueDrawer />
       {state?.needs_user_selection && <UserSelector />}
