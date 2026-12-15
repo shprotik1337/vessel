@@ -69,9 +69,7 @@ export function resolveActiveConfig(
 interface UseCustomizationSyncProps {
   loadGenRef: MutableRefObject<number>;
   setSavedConfig: Dispatch<SetStateAction<CustomizationConfig>>;
-  setDraftConfig: Dispatch<SetStateAction<CustomizationConfig>>;
   setUserPresets: Dispatch<SetStateAction<(ThemePreset | null)[]>>;
-  setIsEditMode: Dispatch<SetStateAction<boolean>>;
   setPreviewPreset: Dispatch<SetStateAction<ThemePreset | null>>;
   setPrePreviewConfig: Dispatch<SetStateAction<CustomizationConfig | null>>;
 }
@@ -79,9 +77,7 @@ interface UseCustomizationSyncProps {
 export function useCustomizationSync({
   loadGenRef,
   setSavedConfig,
-  setDraftConfig,
   setUserPresets,
-  setIsEditMode,
   setPreviewPreset,
   setPrePreviewConfig,
 }: UseCustomizationSyncProps) {
@@ -108,7 +104,6 @@ export function useCustomizationSync({
         const hadLegacy = hasLegacyCustomizationFields(rustConfig);
         const sanitized = sanitizeConfig(rustConfig);
         setSavedConfig(sanitized);
-        setDraftConfig(sanitized);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
         } catch {}
@@ -146,7 +141,6 @@ export function useCustomizationSync({
         migratedRemote = hasLegacyCustomizationFields(remote.customization);
         const sanitized = sanitizeConfig(remote.customization);
         setSavedConfig(sanitized);
-        setDraftConfig(sanitized);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
         } catch {}
@@ -180,13 +174,11 @@ export function useCustomizationSync({
       const gen = ++loadGenRef.current;
       const def = sanitizeConfig(DEFAULT_CUSTOMIZATION);
 
-      setIsEditMode(false);
       setPreviewPreset(null);
       setPrePreviewConfig(null);
 
       if (reason === "logout") {
         setSavedConfig(def);
-        setDraftConfig(def);
         setUserPresets([null, null, null]);
         if (typeof document !== "undefined") {
           applyUserFont("Inter");
@@ -196,7 +188,6 @@ export function useCustomizationSync({
 
       // При входе или переключении на гостя сбрасываем прежнее состояние в памяти и перечитываем из Rust
       setSavedConfig(def);
-      setDraftConfig(def);
       setUserPresets([null, null, null]);
 
       void api.getCustomization().then((rustConfig) => {
@@ -204,7 +195,6 @@ export function useCustomizationSync({
         if (rustConfig) {
           const sanitized = sanitizeConfig(rustConfig);
           setSavedConfig(sanitized);
-          setDraftConfig(sanitized);
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
           } catch {}

@@ -16,8 +16,6 @@ import type { ThemeSkinId } from "../themes/ids";
 interface UseThemePresetsProps {
   savedConfig: CustomizationConfig;
   setSavedConfig: Dispatch<SetStateAction<CustomizationConfig>>;
-  setDraftConfig: Dispatch<SetStateAction<CustomizationConfig>>;
-  setIsEditMode: Dispatch<SetStateAction<boolean>>;
   activeConfig: CustomizationConfig;
   userPresets: (ThemePreset | null)[];
   setUserPresets: Dispatch<SetStateAction<(ThemePreset | null)[]>>;
@@ -33,8 +31,6 @@ interface UseThemePresetsProps {
 export function useThemePresets({
   savedConfig,
   setSavedConfig,
-  setDraftConfig,
-  setIsEditMode,
   activeConfig,
   userPresets,
   setUserPresets,
@@ -149,7 +145,6 @@ export function useThemePresets({
     nextPresets[slotIndex] = newPreset;
     if (themeOverride) {
       setSavedConfig(nextConfig);
-      setDraftConfig(nextConfig);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextConfig));
       } catch {}
@@ -208,9 +203,7 @@ export function useThemePresets({
 
   const resetToDefaults = () => {
     const def = sanitizeConfig(DEFAULT_CUSTOMIZATION);
-    setDraftConfig(def);
     setSavedConfig(def);
-    setIsEditMode(false);
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem("vessel_customization_v1");
@@ -249,11 +242,6 @@ export function useThemePresets({
       void api.saveCustomization(next, stateRef.current.userPresets).catch(() => {});
       return next;
     });
-    setDraftConfig((prev) => {
-      const existing = prev.imageLibrary ?? [];
-      const updated = [newItem, ...existing.filter((x) => x.url !== item.url)];
-      return { ...prev, imageLibrary: updated };
-    });
   };
 
   const removeFromImageLibrary = (id: string) => {
@@ -268,11 +256,6 @@ export function useThemePresets({
       }
       void api.saveCustomization(next, stateRef.current.userPresets).catch(() => {});
       return next;
-    });
-    setDraftConfig((prev) => {
-      const existing = prev.imageLibrary ?? [];
-      const updated = existing.filter((x) => x.id !== id);
-      return { ...prev, imageLibrary: updated };
     });
   };
 
@@ -300,8 +283,6 @@ export function useThemePresets({
     imageLibrary,
     isPreviewActive,
     setBorderRadius,
-    setDraftConfig,
-    setIsEditMode,
     setPrePreviewConfig,
     setPreviewPreset,
     setSavedConfig,
