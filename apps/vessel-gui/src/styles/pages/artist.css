@@ -1,0 +1,22 @@
+.artist-view .section:last-child {
+  margin-bottom: 0;
+}
+
+.artist-view {
+  background: transparent !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+.artist-view .artist-content {
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+.artist-view .sec-title {
+  color: var(--text, #ffffff) !important;
+}
+
+.artist-view .sec-link {
+  color: var(--text2, rgba(255, 255, 255, 0.7)) !important;
+}

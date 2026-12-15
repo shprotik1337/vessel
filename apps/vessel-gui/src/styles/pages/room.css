@@ -1,0 +1,478 @@
+/* =========================================================
+   Room View (Fullscreen-style Borderless + Queue + Members)
+   ========================================================= */
+
+.room-page-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 360px;
+  color: var(--text2);
+}
+
+.room-fs-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 4px;
+  padding-bottom: 140px;
+}
+
+.room-fs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.room-fs-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 28% 36%,
+    color-mix(in srgb, var(--app-bg) 42%, transparent) 0%,
+    color-mix(in srgb, var(--app-bg) 82%, transparent) 100%
+  );
+  pointer-events: none;
+}
+
+.room-fs-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.room-fs-top-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.room-fs-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.room-fs-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.room-fs-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.room-fs-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.room-fs-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9999px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.room-fs-pill-btn:hover {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.room-fs-pill-btn.code {
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+
+.room-fs-pill-btn.danger:hover {
+  color: #f87171;
+  background: color-mix(in srgb, #ef4444 16%, transparent);
+}
+
+.room-fs-pill-btn.fav {
+  color: var(--accent);
+}
+
+.room-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text2);
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.room-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text3);
+  flex-shrink: 0;
+}
+
+.room-sync-dot.live {
+  background: #22c55e;
+}
+
+.room-fs-split {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.72fr);
+  gap: 32px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .room-fs-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.room-fs-main {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.room-fs-player {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 0;
+}
+
+.room-fs-hero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.room-fs-art {
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: none;
+}
+
+.room-fs-meta {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.room-fs-track-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+.room-fs-track-artist {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text2);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.room-fs-track-artist:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.room-progress-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  overflow: hidden;
+}
+
+.room-progress-bar.seekable {
+  cursor: pointer;
+}
+
+.room-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 9999px;
+  transition: width 0.2s linear;
+}
+
+.room-no-track {
+  padding: 36px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text2);
+}
+
+.room-fs-below {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.room-fs-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-fs-subhead-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.room-fs-subhead {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.room-fs-subhead.muted {
+  font-size: 13px;
+  color: var(--text3);
+}
+
+.room-queue-list,
+.room-sugg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.room-queue-row,
+.room-sugg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: transparent;
+  transition: background-color 0.14s ease;
+}
+
+.room-queue-row:hover,
+.room-sugg-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.room-suggest-search {
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.room-sugg-empty {
+  padding: 14px 4px;
+  font-size: 13px;
+  color: var(--text3);
+}
+
+.room-sugg-art {
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.room-sugg-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.room-sugg-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-sugg-artist {
+  font-size: 12px;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-sugg-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.room-sugg-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text2);
+  flex-shrink: 0;
+}
+
+.room-sugg-status.approved {
+  color: #22c55e;
+}
+
+.room-sugg-status.rejected {
+  color: #f87171;
+}
+
+/* Right Column: Members (borderless) */
+.room-fs-members-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.room-members-hint {
+  font-size: 11.5px;
+  color: var(--text3);
+  line-height: 1.35;
+}
+
+.room-members-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.room-member-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.room-member-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.room-member-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.room-member-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-member-role {
+  font-size: 11.5px;
+  color: var(--text3);
+  margin-top: 1px;
+}
+
+/* Portal Context Menu for Room Member */
+.room-member-ctx-menu {
+  position: fixed;
+  z-index: var(--z-ctx-menu);
+  min-width: 204px;
+  padding: 6px;
+  border-radius: 12px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 7%, var(--card-bg));
+  box-shadow: 0 18px 40px color-mix(in srgb, var(--app-bg) 85%, transparent);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.room-ctx-item {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.room-ctx-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.room-ctx-item.danger {
+  color: #f87171;
+}
+
+.room-ctx-item.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, #ef4444 16%, transparent);
+}

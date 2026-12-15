@@ -7,7 +7,7 @@ import "@fontsource/inter/700.css";
 import "@braccato/core/styles/variables.css";
 import "@braccato/core/styles/lyrics.css";
 import "@braccato/core/styles/instrumental.css";
-import "./styles.css";
+import "./styles/index.css";
 import App from "./App";
 import "./themes/styles.css";
 import "./customization/customAssets.css";

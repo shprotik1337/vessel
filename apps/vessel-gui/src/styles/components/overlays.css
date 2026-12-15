@@ -1,0 +1,481 @@
+.toast-wrap {
+  position: fixed;
+  bottom: calc(var(--player-height, 64px) + 18px);
+  left: calc(50% + var(--sidebar-width, 0px) / 2);
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.toast{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:9px 22px;min-height:38px;border-radius:9999px;background:var(--card-bg-glass, var(--card-bg, var(--panel)));backdrop-filter:blur(var(--glass-blur, 20px));-webkit-backdrop-filter:blur(var(--glass-blur, 20px));border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:500;letter-spacing:-0.01em;pointer-events:auto;user-select:none;animation:toastCapsuleIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;box-shadow:0 14px 34px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.3);max-width:520px;text-align:center}
+
+.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.toast.error{border-color:var(--red);color:var(--red)}
+
+.ctx{position:fixed;z-index: var(--z-ctx-menu);min-width:210px;background:var(--panel);border:1px solid var(--border2);border-radius:6px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.5);display:none}
+
+.ctx.show{display:block;animation:fade .12s ease}
+
+/* Miniature Context Menu */
+.mini-ctx-menu{position:fixed;z-index: var(--z-ctx-menu);width:204px;background:var(--card-bg, rgba(28,28,32,0.95));border:1px solid var(--border, rgba(255,255,255,0.09));border-radius:14px;padding:5px;box-shadow:0 16px 40px rgba(0,0,0,.68), 0 2px 8px rgba(0,0,0,.35);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);animation:miniCtxIn .12s cubic-bezier(0.16, 1, 0.3, 1);display:flex;flex-direction:column;gap:1.5px}
+
+.ov{position:fixed;inset:0;z-index: var(--z-dialog);background:rgba(8,8,9,.72);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center}
+
+.ov.show{display:flex}
+
+.ov-card{width:980px;max-width:94vw;height:600px;max-height:88vh;background:var(--panel);border:1px solid var(--border2);border-radius:10px;display:flex;flex-direction:column;overflow:hidden;animation:fade .2s ease}
+
+.ov-close{width:28px;height:28px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text3);cursor:pointer;border:none;background:none;font-size:15px}
+
+.ov-close:hover{background:var(--elev);color:var(--text)}
+
+.playlist-picker-head .ov-title{font-size:13.5px;font-weight:600;color:var(--text)}
+
+/* Platform Switch Menu */
+.platform-switch-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.platform-switch-btn {
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.platform-switch-btn:hover {
+  background: var(--border, rgba(255, 255, 255, 0.16)) !important;
+  transform: scale(1.08);
+}
+
+.platform-switch-btn.transparent:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.platform-switch-item {
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.platform-switch-item:hover {
+  background: var(--elev, rgba(255, 255, 255, 0.14)) !important;
+  transform: scale(1.12);
+}
+
+.platform-switch-item:active {
+  transform: scale(0.95);
+}
+
+.platform-switch-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border, rgba(255, 255, 255, 0.25));
+  border-top-color: var(--accent, #3b82f6);
+  border-radius: 50%;
+  animation: platformSpin 0.7s linear infinite;
+  display: inline-block;
+}
+
+.eq-graph {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--sett-surface);
+}
+
+.eq-graph svg {
+  display: block;
+  touch-action: none;
+}
+
+.eq-graph-grid {
+  stroke: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.eq-graph-zero {
+  stroke: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.eq-graph-label {
+  fill: var(--text3);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.eq-graph-area {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.eq-graph-curve {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.eq-graph-band {
+  fill: none;
+  stroke: var(--text3);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+}
+
+.eq-graph-point {
+  outline: none;
+}
+
+.eq-graph-dot {
+  fill: var(--text);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+  transition: r 0.12s ease;
+}
+
+.eq-graph-dot-idle {
+  fill: color-mix(in srgb, var(--text) 55%, var(--card-bg));
+}
+
+.eq-graph-halo {
+  fill: color-mix(in srgb, var(--text) 16%, transparent);
+  transition: r 0.12s ease;
+}
+
+.eq-graph-tip {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text2);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.eq-graph-tip b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.modal-tab-content-anim {
+  animation: modalTabContentFade 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ov.vessel-dialog-ov {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.ov-card.vessel-dialog-card {
+  height: auto;
+  padding: 18px;
+  gap: 12px;
+  background: var(--card-bg);
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.68), 0 2px 8px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  color: var(--text);
+  animation: miniCtxIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme-mode="light"] .ov-card.vessel-dialog-card {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.vessel-dialog-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.vessel-dialog-desc {
+  font-size: 12.5px;
+  color: var(--text2);
+  line-height: 1.38;
+}
+
+.ov-card.vessel-dialog-card .input-row input {
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  border: none;
+  outline: none;
+  box-shadow: none;
+  border-radius: 9px;
+  height: 36px;
+  padding: 0 11px;
+  font-size: 13px;
+  color: var(--text);
+  transition: background-color 0.12s ease;
+}
+
+.ov-card.vessel-dialog-card .input-row input::placeholder {
+  color: var(--text3);
+}
+
+.ov-card.vessel-dialog-card .input-row input:focus {
+  background: var(--sett-surface-hover, color-mix(in srgb, var(--text) 12%, transparent));
+  border: none;
+  outline: none;
+}
+
+.ov-card.vessel-dialog-card .btn {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  border-radius: 9px;
+  height: 33px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.12s ease, opacity 0.12s ease, transform 0.1s ease;
+}
+
+.ov-card.vessel-dialog-card .btn:hover {
+  filter: none;
+}
+
+.ov-card.vessel-dialog-card .btn:active:not(:disabled) {
+  filter: none;
+  transform: scale(0.98);
+}
+
+.ov-card.vessel-dialog-card .btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-outline,
+.ov-card.vessel-dialog-card .btn.btn-ghost {
+  border: none;
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  color: var(--text);
+}
+
+.ov-card.vessel-dialog-card .btn.btn-outline:hover:not(:disabled),
+.ov-card.vessel-dialog-card .btn.btn-ghost:hover:not(:disabled) {
+  border: none;
+  background: var(--sett-surface-hover, color-mix(in srgb, var(--text) 12%, transparent));
+  color: var(--text);
+}
+
+.ov-card.vessel-dialog-card .btn.btn-primary {
+  border: none;
+  background: var(--accent, var(--text));
+  color: var(--accent-contrast-text, var(--app-bg));
+  font-weight: 600;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-danger {
+  border: none;
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+  font-weight: 500;
+}
+
+.ov-card.vessel-dialog-card .btn.btn-danger:hover:not(:disabled) {
+  border: none;
+  background: color-mix(in srgb, var(--red) 22%, transparent);
+  color: var(--red);
+}
+
+.ov-card.vessel-dialog-card .btn.btn-sm {
+  height: 29px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+/* ========================================================
+   Update Modal (Release Notification & Changelog)
+   ======================================================== */
+.update-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-update-modal);
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: updateFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.update-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  background: var(--card-bg, #000000);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--elev);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--text);
+  animation: updateCardSlide 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.update-modal-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.update-modal-close:hover {
+  background: var(--elev);
+  color: var(--text);
+}
+
+.update-modal-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 36px;
+}
+
+.update-modal-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.update-modal-app-name {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.update-modal-old-version {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text3);
+}
+
+.update-modal-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+
+.update-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.update-modal-btn-primary {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast-text, #ffffff);
+  font-size: 14px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.update-modal-btn-primary:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.update-modal-btn-primary:active {
+  filter: brightness(0.96);
+  transform: translateY(0);
+}
+
+.update-modal-btn-secondary {
+  width: 100%;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text2);
+  font-size: 12.5px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.update-modal-btn-secondary:hover {
+  background: var(--elev);
+  color: var(--text);
+  border-color: var(--border2);
+}
+
+[data-theme-mode="light"] .toast {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+[data-theme-mode="light"] .mini-ctx-menu {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.toast-action-btn {
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast-text);
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+
+.toast-action-btn:hover {
+  opacity: 0.9;
+}
+
+.toast-action-btn:active {
+  transform: scale(0.96);
+}

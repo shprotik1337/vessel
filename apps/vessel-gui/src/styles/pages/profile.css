@@ -1,0 +1,336 @@
+/* =========================================================
+   User Profile View (Borderless, Theme-Adaptive)
+   ========================================================= */
+
+.user-prof-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 6px;
+  padding-bottom: var(--safe-area-bottom);
+}
+
+.user-prof-topbar {
+  display: flex;
+  align-items: center;
+}
+
+.user-prof-loading {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--text3);
+  font-size: 14px;
+}
+
+.user-prof-hero {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 26px 24px;
+  background: color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+}
+
+.user-prof-hero.has-banner {
+  padding: 0;
+}
+
+.user-prof-banner-media {
+  position: relative;
+  width: 100%;
+  height: 176px;
+  overflow: hidden;
+  background: var(--sett-surface);
+}
+
+.user-prof-banner-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.user-prof-banner-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent 42%,
+    color-mix(in srgb, var(--card-bg) 82%, transparent) 100%
+  );
+  pointer-events: none;
+}
+
+.user-prof-banner-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(42px) saturate(135%);
+  opacity: 0.25;
+  transform: scale(1.15);
+  pointer-events: none;
+}
+
+.user-prof-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--app-bg) 25%, transparent),
+    color-mix(in srgb, var(--app-bg) 68%, transparent)
+  );
+  pointer-events: none;
+}
+
+.user-prof-hero-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.user-prof-hero.has-banner .user-prof-hero-content {
+  padding: 14px 24px 22px;
+  align-items: flex-start;
+}
+
+.user-prof-avatar-wrap {
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.user-prof-hero.has-banner .user-prof-avatar-wrap {
+  margin-top: -54px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+}
+
+.user-prof-hero.has-banner .user-prof-actions {
+  align-self: center;
+}
+
+.user-prof-identity {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.user-prof-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.user-prof-name {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.user-prof-handle {
+  font-size: 13.5px;
+  color: var(--text3);
+}
+
+.user-prof-status-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text2);
+}
+
+.user-prof-bio {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--text2);
+  line-height: 1.45;
+  max-width: 640px;
+}
+
+.user-prof-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text3);
+  margin-top: 2px;
+}
+
+.user-prof-now-listening {
+  align-self: flex-start;
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.user-prof-now-listening:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.user-prof-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.user-prof-friend-badge {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text3);
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.user-prof-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 780px) {
+  .user-prof-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.user-prof-stat-tile {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.user-prof-stat-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text3);
+}
+
+.user-prof-stat-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.user-prof-stat-sub {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.user-prof-period-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.user-prof-period-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: none;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.user-prof-period-btn.active {
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.user-prof-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+@media (max-width: 900px) {
+  .user-prof-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.user-prof-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.user-prof-sec-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.user-prof-empty {
+  padding: 16px 0;
+  font-size: 13px;
+  color: var(--text3);
+}
+
+.user-prof-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.user-prof-recent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 14px;
+}
+
+.user-prof-track-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease;
+}
+
+.user-prof-track-row:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.user-prof-recent-time {
+  font-size: 11.5px;
+  color: var(--text3);
+  flex-shrink: 0;
+}
