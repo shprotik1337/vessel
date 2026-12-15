@@ -1,4 +1,19 @@
-/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета здесь свои. */
+/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета и шрифт заголовка здесь свои. */
+@font-face {
+  font-family: "Shantell Sans";
+  font-weight: 800;
+  font-display: swap;
+  src: url("./assets/fonts/shantell-sans-latin-800.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Shantell Sans";
+  font-weight: 800;
+  font-display: swap;
+  src: url("./assets/fonts/shantell-sans-cyrillic-800.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
 .sk-preview {
   position: absolute;
   inset: 0;

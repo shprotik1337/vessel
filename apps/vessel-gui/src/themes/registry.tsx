@@ -1,13 +1,8 @@
-import type { ThemeSkinId } from "./ids";
-import type { ThemeDefinition, ThemeSlots } from "./types";
+import type { ThemeDefinition } from "./types";
 import { CustomPreview, DarkPreview, LightPreview } from "./previews/PalettePreviews";
-import { INDUSTRIAL_PRESS_SLOTS } from "./industrial-press";
 import { IndustrialPressPreview } from "./industrial-press/Preview";
-import { FRUTIGER_AERO_SLOTS } from "./frutiger-aero";
 import { FrutigerAeroPreview } from "./frutiger-aero/Preview";
-import { OPIUM_ARCHIVE_SLOTS } from "./opium-archive";
 import { OpiumArchivePreview } from "./opium-archive/Preview";
-import { SUGAR_KITTY_SLOTS } from "./sugar-kitty";
 import { SugarKittyPreview } from "./sugar-kitty/Preview";
 
 /**
@@ -99,10 +94,3 @@ export const THEME_LIBRARY: ThemeDefinition[] = [
 export const PREMIUM_THEMES: ThemeDefinition[] = THEME_LIBRARY.filter(
   (theme) => theme.tier === "premium",
 );
-
-export const SKIN_SLOTS: Record<ThemeSkinId, ThemeSlots> = {
-  "industrial-press": INDUSTRIAL_PRESS_SLOTS,
-  "frutiger-aero": FRUTIGER_AERO_SLOTS,
-  "opium-archive": OPIUM_ARCHIVE_SLOTS,
-  "sugar-kitty": SUGAR_KITTY_SLOTS,
-};

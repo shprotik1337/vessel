@@ -10,6 +10,7 @@ import {
 import * as api from "../api/commands";
 import { applyUserFont } from "../lib/utils";
 import { withSkin } from "../themes/skins";
+import { loadSkin } from "../themes/loader";
 
 export function notifySettingsDirty() {
   if (typeof window !== "undefined") {
@@ -103,7 +104,10 @@ export function useCustomizationSync({
       if (rustConfig) {
         const hadLegacy = hasLegacyCustomizationFields(rustConfig);
         const sanitized = sanitizeConfig(rustConfig);
-        setSavedConfig(sanitized);
+        void loadSkin(sanitized.theme.skin).finally(() => {
+          if (loadGenRef.current !== gen) return;
+          setSavedConfig(sanitized);
+        });
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
         } catch {}
@@ -140,7 +144,9 @@ export function useCustomizationSync({
       if (remote.customization) {
         migratedRemote = hasLegacyCustomizationFields(remote.customization);
         const sanitized = sanitizeConfig(remote.customization);
-        setSavedConfig(sanitized);
+        void loadSkin(sanitized.theme.skin).finally(() => {
+          setSavedConfig(sanitized);
+        });
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
         } catch {}
@@ -194,7 +200,10 @@ export function useCustomizationSync({
         if (loadGenRef.current !== gen) return;
         if (rustConfig) {
           const sanitized = sanitizeConfig(rustConfig);
-          setSavedConfig(sanitized);
+          void loadSkin(sanitized.theme.skin).finally(() => {
+            if (loadGenRef.current !== gen) return;
+            setSavedConfig(sanitized);
+          });
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
           } catch {}

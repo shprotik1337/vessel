@@ -2,6 +2,7 @@ import type { CustomizationConfig, BlockWidth } from "./types";
 
 export const STORAGE_KEY = "vessel_customization_v2";
 export const USER_PRESETS_KEY = "vessel_customization_user_presets_v2";
+export const WORKSHOP_PENDING_PUBLISH_PRESET_KEY = "vessel_workshop_publish_preset_id";
 
 export const DEFAULT_CUSTOMIZATION: CustomizationConfig = {
   borderRadius: "medium",

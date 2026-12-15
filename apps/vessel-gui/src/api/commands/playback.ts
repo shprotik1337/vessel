@@ -1,6 +1,5 @@
-import type { EqBand } from "../../components/player/equalizerResponse";
 import { invoke } from "@tauri-apps/api/core";
-import type { PlaybackCollectionContext, RepeatMode, TrackRef } from "../types";
+import type { EqBand, PlaybackCollectionContext, RepeatMode, TrackRef } from "../types";
 
 export async function play(
   track: TrackRef,

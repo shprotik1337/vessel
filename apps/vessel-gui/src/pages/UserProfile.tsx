@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../store";
 import { Artwork } from "../components/Artwork";
-import { UserAvatar, formatDurationBadge, formatPlays } from "./Community";
+import { UserAvatar, formatDurationBadge, formatPlays } from "../components/UserAvatar";
 import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
 import * as api from "../api/commands";
 import type { CommunityUserProfileResponse } from "../api/types";

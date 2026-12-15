@@ -1,6 +1,7 @@
 import { useApp } from "../store";
 import { BUILTIN_THEMES, useCustomization } from "../customization";
 import { isThemeSkinId, type ThemeId } from "../themes/ids";
+import { loadSkin } from "../themes/loader";
 import { PREMIUM_THEMES } from "../themes/registry";
 import type { PreviewPalette } from "../themes/types";
 import { ThemeCard } from "./themes/ThemeCard";
@@ -26,12 +27,13 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
   const customPalette: PreviewPalette =
     savedTheme.themeMode === "custom" ? savedTheme : userPresets[slotToApply] ?? SAMPLE_PALETTE;
 
-  const togglePremiumTheme = (id: ThemeId) => {
+  const togglePremiumTheme = async (id: ThemeId) => {
     if (!isThemeSkinId(id)) return;
     if (savedTheme.skin === id) {
       withThemeTransition(() => setThemeSkin(null));
       return;
     }
+    await loadSkin(id);
     withThemeTransition(() => setThemeSkin(id));
   };
 
@@ -72,7 +74,7 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
             active={theme.id === activeThemeId}
             followsSystem={false}
             customPalette={customPalette}
-            onApply={() => togglePremiumTheme(theme.id)}
+            onApply={() => { void togglePremiumTheme(theme.id); }}
           />
         ))}
       </div>

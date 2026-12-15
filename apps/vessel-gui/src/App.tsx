@@ -1,29 +1,10 @@
-import { Component, ErrorInfo, ReactNode, useEffect, useRef, useState } from "react";
+import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Hotkeys } from "./hotkeys/Hotkeys";
 import { AppProvider, PlaybackProgressProvider, useApp } from "./store";
-import { UpdateModal } from "./components/UpdateModal";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
 import { Sidebar } from "./components/Sidebar";
 import { BottomPlayer } from "./components/BottomPlayer";
 import { Home } from "./pages/Home";
-import { Search } from "./pages/Search";
-import { Library } from "./pages/Library";
-import { PlaylistDetail } from "./pages/Playlist";
-import { Queue } from "./pages/Queue";
-import { Favorites } from "./pages/Favorites";
-import { Downloads } from "./pages/Downloads";
-import { LocalTracks } from "./pages/LocalTracks";
-import { Recent } from "./pages/Recent";
-import { Settings } from "./pages/Settings";
-import { Artist } from "./pages/Artist";
-import { PlayerPage } from "./pages/PlayerPage";
-import { Community } from "./pages/Community";
-import { Themes } from "./pages/Themes";
-import { Workshop } from "./pages/Workshop";
-import { Room } from "./pages/Room";
-import { UserProfile } from "./pages/UserProfile";
-import { UserSelector } from "./components/UserSelector";
-import { FullscreenPlayer } from "./components/FullscreenPlayer";
 import { Titlebar } from "./components/Titlebar";
 import { QueueDrawer } from "./components/QueueDrawer";
 import {
@@ -33,8 +14,36 @@ import {
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
-import { AuthPage } from "./pages/AuthPage";
-import { MigrationModal } from "./components/MigrationModal";
+
+const Search = lazy(() => import("./pages/Search").then((m) => ({ default: m.Search })));
+const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.Library })));
+const PlaylistDetail = lazy(() => import("./pages/Playlist").then((m) => ({ default: m.PlaylistDetail })));
+const Queue = lazy(() => import("./pages/Queue").then((m) => ({ default: m.Queue })));
+const Favorites = lazy(() => import("./pages/Favorites").then((m) => ({ default: m.Favorites })));
+const Downloads = lazy(() => import("./pages/Downloads").then((m) => ({ default: m.Downloads })));
+const LocalTracks = lazy(() => import("./pages/LocalTracks").then((m) => ({ default: m.LocalTracks })));
+const Recent = lazy(() => import("./pages/Recent").then((m) => ({ default: m.Recent })));
+const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
+const Artist = lazy(() => import("./pages/Artist").then((m) => ({ default: m.Artist })));
+const PlayerPage = lazy(() => import("./pages/PlayerPage").then((m) => ({ default: m.PlayerPage })));
+const Community = lazy(() => import("./pages/Community").then((m) => ({ default: m.Community })));
+const Themes = lazy(() => import("./pages/Themes").then((m) => ({ default: m.Themes })));
+const Workshop = lazy(() => import("./pages/Workshop").then((m) => ({ default: m.Workshop })));
+const Room = lazy(() => import("./pages/Room").then((m) => ({ default: m.Room })));
+const UserProfile = lazy(() => import("./pages/UserProfile").then((m) => ({ default: m.UserProfile })));
+const FullscreenPlayer = lazy(() =>
+  import("./components/FullscreenPlayer").then((m) => ({ default: m.FullscreenPlayer })),
+);
+const AuthPage = lazy(() => import("./pages/AuthPage").then((m) => ({ default: m.AuthPage })));
+const UserSelector = lazy(() =>
+  import("./components/UserSelector").then((m) => ({ default: m.UserSelector })),
+);
+const MigrationModal = lazy(() =>
+  import("./components/MigrationModal").then((m) => ({ default: m.MigrationModal })),
+);
+const UpdateModal = lazy(() =>
+  import("./components/UpdateModal").then((m) => ({ default: m.UpdateModal })),
+);
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -418,18 +427,20 @@ function AppContent() {
         </div>
       )}
       {view === "auth" ? (
-        <AuthPage
-          onSuccess={(hasLocalData, isRegister) => {
-            resetSessionCaches("login");
-            void refresh().then(() => syncCloudSettings());
-            if (hasLocalData) {
-              setIsMigrationModalOpen(true);
-            } else {
-              showToast(isRegister ? "Аккаунт успешно создан" : "Вход выполнен успешно");
-            }
-            navigateTo("home");
-          }}
-        />
+        <Suspense fallback={null}>
+          <AuthPage
+            onSuccess={(hasLocalData, isRegister) => {
+              resetSessionCaches("login");
+              void refresh().then(() => syncCloudSettings());
+              if (hasLocalData) {
+                setIsMigrationModalOpen(true);
+              } else {
+                showToast(isRegister ? "Аккаунт успешно создан" : "Вход выполнен успешно");
+              }
+              navigateTo("home");
+            }}
+          />
+        </Suspense>
       ) : (
         <div
           className={`app ${
@@ -503,34 +514,54 @@ function AppContent() {
                   </div>
                 </div>
               )}
-              {renderPage()}
+              <ErrorBoundary key={view}>
+                <Suspense fallback={null}>{renderPage()}</Suspense>
+              </ErrorBoundary>
             </main>
             {showBottomPlayer && <BottomPlayer />}
           </div>
         </div>
       )}
-      <FullscreenPlayer />
+      <Suspense fallback={null}>
+        <FullscreenPlayer />
+      </Suspense>
       <Hotkeys />
-      {isSettingsOpen && <Settings onClose={closeSettings} />}
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <Settings onClose={closeSettings} />
+        </Suspense>
+      )}
       <QueueDrawer />
-      {state?.needs_user_selection && <UserSelector />}
-      <MigrationModal
-        isOpen={isMigrationModalOpen}
-        onClose={() => {
-          setIsMigrationModalOpen(false);
-          void refresh();
-        }}
-        onSuccess={() => {
-          setIsMigrationModalOpen(false);
-          void refresh();
-          showToast("Данные успешно перенесены в облако");
-        }}
-      />
-      <UpdateModal
-        isOpen={isUpdateModalOpen}
-        updateInfo={updateInfo}
-        onClose={() => setIsUpdateModalOpen(false)}
-      />
+      {state?.needs_user_selection && (
+        <Suspense fallback={null}>
+          <UserSelector />
+        </Suspense>
+      )}
+      {isMigrationModalOpen && (
+        <Suspense fallback={null}>
+          <MigrationModal
+            isOpen={isMigrationModalOpen}
+            onClose={() => {
+              setIsMigrationModalOpen(false);
+              void refresh();
+            }}
+            onSuccess={() => {
+              setIsMigrationModalOpen(false);
+              void refresh();
+              showToast("Данные успешно перенесены в облако");
+            }}
+          />
+        </Suspense>
+      )}
+      {isUpdateModalOpen && (
+        <Suspense fallback={null}>
+          <UpdateModal
+            isOpen={isUpdateModalOpen}
+            updateInfo={updateInfo}
+            onClose={() => setIsUpdateModalOpen(false)}
+          />
+        </Suspense>
+      )}
       {cacheProgress && (
         <div
           className="toast-wrap"

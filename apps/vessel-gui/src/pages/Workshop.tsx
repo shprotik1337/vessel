@@ -8,7 +8,7 @@ import {
 import * as api from "../api/commands";
 import type { WorkshopItem, WorkshopKind, WorkshopSort } from "../api/commands/workshop";
 import { Themes } from "./Themes";
-import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "./settings/sections/CustomSection";
+import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "../customization";
 import {
   applyWorkshopItem,
   captureLocalSnapshot,

@@ -10,6 +10,12 @@ import type {
   AccountEntitlements,
 } from "./generated/contracts";
 
+export interface EqBand {
+  frequency: number;
+  gainDb: number;
+  q: number;
+}
+
 export type {
   ProviderKind,
   PlaybackStatus,

@@ -1,19 +1,18 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
+import "./styles/00-fonts.css";
 import "@braccato/core/styles/variables.css";
 import "@braccato/core/styles/lyrics.css";
 import "@braccato/core/styles/instrumental.css";
 import "./styles/index.css";
+import "./components/auth/auth.css";
 import App from "./App";
-import "./themes/styles.css";
 import "./customization/customAssets.css";
 
 import * as api from "./api/commands";
 import { applyUserFont } from "./lib/utils";
+import { readInitialCustomization } from "./customization/useCustomizationSync";
+import { loadSkin } from "./themes/loader";
 
 // Restore font and UI scale on application startup
 try {
@@ -228,8 +227,21 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <RootErrorBoundary>
-    <App />
-  </RootErrorBoundary>
-);
+async function bootstrap() {
+  try {
+    const initialSkin = readInitialCustomization().theme.skin;
+    if (initialSkin) {
+      await loadSkin(initialSkin);
+    }
+  } catch {
+    // Fallback cleanly to base theme if lazy skin load fails
+  }
+
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <RootErrorBoundary>
+      <App />
+    </RootErrorBoundary>
+  );
+}
+
+void bootstrap();

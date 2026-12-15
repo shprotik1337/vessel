@@ -1,4 +1,11 @@
-/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета здесь свои. */
+/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета и шрифт заголовка здесь свои. */
+@font-face {
+  font-family: "UnifrakturCook";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/unifrakturcook-latin-700-normal.woff2") format("woff2");
+}
+
 .oa-preview {
   position: absolute;
   inset: 0;

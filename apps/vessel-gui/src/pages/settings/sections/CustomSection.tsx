@@ -11,6 +11,7 @@ import {
   sanitizeConfig,
   SAVED_PRESETS_EVENT,
   upsertSavedCustomPreset,
+  WORKSHOP_PENDING_PUBLISH_PRESET_KEY,
   type ImageLibraryItem,
   type SavedCustomPreset,
 } from "../../../customization";
@@ -22,7 +23,6 @@ import { applyScaleAndFont } from "../../workshop/workshopApply";
 import styles from "./CustomSection.module.css";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
-export const WORKSHOP_PENDING_PUBLISH_PRESET_KEY = "vessel_workshop_publish_preset_id";
 
 interface CustomSectionProps {
   scale: number;

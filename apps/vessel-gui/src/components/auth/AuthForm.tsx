@@ -2,7 +2,6 @@ import React, { useState, useRef } from "react";
 import { useAuthForm } from "../../hooks/useAuthForm";
 import { TopographyCanvas, TopographyCanvasHandle } from "./TopographyCanvas";
 import { resolveArtworkUrl } from "../../lib/utils";
-import "./auth.css";
 
 export interface AuthFormProps {
   onSuccess: (hasLocalData: boolean, isRegister: boolean) => void;

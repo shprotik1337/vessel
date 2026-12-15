@@ -12,7 +12,7 @@ import { EqualizerPopover } from "../components/player/EqualizerPopover";
 import { isRoomCoHost, isRoomHost } from "../lib/roomPermissions";
 import { useAudioEffectsActive, usePlaybackRate } from "../components/player/usePlaybackRate";
 import { KawarpBackground } from "../components/fullscreen";
-import { UserAvatar } from "./Community";
+import { UserAvatar } from "../components/UserAvatar";
 import {
   useQueueReorder,
   PlayerQueueCard,
