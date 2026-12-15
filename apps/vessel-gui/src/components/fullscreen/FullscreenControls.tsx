@@ -31,6 +31,8 @@ const FS_MUTE_SOLID_SVG = (
 );
 
 export interface FullscreenControlsProps {
+  /** Блок активной темы над названием трека. */
+  signal?: React.ReactNode;
   track: TrackRef;
   player: PlayerState;
   customTrackArt?: string | null;
@@ -53,6 +55,7 @@ export interface FullscreenControlsProps {
 }
 
 export function FullscreenControls({
+  signal,
   track,
   player,
   customTrackArt,
@@ -108,6 +111,7 @@ export function FullscreenControls({
       </div>
 
       <div className="fs-track-info">
+        {signal}
         <div className="fs-track-title-row">
           <div className="fs-track-title" title={track.title}>
             {track.title}

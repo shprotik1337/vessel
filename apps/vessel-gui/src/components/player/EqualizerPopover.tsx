@@ -27,6 +27,7 @@ import {
   type SpeedMode,
 } from "./equalizerData";
 import { EqualizerGraph } from "./EqualizerGraph";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import type { EqBand } from "./equalizerResponse";
 import { syncEqualizer } from "./equalizerSync";
 import * as api from "../../api/commands";
@@ -63,6 +64,11 @@ function computePopoverPos(anchorRef?: React.RefObject<HTMLElement | null>): Pop
     return { bottom, right, placement: "bottom" };
   }
   return { bottom: 92, right: 32, placement: "bottom" };
+}
+
+function formatPreampDb(db: number, lang: string): string {
+  const value = Number.isInteger(db) ? db : db.toFixed(1);
+  return `${db > 0 ? "+" : ""}${value} ${lang === "ru" ? "дБ" : "dB"}`;
 }
 
 export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverProps) {
@@ -295,8 +301,29 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
       >
+      <ThemeSlot
+        name="equalizer.head"
+        enabled={isEnabled}
+        flat={isEqFlat(bands)}
+        profile={activePreset?.name ?? activeCustom?.name ?? null}
+        calibration={EQ_PRESETS.findIndex((p) => p.id === activePreset?.id) + 1}
+      />
+
+      <ThemeSlot
+        name="equalizer.panel"
+        lang={lang}
+        enabled={isEnabled}
+        onToggle={toggleEnabled}
+        speed={playbackRate}
+        speedText={formatSpeedRate(playbackRate)}
+        onSpeed={setCustomSpeed}
+        gainDb={preampDb}
+        gainText={formatPreampDb(preampDb, lang)}
+        onGain={setPreamp}
+      />
+
       {/* Speed Section */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="eq-speed" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ fontWeight: 700, fontSize: 13, color: "var(--text)" }}>
             {lang === "ru" ? "Скорость" : "Speed"}
@@ -388,6 +415,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
                 key={chip.id}
                 type="button"
                 onClick={() => selectSpeedMode(chip.id)}
+                className={`eq-chip${active ? " is-active" : ""}`}
                 style={{
                   height: 30,
                   padding: "0 8px",
@@ -416,6 +444,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
         {speedMode === "custom" && (
           <div
             ref={speedTrackRef}
+            className="eq-track"
             role="slider"
             tabIndex={0}
             aria-label={lang === "ru" ? "Своя скорость" : "Custom speed"}
@@ -495,7 +524,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
       </div>
 
       {/* Equalizer Header with Switch */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div className="eq-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 13, color: "var(--text)" }}>
             {lang === "ru" ? "Эквалайзер" : "Equalizer"}
@@ -574,6 +603,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
       {/* Tabs */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div
+          className="eq-tabs"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(4, 1fr)",
@@ -595,6 +625,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
+              className={`eq-tab${tab === t.id ? " is-active" : ""}`}
               style={{
                 height: 24,
                 borderRadius: 6,
@@ -629,6 +660,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
                   key={p.id}
                   type="button"
                   onClick={() => applyBands(presetBands(p))}
+                  className={`eq-chip${active ? " is-active" : ""}`}
                   title={p.hint}
                   style={{
                     height: 26,
@@ -675,6 +707,7 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
                       <button
                         type="button"
                         onClick={() => applyBands(p.bands)}
+                        className={`eq-chip${active ? " is-active" : ""}`}
                         style={{
                           width: "100%",
                           height: 26,
@@ -822,13 +855,11 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
       {/* Sound Gain Boost (Усиление 0 .. +12 дБ) */}
       {(() => {
         const boostPct = ((preampDb - PREAMP_MIN_DB) / (PREAMP_MAX_DB - PREAMP_MIN_DB)) * 100;
-        const dbLabel =
-          lang === "ru"
-            ? `${preampDb > 0 ? "+" : ""}${Number.isInteger(preampDb) ? preampDb : preampDb.toFixed(1)} дБ`
-            : `${preampDb > 0 ? "+" : ""}${Number.isInteger(preampDb) ? preampDb : preampDb.toFixed(1)} dB`;
+        const dbLabel = formatPreampDb(preampDb, lang);
         return (
           <div
             ref={preampTrackRef}
+            className="eq-track eq-gain"
             role="slider"
             tabIndex={0}
             aria-label={lang === "ru" ? "Усиление" : "Gain boost"}

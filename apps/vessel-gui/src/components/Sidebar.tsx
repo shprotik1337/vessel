@@ -79,6 +79,17 @@ function IconCommunity() {
   );
 }
 
+function IconThemes() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2.8a9.2 9.2 0 1 0 0 18.4c1.3 0 2-.9 2-1.9 0-.6-.3-1-.6-1.4-.3-.4-.6-.8-.6-1.4 0-1 .8-1.7 1.8-1.7h2.2a4.4 4.4 0 0 0 4.4-4.4c0-4.2-4.1-7.6-9.2-7.6z" />
+      <circle cx="7.3" cy="11.8" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="10.2" cy="7.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.2" cy="7.7" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 function IconSettings() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -199,6 +210,8 @@ export function Sidebar() {
         return { label: t(lang, "nav.favorites"), icon: <IconFavorites />, count: state?.library.length };
       case "recent":
         return { label: t(lang, "nav.recent"), icon: <IconRecent /> };
+      case "themes":
+        return { label: t(lang, "nav.themes"), icon: <IconThemes /> };
       default:
         return { label: v, icon: null };
     }
@@ -280,6 +293,13 @@ export function Sidebar() {
                 );
               })}
               <button
+                className={`island-nav-item ${view === "themes" ? "active" : ""}`}
+                onClick={() => navigateTo("themes")}
+                title={t(lang, "nav.themes")}
+              >
+                <span className="island-nav-icon"><IconThemes /></span>
+              </button>
+              <button
                 className={`island-nav-item ${isSettingsOpen ? "active" : ""}`}
                 onClick={openSettings}
                 title={t(lang, "nav.settings")}
@@ -354,6 +374,13 @@ export function Sidebar() {
               </div>
               <div className="top-nav-right">
                 <button
+                  className={`nav-item top-nav-item ${view === "themes" ? "active" : ""}`}
+                  onClick={() => navigateTo("themes")}
+                  title={t(lang, "nav.themes")}
+                >
+                  <span className="nav-item-icon"><IconThemes /></span>
+                </button>
+                <button
                   className={`nav-item top-nav-item ${isSettingsOpen ? "active" : ""}`}
                   onClick={openSettings}
                   title={t(lang, "nav.settings")}
@@ -412,8 +439,9 @@ export function Sidebar() {
             {(["search", "player", "library", "community", "recent"] as const).map((v) => nav(v))}
           </div>
 
-          {/* Bottom section: settings */}
-          <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", paddingBottom: "12px", width: "100%" }}>
+          {/* Bottom section: themes and settings */}
+          <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, paddingBottom: "12px", width: "100%" }}>
+            {nav("themes")}
             <button
               className={`nav-item icon-only ${isSettingsOpen ? "active" : ""}`}
               onClick={openSettings}

@@ -6,6 +6,7 @@ import * as api from "../api/commands";
 import { resolveFontFamily } from "../lib/utils";
 
 import {
+  LAST_SETTINGS_TAB_KEY,
   SETTINGS_NAV_ITEMS,
   type SettingsTab,
   type ConfirmTarget,
@@ -25,8 +26,6 @@ import {
   DiscordSection,
   AboutSection,
 } from "./settings/sections";
-
-const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
 
 export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const { state, lang, refresh, showToast } = useApp();

@@ -31,7 +31,7 @@ export function ArtistReleaseCard({
         boxShadow: "none",
       }}
     >
-      <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", borderRadius: 8, overflow: "hidden" }}>
+      <div className="artist-release-art" style={{ position: "relative", width: "100%", aspectRatio: "1/1", borderRadius: 8, overflow: "hidden" }}>
         <Artwork
           url={release.artwork_url}
           alt={release.title}
@@ -40,10 +40,10 @@ export function ArtistReleaseCard({
           style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }}
         />
       </div>
-      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text, #ffffff)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <div className="artist-release-title" style={{ fontSize: 13, fontWeight: 700, color: "var(--text, #ffffff)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {release.title}
       </div>
-      <div style={{ fontSize: 12, fontWeight: 500, color: "var(--text2, rgba(255, 255, 255, 0.6))", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4 }}>
+      <div className="artist-release-sub" style={{ fontSize: 12, fontWeight: 500, color: "var(--text2, rgba(255, 255, 255, 0.6))", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4 }}>
         {(release as any).explicit && (
           <span style={{ fontSize: 10, padding: "1px 4px", borderRadius: 3, background: "var(--elev, rgba(255,255,255,0.2))", border: "1px solid var(--border, transparent)", color: "var(--text2, #fff)", fontWeight: 700 }}>E</span>
         )}

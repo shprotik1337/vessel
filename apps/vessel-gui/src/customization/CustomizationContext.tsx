@@ -2,7 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +16,7 @@ import type {
 import { STORAGE_KEY } from "./defaults";
 import { sanitizeConfig } from "./configSanitizer";
 import { applyThemeVariables } from "./cssVariables";
+import { isLightColor } from "./colorUtils";
 import * as api from "../api/commands";
 import {
   notifySettingsDirty,
@@ -26,6 +27,8 @@ import {
 } from "./useCustomizationSync";
 import { useChromeControls } from "./useChromeControls";
 import { useThemePresets } from "./useThemePresets";
+import type { ThemeId } from "../themes/ids";
+import { applySkinAttribute } from "../themes/skins";
 
 // Re-export all types, utilities, constants, and themes for complete backward compatibility
 export * from "./types";
@@ -91,9 +94,17 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     [rawActiveConfig, systemPrefersDark],
   );
 
-  // Dynamically inject CSS variables into document.documentElement
-  useEffect(() => {
+  const savedTheme = rawActiveConfig.theme;
+  const activeThemeId: ThemeId =
+    savedTheme.skin ??
+    (savedTheme.themeMode === "custom"
+      ? "custom"
+      : isLightColor(activeConfig.theme.appBgColor) ? "light" : "dark");
+
+  // Переменные палитры и стили скина меняются вместе и до отрисовки кадра
+  useLayoutEffect(() => {
     applyThemeVariables(activeConfig);
+    applySkinAttribute(activeConfig.theme.skin);
   }, [activeConfig]);
 
   const enterEditMode = useCallback(() => {
@@ -167,6 +178,8 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   const contextValue = useMemo(
     () => ({
       config: activeConfig,
+      savedTheme,
+      activeThemeId,
       isEditMode,
       enterEditMode,
       saveEditMode,
@@ -185,6 +198,8 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     }),
     [
       activeConfig,
+      savedTheme,
+      activeThemeId,
       isEditMode,
       enterEditMode,
       saveEditMode,

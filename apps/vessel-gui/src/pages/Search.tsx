@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useApp, useSearch } from "../store";
 import { useCustomization } from "../customization";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { buildCollectionPlaybackOptions, trackKey } from "../lib/utils";
@@ -186,6 +187,17 @@ export function Search() {
   const searchGlowArt = isPlayingFromSearch ? searchPlayingCover : null;
   const hasAllResults =
     allTracks.length > 0 || allArtists.length > 0 || allPlaylists.length > 0 || allAlbums.length > 0;
+  const counts: Partial<Record<SearchCategory, number>> =
+    !hasActiveQuery || loading
+      ? {}
+      : category === "all"
+        ? {
+            tracks: allTracks.length,
+            playlists: allPlaylists.length,
+            albums: allAlbums.length,
+            artists: allArtists.length,
+          }
+        : { [category]: category === "tracks" ? results.length : collections.length };
 
   return (
     <div className={`view search-page ${hasActiveQuery ? "mode-top" : "mode-hero"}`}>
@@ -204,6 +216,7 @@ export function Search() {
           isSidebarTop={isSidebarTop}
           isSidebarAutoHide={isSidebarAutoHide}
           inputRef={inputRef as React.RefObject<HTMLInputElement>}
+          counts={counts}
         />
 
         <div className="page-panel-body">
@@ -224,6 +237,7 @@ export function Search() {
                 recsLoading={recsLoading}
                 onPlayRec={(track: TrackRef, list: TrackRef[]) => playOne(track, list)}
               />
+              <ThemeSlot name="search.recent" onSearch={setQuery} />
               {isOffline && !recsLoading && recs.length === 0 && (
                 <div className="vessel-offline-banner" style={{ marginTop: 12 }}>
                   <div className="vessel-offline-banner-text">

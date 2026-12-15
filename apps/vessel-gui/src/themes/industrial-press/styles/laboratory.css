@@ -1,0 +1,378 @@
+/*
+ * Эквалайзер — лицевая панель приёмника: чёрная эмаль в серебряной рамке с
+ * винтами, бакелитовые ручки и подсвеченная шкала с кривой отклика.
+ */
+:root[data-theme="industrial-press"]:not(#_) {
+  .equalizer-popover {
+    border: 18px solid transparent !important;
+    border-radius: 0 !important;
+    border-image: var(--ip-frame-screws) 36 / 40px stretch !important;
+    padding: 4px 6px 8px !important;
+    background:
+      radial-gradient(120% 60% at 24% 0, rgba(245, 244, 244, 0.09), transparent 60%) border-box,
+      #0c0d0e border-box !important;
+    /* Корпус вокруг панели */
+    box-shadow:
+      0 0 0 1px #030405,
+      0 0 0 8px #232426,
+      0 0 0 9px #454748,
+      0 24px 60px rgba(0, 0, 0, 0.75) !important;
+    backdrop-filter: none !important;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ip-silver-dark) transparent;
+  }
+
+  /* Шильдик */
+  .ip-lab-head {
+    padding: 2px 30px 0;
+    text-align: center;
+  }
+
+  .ip-lab-title {
+    color: var(--ip-silver-light);
+    font-family: var(--ip-display);
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+
+  .ip-lab-line {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 6px;
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-size: 11.5px;
+    font-stretch: 75%;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ip-lab-profile {
+    overflow: hidden;
+    color: var(--ip-bone);
+    text-overflow: ellipsis;
+  }
+
+  .ip-lab-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Контрольная лампа */
+  .ip-lab-status::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 36% 30%, #505153, #1b1c1d 70%);
+    box-shadow: 0 0 0 2px var(--ip-silver-dark);
+  }
+
+  .ip-lab-status[data-live]::before {
+    background: radial-gradient(circle at 36% 30%, #ebebeb, #9d9e9f 62%);
+    box-shadow: 0 0 0 2px var(--ip-silver), 0 0 10px rgba(169, 171, 172, 0.75);
+  }
+
+  /* Ручки */
+  .ip-dials {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+
+  .ip-dial {
+    display: grid;
+    justify-items: center;
+    padding: 0 0 2px;
+    border: none;
+    background: none;
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .ip-dial:active {
+    cursor: grabbing;
+  }
+
+  button.ip-dial,
+  button.ip-dial:active {
+    cursor: pointer;
+  }
+
+  .ip-dial-face {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .ip-dial-plate {
+    fill: rgba(185, 188, 188, 0.05);
+    stroke: var(--ip-silver-light);
+    stroke-width: 0.9;
+  }
+
+  .ip-dial-tick {
+    stroke: var(--ip-silver-light);
+    stroke-width: 0.9;
+  }
+
+  .ip-dial-face text {
+    fill: #d9d9d8;
+    font-size: 8.6px;
+    font-weight: 600;
+    text-anchor: middle;
+  }
+
+  .ip-dial-shade {
+    fill: rgba(0, 0, 0, 0.55);
+  }
+
+  .ip-dial-knob {
+    transition: transform 0.14s ease-out;
+  }
+
+  .ip-dial:active .ip-dial-knob {
+    transition: none;
+  }
+
+  button.ip-dial:active .ip-dial-knob {
+    transition: transform 0.14s ease-out;
+  }
+
+  .ip-dial-arrow {
+    fill: #c3c4c5;
+    stroke: #75797b;
+    stroke-width: 0.5;
+  }
+
+  .ip-dial-rim {
+    fill: #161819;
+    stroke: #363738;
+    stroke-width: 0.8;
+  }
+
+  .ip-dial-ridge {
+    stroke: #4b4d4e;
+    stroke-width: 1;
+  }
+
+  .ip-dial-cap {
+    fill: #1f2122;
+    stroke: #040506;
+    stroke-width: 1.4;
+  }
+
+  .ip-dial-notch {
+    stroke: #c3c4c5;
+    stroke-linecap: round;
+    stroke-width: 1.6;
+  }
+
+  .ip-dial-label {
+    margin-top: -9px;
+    color: var(--ip-silver-light);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  .ip-dial-value {
+    color: var(--ip-bone);
+    font-family: var(--ip-mono);
+    font-size: 13px;
+    font-stretch: normal;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.3;
+  }
+
+  /* То же самое уже есть на ручках: остаются крестик, подсказка и сброс */
+  .eq-track,
+  .eq-bar label,
+  .eq-bar > div:first-child > div:first-child,
+  .eq-speed > div:first-child span {
+    display: none !important;
+  }
+
+  .eq-speed > div:first-child {
+    position: absolute;
+    top: 2px;
+    right: 26px;
+  }
+
+  .eq-speed > div:first-child button {
+    color: var(--ip-silver-light) !important;
+  }
+
+  /* Клавиши */
+  .eq-chip,
+  .eq-bar button {
+    border: 1px solid #040506 !important;
+    border-radius: 3px !important;
+    background: linear-gradient(#272829, #161819) !important;
+    box-shadow: inset 0 1px 0 rgba(242, 241, 241, 0.14), 0 2px 0 #040506 !important;
+    color: #cccccc !important;
+    font-family: var(--ip-label) !important;
+    font-size: 12.5px !important;
+    font-stretch: 75%;
+    font-weight: 600 !important;
+    letter-spacing: 0.03em;
+  }
+
+  .eq-chip:not(.is-active):hover,
+  .eq-bar button:not(:disabled):hover {
+    background: linear-gradient(#323334, #1e2021) !important;
+    color: var(--ip-bone) !important;
+  }
+
+  .eq-chip.is-active {
+    background: linear-gradient(#c3c5c6, #949596) !important;
+    box-shadow: inset 0 1px 3px rgba(36, 38, 39, 0.6), 0 0 12px rgba(173, 175, 176, 0.28) !important;
+    color: #131415 !important;
+    translate: 0 1px;
+  }
+
+  .eq-tabs {
+    gap: 18px !important;
+    grid-template-columns: repeat(4, auto) !important;
+    justify-content: center;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+  }
+
+  .eq-tab {
+    padding: 0;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--ip-gray) !important;
+    font-family: var(--ip-label) !important;
+    font-size: 13px !important;
+    font-stretch: 75%;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .eq-tab:hover {
+    color: var(--ip-bone) !important;
+  }
+
+  .eq-tab.is-active {
+    border-bottom-color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light) !important;
+  }
+
+  /* Шкала: матовое стекло с лампой за ним */
+  .eq-graph {
+    border-radius: 3px;
+    background:
+      radial-gradient(90% 120% at 50% 0, rgba(246, 246, 245, 0.75), transparent 70%),
+      #cfcfce;
+    box-shadow:
+      0 0 0 3px #040506,
+      0 0 0 4px var(--ip-silver),
+      inset 0 2px 10px rgba(45, 47, 48, 0.5);
+    transition: filter 0.25s ease;
+  }
+
+  .equalizer-popover:has(.ip-lab-status:not([data-live])) .eq-graph {
+    filter: brightness(0.62) saturate(0.7);
+  }
+
+  .ip-lab-scale {
+    display: grid;
+    grid-template-columns: 36.5fr 40fr 23.5fr;
+    margin: 0 16px 0 34px;
+    padding-top: 7px;
+    color: #373839;
+    font-family: var(--ip-label);
+    font-size: 11px;
+    font-stretch: 75%;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    line-height: 1.2;
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .ip-lab-scale span + span {
+    border-left: 1px solid rgba(41, 43, 44, 0.4);
+  }
+
+  .eq-graph-grid {
+    stroke: rgba(41, 43, 44, 0.2);
+  }
+
+  .eq-graph-zero {
+    stroke: rgba(41, 43, 44, 0.62);
+  }
+
+  .eq-graph-label {
+    fill: #2c2e2f;
+    font-family: var(--ip-label);
+    font-size: 11.5px;
+    font-stretch: 75%;
+  }
+
+  .eq-graph-curve {
+    stroke: #8c2a23;
+    stroke-width: 2.2;
+  }
+
+  .eq-graph-area {
+    fill: rgba(140, 42, 35, 0.14);
+  }
+
+  .eq-graph-band {
+    stroke: #2c2e2f;
+  }
+
+  .eq-graph-dot {
+    fill: #151617;
+    stroke: #949697;
+  }
+
+  .eq-graph-dot-idle {
+    fill: #dddddc;
+    stroke: #373839;
+  }
+
+  .eq-graph-halo {
+    fill: rgba(41, 43, 44, 0.2);
+  }
+
+  .eq-graph-tip {
+    border-radius: 3px;
+    border-color: var(--ip-silver-dark);
+    background: #0f1112;
+    backdrop-filter: none;
+    font-family: var(--ip-label);
+  }
+}
+
+/* В низком окне прибор прокручивается, поэтому шкала стоит сразу под ручками */
+@media (max-height: 660px) {
+  :root[data-theme="industrial-press"]:not(#_) .equalizer-popover {
+    .ip-lab-head,
+    .ip-dials {
+      order: -2;
+    }
+
+    .eq-graph {
+      order: -1;
+    }
+  }
+}

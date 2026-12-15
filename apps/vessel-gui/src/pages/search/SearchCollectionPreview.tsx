@@ -6,6 +6,7 @@ import { t, type Lang } from "../../i18n";
 import type { TrackRef } from "../../api/types";
 import type { PreviewState } from "./searchTypes";
 import { PlaylistCover } from "../../components/PlaylistCover";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import { PageAmbientBackdrop } from "../../components/PageAmbientBackdrop";
 
 interface SearchCollectionPreviewProps {
@@ -91,6 +92,14 @@ export function SearchCollectionPreview({
                 <PlaylistCover tracks={pl.tracks} coverUrl={pl.cover_url} size={260} borderRadius={20} border={false} />
               </div>
               <div className="hero-ref-info" style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0, flex: 1 }}>
+                <ThemeSlot
+                  name="edition.head"
+                  kind={isPreviewAlbum ? "album" : "playlist"}
+                  id={pl.source_url || pl.id}
+                  title={pl.title}
+                  tracks={pl.tracks}
+                  description={pl.description}
+                />
                 <div className="hero-ref-subtitle" style={{ fontSize: "14px", fontWeight: 600, color: "var(--text3)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                   {isPreviewAlbum ? (lang === "ru" ? "Альбом" : "Album") : t(lang, "playlist.title")}
                 </div>

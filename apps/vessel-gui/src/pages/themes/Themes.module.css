@@ -1,0 +1,145 @@
+.page {
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  margin-bottom: 22px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.subtitle {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-panel);
+  background: var(--sett-card-bg);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.card:hover {
+  background: var(--sett-surface-hover);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cardActive {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.preview {
+  position: relative;
+  display: block;
+  margin: 10px 10px 0;
+  aspect-ratio: 2 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.cardBody {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px 16px;
+}
+
+.cardText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cardName {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.cardDesc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text2);
+}
+
+.cardStatus {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-btn);
+  background: var(--sett-surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.card:hover .cardStatus {
+  background: var(--sett-surface-hover);
+}
+
+.cardActive .cardStatus,
+.cardActive:hover .cardStatus {
+  background: var(--accent);
+  color: var(--accent-contrast-text);
+}
+
+@media (max-width: 880px) {
+  .cardBody {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* На широком окне все темы стоят в один ряд во всю ширину страницы */
+@media (min-width: 1500px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .preview {
+    aspect-ratio: 3 / 2;
+  }
+
+  .cardBody {
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

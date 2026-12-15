@@ -1,4 +1,5 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { useEffect, useRef, useState } from "react";
 
 import { useApp } from "../store";
@@ -201,6 +202,13 @@ export function Favorites() {
               </svg>
             </div>
             <div className="hero-ref-info">
+              <ThemeSlot
+                name="edition.head"
+                kind="favorites"
+                id="favorites"
+                title={t(lang, "favorites.title")}
+                tracks={favTracks}
+              />
               <div className="hero-ref-title" style={{ maxWidth: 650, wordBreak: "break-word" }}>
                 {t(lang, "favorites.title")}
               </div>

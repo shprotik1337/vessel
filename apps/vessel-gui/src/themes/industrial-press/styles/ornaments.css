@@ -1,0 +1,44 @@
+/* Мелкие детали издания: рубрики, штампы, отпечатанные надписи. */
+:root[data-theme="industrial-press"]:not(#_) {
+  .ip-kicker {
+    overflow: hidden;
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ip-kicker-quiet {
+    color: var(--ip-gray-2);
+  }
+
+  .ip-kicker-breaking {
+    color: var(--ip-burgundy-light);
+  }
+
+  /* Буквы появляются по одной, место под строку занято сразу */
+  .ip-typed {
+    animation: ip-type calc(var(--ip-chars) * 34ms) steps(var(--ip-chars)) 0.25s both;
+  }
+}
+
+@keyframes ip-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="industrial-press"]:not(#_) .ip-typed {
+    animation: none;
+  }
+}

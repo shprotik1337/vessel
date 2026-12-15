@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useApp, usePlaybackProgress } from "../store";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { useCustomization } from "../customization";
 import { isFavorite, resolveArtworkUrl } from "../lib/utils";
 import * as api from "../api/commands";
@@ -212,6 +213,7 @@ function FullscreenPlayerInner({
 
   const renderControls = () => (
     <FullscreenControls
+      signal={<ThemeSlot name="player.signal" playing={playing} position={state?.queue_index ?? null} />}
       track={track}
       player={player}
       customTrackArt={config.theme?.customTrackArt}

@@ -1,3 +1,4 @@
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   EQ_FREQ_MAX,
@@ -204,6 +205,7 @@ export function EqualizerGraph({ lang, bands, sampleRate, dimmed, onChange }: Eq
 
   return (
     <div className="eq-graph">
+      <ThemeSlot name="equalizer.scale" />
       <svg
         ref={svgRef}
         width="100%"

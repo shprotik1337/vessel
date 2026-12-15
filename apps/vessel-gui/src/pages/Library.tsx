@@ -9,6 +9,7 @@ import {
   type CollectionMenuTarget,
 } from "../components/CollectionContextMenu";
 import { CreateOrImportPlaylistModal } from "../components/CreateOrImportPlaylistModal";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { buildCollectionPlaybackOptions, resolveArtworkUrl } from "../lib/utils";
 import { t } from "../i18n";
 import * as api from "../api/commands";
@@ -373,6 +374,7 @@ export function Library() {
           <div
             key={card.id}
             className="library-grid-card"
+            data-collection={card.id}
             onClick={() => navigateTo(card.target)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -422,6 +424,7 @@ export function Library() {
             </button>
           </div>
           <div className="library-card-meta">
+            <ThemeSlot name="library.entry" playlist={pl} />
             <div className="library-card-title">{pl.title}</div>
             {pl.description && (
               <div className="library-card-sub">{pl.description}</div>
@@ -442,6 +445,7 @@ export function Library() {
           <div
             key={card.id}
             className="library-list-row"
+            data-collection={card.id}
             onClick={() => navigateTo(card.target)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -485,6 +489,7 @@ export function Library() {
               {pl.tracks.length} {t(lang, "playlists.tracks")}
             </div>
           </div>
+          <ThemeSlot name="library.record" playlist={pl} />
           <button
             type="button"
             className="library-row-delete-btn"
@@ -519,7 +524,7 @@ export function Library() {
           {savedAlbums.map((album) => (
             <div
               key={album.id}
-              className="library-grid-card"
+              className="library-grid-card is-album"
               onClick={() => navigateTo("playlist", { playlistId: album.id })}
               onContextMenu={(e) => openCollectionMenu(e, album)}
             >
@@ -536,6 +541,7 @@ export function Library() {
                 </button>
               </div>
               <div className="library-card-meta">
+                <ThemeSlot name="library.entry" playlist={album} />
                 <div className="library-card-title">{album.title}</div>
                 <div className="library-card-sub">
                   {album.artist_name || (lang === "ru" ? "Альбом" : "Album")}
@@ -569,6 +575,7 @@ export function Library() {
                 {t(lang, "playlists.tracks")}
               </div>
             </div>
+            <ThemeSlot name="library.record" playlist={album} />
             <button
               type="button"
               className="library-row-delete-btn"
@@ -730,6 +737,13 @@ export function Library() {
         <h1 className="library-page-title">
           {lang === "ru" ? "Библиотека" : "Library"}
         </h1>
+        <ThemeSlot
+          name="library.summary"
+          favorites={state.library}
+          playlists={userPlaylists}
+          albums={savedAlbums}
+          artistCount={followedArtists.length}
+        />
 
         <div className="library-toolbar">
           <div className="library-tabs-track">
@@ -812,7 +826,7 @@ export function Library() {
       <div key={`${activeTab}-${viewMode}`} className={`library-animated-view ${activeTab === "all" ? "is-all-tab" : ""}`}>
         {activeTab === "all" && (
           <div className="library-all-sections">
-            <section className="library-section">
+            <section className="library-section" data-section="playlists">
               <button
                 type="button"
                 className="library-section-heading"
@@ -829,7 +843,7 @@ export function Library() {
             </section>
 
             {savedAlbums.length > 0 && (
-              <section className="library-section">
+              <section className="library-section" data-section="albums">
                 <button
                   type="button"
                   className="library-section-heading"
@@ -845,7 +859,7 @@ export function Library() {
             )}
 
             {followedArtists.length > 0 && (
-              <section className="library-section">
+              <section className="library-section" data-section="artists">
                 <button
                   type="button"
                   className="library-section-heading"
