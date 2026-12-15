@@ -2,7 +2,7 @@
  * Opium Archive: палитра и шрифты.
  *
  * Общие переменные Vessel (--accent, --text, --card-bg…) приложение записывает
- * прямо в style корня, поэтому здесь они переопределены с !important. Экраны,
+ * прямо в style корня, поэтому здесь они переопределены с. Экраны,
  * о которых тема ничего не знает, через них тоже получают её цвета.
  */
 @font-face {
@@ -88,62 +88,62 @@
   --oa-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Общие переменные Vessel */
-  --accent: var(--oa-white) !important;
-  --accent-hover: var(--oa-pale) !important;
-  --accent-glow: transparent !important;
-  --accent-contrast-text: var(--oa-black) !important;
-  --text: var(--oa-white) !important;
-  --text2: var(--oa-bone) !important;
-  --text3: #8b8b8b !important;
+  --accent: var(--oa-white);
+  --accent-hover: var(--oa-pale);
+  --accent-glow: transparent;
+  --accent-contrast-text: var(--oa-black);
+  --text: var(--oa-white);
+  --text2: var(--oa-bone);
+  --text3: #8b8b8b;
   --disabled: #5c5c5c;
   --red: var(--oa-white);
   --redborder: var(--oa-ash);
 
-  --bg: var(--oa-black) !important;
-  --app-bg: var(--oa-black) !important;
-  --panel: var(--oa-ink) !important;
-  --panel2: var(--oa-coal) !important;
-  --sidebar-bg: var(--oa-black) !important;
-  --sidebar-icon: var(--oa-bone) !important;
-  --sidebar-icon-active: var(--oa-white) !important;
-  --player-bg: var(--oa-ink) !important;
-  --player-blur-bg: var(--oa-ink) !important;
-  --player-bg-glass: var(--oa-ink) !important;
-  --panel-bg-glass: var(--oa-ink) !important;
-  --player-contrast-text: var(--oa-white) !important;
-  --card-bg: var(--oa-coal) !important;
-  --card-bg-glass: var(--oa-coal) !important;
-  --elev: #1b1b1b !important;
-  --elev2: #222 !important;
-  --hover: var(--oa-iron) !important;
-  --track: rgba(255, 255, 255, 0.16) !important;
-  --track2: rgba(255, 255, 255, 0.24) !important;
-  --track3: rgba(255, 255, 255, 0.34) !important;
-  --border: var(--oa-line) !important;
-  --border2: rgba(255, 255, 255, 0.34) !important;
-  --border3: var(--oa-line-2) !important;
-  --glass-border: var(--oa-line) !important;
+  --bg: var(--oa-black);
+  --app-bg: var(--oa-black);
+  --panel: var(--oa-ink);
+  --panel2: var(--oa-coal);
+  --sidebar-bg: var(--oa-black);
+  --sidebar-icon: var(--oa-bone);
+  --sidebar-icon-active: var(--oa-white);
+  --player-bg: var(--oa-ink);
+  --player-blur-bg: var(--oa-ink);
+  --player-bg-glass: var(--oa-ink);
+  --panel-bg-glass: var(--oa-ink);
+  --player-contrast-text: var(--oa-white);
+  --card-bg: var(--oa-coal);
+  --card-bg-glass: var(--oa-coal);
+  --elev: #1b1b1b;
+  --elev2: #222;
+  --hover: var(--oa-iron);
+  --track: rgba(255, 255, 255, 0.16);
+  --track2: rgba(255, 255, 255, 0.24);
+  --track3: rgba(255, 255, 255, 0.34);
+  --border: var(--oa-line);
+  --border2: rgba(255, 255, 255, 0.34);
+  --border3: var(--oa-line-2);
+  --glass-border: var(--oa-line);
 
-  --radius-card: 26px !important;
-  --radius-panel: 32px !important;
-  --radius-btn: 999px !important;
-  --radius-player: 999px !important;
+  --radius-card: 26px;
+  --radius-panel: 32px;
+  --radius-btn: 999px;
+  --radius-player: 999px;
 
-  --trow-bg: transparent !important;
-  --trow-border: none !important;
-  --trow-filter: none !important;
-  --trow-now-bg: transparent !important;
-  --trow-now-border: transparent !important;
+  --trow-bg: transparent;
+  --trow-border: none;
+  --trow-filter: none;
+  --trow-now-bg: transparent;
+  --trow-now-border: transparent;
 
-  --sett-modal-sidebar: var(--oa-black) !important;
-  --sett-modal-content: var(--oa-ink) !important;
-  --sett-card-bg: #0d0d0d !important;
-  --sett-surface: var(--oa-coal) !important;
-  --sett-surface-hover: var(--oa-iron) !important;
-  --sett-active-pill: var(--oa-iron) !important;
-  --sett-backdrop: rgba(0, 0, 0, 0.82) !important;
-  --sett-shadow: 0 30px 90px #000 !important;
-  --sett-switch-off: var(--oa-iron) !important;
-  --sett-switch-thumb-off: var(--oa-bone) !important;
-  --sett-switch-thumb-on: var(--oa-black) !important;
+  --sett-modal-sidebar: var(--oa-black);
+  --sett-modal-content: var(--oa-ink);
+  --sett-card-bg: #0d0d0d;
+  --sett-surface: var(--oa-coal);
+  --sett-surface-hover: var(--oa-iron);
+  --sett-active-pill: var(--oa-iron);
+  --sett-backdrop: rgba(0, 0, 0, 0.82);
+  --sett-shadow: 0 30px 90px #000;
+  --sett-switch-off: var(--oa-iron);
+  --sett-switch-thumb-off: var(--oa-bone);
+  --sett-switch-thumb-on: var(--oa-black);
 }

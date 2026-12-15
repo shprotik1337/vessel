@@ -1,3 +1,4 @@
+@layer pages {
 /* =========================================================
    Community (Friends, Rooms, Listeners) — Borderless
    ========================================================= */
@@ -933,4 +934,5 @@
 .comm-sent-label {
   font-size: 12px;
   color: var(--text3);
+}
 }

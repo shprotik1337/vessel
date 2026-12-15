@@ -2,7 +2,7 @@
  * The Daily Edition: палитра, шрифты и материалы.
  *
  * Общие переменные Vessel (--accent, --text, --card-bg…) приложение записывает
- * прямо в style корня, поэтому здесь они переопределены с !important. Экраны,
+ * прямо в style корня, поэтому здесь они переопределены с. Экраны,
  * о которых тема ничего не знает, через них тоже получают её цвета.
  */
 :root[data-theme="industrial-press"] {
@@ -62,62 +62,62 @@
   --ip-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
 
   /* Общие переменные Vessel */
-  --accent: var(--ip-silver) !important;
-  --accent-hover: var(--ip-silver-light) !important;
-  --accent-glow: rgba(185, 188, 188, 0.2) !important;
-  --accent-contrast-text: var(--ip-ink) !important;
-  --text: var(--ip-bone) !important;
-  --text2: var(--ip-gray) !important;
-  --text3: var(--ip-gray-2) !important;
+  --accent: var(--ip-silver);
+  --accent-hover: var(--ip-silver-light);
+  --accent-glow: rgba(185, 188, 188, 0.2);
+  --accent-contrast-text: var(--ip-ink);
+  --text: var(--ip-bone);
+  --text2: var(--ip-gray);
+  --text3: var(--ip-gray-2);
   --disabled: #626364;
   --red: var(--ip-burgundy-light);
   --redborder: var(--ip-burgundy);
 
-  --bg: var(--ip-coal) !important;
-  --app-bg: var(--ip-coal) !important;
-  --panel: var(--ip-graphite) !important;
-  --panel2: #27292a !important;
-  --sidebar-bg: var(--ip-graphite) !important;
-  --sidebar-icon: var(--ip-gray) !important;
-  --sidebar-icon-active: var(--ip-bone) !important;
-  --player-bg: var(--ip-graphite) !important;
-  --player-blur-bg: var(--ip-graphite) !important;
-  --player-bg-glass: var(--ip-graphite) !important;
-  --panel-bg-glass: var(--ip-graphite) !important;
-  --player-contrast-text: var(--ip-bone) !important;
-  --card-bg: var(--ip-graphite-2) !important;
-  --card-bg-glass: var(--ip-graphite-2) !important;
-  --elev: #343536 !important;
-  --elev2: #3a3b3c !important;
-  --hover: #494b4d !important;
-  --track: rgba(196, 198, 199, 0.14) !important;
-  --track2: rgba(196, 198, 199, 0.2) !important;
-  --track3: rgba(196, 198, 199, 0.28) !important;
-  --border: var(--ip-rule) !important;
-  --border2: rgba(196, 198, 199, 0.24) !important;
-  --border3: var(--ip-rule-2) !important;
-  --glass-border: var(--ip-rule) !important;
+  --bg: var(--ip-coal);
+  --app-bg: var(--ip-coal);
+  --panel: var(--ip-graphite);
+  --panel2: #27292a;
+  --sidebar-bg: var(--ip-graphite);
+  --sidebar-icon: var(--ip-gray);
+  --sidebar-icon-active: var(--ip-bone);
+  --player-bg: var(--ip-graphite);
+  --player-blur-bg: var(--ip-graphite);
+  --player-bg-glass: var(--ip-graphite);
+  --panel-bg-glass: var(--ip-graphite);
+  --player-contrast-text: var(--ip-bone);
+  --card-bg: var(--ip-graphite-2);
+  --card-bg-glass: var(--ip-graphite-2);
+  --elev: #343536;
+  --elev2: #3a3b3c;
+  --hover: #494b4d;
+  --track: rgba(196, 198, 199, 0.14);
+  --track2: rgba(196, 198, 199, 0.2);
+  --track3: rgba(196, 198, 199, 0.28);
+  --border: var(--ip-rule);
+  --border2: rgba(196, 198, 199, 0.24);
+  --border3: var(--ip-rule-2);
+  --glass-border: var(--ip-rule);
 
-  --radius-card: 4px !important;
-  --radius-panel: 4px !important;
-  --radius-btn: 4px !important;
-  --radius-player: 4px !important;
+  --radius-card: 4px;
+  --radius-panel: 4px;
+  --radius-btn: 4px;
+  --radius-player: 4px;
 
-  --trow-bg: transparent !important;
-  --trow-border: none !important;
-  --trow-filter: none !important;
-  --trow-now-bg: rgba(185, 188, 188, 0.1) !important;
-  --trow-now-border: transparent !important;
+  --trow-bg: transparent;
+  --trow-border: none;
+  --trow-filter: none;
+  --trow-now-bg: rgba(185, 188, 188, 0.1);
+  --trow-now-border: transparent;
 
-  --sett-modal-sidebar: #262728 !important;
-  --sett-modal-content: var(--ip-graphite) !important;
-  --sett-card-bg: var(--ip-graphite-2) !important;
-  --sett-surface: rgba(196, 198, 199, 0.08) !important;
-  --sett-surface-hover: rgba(196, 198, 199, 0.15) !important;
-  --sett-active-pill: rgba(196, 198, 199, 0.14) !important;
-  --sett-backdrop: rgba(11, 12, 13, 0.78) !important;
-  --sett-shadow: 0 28px 70px rgba(0, 0, 0, 0.7) !important;
-  --sett-switch-off: rgba(196, 198, 199, 0.2) !important;
-  --sett-switch-thumb-off: var(--ip-gray) !important;
-  --sett-switch-thumb-on: var(--ip-ink) !important;
+  --sett-modal-sidebar: #262728;
+  --sett-modal-content: var(--ip-graphite);
+  --sett-card-bg: var(--ip-graphite-2);
+  --sett-surface: rgba(196, 198, 199, 0.08);
+  --sett-surface-hover: rgba(196, 198, 199, 0.15);
+  --sett-active-pill: rgba(196, 198, 199, 0.14);
+  --sett-backdrop: rgba(11, 12, 13, 0.78);
+  --sett-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+  --sett-switch-off: rgba(196, 198, 199, 0.2);
+  --sett-switch-thumb-off: var(--ip-gray);
+  --sett-switch-thumb-on: var(--ip-ink);
 }

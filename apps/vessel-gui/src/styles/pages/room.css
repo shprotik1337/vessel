@@ -1,3 +1,4 @@
+@layer pages {
 /* =========================================================
    Room View (Fullscreen-style Borderless + Queue + Members)
    ========================================================= */
@@ -475,4 +476,5 @@
 
 .room-ctx-item.danger:hover:not(:disabled) {
   background: color-mix(in srgb, #ef4444 16%, transparent);
+}
 }

@@ -2,7 +2,7 @@
  * Frutiger Aero: палитра и материалы.
  *
  * Общие переменные Vessel (--accent, --text, --card-bg…) приложение записывает
- * прямо в style корня, поэтому здесь они переопределены с !important. Экраны,
+ * прямо в style корня, поэтому здесь они переопределены с. Экраны,
  * о которых тема ничего не знает, через них тоже получают её цвета.
  */
 :root[data-theme="frutiger-aero"] {
@@ -52,62 +52,62 @@
   --fa-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
 
   /* Общие переменные Vessel */
-  --accent: var(--fa-blue) !important;
-  --accent-hover: var(--fa-blue-deep) !important;
-  --accent-glow: rgba(55, 180, 242, 0.4) !important;
-  --accent-contrast-text: #fff !important;
-  --text: var(--fa-navy) !important;
-  --text2: var(--fa-navy-2) !important;
-  --text3: var(--fa-navy-3) !important;
+  --accent: var(--fa-blue);
+  --accent-hover: var(--fa-blue-deep);
+  --accent-glow: rgba(55, 180, 242, 0.4);
+  --accent-contrast-text: #fff;
+  --text: var(--fa-navy);
+  --text2: var(--fa-navy-2);
+  --text3: var(--fa-navy-3);
   --disabled: #8aa5b6;
   --red: #c81e3c;
   --redborder: #e0798c;
 
-  --bg: #dff3fd !important;
-  --app-bg: #dff3fd !important;
-  --panel: rgba(255, 255, 255, 0.82) !important;
-  --panel2: rgba(240, 250, 255, 0.82) !important;
-  --sidebar-bg: var(--fa-ocean) !important;
-  --sidebar-icon: #e3f5ff !important;
-  --sidebar-icon-active: #fff !important;
-  --player-bg: var(--fa-ocean) !important;
-  --player-blur-bg: var(--fa-ocean) !important;
-  --player-bg-glass: var(--fa-ocean) !important;
-  --panel-bg-glass: rgba(250, 254, 255, 0.95) !important;
-  --player-contrast-text: #fff !important;
-  --card-bg: #f6fcff !important;
-  --card-bg-glass: rgba(250, 254, 255, 0.9) !important;
-  --elev: rgba(11, 116, 196, 0.09) !important;
-  --elev2: rgba(11, 116, 196, 0.14) !important;
-  --hover: rgba(30, 150, 232, 0.18) !important;
-  --track: rgba(10, 79, 140, 0.14) !important;
-  --track2: rgba(10, 79, 140, 0.2) !important;
-  --track3: rgba(10, 79, 140, 0.28) !important;
-  --border: rgba(24, 108, 160, 0.24) !important;
-  --border2: rgba(24, 108, 160, 0.34) !important;
-  --border3: rgba(24, 108, 160, 0.46) !important;
-  --glass-border: rgba(255, 255, 255, 0.8) !important;
+  --bg: #dff3fd;
+  --app-bg: #dff3fd;
+  --panel: rgba(255, 255, 255, 0.82);
+  --panel2: rgba(240, 250, 255, 0.82);
+  --sidebar-bg: var(--fa-ocean);
+  --sidebar-icon: #e3f5ff;
+  --sidebar-icon-active: #fff;
+  --player-bg: var(--fa-ocean);
+  --player-blur-bg: var(--fa-ocean);
+  --player-bg-glass: var(--fa-ocean);
+  --panel-bg-glass: rgba(250, 254, 255, 0.95);
+  --player-contrast-text: #fff;
+  --card-bg: #f6fcff;
+  --card-bg-glass: rgba(250, 254, 255, 0.9);
+  --elev: rgba(11, 116, 196, 0.09);
+  --elev2: rgba(11, 116, 196, 0.14);
+  --hover: rgba(30, 150, 232, 0.18);
+  --track: rgba(10, 79, 140, 0.14);
+  --track2: rgba(10, 79, 140, 0.2);
+  --track3: rgba(10, 79, 140, 0.28);
+  --border: rgba(24, 108, 160, 0.24);
+  --border2: rgba(24, 108, 160, 0.34);
+  --border3: rgba(24, 108, 160, 0.46);
+  --glass-border: rgba(255, 255, 255, 0.8);
 
-  --radius-card: 9px !important;
-  --radius-panel: 11px !important;
-  --radius-btn: 7px !important;
-  --radius-player: 14px !important;
+  --radius-card: 9px;
+  --radius-panel: 11px;
+  --radius-btn: 7px;
+  --radius-player: 14px;
 
-  --trow-bg: transparent !important;
-  --trow-border: none !important;
-  --trow-filter: none !important;
-  --trow-now-bg: rgba(87, 194, 247, 0.34) !important;
-  --trow-now-border: transparent !important;
+  --trow-bg: transparent;
+  --trow-border: none;
+  --trow-filter: none;
+  --trow-now-bg: rgba(87, 194, 247, 0.34);
+  --trow-now-border: transparent;
 
-  --sett-modal-sidebar: #dcf0fb !important;
-  --sett-modal-content: #f6fcff !important;
-  --sett-card-bg: #fff !important;
-  --sett-surface: rgba(11, 116, 196, 0.09) !important;
-  --sett-surface-hover: rgba(30, 150, 232, 0.18) !important;
-  --sett-active-pill: rgba(30, 150, 232, 0.22) !important;
-  --sett-backdrop: rgba(4, 44, 76, 0.5) !important;
-  --sett-shadow: 0 24px 70px rgba(0, 40, 72, 0.55) !important;
-  --sett-switch-off: #a9c0cd !important;
-  --sett-switch-thumb-off: #fff !important;
-  --sett-switch-thumb-on: #fff !important;
+  --sett-modal-sidebar: #dcf0fb;
+  --sett-modal-content: #f6fcff;
+  --sett-card-bg: #fff;
+  --sett-surface: rgba(11, 116, 196, 0.09);
+  --sett-surface-hover: rgba(30, 150, 232, 0.18);
+  --sett-active-pill: rgba(30, 150, 232, 0.22);
+  --sett-backdrop: rgba(4, 44, 76, 0.5);
+  --sett-shadow: 0 24px 70px rgba(0, 40, 72, 0.55);
+  --sett-switch-off: #a9c0cd;
+  --sett-switch-thumb-off: #fff;
+  --sett-switch-thumb-on: #fff;
 }

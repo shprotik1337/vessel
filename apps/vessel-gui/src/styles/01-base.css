@@ -1,3 +1,4 @@
+@layer base {
 *{box-sizing:border-box;margin:0;padding:0}
 
 html,body{height:100%;user-select:none;-webkit-user-select:none}
@@ -375,4 +376,5 @@ button{font-family:inherit}
   to {
     transform: rotate(360deg);
   }
+}
 }

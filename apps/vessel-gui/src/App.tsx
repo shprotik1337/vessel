@@ -29,6 +29,7 @@ import { QueueDrawer } from "./components/QueueDrawer";
 import {
   CustomizationProvider,
   useCustomization,
+  applyLayoutMetrics,
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
@@ -325,15 +326,11 @@ function AppContent() {
   const effectivePlayerHeight = showBottomPlayer ? (isProgressFill ? 66 : 68) : 0;
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    root.style.setProperty("--sidebar-width", isSidebarLeft ? "58px" : "0px");
-    root.style.setProperty("--player-height", `${effectivePlayerHeight}px`);
-    if (!showBottomPlayer) {
-      root.style.setProperty("--safe-area-bottom", "24px");
-    } else {
-      root.style.setProperty("--safe-area-bottom", `${Math.max(180, effectivePlayerHeight + 112)}px`);
-    }
+    applyLayoutMetrics({
+      sidebarWidth: isSidebarLeft ? 58 : 0,
+      playerHeight: effectivePlayerHeight,
+      safeAreaBottom: showBottomPlayer ? Math.max(180, effectivePlayerHeight + 112) : 24,
+    });
   }, [showBottomPlayer, effectivePlayerHeight, isSidebarLeft]);
 
   const isIsland = config.sidebar?.style === "island" || config.sidebar?.style === "floating";

@@ -1,3 +1,6 @@
+@layer tokens, base, pages;
+
+@layer tokens {
 :root{
   --app-bg:#000000;--card-bg:#000000;--sidebar-bg:#000000;--player-bg:#000000;
   --bg:#000000;--panel:#0A0A0B;--panel2:#070708;--elev:#161618;--elev2:#121214;
@@ -27,4 +30,5 @@
   --z-dialog: 60000;
   --z-toast: 70000;
   --z-ctx-menu: 99999;
+}
 }
