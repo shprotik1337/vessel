@@ -2,7 +2,7 @@
  * Идентификаторы тем с собственным оформлением («скинов»).
  * Файл без зависимостей: его читают и ядро кастомизации, и интерфейс.
  */
-export const THEME_SKIN_IDS = ["industrial-press"] as const;
+export const THEME_SKIN_IDS = ["industrial-press", "frutiger-aero"] as const;
 
 export type ThemeSkinId = (typeof THEME_SKIN_IDS)[number];
 

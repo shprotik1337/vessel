@@ -1,0 +1,158 @@
+/* Исполнитель: портрет-пузырь под водой и личная статистика. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .artist-header-row {
+    margin: 0 28px 34px;
+    padding: 24px 28px !important;
+    overflow: hidden;
+    border: 1px solid #0a4f8c;
+    border-radius: 14px;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.05) 49%, transparent 49.5%) 0 0 / 100% 44px no-repeat,
+      linear-gradient(90deg, rgba(0, 44, 92, 0.86), rgba(0, 62, 122, 0.5) 60%, rgba(0, 62, 122, 0.12)),
+      url("../assets/reef.webp") 60% 74% / cover !important;
+    box-shadow: inset 0 0 0 1px rgba(196, 240, 255, 0.6), var(--fa-shadow);
+
+    --text: #fff !important;
+    --text2: #e0f4ff !important;
+    --text3: #cbe8f8 !important;
+  }
+
+  .artist-hero-name,
+  .artist-hero-title {
+    color: #fff !important;
+    font-size: clamp(34px, 4vw, 52px) !important;
+    font-weight: 300 !important;
+    letter-spacing: -0.02em;
+    text-shadow: 0 2px 4px rgba(0, 28, 60, 0.85), 0 0 20px rgba(0, 40, 80, 0.8);
+  }
+
+  .artist-hero-listeners {
+    color: #e6f7ff !important;
+    text-shadow: 0 1px 2px rgba(0, 28, 60, 0.9);
+  }
+
+  .artist-hero-btn {
+    border: 1px solid #07314f !important;
+    border-radius: 50% !important;
+    background: var(--fa-gel-silver) !important;
+    box-shadow: var(--fa-edge), 0 2px 5px rgba(0, 28, 60, 0.6) !important;
+    color: var(--fa-navy) !important;
+  }
+
+  .artist-hero-btn:hover {
+    background: var(--fa-gel-silver-hover) !important;
+    box-shadow: var(--fa-edge), 0 0 14px rgba(140, 238, 255, 0.95) !important;
+    color: #075a9c !important;
+  }
+
+  .artist-hero-btn.is-active {
+    background: var(--fa-gel-blue) !important;
+    color: #fff !important;
+  }
+
+  .artist-hero-btn.is-excluded {
+    color: #b3122e !important;
+  }
+
+  .fa-artist-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 20px;
+    width: max-content;
+    max-width: 100%;
+    margin-bottom: 10px;
+    color: #fff;
+    font-size: 13px;
+    text-shadow: 0 1px 2px rgba(0, 28, 60, 0.95);
+  }
+
+  .fa-artist-stats > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .fa-artist-stats strong {
+    color: #b6f5ff;
+    font-size: 24px;
+    font-weight: 300;
+    line-height: 1.1;
+  }
+
+  .fa-artist-stats small {
+    font-size: 12.5px;
+  }
+
+  .artist-view .sec-head {
+    padding-bottom: 8px;
+    background: var(--fa-groove) 0 100% / 100% 1px no-repeat;
+  }
+
+  .sec-title,
+  .big-title {
+    color: var(--fa-navy);
+    font-size: 23px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-shadow: 0 0 16px #fff;
+  }
+
+  .sec-link {
+    color: #075a9c;
+    font-weight: 600;
+    text-shadow: 0 0 8px #fff;
+  }
+
+  .artist-release-item {
+    padding: 9px;
+    border: 1px solid rgba(60, 140, 186, 0.55);
+    border-radius: 10px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+    transition: background 0.2s ease, box-shadow 0.2s ease, translate 0.25s var(--fa-ease);
+  }
+
+  .artist-release-item:hover {
+    border-color: #2f9cdc;
+    background: linear-gradient(#fff, #e8f8ff 42%, #bfeaff 46%, #e2f8ff);
+    box-shadow: var(--fa-edge), 0 0 18px rgba(60, 196, 250, 0.8);
+    transform: none;
+    translate: 0 -3px;
+  }
+
+  .artist-release-art {
+    position: relative;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.5), 0 3px 8px rgba(0, 56, 98, 0.35);
+  }
+
+  .artist-release-title {
+    color: var(--fa-navy);
+    font-weight: 600;
+  }
+
+  .artist-release-sub {
+    color: var(--fa-navy-3);
+  }
+
+  .artist-bio-card {
+    border: 1px solid #5f9dbf;
+    border-radius: 12px;
+    background: url("../assets/bubble.webp") calc(100% + 44px) -60px / 240px no-repeat, var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+
+    --text: var(--fa-navy) !important;
+    --text2: var(--fa-navy-2) !important;
+    --text3: var(--fa-navy-3) !important;
+  }
+
+  .app-shell.view-artist .artist-back-btn {
+    padding: 0 15px !important;
+  }
+
+  .artist-bio-text {
+    color: var(--fa-navy-2);
+    line-height: 1.6;
+  }
+}

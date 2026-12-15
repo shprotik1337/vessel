@@ -1,0 +1,169 @@
+/* Основа: небо и холм за окном, шрифт, заголовки, полосы прокрутки и фокус. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  & ::selection {
+    background: #2f9ceb;
+    color: #fff;
+  }
+
+  & ::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+  }
+
+  & ::-webkit-scrollbar-track {
+    background: linear-gradient(90deg, rgba(10, 79, 140, 0.16), rgba(255, 255, 255, 0.4));
+  }
+
+  & ::-webkit-scrollbar-track:horizontal {
+    background: linear-gradient(rgba(10, 79, 140, 0.16), rgba(255, 255, 255, 0.4));
+  }
+
+  & ::-webkit-scrollbar-thumb {
+    min-height: 36px;
+    border: 1px solid #6ba1c1;
+    border-radius: 7px;
+    background: linear-gradient(90deg, #fff, #dcecf5 48%, #b7d5e5 52%, #dff0f8);
+  }
+
+  & ::-webkit-scrollbar-thumb:horizontal {
+    background: linear-gradient(#fff, #dcecf5 48%, #b7d5e5 52%, #dff0f8);
+  }
+
+  & ::-webkit-scrollbar-thumb:hover {
+    border-color: #2f8fcb;
+    background: linear-gradient(90deg, #f2fcff, #a9e2fb 48%, #62c0ee 52%, #b4ecff);
+  }
+
+  & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+    outline: 2px solid #1b96e8 !important;
+    outline-offset: 2px;
+  }
+
+  body,
+  button,
+  input,
+  textarea,
+  select {
+    font-family: var(--fa-font);
+  }
+
+  .app-shell {
+    background:
+      radial-gradient(60vw 46vh at 88% -6%, rgba(255, 255, 255, 0.85), transparent 70%),
+      linear-gradient(rgba(188, 230, 252, 0.62), rgba(233, 248, 255, 0.78) 46%, rgba(242, 255, 226, 0.5) 88%),
+      url("../assets/field.webp") 50% 100% / cover no-repeat,
+      #dff3fd !important;
+  }
+
+  /* Небо видно на всех страницах; цвет обложки остаётся лёгким рассветом сверху */
+  .app,
+  .app-main,
+  .content {
+    background: transparent !important;
+  }
+
+  .page-ambient-layer-img,
+  .page-ambient-layer-palette,
+  .app-ambient-backdrop {
+    filter: blur(80px) saturate(1.5) brightness(1.35) !important;
+  }
+
+  .page-ambient-layer-img.visible,
+  .app-ambient-backdrop {
+    opacity: 0.22 !important;
+  }
+
+  .page-ambient-layer-theme {
+    opacity: 0 !important;
+  }
+
+  .page-ambient-grain {
+    display: none;
+  }
+
+  .view-title,
+  .library-page-title,
+  .themes-page h1,
+  .sett-page-title {
+    color: var(--fa-navy);
+    font-weight: 300;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+    text-shadow: 0 0 18px rgba(255, 255, 255, 0.9);
+  }
+
+  .view-title,
+  .library-page-title,
+  .themes-page h1 {
+    font-size: 38px;
+  }
+
+  .view {
+    animation: fa-appear 0.3s var(--fa-ease) both;
+  }
+
+  .empty {
+    border: 1px solid #8fc3de;
+    border-radius: 12px;
+    background: url("../assets/bubble.webp") calc(100% + 40px) -50px / 220px no-repeat, var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  .empty .t1 {
+    font-size: 21px;
+    font-weight: 400;
+  }
+
+  /* Огонёк: горит или погашен */
+  .fa-led {
+    display: inline-block;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 28%, #9db3bf, #3c5766 70%);
+    box-shadow: 0 0 0 1px rgba(4, 44, 72, 0.5), 0 1px 0 1px rgba(255, 255, 255, 0.4);
+  }
+
+  .fa-led[data-on] {
+    background: radial-gradient(circle at 38% 28%, #f7ffd9, #8fe01e 45%, #3f9a0a);
+    box-shadow: 0 0 0 1px rgba(26, 82, 0, 0.6), 0 0 8px rgba(150, 240, 40, 0.95);
+  }
+
+  /* Жидкокристаллическое табло */
+  .fa-lcd {
+    overflow: hidden;
+    border-radius: 4px;
+    background: linear-gradient(#02202f, #064058);
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(190, 232, 252, 0.35);
+    color: #8df3ff;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    text-shadow: 0 0 7px rgba(66, 220, 250, 0.75);
+    white-space: nowrap;
+  }
+
+  .fa-badge {
+    min-width: 18px;
+    padding: 1px 6px;
+    border-radius: 9px;
+    background: rgba(4, 48, 80, 0.16);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+  }
+}
+
+@keyframes fa-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.992);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="frutiger-aero"] .view {
+    animation: none;
+  }
+}

@@ -1,0 +1,113 @@
+/*
+ * Frutiger Aero: палитра и материалы.
+ *
+ * Общие переменные Vessel (--accent, --text, --card-bg…) приложение записывает
+ * прямо в style корня, поэтому здесь они переопределены с !important. Экраны,
+ * о которых тема ничего не знает, через них тоже получают её цвета.
+ */
+:root[data-theme="frutiger-aero"] {
+  /* Текст на стекле */
+  --fa-navy: #06304f;
+  --fa-navy-2: #1f4c6b;
+  --fa-navy-3: #3a6380;
+
+  /* Природа и техника */
+  --fa-blue: #0b74c4;
+  --fa-blue-deep: #0a4f8c;
+  --fa-cyan: #37d2f2;
+  --fa-ocean: #0f4a72;
+  --fa-ocean-deep: #062c49;
+  --fa-grass: #4c9a14;
+  --fa-grass-light: #a9e34a;
+  --fa-sun: #ffd23c;
+  --fa-heart: #e0245a;
+
+  /* Шрифт Vista — прямой родственник Frutiger */
+  --fa-font: "Segoe UI", "Frutiger Linotype", Corbel, "Trebuchet MS", sans-serif;
+
+  /* Гель: светлая верхняя половина, резкая граница, подсветка снизу */
+  --fa-gel-blue:
+    radial-gradient(70% 46% at 50% 108%, rgba(120, 236, 255, 0.95), transparent),
+    linear-gradient(#8ccbf3 0, #3a8fd3 46%, #0c5fae 50%, #1488dc 100%);
+  --fa-gel-green:
+    radial-gradient(70% 46% at 50% 108%, rgba(214, 255, 92, 0.95), transparent),
+    linear-gradient(#a8da6a 0, #4c9c22 46%, #26780a 50%, #4ba616 100%);
+  --fa-gel-silver: linear-gradient(#fff 0, #f2f8fb 46%, #dbe8ef 50%, #eef7fc 100%);
+  --fa-gel-silver-hover: linear-gradient(#fff 0, #e5f6ff 46%, #bfe6fb 50%, #dcf5ff 100%);
+  --fa-gel-ocean:
+    radial-gradient(60% 70% at 50% 118%, rgba(79, 211, 244, 0.55), transparent),
+    linear-gradient(#7fb4cf 0, #2c6f95 46%, #0c4268 50%, #11567f 100%);
+  --fa-gel-aqua: linear-gradient(#c9f6ff 0, #63d5f4 46%, #14a9dc 50%, #5fe0f8 100%);
+
+  /* Стекло и его грани */
+  --fa-glass: linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.76) 34%, rgba(231, 246, 255, 0.82));
+  --fa-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+  --fa-line: rgba(24, 108, 160, 0.34);
+  --fa-groove: linear-gradient(90deg, transparent, rgba(24, 108, 160, 0.34) 12% 88%, transparent);
+  --fa-shadow: 0 1px 2px rgba(0, 56, 98, 0.22), 0 8px 22px rgba(0, 72, 120, 0.2);
+  --fa-gel-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  --fa-well: inset 0 1px 3px rgba(0, 48, 84, 0.4), 0 1px 0 rgba(255, 255, 255, 0.8);
+  --fa-focus: 0 0 0 2px #fff, 0 0 0 4px #1b96e8, 0 0 14px rgba(55, 210, 242, 0.9);
+
+  --fa-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+
+  /* Общие переменные Vessel */
+  --accent: var(--fa-blue) !important;
+  --accent-hover: var(--fa-blue-deep) !important;
+  --accent-glow: rgba(55, 180, 242, 0.4) !important;
+  --accent-contrast-text: #fff !important;
+  --text: var(--fa-navy) !important;
+  --text2: var(--fa-navy-2) !important;
+  --text3: var(--fa-navy-3) !important;
+  --disabled: #8aa5b6;
+  --red: #c81e3c;
+  --redborder: #e0798c;
+
+  --bg: #dff3fd !important;
+  --app-bg: #dff3fd !important;
+  --panel: rgba(255, 255, 255, 0.82) !important;
+  --panel2: rgba(240, 250, 255, 0.82) !important;
+  --sidebar-bg: var(--fa-ocean) !important;
+  --sidebar-icon: #e3f5ff !important;
+  --sidebar-icon-active: #fff !important;
+  --player-bg: var(--fa-ocean) !important;
+  --player-blur-bg: var(--fa-ocean) !important;
+  --player-bg-glass: var(--fa-ocean) !important;
+  --panel-bg-glass: rgba(250, 254, 255, 0.95) !important;
+  --player-contrast-text: #fff !important;
+  --card-bg: #f6fcff !important;
+  --card-bg-glass: rgba(250, 254, 255, 0.9) !important;
+  --elev: rgba(11, 116, 196, 0.09) !important;
+  --elev2: rgba(11, 116, 196, 0.14) !important;
+  --hover: rgba(30, 150, 232, 0.18) !important;
+  --track: rgba(10, 79, 140, 0.14) !important;
+  --track2: rgba(10, 79, 140, 0.2) !important;
+  --track3: rgba(10, 79, 140, 0.28) !important;
+  --border: rgba(24, 108, 160, 0.24) !important;
+  --border2: rgba(24, 108, 160, 0.34) !important;
+  --border3: rgba(24, 108, 160, 0.46) !important;
+  --glass-border: rgba(255, 255, 255, 0.8) !important;
+
+  --radius-card: 9px !important;
+  --radius-panel: 11px !important;
+  --radius-btn: 7px !important;
+  --radius-player: 14px !important;
+
+  --trow-bg: transparent !important;
+  --trow-border: none !important;
+  --trow-filter: none !important;
+  --trow-now-bg: rgba(87, 194, 247, 0.34) !important;
+  --trow-now-border: transparent !important;
+
+  --sett-modal-sidebar: #dcf0fb !important;
+  --sett-modal-content: #f6fcff !important;
+  --sett-card-bg: #fff !important;
+  --sett-surface: rgba(11, 116, 196, 0.09) !important;
+  --sett-surface-hover: rgba(30, 150, 232, 0.18) !important;
+  --sett-active-pill: rgba(30, 150, 232, 0.22) !important;
+  --sett-backdrop: rgba(4, 44, 76, 0.5) !important;
+  --sett-shadow: 0 24px 70px rgba(0, 40, 72, 0.55) !important;
+  --sett-switch-off: #a9c0cd !important;
+  --sett-switch-thumb-off: #fff !important;
+  --sett-switch-thumb-on: #fff !important;
+}
