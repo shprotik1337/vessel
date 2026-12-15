@@ -1,0 +1,378 @@
+*{box-sizing:border-box;margin:0;padding:0}
+
+html,body{height:100%;user-select:none;-webkit-user-select:none}
+
+input,textarea,[contenteditable="true"]{user-select:text;-webkit-user-select:text}
+
+img,a{-webkit-user-drag:none}
+
+body{background:var(--bg);color:var(--text);font-family:var(--user-font, Inter,-apple-system,'Segoe UI',sans-serif);font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
+
+button{font-family:inherit}
+
+::-webkit-scrollbar{width:10px;height:10px}
+
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:5px;border:2px solid var(--bg)}
+
+::-webkit-scrollbar-thumb:hover{background:var(--border3)}
+
+::-webkit-scrollbar-track{background:transparent}
+
+@keyframes flyoutFadeDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+@keyframes heartPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.34); }
+  72% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+@keyframes eq{0%,100%{height:4px}50%{height:12px}}
+
+@keyframes miniplayerAppear{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:translateY(0)}}
+
+@keyframes errPulse{0%,100%{box-shadow:0 0 0 1px transparent,0 10px 32px rgba(0,0,0,.5)}50%{box-shadow:0 0 0 1px var(--red),0 10px 32px rgba(201,86,79,.3)}}
+
+@keyframes skel{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+@keyframes toastCapsuleIn{0%{opacity:0;transform:translateY(14px) scale(0.94)}100%{opacity:1;transform:translateY(0) scale(1)}}
+
+@keyframes miniCtxIn{from{opacity:0;transform:scale(0.96) translateY(-4px)}to{opacity:1;transform:scale(1) translateY(0)}}
+
+@keyframes platformSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes platformPopoverAppear {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+/* Word animations strictly scoped to word-sync mode */
+@keyframes fs-word-wave {
+  0% { transform: translate3d(-0.04em, 0.04em, 0) rotate(-1.8deg); }
+  45% { transform: translate3d(0.03em, -0.09em, 0) rotate(1.4deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+@keyframes fs-word-bounce {
+  0% { transform: translate3d(0, 0.03em, 0) scale(0.985); }
+  45% { transform: translate3d(0, -0.06em, 0) scale(1.025); }
+  78% { transform: translate3d(0, 0.01em, 0) scale(0.996); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes fsSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fsFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fsFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes bannerSlideDown {
+  from {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes pulseGlow {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  100% { transform: scale(1.05); opacity: 1; }
+}
+
+@keyframes waveBarBounce {
+  0% { transform: scaleY(0.3); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes previewPulse {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+
+@keyframes previewSlideDown {
+  from {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes slideOutRight {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes slideInLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes slideOutLeft {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+
+@keyframes slideInBottom {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes slideOutBottom {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+
+@keyframes queueBackdropFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes queueTabFade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Modal and Tab Animations */
+@keyframes modalBackdropFadeIn {
+  from { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
+  to { opacity: 1; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+}
+
+@keyframes eqPopoverOpenUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes eqPopoverOpenDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalCardSpringIn {
+  from { opacity: 0; transform: scale(0.94) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes modalTabContentFade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes libraryViewCrossfade {
+  from { opacity: 0; transform: scale(0.988); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes libraryContentFade {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes libraryGridItemIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes libraryListRowIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes queueEq {
+  0% { height: 25%; }
+  100% { height: 100%; }
+}
+
+@keyframes fadeInPop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes waveStreamSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes waveBarBounce {
+  0% { transform: scaleY(0.25); opacity: 0.4; }
+  50% { transform: scaleY(1.55); opacity: 1; }
+  100% { transform: scaleY(0.5); opacity: 0.7; }
+}
+
+@keyframes waveBarIdle {
+  0% { transform: scaleY(0.35); opacity: 0.45; }
+  50% { transform: scaleY(0.85); opacity: 0.8; }
+  100% { transform: scaleY(0.45); opacity: 0.55; }
+}
+
+/* Shimmer Animation for Skeletons */
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pulse-sparkle {
+  0% { transform: scale(0.9); opacity: 0.8; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0.9); opacity: 0.8; }
+}
+
+@keyframes settFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes settFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes settWindowScaleDown {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes updateFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes updateCardSlide {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes waveTuneIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes waveTuneOut {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+@keyframes tasteSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -7,7 +7,7 @@ const legacyStylesPath = path.join(srcDir, "styles.css");
 const domainStylesDir = path.join(srcDir, "styles");
 const authCssPath = path.join(srcDir, "components", "auth", "auth.css");
 
-const MAX_BASE_IMPORTANT = 986;
+const MAX_BASE_IMPORTANT = 957;
 const MAX_AUTH_IMPORTANT = 200;
 const REQUIRED_Z_TOKENS = [
   "--z-bg",

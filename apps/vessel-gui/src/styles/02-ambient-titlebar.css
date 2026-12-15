@@ -1,0 +1,465 @@
+.app-shell{display:flex;flex-direction:column;height:100vh;width:100vw;overflow:hidden;background:var(--bg);position:relative}
+
+.app{display:flex;flex-direction:row;flex:1;min-height:0;overflow:hidden;position:relative;z-index:1;background:transparent}
+
+.app-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden;position:relative;background:transparent}
+
+/* Anchored Ambient Artwork Backdrop: smooth top fill without edge cutoffs */
+.app-ambient-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 560px;
+  background-size: cover;
+  background-position: center 25%;
+  filter: blur(80px) saturate(2) brightness(0.48);
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 0;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
+  transform: translate3d(0, 0, 0);
+  will-change: opacity;
+  transition: opacity 0.5s ease, background-image 0.5s ease;
+}
+
+.app-ambient-backdrop-fallback {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 560px;
+  background: radial-gradient(circle at 45% 20%, var(--accent-glow, rgba(140, 140, 245, 0.25)) 0%, transparent 70%);
+  filter: blur(80px);
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 0;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
+}
+
+.app-ambient-backdrop-theme {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 560px;
+  background: radial-gradient(circle at 45% 20%, var(--accent, rgba(140, 140, 245, 0.25)) 0%, transparent 70%);
+  filter: blur(80px);
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 0;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
+  transform: translateZ(0);
+}
+
+.app-ambient-backdrop-fs,
+.app-shell.view-player .app-ambient-backdrop,
+.app-shell.view-player .app-ambient-backdrop-fallback,
+.app-shell.view-player .app-ambient-backdrop-theme {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  opacity: 0.65;
+  filter: blur(80px) saturate(1.8) brightness(0.55);
+  background-size: cover;
+  background-position: center;
+  mask-image: none;
+  -webkit-mask-image: none;
+  z-index: 0;
+}
+
+.app-shell.view-settings .app-ambient-backdrop,
+.app-shell.view-settings .app-ambient-backdrop-top {
+  opacity: 0;
+}
+
+/* Titlebar (Custom Frameless Window Topbar) */
+.titlebar{display:flex;align-items:center;height:34px;background:transparent !important;border:none !important;border-bottom:none !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;user-select:none;z-index: var(--z-titlebar);position:absolute;top:0;left:0;right:0;flex-shrink:0;cursor:default;padding:0;transition:background .2s ease,border-color .2s ease}
+
+.titlebar-drag-space{flex:1;height:100%}
+
+.titlebar-right{display:flex;align-items:center;height:100%;justify-content:flex-end;flex-shrink:0;margin-left:auto;-webkit-app-region:no-drag}
+
+.titlebar-btn{display:flex;align-items:center;justify-content:center;width:46px;height:100%;border:none;background:transparent;color:var(--text3);cursor:pointer;transition:background .1s ease,color .1s ease;outline:none;-webkit-app-region:no-drag}
+
+.titlebar-btn:hover{background:var(--sett-surface, rgba(255,255,255,0.08));color:var(--text)}
+
+.titlebar-btn.close:hover{background:#e81123!important;color:#ffffff!important}
+
+.titlebar-btn.close:active{background:#bf101d!important}
+
+/* Seamless Ambient Glow & Art flowing under Titlebar with native layout flow */
+.titlebar {
+  background: transparent !important;
+}
+
+/* Titlebar Update Button (Pill Capsule per Reference 1) */
+.titlebar-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  margin-right: 8px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--accent-contrast-text, #ffffff);
+  border: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  user-select: none;
+}
+
+.titlebar-update-btn:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.titlebar-update-btn:active {
+  filter: brightness(0.95);
+  transform: translateY(0);
+}
+
+.titlebar-update-btn svg {
+  flex-shrink: 0;
+}
+
+.content:has(.search-page.mode-hero) {
+  overflow-y: hidden !important;
+  padding-bottom: 0 !important;
+}
+
+.content:has(.server-offline-banner) .search-page.mode-hero {
+  flex: 1 1 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.content{flex:1;overflow-y:auto;scrollbar-gutter:stable;min-width:0;min-height:0;padding-top:40px;padding-bottom:0;display:flex;flex-direction:column;position:relative;z-index:2;background:transparent}
+
+.content:has(.library-page){overflow-y:scroll}
+
+.content.no-player-bottom{padding-bottom:0 !important}
+
+.content-safe-bottom-spacer{display:none}
+
+.view{animation:fade .18s ease;padding:26px 30px var(--safe-area-bottom, 82px);display:flex;flex-direction:column;flex:1 0 auto;box-sizing:border-box}
+
+.view-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
+
+.view-title{font-size:30px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+
+.view-sub{font-size:13px;color:var(--text2);margin-top:5px}
+
+/* Wallpaper and Glassmorphism */
+.vessel-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+  transform: scale(1.04);
+}
+
+/* Island Safe Areas when "Не скрывать" is active */
+.app-main.island-safe-left {
+  padding-left: 92px;
+  transition: padding 0.2s ease;
+}
+
+.app-main.island-safe-right {
+  padding-right: 92px;
+  transition: padding 0.2s ease;
+}
+
+.app-main.island-safe-top {
+  padding-top: 0 !important;
+  transition: padding 0.2s ease;
+}
+
+.app-main.island-safe-bottom {
+  padding-bottom: 84px;
+  transition: padding 0.2s ease;
+}
+
+.app-main.island-safe-bottom .view {
+  padding-bottom: calc(var(--safe-area-bottom, 92px) + 84px) !important;
+}
+
+.content.no-player-bottom {
+  padding-bottom: 0 !important;
+}
+
+/* Contextual Dynamic Page Ambient Backdrop */
+.page-ambient-container {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+  z-index: 0 !important;
+  user-select: none !important;
+}
+
+.page-ambient-mask-area {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: min(560px, 66vh) !important;
+  overflow: hidden !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.88) 28%,
+    rgba(0, 0, 0, 0.42) 60%,
+    rgba(0, 0, 0, 0.1) 82%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.88) 28%,
+    rgba(0, 0, 0, 0.42) 60%,
+    rgba(0, 0, 0, 0.1) 82%,
+    transparent 100%
+  ) !important;
+}
+
+.page-ambient-container.page-ambient-home .page-ambient-mask-area {
+  height: min(500px, 60vh) !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.9) 26%,
+    rgba(0, 0, 0, 0.36) 58%,
+    rgba(0, 0, 0, 0.08) 80%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.9) 26%,
+    rgba(0, 0, 0, 0.36) 58%,
+    rgba(0, 0, 0, 0.08) 80%,
+    transparent 100%
+  ) !important;
+}
+
+/* Playlists & Albums: sharper, richer backdrop behind the hero header */
+.page-ambient-container.page-ambient-collection .page-ambient-mask-area {
+  height: min(600px, 70vh) !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+}
+
+.page-ambient-container.page-ambient-collection .page-ambient-layer-img {
+  filter: blur(42px) saturate(132%) brightness(0.62) contrast(1.06) !important;
+  transform: scale(1.12) !important;
+}
+
+.page-ambient-container.page-ambient-collection .page-ambient-layer-img.visible {
+  opacity: 0.78 !important;
+}
+
+.page-ambient-container.page-ambient-collection .page-ambient-scrim {
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--app-bg) 28%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 10%, transparent) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 10%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 24%, transparent) 54%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+/* Favorites / Downloads / Local / Library: vivid blue top ambient */
+.page-ambient-container.page-ambient-library .page-ambient-mask-area {
+  height: min(600px, 70vh) !important;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.94) 36%,
+    rgba(0, 0, 0, 0.48) 68%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 100%
+  ) !important;
+}
+
+.page-ambient-container.page-ambient-library .page-ambient-layer-img {
+  filter: blur(78px) saturate(118%) brightness(0.56) !important;
+  transform: scale(1.16) !important;
+}
+
+.page-ambient-container.page-ambient-library .page-ambient-layer-img.visible {
+  opacity: 0.64 !important;
+}
+
+.page-ambient-container.page-ambient-library .page-ambient-scrim {
+  background:
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 16%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 34%, transparent) 52%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+.page-ambient-layer-img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  filter: blur(96px) saturate(112%) brightness(0.44) contrast(1.06) !important;
+  transform: scale(1.24) !important;
+  opacity: 0;
+  pointer-events: none !important;
+  user-select: none !important;
+  will-change: opacity !important;
+}
+
+.page-ambient-layer-img.visible {
+  opacity: 0.6;
+}
+
+.page-ambient-layer-palette {
+  position: absolute !important;
+  inset: -40px !important;
+  filter: blur(56px) !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  will-change: opacity !important;
+}
+
+.page-ambient-scrim {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--app-bg) 42%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 16%, transparent) 36%,
+      transparent 72%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 14%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 32%, transparent) 58%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+.page-ambient-container.page-ambient-home .page-ambient-scrim {
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--app-bg) 58%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 32%, transparent) 34%,
+      color-mix(in srgb, var(--app-bg) 8%, transparent) 62%,
+      transparent 84%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--app-bg) 16%, transparent) 0%,
+      color-mix(in srgb, var(--app-bg) 38%, transparent) 58%,
+      var(--app-bg) 100%
+    ) !important;
+}
+
+.page-ambient-grain {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  opacity: 0.032;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 160px 160px;
+}
+
+.page-ambient-layer-theme {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  background: radial-gradient(circle at 58% 24%, var(--accent-glow, rgba(255, 255, 255, 0.14)) 0%, transparent 68%) !important;
+  filter: blur(68px) !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  will-change: opacity !important;
+}
+
+/* Legacy compatibility classes */
+.page-ambient-glow, .page-ambient-glow-fallback, .page-ambient-glow-fav {
+  display: none !important;
+}
+
+/* Artist Full-Window Canvas and Text Visibility */
+.app-shell.view-artist {
+  background: var(--bg) !important;
+}
+
+.app-shell.no-player {
+  --player-height: 0px !important;
+  --safe-area-bottom: 24px !important;
+}
+
+.app-shell.no-player .content {
+  padding-bottom: 0 !important;
+}
+
+.app-shell.no-player .queue-drawer-right,
+.app-shell.no-player .queue-drawer-left,
+.app-shell.no-player .queue-drawer-bottom {
+  bottom: 12px !important;
+}

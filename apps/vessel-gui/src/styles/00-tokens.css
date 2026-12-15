@@ -1,0 +1,30 @@
+:root{
+  --app-bg:#000000;--card-bg:#000000;--sidebar-bg:#000000;--player-bg:#000000;
+  --bg:#000000;--panel:#0A0A0B;--panel2:#070708;--elev:#161618;--elev2:#121214;
+  --hover:#232428;--track:#26262A;--track2:#2E2F33;--track3:#2A2B2E;
+  --border:#292A2D;--border2:#3A3B3F;--border3:#4A4B50;
+  --text:#F4F4F5;--text2:#9A9BA1;--text3:#62636A;--disabled:#3C3D42;
+  --red:#C9564F;--redborder:#4A2E2C;
+  --trow-bg-opacity: 0;
+  --trow-active-opacity: 0.08;
+  --trow-now-bg: rgba(255, 255, 255, 0.08);
+  --trow-now-border: transparent;
+  --sidebar-width: 58px;
+  --player-height: 68px;
+  --player-bottom-offset: 8px;
+  --safe-area-bottom-gap: 104px;
+  --safe-area-bottom: max(180px, calc(var(--player-height, 68px) + var(--player-bottom-offset, 8px) + var(--safe-area-bottom-gap, 104px)));
+  --z-bg: 0;
+  --z-app: 1;
+  --z-content: 2;
+  --z-chrome: 50;
+  --z-popover: 100;
+  --z-drawer: 995;
+  --z-titlebar: 1000;
+  --z-island: 9999;
+  --z-update-modal: 10000;
+  --z-settings: 50000;
+  --z-dialog: 60000;
+  --z-toast: 70000;
+  --z-ctx-menu: 99999;
+}

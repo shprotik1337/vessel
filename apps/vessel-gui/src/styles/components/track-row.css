@@ -1,0 +1,161 @@
+/* Canonical Track Row (consolidated from legacy styles.css; VirtualTrackList step preserved) */
+.trow {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  height: 58px !important;
+  min-height: 58px !important;
+  padding: 0 14px !important;
+  border-radius: 10px !important;
+  border: var(--trow-border, none) !important;
+  background: var(--trow-bg, transparent) !important;
+  backdrop-filter: var(--trow-filter, none) !important;
+  -webkit-backdrop-filter: var(--trow-filter, none) !important;
+  margin-bottom: 6px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+.trow:hover {
+  background: var(--sett-surface, rgba(255, 255, 255, 0.08)) !important;
+  border-color: var(--border, rgba(255, 255, 255, 0.12)) !important;
+}
+
+.trow.now {
+  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08)) !important;
+  border: 1px solid var(--trow-now-border, transparent) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.trow.dim {
+  opacity: 0.55;
+}
+
+.c-idx {
+  width: 24px !important;
+  min-width: 24px !important;
+  font-size: 13px !important;
+  color: var(--text3, rgba(255, 255, 255, 0.4)) !important;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.t-num {
+  cursor: pointer;
+  transition: color 0.1s;
+}
+
+.t-num:hover {
+  color: var(--text);
+}
+
+.t-art {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.t-art-wrap {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.c-title {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  margin-left: 2px;
+}
+
+.trow:hover .ttl,
+.trow.now .ttl {
+  color: var(--text, #fff) !important;
+}
+
+.c-album {
+  width: 140px;
+  font-size: 12.5px;
+  color: var(--text3, rgba(255, 255, 255, 0.45));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.c-src {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  margin-right: 8px !important;
+}
+
+.c-src > span.src {
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  color: var(--text3, rgba(255, 255, 255, 0.45));
+}
+
+.trow:hover .row-actions,
+.trow.now .row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.c-added {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  width: 75px !important;
+  min-width: 75px !important;
+  max-width: 75px !important;
+  font-size: 12px !important;
+  color: var(--text3) !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  text-align: right !important;
+  margin-right: 8px !important;
+}
+
+.c-time {
+  min-width: 44px !important;
+  width: 44px !important;
+  max-width: 44px !important;
+  text-align: right !important;
+  font-size: 12.5px !important;
+  color: var(--text3) !important;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0 !important;
+}
+
+.artist-view .trow {
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+.artist-view .trow .ttl {
+  color: var(--text, #ffffff) !important;
+}
+
+.artist-view .trow .sub {
+  color: var(--text2, rgba(255, 255, 255, 0.65)) !important;
+}
+
+.artist-view .trow .c-idx {
+  color: var(--text3, rgba(255, 255, 255, 0.5)) !important;
+}

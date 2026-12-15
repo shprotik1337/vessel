@@ -1,16 +1,29 @@
-/* Base monolith (remaining shell/chrome/trow/modes — split & deleted in F3a) */
-@import "../styles.css";
+/* Vessel Base Styles — Modular Domain Architecture */
+@import "./00-tokens.css";
+@import "./01-base.css";
+@import "./02-ambient-titlebar.css";
 
+/* Core Components */
+@import "./components/shared.css";
+@import "./components/track-row.css";
+@import "./components/sidebar.css";
+@import "./components/player.css";
+@import "./components/overlays.css";
+@import "./components/queue-drawer.css";
+
+/* Pages */
+@import "./pages/home.css";
+@import "./pages/search.css";
+@import "./pages/library-local.css";
+@import "./pages/hero-collection.css";
+@import "./pages/artist.css";
+@import "./pages/fullscreen.css";
 @import "./pages/profile.css";
 @import "./pages/room.css";
 @import "./pages/community.css";
 @import "./pages/taste-stats.css";
 @import "./pages/settings-modal.css";
-@import "./pages/home.css";
-@import "./pages/library-local.css";
-@import "./pages/search.css";
-@import "./pages/fullscreen.css";
-@import "./pages/artist.css";
-@import "./pages/hero-collection.css";
-@import "./components/overlays.css";
-@import "./components/queue-drawer.css";
+
+/* Mode Overrides (must come last before premium skins) */
+@import "./modes/glass.css";
+@import "./modes/light.css";
