@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useApp, usePlaybackProgress } from "../store";
 import { ThemeSlot } from "../themes/ThemeSlot";
-import { useCustomization } from "../customization";
+import { useCustomization, resolveEffectiveTrackArt } from "../customization";
 import { isFavorite, resolveArtworkUrl } from "../lib/utils";
 import * as api from "../api/commands";
 import {
@@ -172,12 +172,18 @@ function FullscreenPlayerInner({
 
   if (!track || !player) return null;
 
+  const effectiveTrackArt = resolveEffectiveTrackArt(
+    track?.artwork_url,
+    config.theme?.customTrackArt,
+    config.theme?.customTrackArtMode,
+  );
+
   const renderControls = () => (
     <FullscreenControls
       signal={<ThemeSlot name="player.signal" playing={playing} position={state?.queue_index ?? null} />}
       track={track}
       player={player}
-      customTrackArt={config.theme?.customTrackArt}
+      customTrackArt={effectiveTrackArt === track?.artwork_url ? null : effectiveTrackArt}
       fav={fav}
       playing={playing}
       smartShuffle={smartShuffle}
@@ -213,7 +219,7 @@ function FullscreenPlayerInner({
       onAnimationEnd={handleAnimationEnd}
     >
       {/* Living fluid animated background from album artwork */}
-      <KawarpBackground coverUrl={resolveArtworkUrl(config.theme?.customTrackArt || track?.artwork_url)} />
+      <KawarpBackground coverUrl={resolveArtworkUrl(effectiveTrackArt)} />
       <div className="fs-backdrop-scrim" />
 
       {/* Top Header Bar */}

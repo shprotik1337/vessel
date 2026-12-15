@@ -1,0 +1,175 @@
+/* Страница плеера: розовая коробка с кассетным окошком, ниже и сбоку очередь. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .player-main-card {
+    position: relative;
+    padding: 30px 38px !important;
+    border: 4px solid var(--sk-icing) !important;
+    border-radius: 40px !important;
+    background: var(--sk-gingham), #2b1220 !important;
+    box-shadow: 0 0 34px rgba(255, 79, 154, 0.35), inset 0 0 0 4px var(--sk-ink) !important;
+  }
+
+  .np-art {
+    width: clamp(200px, 27vw, 330px) !important;
+    height: clamp(200px, 27vw, 330px) !important;
+    transform: none !important;
+  }
+
+  .np-title {
+    overflow: clip !important;
+    overflow-clip-margin: 12px;
+    padding: 2px 5px;
+    color: var(--sk-milk) !important;
+    font-family: var(--sk-display);
+    font-size: clamp(24px, 2.75vw, 44px) !important;
+    font-weight: 800 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.15 !important;
+    paint-order: stroke fill;
+    text-wrap: balance;
+    -webkit-text-stroke: 9px var(--sk-hot);
+  }
+
+  .np-artists {
+    margin-top: 6px;
+    padding-left: 5px;
+    color: var(--sk-blush) !important;
+    font-weight: 700;
+  }
+
+  .np-seek-bar,
+  .np-volume-bar {
+    height: 10px !important;
+    border-radius: 9px !important;
+    background: var(--sk-ink) !important;
+  }
+
+  .np-seek-fill,
+  .np-volume-fill {
+    border-radius: 9px !important;
+    background: var(--sk-candy) !important;
+    box-shadow: 0 0 12px rgba(255, 79, 154, 0.6);
+  }
+
+  .np-times {
+    color: var(--sk-blush) !important;
+    font-size: 12px !important;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+
+  .np-controls {
+    flex-wrap: wrap;
+    gap: 14px 18px;
+  }
+
+  .np-play-btn {
+    width: 78px !important;
+    height: 72px !important;
+  }
+
+  .np-icon-btn,
+  .np-skip-btn {
+    color: var(--sk-blush) !important;
+  }
+
+  .np-icon-btn:hover,
+  .np-skip-btn:hover {
+    color: #fff !important;
+  }
+
+  .np-icon-btn.is-active:not(.np-heart) {
+    color: #ffe3f0 !important;
+    filter: var(--sk-tube);
+  }
+
+  /* Очередь */
+  .player-queue-title {
+    margin-bottom: 10px !important;
+    font-size: 28px !important;
+  }
+
+  .player-queue-count,
+  .player-qrow-time {
+    color: var(--sk-rose) !important;
+    font-size: 12px !important;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+
+  .player-qrow,
+  .queue-track-item {
+    border: none !important;
+    border-radius: 18px !important;
+    background: transparent !important;
+  }
+
+  .player-qrow:hover,
+  .queue-track-item:hover {
+    background: var(--sk-plum) !important;
+  }
+
+  .player-qrow.is-current,
+  .queue-track-item.current-track {
+    background: repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.3) 0 14px, rgba(255, 143, 193, 0.2) 14px 28px) !important;
+    box-shadow: inset 0 0 0 2px var(--sk-icing) !important;
+  }
+
+  .player-qrow-num {
+    color: var(--text3) !important;
+    font-size: 13.5px !important;
+    font-weight: 800;
+  }
+
+  .player-qrow-title,
+  .queue-track-title {
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+  }
+
+  .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
+  .queue-track-item.current-track .queue-track-title {
+    color: #fff !important;
+  }
+
+  /* Выдвижная очередь */
+  .queue-drawer {
+    border: 3px solid var(--sk-icing) !important;
+    border-radius: 32px !important;
+    background: var(--sk-doodles), var(--sk-dusk) !important;
+    box-shadow: 0 0 34px rgba(255, 79, 154, 0.35), 0 20px 60px #000 !important;
+    backdrop-filter: none !important;
+  }
+
+  .queue-track-art {
+    background: var(--sk-milk) !important;
+  }
+
+  .queue-drawer-header {
+    background: none;
+  }
+
+  .queue-drawer-tabs {
+    border-radius: 16px !important;
+    background: var(--sk-plum);
+  }
+
+  .queue-drawer-tab {
+    border-radius: 13px !important;
+    font-weight: 700;
+  }
+
+  .queue-drawer-tabs-pill {
+    border-radius: 13px !important;
+    background: var(--sk-hot);
+    box-shadow: none;
+  }
+
+  .queue-drawer-tab.active {
+    color: #fff;
+  }
+
+  .queue-origin-icon {
+    color: currentColor !important;
+  }
+}

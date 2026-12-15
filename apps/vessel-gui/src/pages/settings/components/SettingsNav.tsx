@@ -59,6 +59,14 @@ function renderItemIcon(id: SettingsTab) {
       return <IconPlayer size={16} />;
     case "tabs":
       return <IconTabs size={16} />;
+    case "custom":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="4" />
+          <circle cx="9" cy="9" r="1.5" fill="currentColor" stroke="none" />
+          <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19" />
+        </svg>
+      );
     case "service_youtube_music":
       return <PlatformIcon kind="youtube_music" size={16} color={PLATFORM_BRAND_COLOR[id]} />;
     case "service_soundcloud":

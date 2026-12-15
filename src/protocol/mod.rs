@@ -11,6 +11,7 @@ mod community;
 pub mod image_hosts;
 mod telemetry;
 mod user;
+mod workshop;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ pub use image_hosts::{
 };
 pub use telemetry::*;
 pub use user::*;
+pub use workshop::*;
 
 pub(super) fn redacted_opt<T>(v: &Option<T>) -> &'static str {
     if v.is_some() { "[REDACTED]" } else { "None" }

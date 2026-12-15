@@ -276,11 +276,14 @@ function bandsFromLegacyGains(gains: number[]): EqBand[] {
 function parseStoredBands(source: { bands?: unknown; gains?: unknown } | null): EqBand[] | null {
   const bands = source?.bands;
   if (Array.isArray(bands) && bands.length === EQ_BAND_FREQUENCIES.length) {
-    return bands.map((band, i) => ({
-      frequency: clampEqFrequency(Number(band?.frequency ?? EQ_BAND_FREQUENCIES[i])),
-      gainDb: clampEqGain(Number(band?.gainDb)),
-      q: EQ_DEFAULT_Q,
-    }));
+    return bands.map((band, i) => {
+      const rawQ = Number((band as { q?: unknown })?.q);
+      return {
+        frequency: clampEqFrequency(Number(band?.frequency ?? EQ_BAND_FREQUENCIES[i])),
+        gainDb: clampEqGain(Number(band?.gainDb)),
+        q: Number.isFinite(rawQ) && rawQ >= 0.1 && rawQ <= 12 ? rawQ : EQ_DEFAULT_Q,
+      };
+    });
   }
   const gains = source?.gains;
   if (Array.isArray(gains) && gains.length === PRESET_FREQUENCIES.length) {
@@ -382,17 +385,29 @@ export function loadStoredEqualizer(): EqualizerStoredState {
           : speedMode === "custom"
           ? 1.0
           : SPEED_PRESETS[speedMode];
+      const rawCustomPresets: EqCustomPreset[] = Array.isArray(parsed.customPresets)
+        ? (parsed.customPresets as (EqCustomPreset & { gains?: unknown })[])
+            .slice(0, EQ_MAX_CUSTOM_PRESETS)
+            .flatMap((preset) => {
+              const bands = parseStoredBands(preset);
+              return bands ? [{ id: String(preset.id), name: String(preset.name), bands }] : [];
+            })
+        : [];
+      const dedupedCustomPresets: EqCustomPreset[] = [];
+      for (const preset of rawCustomPresets) {
+        const normName = preset.name.trim().toLowerCase();
+        const isDup = dedupedCustomPresets.some(
+          (existing) =>
+            existing.id === preset.id ||
+            (existing.name.trim().toLowerCase() === normName &&
+              sameEqBands(existing.bands, preset.bands)),
+        );
+        if (!isDup) dedupedCustomPresets.push(preset);
+      }
       return {
         enabled: Boolean(parsed.enabled),
         bands: parseStoredBands(parsed) ?? flatEqBands(),
-        customPresets: Array.isArray(parsed.customPresets)
-          ? (parsed.customPresets as (EqCustomPreset & { gains?: unknown })[])
-              .slice(0, EQ_MAX_CUSTOM_PRESETS)
-              .flatMap((preset) => {
-                const bands = parseStoredBands(preset);
-                return bands ? [{ id: String(preset.id), name: String(preset.name), bands }] : [];
-              })
-          : [],
+        customPresets: dedupedCustomPresets,
         preampDb: typeof parsed.preampDb === "number" ? clampPreampDb(parsed.preampDb) : 0,
         speedMode,
         playbackRate,
@@ -409,6 +424,8 @@ export function loadStoredEqualizer(): EqualizerStoredState {
   };
 }
 
+export const EQ_STORAGE_UPDATED_EVENT = "vessel:eq-updated";
+
 export function saveStoredEqualizer(state: EqualizerStoredState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -416,6 +433,7 @@ export function saveStoredEqualizer(state: EqualizerStoredState): void {
       window.dispatchEvent(
         new CustomEvent(PLAYBACK_RATE_EVENT, { detail: { rate: state.playbackRate } }),
       );
+      window.dispatchEvent(new CustomEvent(EQ_STORAGE_UPDATED_EVENT));
     }
   } catch {}
 }

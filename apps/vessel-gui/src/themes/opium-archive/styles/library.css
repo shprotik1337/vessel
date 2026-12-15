@@ -1,0 +1,287 @@
+/* Медиатека: всё по оси. Форму обложки выбирает лист записи, поэтому она постоянна. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .library-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+  }
+
+  .library-page-title {
+    margin: 0;
+    text-align: center;
+  }
+
+  .oa-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 26px;
+    margin: 0;
+  }
+
+  .oa-summary > div {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .oa-summary dt {
+    color: var(--oa-bone);
+    font-size: 12.5px;
+  }
+
+  .oa-summary dd {
+    margin: 0;
+    font-family: var(--oa-serif);
+    font-size: 25px;
+    font-variant-numeric: lining-nums;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .library-toolbar {
+    align-self: stretch;
+    gap: 10px 16px;
+    margin-top: 10px;
+  }
+
+  .library-tabs-track {
+    gap: 2px;
+    background: none;
+  }
+
+  .library-tab-btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 99px;
+    background: none;
+    color: var(--oa-bone);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .library-tab-btn:hover {
+    background: none;
+    color: var(--oa-white);
+  }
+
+  .library-tab-btn.active {
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 0 22px rgba(255, 255, 255, 0.14);
+    color: #fff;
+  }
+
+  .library-view-switch {
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-coal);
+  }
+
+  .library-view-switch-thumb {
+    border-radius: 99px;
+    background: #383838;
+    box-shadow: none;
+  }
+
+  .library-view-toggle-btn {
+    border-radius: 99px;
+    color: var(--oa-bone);
+  }
+
+  .library-view-toggle-btn.active {
+    color: #fff;
+  }
+
+  .library-create-btn {
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
+    font-weight: 700;
+    transition: box-shadow 0.4s ease;
+  }
+
+  .library-create-btn:hover {
+    background: var(--oa-white);
+    box-shadow: var(--oa-glow);
+    color: var(--oa-black);
+    opacity: 1;
+  }
+
+  .library-all-sections {
+    gap: 46px;
+  }
+
+  .library-section-heading {
+    align-self: center;
+    gap: 12px;
+    font-size: 46px;
+  }
+
+  .library-section-heading:hover {
+    color: #fff;
+  }
+
+  /* Сетка */
+  .library-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    gap: 34px 26px;
+  }
+
+  .library-grid-card,
+  .library-artist-card {
+    gap: 10px;
+    text-align: center;
+    animation: oa-appear 0.6s ease both;
+  }
+
+  .library-grid-card:hover,
+  .library-artist-card:hover {
+    transform: none;
+  }
+
+  /* Свои подборки */
+  .library-system-cover,
+  .library-grid-card:hover .library-system-cover {
+    position: relative;
+    border-radius: 0;
+    background: linear-gradient(transparent 40%, rgba(0, 0, 0, 0.8)), var(--oa-plate) 50% 50% / cover;
+    box-shadow: none;
+    color: var(--oa-white);
+  }
+
+  .library-system-cover svg {
+    position: absolute;
+    bottom: 34px;
+    left: 50%;
+    width: 26px;
+    height: 26px;
+    margin-left: -13px;
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.7));
+  }
+
+  [data-collection="favorites"] {
+    --oa-plate: var(--oa-plate-eye);
+  }
+
+  [data-collection="downloads"] {
+    --oa-plate: var(--oa-plate-dom);
+  }
+
+  [data-collection="local"] {
+    --oa-plate: var(--oa-plate-graves);
+  }
+
+  .oa-mark b {
+    color: #fff;
+    font-family: var(--oa-serif);
+    font-size: 15px;
+    font-weight: 600;
+    text-shadow: 0 0 12px rgba(255, 255, 255, 0.8);
+  }
+
+  .library-card-title,
+  .library-artist-name,
+  .library-list-title {
+    font-family: var(--oa-serif);
+    font-size: 21px;
+    font-variant-numeric: lining-nums;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+
+  .library-card-sub,
+  .library-card-count,
+  .library-list-sub {
+    color: var(--oa-bone);
+    font-size: 12.5px;
+  }
+
+  .library-card-more-btn,
+  .library-artist-unfollow-btn {
+    border: none;
+    border-radius: 50%;
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
+    backdrop-filter: none;
+  }
+
+  .library-card-more-btn:hover,
+  .library-artist-unfollow-btn:hover {
+    background: var(--oa-white);
+    box-shadow: var(--oa-glow);
+    color: var(--oa-black);
+    transform: none;
+  }
+
+  /* Кнопка стоит в углу обложки, а угла у окна нет */
+  .library-card-more-btn {
+    right: 50% !important;
+    margin-right: -16px;
+  }
+
+  /* Исполнители */
+  .library-artist-card {
+    gap: 0;
+  }
+
+  .library-artist-avatar {
+    margin-bottom: 10px;
+    border: none;
+    background: none;
+  }
+
+  /* Список */
+  .library-list-stack {
+    gap: 0;
+  }
+
+  .library-list-row {
+    gap: 16px;
+    min-height: 64px;
+    margin: 0;
+    padding: 6px 18px 6px 8px;
+    border: none;
+    border-radius: 99px;
+    animation: oa-appear 0.5s ease both;
+  }
+
+  .library-list-row:hover {
+    background: var(--oa-breath);
+  }
+
+  .library-list-system-thumb {
+    background: var(--oa-plate) 50% 50% / cover;
+    color: transparent;
+  }
+
+  .oa-record {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: 92px 150px;
+    color: var(--oa-bone);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .library-row-delete-btn {
+    border-radius: 50%;
+  }
+
+  .library-row-delete-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--oa-white);
+  }
+}
+
+@media (max-height: 640px) {
+  :root[data-theme="opium-archive"]:not(#_) .library-page-title {
+    font-size: 50px;
+  }
+}

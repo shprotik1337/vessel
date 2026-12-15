@@ -1,0 +1,339 @@
+/* Сообщество, комнаты, профиль и статистика. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .comm-section-title,
+  .comm-section-title-btn,
+  .stats-card-title,
+  .comm-auth-banner-title,
+  .user-prof-sec-title {
+    font-size: 42px !important;
+  }
+
+  .stats-card .stats-card-title,
+  .comm-empty-title {
+    font-size: 32px !important;
+  }
+
+  .comm-auth-banner {
+    border: none !important;
+    border-radius: 0 !important;
+    background: linear-gradient(90deg, #000 30%, transparent), url("../assets/graves.webp") 100% 40% / cover !important;
+    box-shadow: none !important;
+    -webkit-mask: var(--oa-veil-wide);
+    mask: var(--oa-veil-wide);
+  }
+
+  .comm-auth-banner > * {
+    padding-inline: 5%;
+  }
+
+  .stats-card,
+  .comm-listeners-card,
+  .comm-friend-card,
+  .comm-incoming-pill,
+  .comm-friends-popover,
+  .comm-create-popover,
+  .user-prof-section,
+  .user-prof-stat-tile {
+    border: none !important;
+    border-radius: 36px !important;
+    background: #0a0a0a !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .stats-card {
+    padding: 20px 24px !important;
+  }
+
+  .comm-listeners-card {
+    background: none !important;
+  }
+
+  .comm-friend-card,
+  .comm-incoming-pill {
+    border-radius: 99px !important;
+  }
+
+  .comm-friend-card:hover {
+    background: #181818 !important;
+  }
+
+  .comm-friends-popover,
+  .comm-create-popover {
+    border-radius: 30px !important;
+    background: #0d0d0d !important;
+    box-shadow: 0 0 60px 10px #000, 0 0 50px rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .comm-listener-row,
+  .stats-track-row,
+  .user-prof-track-row {
+    border: none !important;
+    border-radius: 99px !important;
+  }
+
+  :is(.comm-listener-row, .stats-track-row, .user-prof-track-row):hover {
+    background: var(--oa-breath) !important;
+  }
+
+  :is(.comm-listener-row, .stats-track-row, .user-prof-track-row) img {
+    border-radius: 50% !important;
+  }
+
+  .comm-listener-rank,
+  .stats-rank,
+  .stats-artist-rank {
+    color: var(--text3) !important;
+    font-family: var(--oa-serif);
+    font-size: 22px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 600 !important;
+    line-height: 1;
+  }
+
+  .comm-you-badge,
+  .comm-listener-hours,
+  .comm-room-tag,
+  .stats-period-pills,
+  .stats-period-btn,
+  .stats-artist-pill,
+  .room-sugg-status {
+    border-radius: 99px !important;
+  }
+
+  .room-sugg-art {
+    border-radius: 50% !important;
+  }
+
+  .stats-artist-pill {
+    background: none;
+  }
+
+  .room-sugg-status.approved {
+    color: var(--oa-white);
+  }
+
+  .comm-online-dot {
+    background: #fff;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  }
+
+  .comm-primary-btn,
+  .comm-create-confirm-btn {
+    border: none !important;
+    border-radius: 99px !important;
+    background: var(--oa-white) !important;
+    box-shadow: none !important;
+    color: var(--oa-black) !important;
+  }
+
+  .comm-ghost-btn,
+  .comm-mini-btn,
+  .comm-card-mini-act {
+    border: none !important;
+    border-radius: 99px !important;
+    background: #1c1c1c !important;
+    box-shadow: none !important;
+    color: var(--oa-white) !important;
+  }
+
+  :is(.comm-primary-btn, .comm-create-confirm-btn):hover {
+    box-shadow: var(--oa-glow) !important;
+  }
+
+  :is(.comm-ghost-btn, .comm-mini-btn, .comm-card-mini-act):hover {
+    background: #363636 !important;
+  }
+
+  /* Комната — поляна в тумане */
+  .comm-rooms-strip {
+    gap: 8px;
+    padding: 4px 0 16px;
+  }
+
+  .comm-room-card {
+    width: 268px;
+    height: 206px;
+    padding: 34px 40px;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--oa-white);
+    isolation: isolate;
+  }
+
+  .comm-room-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.7)), url("../assets/night.webp") 50% 30% / cover;
+    -webkit-mask: var(--oa-veil-wide);
+    mask: var(--oa-veil-wide);
+    transition: filter 0.5s ease;
+  }
+
+  .comm-room-card:nth-child(even)::before {
+    background-image: linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.8)), url("../assets/graves.webp");
+  }
+
+  .comm-room-card:hover {
+    transform: none;
+  }
+
+  .comm-room-card:is(:hover, .current)::before {
+    filter: brightness(1.8);
+  }
+
+  .comm-room-card-glow {
+    display: none;
+  }
+
+  .comm-room-card-title {
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 27px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.05;
+    text-shadow: 0 0 10px #000, 0 0 18px rgba(255, 255, 255, 0.4);
+  }
+
+  .comm-room-card-footer {
+    color: var(--oa-pale);
+  }
+
+  /* Внутри комнаты */
+  .room-fs-scrim {
+    background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.86)), url("../assets/night.webp") 50% 40% / cover !important;
+  }
+
+  .room-fs-backdrop > :not(.room-fs-scrim) {
+    display: none;
+  }
+
+  .room-fs-title {
+    margin-bottom: 8px;
+    font-size: clamp(34px, 3.8vw, 54px);
+  }
+
+  .room-fs-pill-btn {
+    border: none;
+    border-radius: 99px;
+    background: rgba(20, 20, 20, 0.9);
+    box-shadow: none;
+    color: var(--oa-white);
+    backdrop-filter: none;
+  }
+
+  .room-fs-pill-btn:hover,
+  .room-fs-pill-btn.danger:hover {
+    background: var(--oa-white);
+    color: var(--oa-black);
+  }
+
+  .room-sync-dot.live {
+    background: #fff;
+    box-shadow: 0 0 10px #fff;
+  }
+
+  .room-fs-art {
+    border: none;
+    border-radius: 50% !important;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6), 0 0 70px 6px rgba(255, 255, 255, 0.3);
+  }
+
+  .room-fs-art * {
+    border-radius: 50% !important;
+  }
+
+  .platform-switch-btn {
+    border-radius: 50% !important;
+  }
+
+  .room-progress-bar,
+  .room-progress-fill {
+    border-radius: 9px;
+  }
+
+  .room-fs-track-title {
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: clamp(32px, 4vw, 58px);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.05;
+    text-shadow: 0 0 26px rgba(255, 255, 255, 0.4);
+  }
+
+  .room-fs-track-artist {
+    color: var(--oa-pale);
+  }
+
+  .room-fs-block,
+  .room-fs-members-col,
+  .room-no-track,
+  .room-fs-below > :not(.room-fs-block) {
+    border: none !important;
+    border-radius: 36px !important;
+    background: rgba(4, 4, 4, 0.82) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .room-fs-block,
+  .room-fs-below > :not(.room-fs-block) {
+    padding: 16px 22px !important;
+  }
+
+  .oa-bill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
+    margin-bottom: 8px;
+    color: var(--oa-bone);
+    font-size: 12.5px;
+  }
+
+  .oa-bill strong {
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 30px;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+
+  .room-suggest-search {
+    border: none;
+    border-radius: 99px;
+    background: #171717;
+    color: var(--oa-white);
+  }
+
+  .room-suggest-search:focus {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 0 26px rgba(255, 255, 255, 0.16);
+  }
+
+  .room-suggest-search::placeholder {
+    color: var(--text3);
+    opacity: 1;
+  }
+
+  /* Профиль */
+  .user-prof-hero {
+    border: none !important;
+    border-radius: 40px !important;
+    box-shadow: none !important;
+  }
+
+  .user-prof-stat-val {
+    font-family: var(--oa-serif);
+    font-size: 44px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 700 !important;
+    letter-spacing: 0;
+    line-height: 1 !important;
+  }
+}

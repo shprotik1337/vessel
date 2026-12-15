@@ -210,11 +210,14 @@ export function useThemePresets({
     updateThemeDirectly({ wallpaperData: url });
   };
 
-  const addToImageLibrary = (item: { url: string; name: string }) => {
+  const addToImageLibrary = (item: { url: string; name: string; kind?: "image" | "gif" }) => {
+    const inferredKind: "image" | "gif" =
+      item.kind ?? (/\.gif($|\?)/i.test(item.name) || /\.gif($|&)/i.test(item.url) ? "gif" : "image");
     const newItem: ImageLibraryItem = {
       id: "img_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
       url: item.url,
       name: item.name || "Изображение",
+      kind: inferredKind,
     };
     setSavedConfig((prev) => {
       const existing = prev.imageLibrary ?? [];
@@ -225,6 +228,7 @@ export function useThemePresets({
       } catch (e) {
         console.error("Failed to save imageLibrary", e);
       }
+      void api.saveCustomization(next, userPresets).catch(() => {});
       return next;
     });
     setDraftConfig((prev) => {
@@ -244,6 +248,7 @@ export function useThemePresets({
       } catch (e) {
         console.error("Failed to save imageLibrary", e);
       }
+      void api.saveCustomization(next, userPresets).catch(() => {});
       return next;
     });
     setDraftConfig((prev) => {

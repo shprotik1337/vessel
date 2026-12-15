@@ -7,6 +7,7 @@ export { AppearanceSection } from "./AppearanceSection";
 export { StorageSection } from "./StorageSection";
 export { PlayerSection } from "./PlayerSection";
 export { TabsSection } from "./TabsSection";
+export { CustomSection } from "./CustomSection";
 export { ServicesSection } from "./ServicesSection";
 export { DiscordSection } from "./DiscordSection";
 export { AboutSection } from "./AboutSection";

@@ -7,14 +7,14 @@ use vessel_core::{
     protocol::{
         CommunityOverviewResponse, CommunityUserProfileResponse, CommunityUsersSearchResponse,
         CreateRoomRequest, JoinRoomRequest, RoomChatMessage, RoomDetail, RoomResponse,
-        RoomTrackSuggestion, RoomWsClientMsg, SendFriendRequestBody,
+        RoomTrackSuggestion, RoomUpdateSettingsRequest, RoomWsClientMsg, SendFriendRequestBody,
     },
 };
 
 use super::common::{is_local_or_file_track, lock, CoreState};
 use crate::community::{
-    CommunityManager, client_with_secrets_from_core, sanitize_community_overview,
-    sanitize_community_user_profile, sanitize_room_detail,
+    CommunityManager, client_with_secrets_from_core, is_room_controller_role,
+    sanitize_community_overview, sanitize_community_user_profile, sanitize_room_detail,
 };
 
 pub type CommunityState<'a> = State<'a, Arc<CommunityManager>>;
@@ -270,18 +270,40 @@ pub async fn community_room_suggest(
     community: CommunityState<'_>,
     room_id: String,
     track: TrackRef,
+    tracks: Option<Vec<TrackRef>>,
+    collection_title: Option<String>,
 ) -> Result<(), String> {
-    if is_local_or_file_track(&track) {
+    let clean_tracks: Vec<TrackRef> = tracks
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|tr| !is_local_or_file_track(tr))
+        .take(50)
+        .collect();
+    if is_local_or_file_track(&track) && clean_tracks.is_empty() {
         return Err("Локальные файлы с диска нельзя предложить в комнату".to_string());
     }
+    let primary_track = if is_local_or_file_track(&track) {
+        clean_tracks
+            .first()
+            .cloned()
+            .ok_or_else(|| "Локальные файлы с диска нельзя предложить в комнату".to_string())?
+    } else {
+        track
+    };
+    let clean_title = collection_title
+        .map(|s| s.trim().chars().take(120).collect::<String>())
+        .filter(|s| !s.is_empty());
+
     if community.send_ws(RoomWsClientMsg::SuggestTrack {
-        track: track.clone(),
+        track: primary_track.clone(),
+        tracks: clean_tracks.clone(),
+        collection_title: clean_title.clone(),
     }) {
         return Ok(());
     }
     let (client, _) = client_with_secrets_from_core(&core).await?;
     let _: RoomTrackSuggestion = client
-        .community_room_suggest(&room_id, &track)
+        .community_room_suggest(&room_id, &primary_track, &clean_tracks, clean_title.as_deref())
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -307,13 +329,14 @@ pub async fn community_room_decide_suggestion(
         }
     };
     let active_room = mgr_arc.current_room();
-    let is_host = active_room
+    let can_control = active_room
         .as_ref()
         .zip(my_uid.as_deref())
-        .is_some_and(|(r, uid)| r.summary.id == room_id && r.summary.owner.id == uid);
-    if !is_host {
+        .is_some_and(|(r, uid)| r.summary.id == room_id && is_room_controller_role(r, uid));
+    if !can_control {
         return Err(
-            "Только создатель комнаты может одобрять или отклонять предложения".to_string(),
+            "Только создатель и соведущие комнаты могут одобрять или отклонять предложения"
+                .to_string(),
         );
     }
 
@@ -327,13 +350,33 @@ pub async fn community_room_decide_suggestion(
                             "Локальные файлы не допускаются в предложениях комнаты".to_string(),
                         );
                     }
-                    let tr = item.track.clone();
-                    mgr_arc.mark_locally_approved(&tr.provider_key());
+                    let approved_tracks: Vec<TrackRef> = if !item.tracks.is_empty() {
+                        item.tracks
+                            .iter()
+                            .filter(|t| !is_local_or_file_track(t))
+                            .cloned()
+                            .collect()
+                    } else {
+                        vec![item.track.clone()]
+                    };
+                    if approved_tracks.is_empty() {
+                        return Err(
+                            "Локальные файлы не допускаются в предложениях комнаты".to_string(),
+                        );
+                    }
+                    mgr_arc.mark_locally_approved(&item.track.provider_key());
                     let mut core_g = lock(&core);
                     if play_immediately {
-                        core_g.app.gui_play_tracks(vec![tr], 0);
+                        core_g.app.gui_play_tracks(approved_tracks, 0);
+                    } else if core_g.app.queue_index.is_some() {
+                        // Вставляем сразу после текущего трека с сохранением порядка альбома 1..N
+                        for tr in approved_tracks.into_iter().rev() {
+                            core_g.app.gui_play_next(tr);
+                        }
                     } else {
-                        core_g.app.gui_play_next(tr);
+                        for tr in approved_tracks {
+                            core_g.app.gui_add_to_queue(tr);
+                        }
                     }
                 }
             }
@@ -389,6 +432,56 @@ pub async fn community_room_transfer(
     let (client, _) = client_with_secrets_from_core(&core_arc).await?;
     let mut resp = client
         .community_room_transfer(&room_id, &user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    sanitize_room_detail(&mut resp.room);
+    mgr_arc.update_room_snapshot(resp.room.clone(), &app);
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn community_room_set_role(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    user_id: String,
+    role: String,
+) -> Result<RoomResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    let mut resp = client
+        .community_room_set_role(&room_id, &user_id, &role)
+        .await
+        .map_err(|e| e.to_string())?;
+    sanitize_room_detail(&mut resp.room);
+    mgr_arc.update_room_snapshot(resp.room.clone(), &app);
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn community_room_update_settings(
+    app: AppHandle,
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    room_id: String,
+    title: Option<String>,
+    max_members: Option<u32>,
+    is_private: Option<bool>,
+) -> Result<RoomResponse, String> {
+    let core_arc = Arc::clone(&*core);
+    let mgr_arc = Arc::clone(&*community);
+    let (client, _) = client_with_secrets_from_core(&core_arc).await?;
+    let mut resp = client
+        .community_room_update_settings(
+            &room_id,
+            &RoomUpdateSettingsRequest {
+                title,
+                max_members,
+                is_private,
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
     sanitize_room_detail(&mut resp.room);

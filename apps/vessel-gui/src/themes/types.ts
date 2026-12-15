@@ -22,9 +22,16 @@ export type ThemeSlots = {
   [K in keyof ThemeSlotProps]?: ComponentType<ThemeSlotProps[K]>;
 };
 
+export type ThemeTier = "base" | "premium";
+
 export interface ThemeDefinition {
   id: ThemeId;
   name: string;
   description: Record<Lang, string>;
   Preview: ComponentType<ThemePreviewProps>;
+  tier?: ThemeTier;
+  /** Ключ косметического права в AccountEntitlements для будущей подписки Vessel Pro. */
+  entitlementKey?: string;
+  /** Временно открыто бесплатно для всех пользователей. */
+  freeDuringBeta?: boolean;
 }

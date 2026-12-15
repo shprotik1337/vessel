@@ -371,9 +371,71 @@ pub(crate) fn handle_vessel_img_protocol<R: tauri::Runtime>(
         .find(|(k, _)| k == "file")
         .map(|(_, v)| v.into_owned());
 
+    let workshop_media_param = url::form_urlencoded::parse(query.as_bytes())
+        .find(|(k, _)| k == "workshop_media")
+        .map(|(_, v)| v.into_owned());
+
     let mut target_url = url::form_urlencoded::parse(query.as_bytes())
         .find(|(k, _)| k == "url")
         .map(|(_, v)| v.into_owned());
+
+    if let Some(media_id) = workshop_media_param {
+        let core_clone = Arc::clone(core_for_img);
+        tauri::async_runtime::spawn(async move {
+            let valid = media_id
+                .split_once('.')
+                .is_some_and(|(h, ext)| {
+                    h.len() == 64
+                        && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                        && matches!(ext, "webp" | "jpg" | "png")
+                });
+            if !valid {
+                responder.respond(empty_vessel_img_response(400, cors_origin));
+                return;
+            }
+            let cache_key = format!("workshop:{media_id}");
+            if let Some((mime, bytes)) = cache.lock().unwrap_or_else(|p| p.into_inner()).get(&cache_key) {
+                let response = tauri::http::Response::builder()
+                    .status(200)
+                    .header("Content-Type", mime)
+                    .header("Content-Length", bytes.len().to_string())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("Cache-Control", "public, max-age=86400")
+                    .body(bytes)
+                    .unwrap();
+                responder.respond(attach_vessel_img_cors(response, cors_origin));
+                return;
+            }
+            let Ok((client, _)) = crate::community::client_with_secrets_from_core(&core_clone).await else {
+                responder.respond(empty_vessel_img_response(503, cors_origin));
+                return;
+            };
+            let Ok(bytes) = client.workshop_download_media(&media_id).await else {
+                responder.respond(empty_vessel_img_response(404, cors_origin));
+                return;
+            };
+            let Some(verified_mime) = commands::common::detect_safe_raster_mime(&bytes) else {
+                responder.respond(empty_vessel_img_response(415, cors_origin));
+                return;
+            };
+            cache
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .insert(cache_key, verified_mime.to_string(), bytes.clone());
+            let response = tauri::http::Response::builder()
+                .status(200)
+                .header("Content-Type", verified_mime)
+                .header("Content-Length", bytes.len().to_string())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .header("Cache-Control", "public, max-age=86400")
+                .body(bytes)
+                .unwrap();
+            responder.respond(attach_vessel_img_cors(response, cors_origin));
+        });
+        return;
+    }
 
     if let Some(local_path) = file_param.or_else(|| {
         target_url

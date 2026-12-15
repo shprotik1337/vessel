@@ -19,6 +19,7 @@ import { Artist } from "./pages/Artist";
 import { PlayerPage } from "./pages/PlayerPage";
 import { Community } from "./pages/Community";
 import { Themes } from "./pages/Themes";
+import { Workshop } from "./pages/Workshop";
 import { Room } from "./pages/Room";
 import { UserProfile } from "./pages/UserProfile";
 import { UserSelector } from "./components/UserSelector";
@@ -295,6 +296,8 @@ function AppContent() {
         return <PlayerPage />;
       case "community":
         return <Community />;
+      case "workshop":
+        return <Workshop />;
       case "themes":
         return <Themes />;
       case "room":

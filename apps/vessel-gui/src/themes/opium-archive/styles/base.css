@@ -1,0 +1,264 @@
+/* Основа: чёрный фон, печать изображений, прокрутка, фокус, заголовки, кнопки. */
+:root[data-theme="opium-archive"]:not(#_) {
+  & ::selection {
+    background: var(--oa-white);
+    color: var(--oa-black);
+  }
+
+  & ::-webkit-scrollbar-thumb {
+    border: 4px solid transparent;
+    border-radius: 99px;
+    background: var(--oa-iron) content-box;
+  }
+
+  & ::-webkit-scrollbar-thumb:hover {
+    background: var(--oa-ash) content-box;
+  }
+
+  & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+    outline: 2px solid var(--oa-white) !important;
+    outline-offset: 3px;
+  }
+
+  .app-shell {
+    background: var(--oa-black) !important;
+  }
+
+  /* Обложки печатаются чёрно-белыми; под указателем видно оригинал */
+  & img {
+    filter: var(--oa-print);
+  }
+
+  :is(
+      .home-rec-card,
+      .home-mix-card,
+      .home-explore-card,
+      .home-artist-card,
+      .library-grid-card,
+      .library-artist-card,
+      .search-artist-card,
+      .search-collection-card,
+      .search-hero-rec-card,
+      .artist-release-item,
+      .hero-ref-cover
+    ) img {
+    transition: filter 0.5s ease;
+  }
+
+  :is(
+      .home-rec-card,
+      .home-mix-card,
+      .home-explore-card,
+      .home-artist-card,
+      .library-grid-card,
+      .library-artist-card,
+      .search-artist-card,
+      .search-collection-card,
+      .search-hero-rec-card,
+      .artist-release-item,
+      .hero-ref-cover
+    ):hover img {
+    filter: none;
+  }
+
+  /* Цветного пятна от обложки в архиве нет */
+  .page-ambient-layer-img,
+  .page-ambient-layer-palette,
+  .page-ambient-layer-theme,
+  .app-ambient-backdrop {
+    opacity: 0 !important;
+  }
+
+  .page-ambient-grain {
+    display: none;
+  }
+
+  /* Заголовки: вязь с бледным свечением */
+  .view-title,
+  .library-page-title,
+  .themes-page h1,
+  .sett-page-title,
+  .home-section-title,
+  .vessel-charts-section .section-title,
+  .vessel-charts-section .vessel-charts-title,
+  .search-all-title,
+  .library-section-heading,
+  .hero-ref-title,
+  .artist-hero-name,
+  .sec-title,
+  .artist-view .big-title,
+  .player-queue-title,
+  .comm-section-title,
+  .comm-section-title-btn,
+  .comm-auth-banner-title,
+  .comm-empty-title,
+  .stats-card-title,
+  .user-prof-sec-title,
+  .room-fs-title,
+  .form-title,
+  .ov-title,
+  .vessel-dialog-title,
+  .create-import-playlist-card h3,
+  .modal-title-row {
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.05 !important;
+    text-shadow: 0 0 26px rgba(255, 255, 255, 0.28);
+    text-transform: none;
+  }
+
+  .view-title,
+  .library-page-title,
+  .themes-page h1 {
+    font-size: clamp(54px, 6.4vw, 88px);
+  }
+
+  .view {
+    animation: oa-appear 0.6s ease both;
+  }
+
+  /* Пусто: ворон на фоне луны, слова под ним */
+  .empty,
+  .library-empty-box,
+  .comm-empty-state,
+  .local-empty-state {
+    position: relative;
+    min-height: 320px;
+    border: none !important;
+    border-radius: 0 !important;
+    background:
+      linear-gradient(transparent 34%, #000 62%),
+      url("../assets/crow-2.webp") calc(50% + 52px) 22px / auto 44% no-repeat,
+      url("../assets/moon.webp") 50% 0 / auto 64% no-repeat !important;
+  }
+
+  :is(.empty, .library-empty-box, .comm-empty-state, .local-empty-state) > * {
+    position: relative;
+    top: 92px;
+    text-shadow: 0 0 12px #000, 0 0 4px #000;
+  }
+
+  :is(.empty, .library-empty-box, .local-empty-state) .t1 {
+    font-family: var(--oa-display);
+    font-size: 40px;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+
+  .local-drop-active {
+    border-radius: 40px;
+  }
+
+  .btn-back-pill,
+  .artist-back-btn {
+    padding-inline: 4px !important;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    color: var(--oa-bone) !important;
+    font-family: var(--oa-serif);
+    font-size: 17px !important;
+    font-weight: 600;
+  }
+
+  .btn-back-pill:hover,
+  .artist-back-btn:hover {
+    color: var(--oa-white) !important;
+  }
+
+  /* Кнопки: бледная — главное, тёмная дымка — остальное */
+  .btn-pill {
+    height: 38px;
+    padding: 0 18px;
+    border: none;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--oa-white);
+    transition: background 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .btn-pill:hover {
+    background: rgba(255, 255, 255, 0.17);
+    box-shadow: 0 0 22px rgba(255, 255, 255, 0.12);
+    color: var(--oa-white);
+    transform: none;
+  }
+
+  .btn-pill:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .btn-pill.btn-pill-primary,
+  .artist-hero-play {
+    border: none !important;
+    border-radius: 99px !important;
+    background: var(--oa-white) !important;
+    box-shadow: none !important;
+    color: var(--oa-black) !important;
+    font-weight: 700;
+  }
+
+  .btn-pill.btn-pill-primary {
+    padding: 0 26px;
+  }
+
+  .btn-pill.btn-pill-primary:hover,
+  .artist-hero-play:hover {
+    box-shadow: var(--oa-glow) !important;
+    transform: none !important;
+  }
+
+  .btn-pill.btn-pill-active {
+    background: rgba(255, 255, 255, 0.2);
+    color: var(--oa-white);
+  }
+
+  .btn-pill.btn-pill-icon {
+    width: 38px;
+    padding: 0;
+  }
+
+  /* «Любимое» отмечено заливкой: красного в архиве нет */
+  :is(.heart, .fs-heart-btn).active,
+  .np-heart.is-active {
+    color: currentColor !important;
+  }
+
+  :is(.heart, .fs-heart-btn).active svg,
+  .np-heart.is-active svg {
+    fill: currentColor !important;
+    stroke: currentColor !important;
+  }
+
+  [fill="#ff4060"] {
+    fill: currentColor;
+    stroke: currentColor;
+  }
+
+  [style*="rgb(255, 64, 96)"] {
+    color: var(--text) !important;
+  }
+
+  .skel {
+    border-radius: 99px;
+    background: linear-gradient(90deg, #0d0d0d 25%, #1f1f1f 50%, #0d0d0d 75%);
+    background-size: 200% 100%;
+  }
+}
+
+/* Экран выступает из темноты */
+@keyframes oa-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="opium-archive"]:not(#_) .view {
+    animation: none;
+  }
+}

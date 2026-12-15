@@ -1,0 +1,119 @@
+/* Плавные анимации основного поиска (выбор платформы, категории, результаты) — 0 хардкода цветов */
+
+@keyframes searchFlyoutIn {
+  from {
+    opacity: 0;
+    transform: translateY(-7px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes searchFlyoutOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+}
+
+@keyframes searchStageIn {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes searchCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.providerBtnOpen {
+  transform: scale(1.06);
+  background: var(--sett-surface-hover);
+}
+
+.flyoutOpen {
+  transform-origin: top center;
+  animation: searchFlyoutIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.flyoutClosing {
+  transform-origin: top center;
+  pointer-events: none;
+  animation: searchFlyoutOut 0.14s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* Когда есть активный запрос, категории не схлопываются при уводе курсора — результаты не прыгают */
+.catZonePinned {
+  max-height: 60px;
+  opacity: 1;
+  overflow: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  margin-top: 8px;
+  margin-bottom: 4px;
+}
+
+.resultsStage {
+  animation: searchStageIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 0.18s ease;
+}
+
+.resultsFetching {
+  opacity: 0.54;
+}
+
+.staggerGrid > * {
+  animation: searchCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.staggerGrid > *:nth-child(2) {
+  animation-delay: 14ms;
+}
+.staggerGrid > *:nth-child(3) {
+  animation-delay: 28ms;
+}
+.staggerGrid > *:nth-child(4) {
+  animation-delay: 42ms;
+}
+.staggerGrid > *:nth-child(5) {
+  animation-delay: 56ms;
+}
+.staggerGrid > *:nth-child(6) {
+  animation-delay: 70ms;
+}
+.staggerGrid > *:nth-child(7) {
+  animation-delay: 84ms;
+}
+.staggerGrid > *:nth-child(8) {
+  animation-delay: 98ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flyoutOpen,
+  .flyoutClosing,
+  .resultsStage,
+  .staggerGrid > * {
+    animation: none;
+  }
+  .resultsStage {
+    transition: none;
+  }
+}

@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 
 import { useApp, usePlaybackProgress } from "../store";
-import { useCustomization, useQueueDrawer } from "../customization";
+import { useCustomization, useQueueDrawer, resolveEffectiveTrackArt } from "../customization";
 import { formatTime, isFavorite, filterValidArtists } from "../lib/utils";
 import { t } from "../i18n";
 import { Artwork } from "./Artwork";
@@ -640,7 +640,7 @@ export function BottomPlayer() {
             title={lang === "ru" ? "Открыть плеер" : "Open player"}
           >
             <Artwork
-              url={config.theme?.customTrackArt || track.artwork_url}
+              url={resolveEffectiveTrackArt(track.artwork_url, config.theme?.customTrackArt, config.theme?.customTrackArtMode)}
               alt={track.title}
               className="pl-art"
               seed={track.id.length}

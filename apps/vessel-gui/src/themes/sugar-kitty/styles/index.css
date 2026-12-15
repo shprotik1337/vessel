@@ -1,0 +1,27 @@
+/*
+ * Sugar Kitty. Все правила лежат под :root[data-theme="sugar-kitty"], поэтому
+ * другие темы этот файл не затрагивает. Добавка :not(#_) ничего не отбирает, а
+ * только поднимает вес: правила темы важнее базовой таблицы при любом числе
+ * классов в её селекторах.
+ */
+@import "./tokens.css";
+@import "./base.css";
+@import "./scenes.css";
+@import "./chrome.css";
+@import "./home.css";
+@import "./charts.css";
+@import "./search.css";
+@import "./library.css";
+@import "./tracks.css";
+@import "./editions.css";
+@import "./artist.css";
+@import "./player.css";
+@import "./desk.css";
+@import "./listening.css";
+@import "./equalizer.css";
+@import "./rooms.css";
+@import "./menus.css";
+@import "./settings.css";
+@import "./shapes.css";
+@import "./motion.css";
+@import "./nya.css";

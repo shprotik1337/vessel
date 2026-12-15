@@ -37,6 +37,7 @@ export * from "./builtinThemes";
 export * from "./defaults";
 export * from "./configSanitizer";
 export * from "./cssVariables";
+export * from "./savedPresets";
 
 export let globalDraggingPanelId: string | null = null;
 export function setGlobalDraggingPanelId(id: string | null) {
@@ -152,6 +153,22 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     [isEditMode, updateDraft],
   );
 
+  const replaceConfig = useCallback((nextRaw: CustomizationConfig, persist = true) => {
+    const next = sanitizeConfig(nextRaw);
+    savedConfigRef.current = next;
+    draftConfigRef.current = next;
+    setSavedConfig(next);
+    setDraftConfig(next);
+    setIsEditMode(false);
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      void api.saveCustomization(next, userPresetsRef.current).catch(() => {});
+      notifySettingsDirty();
+    }
+  }, []);
+
   const chrome = useChromeControls({
     activeConfig,
     updateDraft,
@@ -185,6 +202,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       saveEditMode,
       cancelEditMode,
       updateDraft,
+      replaceConfig,
       ...chrome,
       previewPreset,
       ...presets,
@@ -205,6 +223,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       saveEditMode,
       cancelEditMode,
       updateDraft,
+      replaceConfig,
       chrome,
       previewPreset,
       presets,

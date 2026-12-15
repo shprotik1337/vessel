@@ -12,6 +12,47 @@ import type {
   RoomDetail,
   RoomSummary,
 } from "../api/types";
+import anim from "./RoomTransitions.module.css";
+
+let cachedCommunityOverview: {
+  userId: string | null;
+  data: CommunityOverviewResponse;
+} | null = null;
+
+function CommunityRoomsSkeleton() {
+  return (
+    <div className={anim.commRoomSkelStrip} aria-busy="true">
+      {[0, 1].map((i) => (
+        <div key={i} className={anim.commRoomSkelCard}>
+          <div className={anim.commRoomSkelAvatars}>
+            <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 28, height: 28 }} />
+            <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 28, height: 28 }} />
+          </div>
+          <div className={anim.skel} style={{ width: `${68 - i * 14}%`, height: 16 }} />
+          <div className={anim.skel} style={{ width: "52%", height: 12 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CommunityListenersSkeleton() {
+  return (
+    <div className={anim.commListenerSkelList} aria-busy="true">
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div key={i} className={anim.commListenerSkelRow}>
+          <div className={anim.skel} style={{ width: 16, height: 14, flexShrink: 0 }} />
+          <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 34, height: 34 }} />
+          <div className={anim.roomSkelRowMeta}>
+            <div className={anim.skel} style={{ width: `${54 - i * 4}%`, height: 14 }} />
+            <div className={anim.skel} style={{ width: `${36 - i * 2}%`, height: 11 }} />
+          </div>
+          <div className={`${anim.skel} ${anim.skelPill}`} style={{ width: 42, height: 22, flexShrink: 0 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function pluralRu(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;
@@ -131,8 +172,13 @@ export function Community() {
   const myUserId =
     state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
 
-  const [overview, setOverview] = useState<CommunityOverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialOverview =
+    cachedCommunityOverview && cachedCommunityOverview.userId === myUserId
+      ? cachedCommunityOverview.data
+      : null;
+  const [overview, setOverview] = useState<CommunityOverviewResponse | null>(initialOverview);
+  const [loading, setLoading] = useState(!initialOverview);
+  const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
 
   // Join by code inline input
   const [codeOpen, setCodeOpen] = useState(false);
@@ -173,6 +219,7 @@ export function Community() {
       if (!silent) setLoading(true);
       try {
         const data = await api.communityOverview();
+        cachedCommunityOverview = { userId: myUserId, data };
         setOverview(data);
         if (data.my_room !== undefined) {
           setActiveRoom(data.my_room ?? null);
@@ -185,12 +232,12 @@ export function Community() {
         if (!silent) setLoading(false);
       }
     },
-    [setActiveRoom, showToast, isOffline],
+    [setActiveRoom, showToast, isOffline, myUserId],
   );
 
   useEffect(() => {
     const onReconnected = () => {
-      void loadOverview(false);
+      void loadOverview(Boolean(overview));
     };
     window.addEventListener("vessel:server-reconnected", onReconnected);
 
@@ -201,7 +248,13 @@ export function Community() {
       };
     }
 
-    void loadOverview(false);
+    if (cachedCommunityOverview && cachedCommunityOverview.userId !== myUserId) {
+      cachedCommunityOverview = null;
+      setOverview(null);
+    }
+    const hasFreshCache =
+      cachedCommunityOverview !== null && cachedCommunityOverview.userId === myUserId;
+    void loadOverview(hasFreshCache);
     const timer = window.setInterval(() => {
       void loadOverview(true);
     }, 5000);
@@ -388,6 +441,7 @@ export function Community() {
   };
 
   const handleJoinPublicRoom = async (room: RoomSummary) => {
+    if (joiningRoomId) return;
     if (currentRoom && currentRoom.summary.id === room.id) {
       navigateTo("room");
       return;
@@ -396,12 +450,15 @@ export function Community() {
       openAuthModal();
       return;
     }
+    setJoiningRoomId(room.id);
     try {
       const resp = await api.communityRoomJoin({ roomId: room.id });
       setActiveRoom(resp.room);
       navigateTo("room");
     } catch (err) {
       showToast(String(err), true);
+    } finally {
+      setJoiningRoomId(null);
     }
   };
 
@@ -550,12 +607,13 @@ export function Community() {
     const cover = resolveArtworkUrl(room.current_track?.artwork_url);
     const isFull = room.member_count >= room.max_members;
     const isCurrent = Boolean(options?.isCurrent);
+    const isJoiningThis = joiningRoomId === room.id;
     return (
       <div
         key={isCurrent ? `my-${room.id}` : room.id}
         role="button"
         tabIndex={0}
-        className={`comm-room-card${isFull ? " full" : ""}${isCurrent ? " current" : ""}`}
+        className={`comm-room-card${isFull ? " full" : ""}${isCurrent ? " current" : ""}${isJoiningThis ? ` ${anim.commRoomJoining}` : ""}`}
         onClick={() => void (isCurrent ? navigateTo("room") : handleJoinPublicRoom(room))}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -626,7 +684,7 @@ export function Community() {
   };
 
   return (
-    <div className="view comm-page">
+    <div className={`view comm-page ${anim.commPageIn}`}>
       {isOffline && (
         <div className="vessel-offline-banner">
           <div className="vessel-offline-banner-text">
@@ -829,9 +887,7 @@ export function Community() {
         {/* Публичные комнаты */}
         <div className="comm-my-room-block">
           {loading && !overview ? (
-            <div className="comm-rooms-empty-plain">
-              {lang === "ru" ? "Загрузка комнат…" : "Loading rooms…"}
-            </div>
+            <CommunityRoomsSkeleton />
           ) : publicRooms.length === 0 ? (
             currentRoom ? (
               <div className="comm-rooms-empty-plain">
@@ -883,15 +939,17 @@ export function Community() {
             <div className="comm-listeners-col-title">
               {lang === "ru" ? "За всё время" : "All time"}
             </div>
-            {allTime.length === 0 ? (
+            {loading && !overview ? (
+              <CommunityListenersSkeleton />
+            ) : allTime.length === 0 ? (
               <div className="comm-listeners-empty">
                 {lang === "ru" ? "Пока нет данных" : "No stats yet"}
               </div>
             ) : (
-              <>
+              <div className={anim.commSectionIn}>
                 {allTime.map((entry) => renderLeaderboardRow(entry, false))}
                 {showMyAllTimePinned && myAllTime && renderLeaderboardRow(myAllTime, true)}
-              </>
+              </div>
             )}
           </div>
 
@@ -899,15 +957,17 @@ export function Community() {
             <div className="comm-listeners-col-title">
               {lang === "ru" ? "Месячные слушатели" : "Monthly listeners"}
             </div>
-            {monthly.length === 0 ? (
+            {loading && !overview ? (
+              <CommunityListenersSkeleton />
+            ) : monthly.length === 0 ? (
               <div className="comm-listeners-empty">
                 {lang === "ru" ? "Пока нет данных" : "No stats yet"}
               </div>
             ) : (
-              <>
+              <div className={anim.commSectionIn}>
                 {monthly.map((entry) => renderLeaderboardRow(entry, false))}
                 {showMyMonthlyPinned && myMonthly && renderLeaderboardRow(myMonthly, true)}
-              </>
+              </div>
             )}
           </div>
         </div>

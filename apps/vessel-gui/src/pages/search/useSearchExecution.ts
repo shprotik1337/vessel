@@ -15,6 +15,12 @@ export function useSearchExecution(
   // Main results for mono-category
   const [results, setResults] = useState<TrackRef[]>([]);
   const [collections, setCollections] = useState<CollectionItem[]>([]);
+  const [collectionsKind, setCollectionsKind] = useState<"playlists" | "albums" | "artists" | null>(
+    null,
+  );
+
+  const [allKey, setAllKey] = useState<string>("");
+  const currentKey = `${query.trim()}|${provider}`;
 
   // Composite results for "all"
   const [allTracks, setAllTracks] = useState<TrackRef[]>([]);
@@ -35,6 +41,8 @@ export function useSearchExecution(
     if (!q || isOffline) {
       setResults([]);
       setCollections([]);
+      setCollectionsKind(null);
+      setAllKey("");
       setAllTracks([]);
       setAllArtists([]);
       setAllPlaylists([]);
@@ -59,12 +67,11 @@ export function useSearchExecution(
           ]);
           if (searchSeqRef.current !== seq) return;
           const mixed = mixSearchTracks(outcome.tracks);
+          setAllKey(`${q}|${provider}`);
           setAllTracks(mixed);
           setAllPlaylists(filterCollectionsByProvider(foundPlaylists, provider));
           setAllAlbums(filterCollectionsByProvider(foundAlbums, provider));
           setAllArtists(filterCollectionsByProvider(foundArtists, provider));
-          setResults([]);
-          setCollections([]);
           if (
             mixed.length === 0 &&
             foundArtists.length === 0 &&
@@ -80,7 +87,6 @@ export function useSearchExecution(
           if (searchSeqRef.current !== seq) return;
           const mixed = mixSearchTracks(outcome.tracks);
           setResults(mixed);
-          setCollections([]);
           if (mixed.length === 0) {
             setMessage(
               outcome.failures.length > 0
@@ -105,7 +111,7 @@ export function useSearchExecution(
           if (searchSeqRef.current !== seq) return;
           const filtered = filterCollectionsByProvider(found, provider);
           setCollections(filtered);
-          setResults([]);
+          setCollectionsKind(kind);
           setMessage(filtered.length === 0 ? t(lang, "search.noResults") : null);
         }
       } catch (err) {
@@ -113,6 +119,8 @@ export function useSearchExecution(
         setError(String(err));
         setResults([]);
         setCollections([]);
+        setCollectionsKind(null);
+        setAllKey("");
         setAllTracks([]);
         setAllArtists([]);
         setAllPlaylists([]);
@@ -130,9 +138,30 @@ export function useSearchExecution(
     };
   }, [query, provider, category, lang, isOffline]);
 
+  const sameAllSeed = allKey === currentKey;
+  const matchedCollections =
+    category === "playlists" || category === "albums" || category === "artists"
+      ? collectionsKind === category
+        ? collections
+        : loading && sameAllSeed
+          ? category === "playlists"
+            ? allPlaylists
+            : category === "albums"
+              ? allAlbums
+              : allArtists
+          : []
+      : collections;
+
+  const matchedResults =
+    category === "tracks"
+      ? loading && results.length === 0 && sameAllSeed
+        ? allTracks
+        : results
+      : results;
+
   return {
-    results,
-    collections,
+    results: matchedResults,
+    collections: matchedCollections,
     allTracks,
     allArtists,
     allPlaylists,

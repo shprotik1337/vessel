@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { PlatformIcon } from "../../components/PlatformIcon";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import type { Lang } from "../../i18n";
@@ -10,6 +10,9 @@ import {
   IconUserTab,
 } from "./searchIcons";
 import { SEARCH_PLATFORMS, type SearchCategory } from "./searchTypes";
+import anim from "./SearchAnimations.module.css";
+
+const FLYOUT_CLOSE_MS = 140;
 
 interface SearchBarProps {
   query: string;
@@ -41,19 +44,61 @@ export function SearchBar({
   inputRef,
   counts,
 }: SearchBarProps) {
-  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [flyoutMounted, setFlyoutMounted] = useState(false);
+  const [flyoutClosing, setFlyoutClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  const openFlyout = useCallback(() => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setFlyoutClosing(false);
+    setFlyoutMounted(true);
+  }, []);
+
+  const closeFlyout = useCallback(() => {
+    if (!flyoutMounted || flyoutClosing) return;
+    setFlyoutClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      setFlyoutMounted(false);
+      setFlyoutClosing(false);
+      closeTimerRef.current = null;
+    }, FLYOUT_CLOSE_MS);
+  }, [flyoutMounted, flyoutClosing]);
+
+  const toggleFlyout = useCallback(() => {
+    if (flyoutMounted && !flyoutClosing) {
+      closeFlyout();
+    } else {
+      openFlyout();
+    }
+  }, [flyoutMounted, flyoutClosing, closeFlyout, openFlyout]);
+
   useEffect(() => {
-    if (!dropdownOpen) return;
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!flyoutMounted) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
+        closeFlyout();
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeFlyout();
+    };
     window.addEventListener("mousedown", handleClickOutside);
-    return () => window.removeEventListener("mousedown", handleClickOutside);
-  }, [dropdownOpen]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [flyoutMounted, closeFlyout]);
 
   const currentProviderObj =
     SEARCH_PLATFORMS.find((p) => p.key === provider) || SEARCH_PLATFORMS[0];
@@ -136,16 +181,19 @@ export function SearchBar({
             {/* Provider Flyout Trigger */}
             <div className="search-pill-provider-anchor" ref={dropdownRef}>
               <button
-                className="search-pill-provider-btn"
-                onClick={() => setDropdownOpen(!dropdownOpen)}
+                className={`search-pill-provider-btn ${flyoutMounted && !flyoutClosing ? anim.providerBtnOpen : ""}`}
+                onClick={toggleFlyout}
                 type="button"
+                aria-expanded={flyoutMounted && !flyoutClosing}
                 title={currentProviderObj.label}
               >
                 <PlatformIcon kind={currentProviderObj.key} size={22} color={currentProviderObj.color} />
               </button>
 
-              {dropdownOpen && (
-                <div className="search-provider-flyout">
+              {flyoutMounted && (
+                <div
+                  className={`search-provider-flyout ${flyoutClosing ? anim.flyoutClosing : anim.flyoutOpen}`}
+                >
                   {SEARCH_PLATFORMS.map((p) => {
                     const selected = p.key === provider;
                     return (
@@ -155,7 +203,7 @@ export function SearchBar({
                         className={`search-flyout-item ${selected ? "selected" : ""}`}
                         onClick={() => {
                           setProvider(p.key);
-                          setDropdownOpen(false);
+                          closeFlyout();
                         }}
                         title={p.label}
                       >
@@ -169,8 +217,8 @@ export function SearchBar({
           </div>
         </div>
 
-        {/* Category Filter Pills (hover zone - appears on hover over search or this zone) */}
-        <div className="search-cat-pills-zone">
+        {/* Category Filter Pills (pinned while query is active to avoid layout jumps) */}
+        <div className={`search-cat-pills-zone ${hasActiveQuery ? anim.catZonePinned : ""}`}>
           <div className="search-cat-pills">
             {categoryTabs.map((tab) => {
               const active = category === tab.id;

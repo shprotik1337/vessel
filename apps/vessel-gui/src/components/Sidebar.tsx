@@ -132,7 +132,7 @@ export function Sidebar() {
   const isThemesView = view === "themes";
   const isCommunityView = isCommunityHubView || isWorkshopView || isThemesView;
 
-  // Категории Сообщества: выдвигаются вверх (или влево в горизонтальном баре) при нажатии на Сообщество
+  // Подкатегории Сообщества, выдвигающиеся над основной кнопкой «Сообщество»
   const communityCategories: Array<{
     id: string;
     label: string;
@@ -141,35 +141,17 @@ export function Sidebar() {
     onSelect: () => void;
   }> = [
     {
-      id: "themes",
-      label: lang === "ru" ? "Премиальные темы" : "Premium Themes",
-      icon: <IconThemes />,
-      active: isThemesView,
-      onSelect: () => {
-        handleNavClick("themes");
-      },
-    },
-    {
       id: "workshop",
       label: lang === "ru" ? "Мастерская" : "Workshop",
       icon: <IconWorkshop />,
-      active: isWorkshopView,
+      active: isWorkshopView || isThemesView,
       onSelect: () => {
         handleNavClick("workshop");
       },
     },
-    {
-      id: "community",
-      label: t(lang, "nav.community"),
-      icon: <IconCommunity />,
-      active: isCommunityHubView,
-      onSelect: () => {
-        handleNavClick("community");
-      },
-    },
   ];
 
-  const hasCommunitySubcategories = communityCategories.length > 1;
+  const hasCommunitySubcategories = communityCategories.length > 0;
   const isCommunityTrayOpen = hasCommunitySubcategories && communityMenuOpen;
 
   const handleCommunityTriggerClick = () => {
@@ -177,14 +159,12 @@ export function Sidebar() {
       handleNavClick("community");
       return;
     }
-    if (communityMenuOpen) {
-      setCommunityMenuOpen(false);
+    if (!isCommunityHubView) {
+      setCommunityMenuOpen(true);
+      handleNavClick("community");
       return;
     }
-    setCommunityMenuOpen(true);
-    if (!isCommunityView) {
-      handleNavClick("community");
-    }
+    setCommunityMenuOpen((prev) => !prev);
   };
 
   const isSidebarRight = config.sidebar?.position === "right";
@@ -396,7 +376,7 @@ export function Sidebar() {
                 )}
                 <button
                   type="button"
-                  className={`island-nav-item sidebar-comm-trigger ${isCommunityView || isCommunityTrayOpen ? "active" : ""}`}
+                  className={`island-nav-item sidebar-comm-trigger ${isCommunityHubView || (!isCommunityTrayOpen && isCommunityView) ? "active" : ""}`}
                   onClick={handleCommunityTriggerClick}
                   title={t(lang, "nav.community")}
                   aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
@@ -502,7 +482,7 @@ export function Sidebar() {
                   )}
                   <button
                     type="button"
-                    className={`nav-item top-nav-item sidebar-comm-trigger ${isCommunityView || isCommunityTrayOpen ? "active" : ""}`}
+                    className={`nav-item top-nav-item sidebar-comm-trigger ${isCommunityHubView || (!isCommunityTrayOpen && isCommunityView) ? "active" : ""}`}
                     onClick={handleCommunityTriggerClick}
                     title={t(lang, "nav.community")}
                     aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
@@ -573,7 +553,7 @@ export function Sidebar() {
           </div>
 
           {/* Bottom section: community dock above settings */}
-          <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", paddingBottom: "12px", width: "100%" }}>
+          <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
             <div className={`sidebar-comm-dock is-vertical ${isCommunityTrayOpen ? "is-open" : ""}`}>
               {hasCommunitySubcategories && (
                 <div className="sidebar-comm-tray" aria-hidden={!isCommunityTrayOpen}>
@@ -596,7 +576,7 @@ export function Sidebar() {
               )}
               <button
                 type="button"
-                className={`nav-item icon-only sidebar-comm-trigger ${isCommunityView || isCommunityTrayOpen ? "active" : ""}`}
+                className={`nav-item icon-only sidebar-comm-trigger ${isCommunityHubView || (!isCommunityTrayOpen && isCommunityView) ? "active" : ""}`}
                 onClick={handleCommunityTriggerClick}
                 title={t(lang, "nav.community")}
                 aria-label={t(lang, "nav.community")}

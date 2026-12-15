@@ -994,6 +994,7 @@ button{font-family:inherit}
   width: 100% !important;
   border-top: none !important;
   padding-top: 0 !important;
+  padding-bottom: 2px;
 }
 
 /* Expandable Community Dock inside unified Sidebar (ready for Workshop & future sections) */
@@ -4175,11 +4176,11 @@ button.btn-primary,
   filter: none;
 }
 
-.app-shell:not(.no-player) .sidebar.rail-sidebar.style-dock .sidebar-bottom-collapsed {
+.app-shell .sidebar.rail-sidebar.style-dock .sidebar-bottom-collapsed {
   padding-bottom: 2px !important;
 }
 
-.app-shell:not(.no-player) .sidebar.rail-sidebar.style-compact .sidebar-bottom-collapsed {
+.app-shell .sidebar.rail-sidebar.style-compact .sidebar-bottom-collapsed {
   padding-bottom: 10px !important;
 }
 

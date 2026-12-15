@@ -61,12 +61,12 @@ export function GlassSettings() {
       {sliders.map(({ key, title, desc, min, max, fallback, unit }) => {
         const value = savedTheme[key] ?? fallback;
         return (
-          <div className="sett-row" key={key}>
-            <div className="sett-row-info">
+          <div className="sett-row" key={key} style={{ paddingTop: 18, paddingBottom: 18 }}>
+            <div className="sett-row-info" style={{ paddingRight: 16 }}>
               <div className="sett-row-title">{title}</div>
-              <div className="sett-row-desc">{desc}</div>
+              <div className="sett-row-desc" style={{ marginTop: 4 }}>{desc}</div>
             </div>
-            <div className="sett-slider-control-wrap">
+            <div className="sett-slider-control-wrap" style={{ gap: 14 }}>
               <input
                 type="range"
                 min={min}

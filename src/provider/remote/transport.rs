@@ -371,6 +371,61 @@ impl ServerClient {
         Ok(())
     }
 
+    pub(super) async fn delete_user_json<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+    ) -> Result<T> {
+        let (_, response) = self
+            .execute_with_failover(path, session_token, |http, base| {
+                http.delete(Self::endpoint_for(base, path))
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        Self::decode(response, path).await
+    }
+
+    pub(super) async fn delete_user_empty(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+    ) -> Result<()> {
+        let (_, response) = self
+            .execute_with_failover(path, session_token, |http, base| {
+                http.delete(Self::endpoint_for(base, path))
+                    .timeout(REQUEST_TIMEOUT)
+            })
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let detail = Self::read_error_snippet(response).await;
+            bail!("Vessel Server [{status}] {path}: {detail}");
+        }
+        Ok(())
+    }
+
+    pub(super) async fn get_user_bytes_capped(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        let (_, response) = self
+            .execute_with_failover(path, session_token, |http, base| {
+                http.get(Self::endpoint_for(base, path))
+                    .timeout(Duration::from_secs(20))
+            })
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let detail = Self::read_error_snippet(response).await;
+            bail!("Vessel Server [{status}] {path}: {detail}");
+        }
+        crate::provider::download::read_response_bytes_capped(response, max_bytes)
+            .await
+            .with_context(|| format!("слишком большой или оборванный медиа-ответ для {path}"))
+    }
+
     pub(super) async fn decode<T: DeserializeOwned>(response: reqwest::Response, path: &str) -> Result<T> {
         let status = response.status();
         if !status.is_success() {

@@ -1,0 +1,120 @@
+/*
+ * Строки списков. Шаг остаётся 62px: на него рассчитан VirtualTrackList, поэтому
+ * прежний отступ между строками стал высотой. Линеек нет, строки держит воздух.
+ */
+:root[data-theme="opium-archive"]:not(#_) {
+  .tracklist {
+    gap: 0;
+  }
+
+  .trow {
+    position: relative;
+    height: 62px !important;
+    min-height: 62px !important;
+    margin-bottom: 0 !important;
+    padding: 0 20px 0 8px !important;
+    border: none !important;
+    border-radius: 99px !important;
+    background: transparent !important;
+  }
+
+  .trow:hover,
+  .trow.now,
+  .trow.now:hover {
+    background: var(--oa-breath) !important;
+  }
+
+  .c-idx {
+    width: 46px !important;
+    min-width: 46px !important;
+    color: var(--text3) !important;
+    font-family: var(--oa-serif);
+    font-size: 21px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .t-art-wrap,
+  .t-art {
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 50% !important;
+  }
+
+  .ttl {
+    font-family: var(--oa-serif);
+    font-size: 20px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 700 !important;
+    letter-spacing: 0;
+    line-height: 1.15;
+  }
+
+  .sub {
+    color: var(--oa-bone) !important;
+    font-size: 12.5px !important;
+  }
+
+  .sub > span > span:hover {
+    color: var(--oa-white);
+  }
+
+  .c-time,
+  .c-added {
+    color: var(--oa-bone) !important;
+    font-size: 12px !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .c-added {
+    width: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+  }
+
+  .row-act-btn:hover,
+  .row-actions .heart:hover,
+  .row-actions .plus-btn:hover {
+    color: var(--oa-white) !important;
+    transform: none;
+  }
+
+  /* Играющая запись: вокруг обложки корона затмения, имя светится */
+  .trow.now .t-art-wrap {
+    box-shadow: 0 0 0 2px var(--oa-white), 0 0 24px 3px rgba(255, 255, 255, 0.5);
+  }
+
+  .trow.now :is(.c-idx, .t-num, .ttl) {
+    color: #fff !important;
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.65);
+  }
+
+  .tracklist > .skel {
+    height: 54px;
+    margin-bottom: 8px;
+  }
+
+  .group-title {
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 30px;
+    font-weight: 400;
+  }
+
+  .playlist-picker-card {
+    border: none;
+    border-radius: 28px;
+    background: var(--oa-coal);
+    box-shadow: 0 0 60px rgba(255, 255, 255, 0.1);
+    backdrop-filter: none;
+  }
+
+  .playlist-picker-item {
+    border-radius: 99px;
+  }
+
+  .playlist-picker-item:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}

@@ -1,0 +1,352 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.slotsCard {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-panel);
+  background: var(--sett-card-bg);
+  padding: 6px 0;
+}
+
+.slotRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.slotRow + .slotRow {
+  border-top: 1px solid var(--border);
+}
+
+.slotThumb {
+  width: 72px;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.slotThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.slotThumbContain img {
+  object-fit: contain;
+  padding: 5px;
+}
+
+.slotBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slotTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.slotSub {
+  font-size: 12px;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inlineSliders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inlineSlider {
+  position: relative;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--sett-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  overflow: hidden;
+}
+
+.inlineSliderFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--sett-active-pill);
+  pointer-events: none;
+}
+
+.inlineSliderLabel {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text2);
+  pointer-events: none;
+}
+
+.inlineSliderVal {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.inlineRange {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 2;
+  margin: 0;
+}
+
+.slotActionBtn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.slotActionBtn:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.modeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.modePills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.modePill {
+  height: 30px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.modePill:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.modePillActive {
+  background: var(--accent);
+  color: var(--accent-contrast-text);
+}
+
+.modePillActive:hover {
+  background: var(--accent);
+  color: var(--accent-contrast-text);
+}
+
+/* Section headers for Files and Presets */
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sectionTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headBtn {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.headBtn:hover {
+  background: var(--sett-surface-hover);
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 780px) {
+  .grid3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mediaCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.mediaThumbWrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--sett-card-bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mediaCard:hover .mediaThumbWrap {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--border2);
+}
+
+.mediaCardActive .mediaThumbWrap {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.mediaThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cardMoreBtn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.mediaCard:hover .cardMoreBtn,
+.cardMoreBtn:focus-visible {
+  opacity: 1;
+}
+
+.cardMoreBtn:hover {
+  background: var(--card-bg);
+}
+
+.mediaName {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mediaStatus {
+  font-size: 11.5px;
+  color: var(--text3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mediaStatusActive {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.presetPaletteBg {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 10px;
+  gap: 6px;
+}
+
+.presetSwatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.emptyCard {
+  padding: 24px 16px;
+  border-radius: var(--radius-card);
+  background: var(--sett-card-bg);
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text2);
+}

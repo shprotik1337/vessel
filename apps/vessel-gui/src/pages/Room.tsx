@@ -31,9 +31,80 @@ import {
   EXPAND_SVG,
   EQUALIZER_SVG,
 } from "./player/playerIcons";
-import { artistLabel, formatTime, isFavorite, resolveArtworkUrl, trackKey } from "../lib/utils";
+import { artistLabel, formatTime, isFavorite, resolveArtworkUrl } from "../lib/utils";
 import * as api from "../api/commands";
 import type { RoomMemberInfo, RoomPlaybackState, RoomTrackSuggestion, TrackRef } from "../api/types";
+import anim from "./RoomTransitions.module.css";
+import { RoomSuggestSearch, RoomSuggestionRow } from "./room/RoomSuggestSearch";
+
+function RoomSkeleton() {
+  return (
+    <div className={`view ${anim.roomSkelPage}`} aria-busy="true">
+      <div className={anim.roomSkelTopbar}>
+        <div className={anim.roomSkelTopLeft}>
+          <div className={`${anim.skel} ${anim.skelPill}`} style={{ width: 84, height: 32 }} />
+          <div className={anim.roomSkelHeading}>
+            <div className={anim.skel} style={{ width: 170, height: 24 }} />
+            <div className={`${anim.skel} ${anim.skelPill}`} style={{ width: 130, height: 18 }} />
+          </div>
+        </div>
+        <div className={anim.roomSkelTopRight}>
+          <div className={`${anim.skel} ${anim.skelPill}`} style={{ width: 108, height: 32 }} />
+          <div className={`${anim.skel} ${anim.skelPill}`} style={{ width: 78, height: 32 }} />
+        </div>
+      </div>
+
+      <div className={anim.roomSkelSplit}>
+        <div className={anim.roomSkelMain}>
+          <div className={anim.roomSkelHero}>
+            <div className={`${anim.skel} ${anim.roomSkelArt}`} />
+            <div className={anim.roomSkelMeta}>
+              <div className={anim.skel} style={{ width: "62%", height: 28 }} />
+              <div className={anim.skel} style={{ width: "36%", height: 18 }} />
+              <div className={anim.skel} style={{ width: "100%", height: 6, marginTop: 10 }} />
+              <div className={anim.roomSkelControls}>
+                <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 28, height: 28 }} />
+                <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 46, height: 46 }} />
+                <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 28, height: 28 }} />
+              </div>
+            </div>
+          </div>
+
+          <div className={anim.roomSkelCard}>
+            <div className={anim.skel} style={{ width: 180, height: 18 }} />
+            <div className={`${anim.skel} ${anim.skelPill}`} style={{ width: "100%", height: 38 }} />
+          </div>
+
+          <div className={anim.roomSkelCard}>
+            <div className={anim.skel} style={{ width: 200, height: 18 }} />
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className={anim.roomSkelRow}>
+                <div className={anim.skel} style={{ width: 44, height: 44, flexShrink: 0 }} />
+                <div className={anim.roomSkelRowMeta}>
+                  <div className={anim.skel} style={{ width: `${55 - i * 6}%`, height: 14 }} />
+                  <div className={anim.skel} style={{ width: `${32 - i * 3}%`, height: 12 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className={anim.roomSkelCard}>
+          <div className={anim.skel} style={{ width: 140, height: 18 }} />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={anim.roomSkelRow}>
+              <div className={`${anim.skel} ${anim.skelCircle}`} style={{ width: 36, height: 36 }} />
+              <div className={anim.roomSkelRowMeta}>
+                <div className={anim.skel} style={{ width: "68%", height: 14 }} />
+                <div className={anim.skel} style={{ width: "44%", height: 11 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface MemberContextMenu {
   member: RoomMemberInfo;
@@ -208,6 +279,7 @@ export function Room() {
     refresh,
     activeRoom,
     setActiveRoom,
+    playTracks,
     playNextTrack,
     fullscreenOpen,
     setFullscreenOpen,
@@ -219,15 +291,17 @@ export function Room() {
   const myUserId =
     state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
 
-  const [suggestQuery, setSuggestQuery] = useState("");
-  const [suggestResults, setSuggestResults] = useState<TrackRef[]>([]);
-  const [searchingSuggest, setSearchingSuggest] = useState(false);
-
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [roomLoading, setRoomLoading] = useState(() => !activeRoom);
   const [contextMenu, setContextMenu] = useState<MemberContextMenu | null>(null);
   const [queueMenu, setQueueMenu] = useState<ContextMenuState | null>(null);
   const [busyMemberAction, setBusyMemberAction] = useState(false);
   const [isEqOpen, setIsEqOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTitle, setSettingsTitle] = useState("");
+  const [settingsMaxMembers, setSettingsMaxMembers] = useState(2);
+  const [settingsPrivate, setSettingsPrivate] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
 
   const ctxMenuRef = useRef<HTMLDivElement | null>(null);
   const eqBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -246,13 +320,21 @@ export function Room() {
   });
 
   useEffect(() => {
+    let alive = true;
     void api
       .communityRoomCurrent()
       .then((res) => {
+        if (!alive) return;
         if (res.room) setActiveRoom(res.room);
         setClockOffsetMs(res.clock_offset_ms || 0);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setRoomLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [setActiveRoom]);
 
   useEffect(() => {
@@ -274,29 +356,38 @@ export function Room() {
   }, [contextMenu]);
 
   useEffect(() => {
-    const q = suggestQuery.trim();
-    if (!q) {
-      setSuggestResults([]);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setSearchingSuggest(true);
-      void api
-        .search(q, "all")
-        .then((res) =>
-          setSuggestResults((res.tracks || []).filter((t) => t.provider !== "local").slice(0, 12)),
-        )
-        .catch(() => {})
-        .finally(() => setSearchingSuggest(false));
-    }, 320);
-    return () => window.clearTimeout(timer);
-  }, [suggestQuery]);
+    if (!settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [settingsOpen]);
 
   const room = activeRoom;
   const isHost = Boolean(room && myUserId && room.summary.owner.id === myUserId);
+  const isCoHost = Boolean(
+    room &&
+      myUserId &&
+      !isHost &&
+      room.members.some((m) => m.user.id === myUserId && m.role === "co_host"),
+  );
+  const canControl = isHost || isCoHost;
 
-  const roomQueue = isHost ? state?.queue || [] : room?.playback.queue || [];
-  const roomQueueIndex = isHost ? state?.queue_index ?? -1 : room?.playback.queue_index ?? -1;
+  const localQueue = state?.queue || [];
+  const roomQueue = canControl
+    ? localQueue.length > 0
+      ? localQueue
+      : room?.playback.queue || []
+    : room?.playback.queue || [];
+  const roomQueueIndex = canControl
+    ? localQueue.length > 0
+      ? state?.queue_index ?? -1
+      : room?.playback.queue_index ?? -1
+    : room?.playback.queue_index ?? -1;
 
   const {
     dragIndex,
@@ -310,17 +401,22 @@ export function Room() {
     showToast,
   });
 
-  const roomTrack = isHost
-    ? (state?.now_playing?.provider !== "local" ? state?.now_playing : room?.playback.track) ?? null
+  const roomTrack = canControl
+    ? (state?.now_playing?.provider !== "local" ? state?.now_playing : room?.playback.track) ??
+      room?.playback.track ??
+      null
     : room?.playback.track ?? null;
 
-  const isPlaying = isHost
+  const isPlaying = canControl
     ? state?.player.status === "playing" || state?.player.status === "buffering"
     : Boolean(room?.playback.is_playing);
 
   if (!room) {
+    if (roomLoading) {
+      return <RoomSkeleton />;
+    }
     return (
-      <div className="view room-page-empty">
+      <div className={`view room-page-empty ${anim.commPageIn}`}>
         <p>
           {lang === "ru"
             ? "Вы сейчас не находитесь в комнате"
@@ -339,6 +435,35 @@ export function Room() {
 
   const fav = roomTrack && state ? isFavorite(state.library, roomTrack) : false;
   const ambientCover = resolveArtworkUrl(roomTrack?.artwork_url);
+
+  const handleOpenSettings = () => {
+    setSettingsTitle(room.summary.title);
+    setSettingsMaxMembers(Math.max(2, Math.min(5, room.summary.max_members)));
+    setSettingsPrivate(room.summary.is_private);
+    setSettingsOpen(true);
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = settingsTitle.trim();
+    if (!trimmed || savingSettings) return;
+    setSavingSettings(true);
+    try {
+      const resp = await api.communityRoomUpdateSettings({
+        roomId: room.summary.id,
+        title: trimmed,
+        maxMembers: settingsMaxMembers,
+        isPrivate: settingsPrivate,
+      });
+      setActiveRoom(resp.room);
+      setSettingsOpen(false);
+      showToast(lang === "ru" ? "Настройки комнаты обновлены" : "Room settings updated");
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const handleCopyCode = async () => {
     try {
@@ -382,6 +507,86 @@ export function Room() {
     }
   };
 
+  const handleSuggestCollection = async (tracks: TrackRef[], title: string) => {
+    if (tracks.length === 0) return;
+    try {
+      await api.communityRoomSuggest(room.summary.id, tracks[0], {
+        tracks,
+        collectionTitle: title,
+      });
+      showToast(
+        lang === "ru"
+          ? `Альбом «${title}» (${tracks.length} треков) предложен создателю`
+          : `Suggested album "${title}" (${tracks.length} tracks) to host`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
+  const handleControlQueueTrack = async (track: TrackRef) => {
+    try {
+      if (state?.queue_index != null) {
+        await api.playNext(track);
+      } else {
+        await api.addToQueue(track);
+      }
+      await refresh();
+      showToast(
+        lang === "ru"
+          ? `«${track.title}» добавлен в очередь комнаты`
+          : `Added "${track.title}" to room queue`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
+  const handleControlPlayNowTrack = async (track: TrackRef) => {
+    try {
+      await playTracks([track], 0);
+      await refresh();
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
+  const handleControlQueueCollection = async (tracks: TrackRef[], title: string) => {
+    if (tracks.length === 0) return;
+    try {
+      if (state?.queue_index != null) {
+        for (const tr of [...tracks].reverse()) {
+          await api.playNext(tr);
+        }
+      } else {
+        for (const tr of tracks) {
+          await api.addToQueue(tr);
+        }
+      }
+      await refresh();
+      showToast(
+        lang === "ru"
+          ? `Альбом «${title}» (${tracks.length} треков) добавлен в очередь`
+          : `Added "${title}" (${tracks.length} tracks) to queue`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
+  const handleControlPlayNowCollection = async (tracks: TrackRef[], title: string) => {
+    if (tracks.length === 0) return;
+    try {
+      await playTracks(tracks, 0);
+      await refresh();
+      showToast(
+        lang === "ru" ? `Включён альбом «${title}»` : `Playing "${title}"`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
   const handleDecideSuggestion = async (
     suggestion: RoomTrackSuggestion,
     approve: boolean,
@@ -401,7 +606,7 @@ export function Room() {
   };
 
   const handleHostRepeat = async () => {
-    if (!isHost || !state?.player) return;
+    if (!canControl || !state?.player) return;
     const next =
       state.player.repeat === "off"
         ? "all"
@@ -416,7 +621,7 @@ export function Room() {
     }
   };
 
-  // Queue handlers (for Host's PlayerQueueCard + PlayerContextMenu)
+  // Queue handlers (for Host & Co-host's PlayerQueueCard + PlayerContextMenu)
   const handleClearQueue = async () => {
     try {
       await api.clearQueue();
@@ -428,17 +633,17 @@ export function Room() {
   };
 
   const handlePlayFromQueue = (index: number) => {
-    if (!isHost || roomQueue.length === 0) return;
+    if (!canControl || roomQueue.length === 0) return;
     void api.playQueueIndex(index).then(refresh).catch((e) => showToast(String(e), true));
   };
 
   const handleToggleHost = () => {
-    if (!isHost) return;
+    if (!canControl) return;
     void api.togglePlayback().then(refresh).catch((e) => showToast(String(e), true));
   };
 
   const handleQueueContextMenu = (e: React.MouseEvent, targetTrack: TrackRef, index: number) => {
-    if (!isHost) return;
+    if (!canControl) return;
     e.preventDefault();
     e.stopPropagation();
     const x = Math.min(e.clientX, window.innerWidth - 220);
@@ -526,11 +731,35 @@ export function Room() {
     }
   };
 
+  const handleSetMemberRole = async (member: RoomMemberInfo, role: "co_host" | "guest") => {
+    if (busyMemberAction) return;
+    setBusyMemberAction(true);
+    try {
+      const resp = await api.communityRoomSetRole(room.summary.id, member.user.id, role);
+      setActiveRoom(resp.room);
+      setContextMenu(null);
+      const name = member.user.display_name || member.user.username;
+      showToast(
+        role === "co_host"
+          ? lang === "ru"
+            ? `${name} назначен(а) соведущим`
+            : `${name} is now a co-host`
+          : lang === "ru"
+            ? `У ${name} сняты права соведущего`
+            : `Removed co-host role from ${name}`,
+      );
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setBusyMemberAction(false);
+    }
+  };
+
   const openMemberContextMenu = (e: React.MouseEvent, member: RoomMemberInfo) => {
     e.preventDefault();
     e.stopPropagation();
-    const menuWidth = 220;
-    const menuHeight = isHost && member.user.id !== myUserId ? 150 : 60;
+    const menuWidth = 236;
+    const menuHeight = isHost && member.user.id !== myUserId ? 196 : 60;
     const x = Math.min(window.innerWidth - menuWidth - 12, Math.max(12, e.clientX));
     const y = Math.min(window.innerHeight - menuHeight - 12, Math.max(12, e.clientY));
     setContextMenu({ member, x, y });
@@ -553,20 +782,29 @@ export function Room() {
         </span>
       );
     }
-    if (!isHost) {
+    if (!canControl) {
       return (
         <span className="room-sugg-status pending">
           {lang === "ru" ? "Ожидает" : "Pending"}
         </span>
       );
     }
+    const isCollection = Boolean(s.collection_title || (s.tracks && s.tracks.length > 1));
     return (
       <div className="room-sugg-actions">
         <button
           type="button"
           className="comm-mini-btn accept"
           onClick={() => void handleDecideSuggestion(s, true, false)}
-          title={lang === "ru" ? "Добавить следующим в очередь" : "Play next"}
+          title={
+            isCollection
+              ? lang === "ru"
+                ? "Добавить альбом в очередь воспроизведения"
+                : "Add album to playback queue"
+              : lang === "ru"
+                ? "Добавить следующим в очередь"
+                : "Play next"
+          }
         >
           {lang === "ru" ? "Одобрить" : "Approve"}
         </button>
@@ -574,7 +812,15 @@ export function Room() {
           type="button"
           className="comm-mini-btn"
           onClick={() => void handleDecideSuggestion(s, true, true)}
-          title={lang === "ru" ? "Включить прямо сейчас" : "Play now"}
+          title={
+            isCollection
+              ? lang === "ru"
+                ? "Включить альбом прямо сейчас"
+                : "Play album now"
+              : lang === "ru"
+                ? "Включить прямо сейчас"
+                : "Play now"
+          }
         >
           {lang === "ru" ? "Сейчас" : "Play now"}
         </button>
@@ -592,13 +838,13 @@ export function Room() {
   return (
     <div className="view room-fs-page">
       {/* Живой полноэкранный фон как в FullscreenPlayer */}
-      <div className="room-fs-backdrop" aria-hidden="true">
+      <div className={`room-fs-backdrop ${anim.roomBackdropIn}`} aria-hidden="true">
         <KawarpBackground coverUrl={ambientCover} />
         <div className="room-fs-scrim" />
       </div>
 
       {/* Верхняя шапка комнаты без обводок */}
-      <header className="room-fs-topbar">
+      <header className={`room-fs-topbar ${anim.roomTopIn}`}>
         <div className="room-fs-top-left">
           <button
             type="button"
@@ -624,7 +870,12 @@ export function Room() {
                   {lang === "ru" ? "Вы создатель" : "Host"}
                 </span>
               )}
-              {!isHost && (
+              {isCoHost && (
+                <span className="comm-room-tag host">
+                  {lang === "ru" ? "Вы соведущий" : "Co-host"}
+                </span>
+              )}
+              {!canControl && (
                 <span className="room-sync-pill">
                   <span className={`room-sync-dot${isPlaying ? " live" : ""}`} />
                   {lang === "ru" ? "Синхронизация с ведущим" : "Synced with host"}
@@ -635,6 +886,29 @@ export function Room() {
         </div>
 
         <div className="room-fs-top-right">
+          {isHost && (
+            <button
+              type="button"
+              className="room-fs-pill-btn"
+              onClick={handleOpenSettings}
+              title={lang === "ru" ? "Настройки комнаты" : "Room settings"}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span>{lang === "ru" ? "Настройки" : "Settings"}</span>
+            </button>
+          )}
           <button
             type="button"
             className="room-fs-pill-btn code"
@@ -669,7 +943,7 @@ export function Room() {
       <div className="room-fs-split">
         <div className="room-fs-main">
           {/* Блок текущего трека */}
-          <section className="room-fs-player">
+          <section className={`room-fs-player ${anim.roomMainIn}`}>
             {roomTrack ? (
               <div className="room-fs-hero">
                 <Artwork
@@ -699,9 +973,9 @@ export function Room() {
                     {artistLabel(roomTrack.artists)}
                   </button>
 
-                  {/* Полоса прогресса как в большом плеере (интерактивна только у создателя) */}
+                  {/* Полоса прогресса как в большом плеере (интерактивна у создателя и соведущего) */}
                   <RoomPlaybackProgress
-                    isHost={isHost}
+                    isHost={canControl}
                     roomTrack={roomTrack}
                     roomPlayback={room.playback}
                     playerPositionMs={state?.player.position_ms}
@@ -711,7 +985,7 @@ export function Room() {
                     showToast={showToast}
                   />
 
-                  {/* Панель управления как в большом плеере: слева транспорт (заблокирован для гостя), справа утилиты */}
+                  {/* Панель управления как в большом плеере: слева транспорт (доступен создателю и соведущему), справа утилиты */}
                   <div
                     style={{
                       display: "flex",
@@ -725,9 +999,9 @@ export function Room() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (isHost) void cycleShuffleMode();
+                          if (canControl) void cycleShuffleMode();
                         }}
-                        disabled={!isHost}
+                        disabled={!canControl}
                         style={{
                           background: "none",
                           border: "none",
@@ -736,8 +1010,8 @@ export function Room() {
                             : state?.player?.shuffle
                               ? "var(--accent)"
                               : "var(--text3)",
-                          cursor: isHost ? "pointer" : "not-allowed",
-                          opacity: isHost ? 1 : 0.35,
+                          cursor: canControl ? "pointer" : "not-allowed",
+                          opacity: canControl ? 1 : 0.35,
                           padding: 4,
                           display: "flex",
                           position: "relative",
@@ -773,10 +1047,10 @@ export function Room() {
                       <button
                         type="button"
                         className="np-skip-btn"
-                        disabled={!isHost}
-                        style={!isHost ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
+                        disabled={!canControl}
+                        style={!canControl ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
                         onClick={() => {
-                          if (isHost) {
+                          if (canControl) {
                             void api.previous().then(refresh).catch((e) => showToast(String(e), true));
                           }
                         }}
@@ -788,8 +1062,8 @@ export function Room() {
                       <button
                         type="button"
                         className="np-play-btn"
-                        disabled={!isHost}
-                        style={!isHost ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
+                        disabled={!canControl}
+                        style={!canControl ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
                         onClick={handleToggleHost}
                         title={isPlaying ? t(lang, "bottom.playPause") : t(lang, "bottom.playPause")}
                         aria-label={isPlaying ? "Pause" : "Play"}
@@ -799,10 +1073,10 @@ export function Room() {
                       <button
                         type="button"
                         className="np-skip-btn"
-                        disabled={!isHost}
-                        style={!isHost ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
+                        disabled={!canControl}
+                        style={!canControl ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
                         onClick={() => {
-                          if (isHost) void playNextTrack();
+                          if (canControl) void playNextTrack();
                         }}
                         title={t(lang, "bottom.next")}
                         aria-label="Next"
@@ -811,7 +1085,7 @@ export function Room() {
                       </button>
                       <button
                         type="button"
-                        disabled={!isHost}
+                        disabled={!canControl}
                         onClick={() => void handleHostRepeat()}
                         style={{
                           background: "none",
@@ -820,8 +1094,8 @@ export function Room() {
                             state?.player?.repeat && state.player.repeat !== "off"
                               ? "var(--accent)"
                               : "var(--text3)",
-                          cursor: isHost ? "pointer" : "not-allowed",
-                          opacity: isHost ? 1 : 0.35,
+                          cursor: canControl ? "pointer" : "not-allowed",
+                          opacity: canControl ? 1 : 0.35,
                           padding: 4,
                           display: "flex",
                           position: "relative",
@@ -849,7 +1123,7 @@ export function Room() {
                     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                       <RoomPlatformSwitchButton
                         track={roomTrack}
-                        isHost={isHost}
+                        isHost={canControl}
                         playerPositionMs={state?.player.position_ms}
                         anchorPosMs={room.playback.anchor_pos_ms}
                       />
@@ -998,10 +1272,10 @@ export function Room() {
               </div>
             ) : (
               <div className="room-no-track">
-                {isHost
+                {canControl
                   ? lang === "ru"
-                    ? "Трек пока не выбран. Включите любой трек, альбом или «Мою волну» — участники услышат его автоматически."
-                    : "No track playing. Play any track, album or My Wave and participants will hear it."
+                    ? "Трек пока не выбран. Включите любой трек или альбом ниже — участники услышат его автоматически."
+                    : "No track playing. Play any track or album below and participants will hear it."
                   : lang === "ru"
                     ? "Ожидание трека от создателя комнаты…"
                     : "Waiting for the host to start playback…"}
@@ -1009,34 +1283,47 @@ export function Room() {
             )}
           </section>
 
-          {/* Очередь воспроизведения (PlayerQueueCard как в полном плеере) + предложения треков */}
-          <div className="room-fs-below">
-            {isHost ? (
+          {/* Очередь воспроизведения (PlayerQueueCard как в полном плеере) + поиск и предложения */}
+          <div className={`room-fs-below ${anim.roomBelowIn}`}>
+            {canControl ? (
               <>
                 {pendingSuggestions.length > 0 && (
                   <section className="room-fs-block">
                     <h3 className="room-fs-subhead">
                       {lang === "ru"
-                        ? `Предложенные треки (${pendingSuggestions.length})`
-                        : `Suggested tracks (${pendingSuggestions.length})`}
+                        ? `Предложения в очередь (${pendingSuggestions.length})`
+                        : `Queue suggestions (${pendingSuggestions.length})`}
                     </h3>
                     <div className="room-sugg-list">
                       {room.suggestions.map((s) => (
-                        <div key={s.id} className="room-sugg-row">
-                          <Artwork url={s.track.artwork_url} alt={s.track.title} size={42} className="room-sugg-art" />
-                          <div className="room-sugg-meta">
-                            <div className="room-sugg-title">{s.track.title}</div>
-                            <div className="room-sugg-artist">
-                              {artistLabel(s.track.artists)} · {lang === "ru" ? "от" : "by"}{" "}
-                              {s.suggested_by.display_name || s.suggested_by.username}
-                            </div>
-                          </div>
-                          {renderSuggestionActions(s)}
-                        </div>
+                        <RoomSuggestionRow
+                          key={s.id}
+                          suggestion={s}
+                          lang={lang}
+                          artSize={42}
+                          actions={renderSuggestionActions(s)}
+                        />
                       ))}
                     </div>
                   </section>
                 )}
+
+                <section className="room-fs-block">
+                  <h3 className="room-fs-subhead">
+                    {lang === "ru"
+                      ? "Добавить трек или альбом в очередь"
+                      : "Add track or album to queue"}
+                  </h3>
+                  <RoomSuggestSearch
+                    lang={lang}
+                    mode="control"
+                    isOffline={Boolean(state?.server_offline)}
+                    onQueueTrack={handleControlQueueTrack}
+                    onPlayNowTrack={handleControlPlayNowTrack}
+                    onQueueCollection={handleControlQueueCollection}
+                    onPlayNowCollection={handleControlPlayNowCollection}
+                  />
+                </section>
 
                 <PlayerQueueCard
                   queue={roomQueue}
@@ -1062,17 +1349,13 @@ export function Room() {
                     </div>
                     <div className="room-sugg-list">
                       {room.suggestions.slice(0, 8).map((s) => (
-                        <div key={s.id} className="room-sugg-row">
-                          <Artwork url={s.track.artwork_url} alt={s.track.title} size={38} className="room-sugg-art" />
-                          <div className="room-sugg-meta">
-                            <div className="room-sugg-title">{s.track.title}</div>
-                            <div className="room-sugg-artist">
-                              {artistLabel(s.track.artists)} ·{" "}
-                              {s.suggested_by.display_name || s.suggested_by.username}
-                            </div>
-                          </div>
-                          {renderSuggestionActions(s)}
-                        </div>
+                        <RoomSuggestionRow
+                          key={s.id}
+                          suggestion={s}
+                          lang={lang}
+                          artSize={38}
+                          actions={renderSuggestionActions(s)}
+                        />
                       ))}
                     </div>
                   </section>
@@ -1080,72 +1363,37 @@ export function Room() {
               </>
             ) : (
               <>
-                {/* Гость: поиск и предложение трека */}
+                {/* Гость: полноценный поиск с платформами и предложением треков/альбомов */}
                 <section className="room-fs-block">
                   <h3 className="room-fs-subhead">
-                    {lang === "ru" ? "Предложить трек в очередь" : "Suggest track to queue"}
+                    {lang === "ru" ? "Предложить трек или альбом в очередь" : "Suggest track or album to queue"}
                   </h3>
-                  <input
-                    type="text"
-                    className="room-suggest-search"
-                    placeholder={
-                      lang === "ru"
-                        ? "Найти трек или артиста..."
-                        : "Search track or artist..."
-                    }
-                    value={suggestQuery}
-                    onChange={(e) => setSuggestQuery(e.target.value)}
+                  <RoomSuggestSearch
+                    lang={lang}
+                    isOffline={Boolean(state?.server_offline)}
+                    onSuggestTrack={handleSuggestTrack}
+                    onSuggestCollection={handleSuggestCollection}
                   />
-                  <div className="room-sugg-list">
-                    {searchingSuggest ? (
-                      <div className="room-sugg-empty">
-                        {lang === "ru" ? "Поиск..." : "Searching..."}
-                      </div>
-                    ) : suggestQuery.trim() ? (
-                      suggestResults.length === 0 ? (
-                        <div className="room-sugg-empty">
-                          {lang === "ru" ? "Ничего не найдено" : "Nothing found"}
-                        </div>
-                      ) : (
-                        suggestResults.map((tr) => (
-                          <div key={trackKey(tr)} className="room-sugg-row">
-                            <Artwork url={tr.artwork_url} alt={tr.title} size={40} className="room-sugg-art" />
-                            <div className="room-sugg-meta">
-                              <div className="room-sugg-title">{tr.title}</div>
-                              <div className="room-sugg-artist">{artistLabel(tr.artists)}</div>
-                            </div>
-                            <button
-                              type="button"
-                              className="comm-mini-btn accept"
-                              onClick={() => void handleSuggestTrack(tr)}
-                            >
-                              {lang === "ru" ? "Предложить" : "Suggest"}
-                            </button>
-                          </div>
-                        ))
-                      )
-                    ) : room.suggestions.length > 0 ? (
-                      room.suggestions.map((s) => (
-                        <div key={s.id} className="room-sugg-row">
-                          <Artwork url={s.track.artwork_url} alt={s.track.title} size={40} className="room-sugg-art" />
-                          <div className="room-sugg-meta">
-                            <div className="room-sugg-title">{s.track.title}</div>
-                            <div className="room-sugg-artist">
-                              {artistLabel(s.track.artists)} ·{" "}
-                              {s.suggested_by.display_name || s.suggested_by.username}
-                            </div>
-                          </div>
-                          {renderSuggestionActions(s)}
-                        </div>
-                      ))
-                    ) : (
-                      <div className="room-sugg-empty">
-                        {lang === "ru"
-                          ? "Введите название трека выше — создатель сможет добавить его следующим или включить сразу"
-                          : "Search a track above — the host can approve it to play next or right now"}
-                      </div>
-                    )}
-                  </div>
+
+                  {room.suggestions.length > 0 ? (
+                    <div className="room-sugg-list" style={{ marginTop: 12 }}>
+                      {room.suggestions.map((s) => (
+                        <RoomSuggestionRow
+                          key={s.id}
+                          suggestion={s}
+                          lang={lang}
+                          artSize={40}
+                          actions={renderSuggestionActions(s)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="room-sugg-empty" style={{ marginTop: 8 }}>
+                      {lang === "ru"
+                        ? "Найдите трек или альбом выше (или нажмите ПКМ на любой трек в «Понравившихся» → «Предложить в комнату»)"
+                        : "Search a track or album above (or right-click any track in Favorites → Suggest to room)"}
+                    </div>
+                  )}
                 </section>
 
                 {/* Гость: видит общую очередь ведущего в привычном виде PlayerQueueCard (read-only) */}
@@ -1174,7 +1422,7 @@ export function Room() {
         </div>
 
         {/* Правая колонка: Участники комнаты (ПКМ по участнику для кика / передачи комнаты) */}
-        <aside className="room-fs-members-col">
+        <aside className={`room-fs-members-col ${anim.roomMembersIn}`}>
           <ThemeSlot name="room.bill" room={room.summary} />
           <div className="room-fs-subhead-row">
             <h3 className="room-fs-subhead">
@@ -1186,8 +1434,8 @@ export function Room() {
           {isHost && room.members.length > 1 && (
             <div className="room-members-hint">
               {lang === "ru"
-                ? "Нажмите ПКМ по участнику, чтобы кикнуть или передать комнату"
-                : "Right-click a member to kick or transfer host"}
+                ? "Нажмите ПКМ по участнику, чтобы назначить соведущего, кикнуть или передать комнату"
+                : "Right-click a member to set co-host, kick or transfer host"}
             </div>
           )}
 
@@ -1195,6 +1443,7 @@ export function Room() {
             {room.members.map((m) => {
               const isMe = m.user.id === myUserId;
               const isMemberHost = m.role === "host" || m.user.id === room.summary.owner.id;
+              const isMemberCoHost = !isMemberHost && m.role === "co_host";
               return (
                 <div
                   key={m.user.id}
@@ -1223,9 +1472,13 @@ export function Room() {
                         ? lang === "ru"
                           ? "★ Создатель комнаты"
                           : "★ Host"
-                        : lang === "ru"
-                          ? "Слушатель"
-                          : "Listener"}
+                        : isMemberCoHost
+                          ? lang === "ru"
+                            ? "★ Соведущий"
+                            : "★ Co-host"
+                          : lang === "ru"
+                            ? "Слушатель"
+                            : "Listener"}
                     </div>
                   </div>
                 </div>
@@ -1273,6 +1526,25 @@ export function Room() {
                   type="button"
                   className="room-ctx-item"
                   disabled={busyMemberAction}
+                  onClick={() =>
+                    void handleSetMemberRole(
+                      contextMenu.member,
+                      contextMenu.member.role === "co_host" ? "guest" : "co_host",
+                    )
+                  }
+                >
+                  {contextMenu.member.role === "co_host"
+                    ? lang === "ru"
+                      ? "Снять права соведущего"
+                      : "Remove co-host"
+                    : lang === "ru"
+                      ? "Назначить соведущим"
+                      : "Make co-host"}
+                </button>
+                <button
+                  type="button"
+                  className="room-ctx-item"
+                  disabled={busyMemberAction}
                   onClick={() => void handleTransferRoom(contextMenu.member)}
                 >
                   {lang === "ru" ? "Передать комнату" : "Transfer host"}
@@ -1287,6 +1559,140 @@ export function Room() {
                 </button>
               </>
             )}
+          </div>,
+          document.body,
+        )}
+
+      {/* Модалка настроек комнаты (только для создателя) */}
+      {settingsOpen &&
+        isHost &&
+        createPortal(
+          <div
+            className="ov vessel-dialog-ov show"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget && !savingSettings) {
+                setSettingsOpen(false);
+              }
+            }}
+          >
+            <form
+              className="ov-card vessel-dialog-card"
+              style={{ width: 390 }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => void handleSaveSettings(e)}
+            >
+              <div className="vessel-dialog-title">
+                {lang === "ru" ? "Настройки комнаты" : "Room settings"}
+              </div>
+              <div className="vessel-dialog-desc">
+                {lang === "ru"
+                  ? "Изменения сразу применятся для всех участников комнаты."
+                  : "Changes apply immediately for all room members."}
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <label
+                  htmlFor="room-settings-title"
+                  style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text2)" }}
+                >
+                  {lang === "ru" ? "Название комнаты" : "Room title"}
+                </label>
+                <div className="input-row">
+                  <input
+                    id="room-settings-title"
+                    type="text"
+                    value={settingsTitle}
+                    onChange={(e) => setSettingsTitle(e.target.value)}
+                    maxLength={48}
+                    placeholder={lang === "ru" ? "Введите название..." : "Enter title..."}
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              <div className="comm-create-row">
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <span className="comm-create-label">
+                    {lang === "ru" ? "Мест в комнате" : "Room seats"}
+                  </span>
+                  <span style={{ fontSize: 11.5, color: "var(--text3)" }}>
+                    {lang === "ru"
+                      ? `Сейчас в комнате: ${room.members.length}`
+                      : `Currently in room: ${room.members.length}`}
+                  </span>
+                </div>
+                <div className="comm-stepper">
+                  <button
+                    type="button"
+                    className="comm-stepper-btn"
+                    disabled={settingsMaxMembers <= Math.max(2, room.members.length)}
+                    onClick={() =>
+                      setSettingsMaxMembers((m) =>
+                        Math.max(Math.max(2, room.members.length), m - 1),
+                      )
+                    }
+                  >
+                    −
+                  </button>
+                  <span className="comm-stepper-val">{settingsMaxMembers}</span>
+                  <button
+                    type="button"
+                    className="comm-stepper-btn"
+                    disabled={settingsMaxMembers >= 5}
+                    onClick={() => setSettingsMaxMembers((m) => Math.min(5, m + 1))}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="comm-create-row">
+                <span className="comm-create-label">
+                  {lang === "ru" ? "Закрытая (вход по коду)" : "Private (code only)"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settingsPrivate}
+                  className={`comm-switch${settingsPrivate ? " on" : ""}`}
+                  onClick={() => setSettingsPrivate((v) => !v)}
+                >
+                  <span className="comm-switch-thumb" />
+                </button>
+              </div>
+
+              <div className="btns" style={{ justifyContent: "flex-end", marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={savingSettings}
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  {lang === "ru" ? "Отмена" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={
+                    savingSettings ||
+                    !settingsTitle.trim() ||
+                    (settingsTitle.trim() === room.summary.title &&
+                      settingsMaxMembers === room.summary.max_members &&
+                      settingsPrivate === room.summary.is_private)
+                  }
+                >
+                  {savingSettings
+                    ? lang === "ru"
+                      ? "Сохранение..."
+                      : "Saving..."
+                    : lang === "ru"
+                      ? "Сохранить"
+                      : "Save"}
+                </button>
+              </div>
+            </form>
           </div>,
           document.body,
         )}

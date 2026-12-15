@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../store";
-import { useCustomization } from "../customization";
+import { useCustomization, resolveEffectiveTrackArt } from "../customization";
 import { isFavorite } from "../lib/utils";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
@@ -187,7 +187,10 @@ export function PlayerPage() {
         fullscreenOpen={fullscreenOpen}
         guestLocked={guestLocked}
         lang={lang}
-        customTrackArt={config.theme?.customTrackArt}
+        customTrackArt={(() => {
+          const eff = resolveEffectiveTrackArt(track?.artwork_url, config.theme?.customTrackArt, config.theme?.customTrackArtMode);
+          return eff === track?.artwork_url ? null : eff;
+        })()}
         volBarRef={volBarRef}
         refresh={refresh}
         showToast={showToast}

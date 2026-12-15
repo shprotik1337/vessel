@@ -27,12 +27,20 @@ export interface ThemeColors {
   glassForce?: number; // 0..100 % (Сила стекла - интенсивность акрилового слоя)
   backdropBlur?: number; // 0..40 px (Размытие стекла - радиус размытия заднего плана)
   customTrackArt?: string | null;
+  customTrackArtMode?: "always" | "missing_only";
+  /** Готовый 32x32 PNG data URL для CSS cursor: url(...). */
+  customCursor?: string | null;
+  /** Исходный URL файла из imageLibrary (для бейджа «Стоит: Курсор»). */
+  customCursorSourceUrl?: string | null;
+  /** URL картинки для кастомного бегунка ползунков. */
+  customThumb?: string | null;
 }
 
 export interface ImageLibraryItem {
   id: string;
   url: string;
   name: string;
+  kind?: "image" | "gif";
 }
 
 export type BorderRadiusPreset = "sharp" | "small" | "medium" | "round";
@@ -128,6 +136,7 @@ export interface CustomizationContextType {
   saveEditMode: () => void;
   cancelEditMode: () => void;
   updateDraft: (updater: (prev: CustomizationConfig) => CustomizationConfig) => void;
+  replaceConfig: (next: CustomizationConfig, persist?: boolean) => void;
   updateThemeDirectly: (partial: Partial<ThemeColors>) => void;
   setSidebarPosition: (pos: "left" | "right" | "top" | "bottom") => void;
   setSidebarStyle: (style: ComponentStyle) => void;
@@ -192,7 +201,7 @@ export interface CustomizationContextType {
   customTrackArt: string | null;
   setCustomTrackArt: (url: string | null) => void;
   imageLibrary: ImageLibraryItem[];
-  addToImageLibrary: (item: { url: string; name: string }) => void;
+  addToImageLibrary: (item: { url: string; name: string; kind?: "image" | "gif" }) => void;
   removeFromImageLibrary: (id: string) => void;
   setWallpaperData: (url: string | null) => void;
 }

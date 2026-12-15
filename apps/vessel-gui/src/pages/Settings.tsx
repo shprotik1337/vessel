@@ -24,6 +24,7 @@ import {
   StorageSection,
   PlayerSection,
   TabsSection,
+  CustomSection,
   ServicesSection,
   DiscordSection,
   AboutSection,
@@ -275,6 +276,14 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
               )}
               {activeTab === "player" && <PlayerSection />}
               {activeTab === "tabs" && <TabsSection />}
+              {activeTab === "custom" && (
+                <CustomSection
+                  scale={scale}
+                  selectedFont={selectedFont}
+                  onScale={handleScale}
+                  onFontSelect={handleFontSelect}
+                />
+              )}
               {activeTab.startsWith("service_") && <ServicesSection activeTab={activeTab} />}
               {activeTab === "discord" && <DiscordSection />}
               {activeTab === "storage" && (

@@ -1,0 +1,102 @@
+/* Рамка окна: кнопки заголовка и навигация. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .titlebar-btn {
+    border-radius: 50%;
+    color: var(--oa-bone);
+  }
+
+  .titlebar-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--oa-white);
+  }
+
+  .titlebar-update-btn {
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
+  }
+
+  .sidebar:not(.island-dock),
+  .island-dock-wrap .sidebar.island-dock {
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* «Круглую» и «остров» выбрал пользователь: панель остаётся отдельной */
+  .sidebar.style-round,
+  .island-dock-wrap .sidebar.island-dock {
+    background: var(--oa-coal) !important;
+  }
+
+  .nav-item.icon-only,
+  .nav-item.top-nav-item,
+  .island-nav-item {
+    border-radius: 50% !important;
+    color: var(--oa-bone) !important;
+    transition: color 0.3s ease, box-shadow 0.4s ease !important;
+  }
+
+  .nav-item.top-nav-item {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .nav-item.icon-only:hover,
+  .nav-item.top-nav-item:hover,
+  .island-nav-item:hover {
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), transparent) !important;
+    color: var(--oa-white) !important;
+    transform: none;
+  }
+
+  .nav-item.icon-only .nav-item-icon,
+  .nav-item.top-nav-item .nav-item-icon {
+    color: inherit !important;
+  }
+
+  /* Открытый раздел — взошедшая луна */
+  .nav-item.icon-only.active,
+  .nav-item.top-nav-item.active,
+  .island-nav-item.active {
+    background: linear-gradient(rgba(222, 222, 222, 0.62) 0 0), var(--oa-moon) !important;
+    box-shadow: 0 0 20px rgba(255, 255, 255, 0.32) !important;
+    color: var(--oa-black) !important;
+  }
+
+  .server-offline-banner {
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-coal);
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.1);
+    color: var(--oa-white);
+    backdrop-filter: none;
+  }
+
+  .server-offline-banner-title {
+    color: var(--oa-white);
+  }
+
+  .server-offline-banner-sub {
+    color: var(--oa-bone);
+  }
+
+  .server-offline-banner-icon {
+    border-color: transparent;
+    background: none;
+    color: var(--oa-white);
+  }
+
+  .server-offline-banner-btn {
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-white);
+    color: var(--oa-black);
+  }
+
+  .server-offline-banner-btn:hover {
+    box-shadow: var(--oa-glow);
+  }
+}

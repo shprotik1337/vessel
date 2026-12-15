@@ -1,0 +1,572 @@
+/*
+ * Главная. Сверху стекает глазурь, под ней ночная стена с неоном. Слева на глазури
+ * вывеска «Моей волны», посередине героиня, справа вертушка обложек.
+ */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  --sk-shop: clamp(400px, 62vh, 540px);
+
+  .sk-shop {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--sk-shop) + 96px);
+    pointer-events: none;
+  }
+
+  .sk-glaze {
+    position: absolute;
+    inset: 0;
+    background:
+      url("../assets/drip.svg") 0 100% / 480px 124px repeat-x,
+      url("../assets/sprinkles.svg") 0 0 / 240px 200px,
+      linear-gradient(#ffa9cf, var(--sk-icing) 70%);
+    -webkit-mask:
+      linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 116px) no-repeat,
+      url("../assets/drip.svg") 0 100% / 480px 124px repeat-x;
+    mask:
+      linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 116px) no-repeat,
+      url("../assets/drip.svg") 0 100% / 480px 124px repeat-x;
+  }
+
+  /* Блик на глазури */
+  .sk-glaze::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    right: 150px;
+    left: 24px;
+    height: 9px;
+    border-radius: 9px;
+    background: linear-gradient(90deg, rgba(255, 245, 250, 0.8) 0 86%, transparent 86% 88%, rgba(255, 245, 250, 0.8) 88% 91%, transparent 91%);
+  }
+
+  .sk-shop > .sk-sticker {
+    position: absolute;
+    width: clamp(58px, 6.4vw, 92px);
+    aspect-ratio: 1;
+  }
+
+  .sk-shop > .sk-shop-berry {
+    top: 44px;
+    right: 2.5%;
+    background-image: url("../assets/berry.svg");
+    rotate: 14deg;
+  }
+
+  .sk-shop > .sk-shop-flower {
+    right: 4%;
+    bottom: 120px;
+    background-image: url("../assets/flower.svg");
+    rotate: -12deg;
+  }
+
+  .sk-shop > .sk-shop-star {
+    top: 40px;
+    left: 24px;
+    width: 62px;
+    background-image: url("../assets/star.svg");
+    rotate: -10deg;
+  }
+
+  .sk-shop > .sk-shop-kitty {
+    bottom: 62px;
+    left: 34%;
+    z-index: 1;
+    width: calc(var(--sk-shop) * 0.5);
+    height: calc(var(--sk-shop) * 0.6);
+    background-image: url("../assets/kitty-wave.webp");
+    background-position: 50% 100%;
+  }
+
+  .sk-shop[data-playing] > .sk-shop-kitty {
+    background-image: url("../assets/kitty-dance.webp");
+  }
+
+  .sk-shop-note {
+    position: absolute;
+    top: 12%;
+    left: 34%;
+    display: none;
+    width: 44px;
+    aspect-ratio: 80 / 90;
+    background-image: url("../assets/neon-note.svg");
+  }
+
+  .sk-shop[data-playing] > .sk-shop-note {
+    display: block;
+    animation: sk-float 1.6s ease-in-out infinite alternate;
+  }
+
+  /* Вывеска «Моей волны» */
+  .wave-stream-widget {
+    align-items: flex-start;
+    min-height: var(--sk-shop);
+    margin-bottom: 84px;
+    padding: 0;
+  }
+
+  .wave-stream-canvas {
+    display: none;
+  }
+
+  .wave-stream-inner {
+    align-items: center;
+    gap: 0;
+    height: var(--sk-shop);
+    padding: 0 8px;
+  }
+
+  .wave-stream-launch {
+    width: 36%;
+    max-width: 440px;
+    padding-bottom: 26px;
+  }
+
+  .wave-launch-title {
+    color: var(--sk-milk);
+    font-family: var(--sk-display);
+    font-size: clamp(50px, 6vw, 88px);
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 0.98;
+    paint-order: stroke fill;
+    rotate: -4deg;
+    -webkit-text-stroke: 14px var(--sk-ink);
+  }
+
+  .wave-launch-desc {
+    max-width: 290px;
+    margin-top: 14px;
+    color: var(--sk-ink);
+    font-size: 15.5px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .wave-btn-row {
+    margin-top: 16px;
+  }
+
+  .wave-listen-pill {
+    min-width: 152px;
+    background: var(--sk-ink) !important;
+    box-shadow: inset 0 -5px 0 var(--sk-night) !important;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  .wave-listen-pill svg {
+    color: var(--sk-icing);
+  }
+
+  .wave-btn-spinner {
+    border-color: rgba(255, 143, 193, 0.3);
+    border-top-color: var(--sk-icing);
+  }
+
+  .wave-tune-btn {
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 16px;
+    background: var(--sk-milk);
+    box-shadow: inset 0 -5px 0 var(--sk-blush);
+    color: var(--sk-ink);
+    backdrop-filter: none;
+  }
+
+  .wave-tune-btn:hover,
+  .wave-tune-btn.active {
+    background: #fff;
+    color: var(--sk-syrup);
+  }
+
+  .wave-arc-stage {
+    height: var(--sk-shop);
+    margin-left: 14%;
+  }
+
+  /* Обложка на вертушке: наклейка с белой кромкой. У главной кромка чёрная и бант */
+  .wave-cover-item {
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    isolation: isolate;
+  }
+
+  .wave-cover-item > *,
+  .wave-cover-item::after {
+    -webkit-mask: var(--sk-form-kitty);
+    mask: var(--sk-form-kitty);
+  }
+
+  .wave-cover-item::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    z-index: -1;
+    background: var(--sk-milk);
+  }
+
+  .wave-cover-item.active {
+    width: 226px;
+    height: 226px;
+    margin: -113px 0 0 -113px;
+  }
+
+  .wave-cover-item.active::after {
+    inset: -10px;
+    background: var(--sk-ink);
+  }
+
+  .wave-cover-item.active::before {
+    content: "";
+    position: absolute;
+    right: -24px;
+    bottom: -26px;
+    z-index: 1;
+    width: 96px;
+    height: 96px;
+    background: url("../assets/bow.svg") center / contain no-repeat;
+    rotate: -10deg;
+  }
+
+  .wave-cover-fallback {
+    background: var(--sk-gingham), var(--sk-blush);
+    color: var(--sk-hot);
+    font-family: var(--sk-display);
+    font-size: 84px;
+  }
+
+  .wave-cover-loader {
+    background: rgba(42, 15, 28, 0.6);
+    backdrop-filter: none;
+  }
+
+  /* Разделы: слева неоновый бантик и вывеска */
+  .home-section-head {
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .home-section-title-wrap {
+    position: relative;
+    gap: 0;
+    padding-left: 66px;
+  }
+
+  .home-section-title-wrap::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 52px;
+    height: 40px;
+    background: url("../assets/neon-bow.svg") center / contain no-repeat;
+    filter: var(--sk-tube);
+    translate: 0 -50%;
+  }
+
+  .home-section-title {
+    font-size: clamp(27px, 2.8vw, 38px);
+  }
+
+  .home-section-sub {
+    color: var(--sk-rose);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .home-cards-scroll-row {
+    align-items: flex-start;
+    gap: 24px;
+    padding: 16px 8px 18px;
+  }
+
+  .home-rec-card {
+    width: 168px;
+    padding: 0;
+  }
+
+  :is(.home-rec-card, .home-mix-card, .home-explore-card, .home-artist-card):hover {
+    transform: none;
+  }
+
+  .home-rec-cover-wrap {
+    width: 168px;
+    height: 168px;
+  }
+
+  .home-rec-cover-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .home-rec-title,
+  .home-artist-name,
+  .home-explore-card-title {
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.25;
+  }
+
+  .home-rec-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .home-rec-artist,
+  .home-explore-card-sub {
+    margin-top: 2px;
+    color: var(--sk-rose);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .home-rec-play-overlay {
+    border-radius: 0;
+    background: rgba(42, 15, 28, 0.35);
+  }
+
+  /* Пуск — сердечко */
+  .home-rec-play-btn,
+  .home-rec-play-btn:hover {
+    width: 68px;
+    height: 62px;
+    border-radius: 0;
+    background: url("../assets/heart-plain.svg") center / contain no-repeat !important;
+    box-shadow: none;
+    color: #fff !important;
+    transform: none;
+  }
+
+  .home-rec-play-btn svg {
+    width: 20px;
+    height: 20px;
+    margin-bottom: 6px;
+    color: #fff !important;
+    fill: #fff !important;
+  }
+
+  .home-rec-empty {
+    border: none;
+    background: none;
+  }
+
+  /* Миксы: подарки. Коробка с крышкой, лента и бант, название на бирке */
+  .home-mix-card {
+    --sk-tape: var(--sk-hot);
+    --sk-wrap: radial-gradient(rgba(255, 79, 154, 0.5) 4px, transparent 5px) 0 0 / 28px 28px, var(--sk-blush);
+
+    width: 206px;
+    padding-top: 44px;
+  }
+
+  .home-mix-card:nth-child(4n + 2) {
+    --sk-tape: var(--sk-milk);
+    --sk-wrap: var(--sk-candy);
+  }
+
+  .home-mix-card:nth-child(4n + 3) {
+    --sk-tape: var(--sk-ink);
+    --sk-wrap: var(--sk-gingham), var(--sk-milk);
+  }
+
+  .home-mix-card:nth-child(4n + 4) {
+    --sk-tape: var(--sk-icing);
+    --sk-wrap: radial-gradient(var(--sk-hot) 4px, transparent 5px) 0 0 / 28px 28px, var(--sk-jam);
+  }
+
+  .home-mix-cover-wrap {
+    position: relative;
+    width: 206px;
+    height: 200px;
+    overflow: visible;
+    border-radius: 14px;
+    background:
+      linear-gradient(transparent 40px, var(--sk-ink) 40px 44px, rgba(42, 15, 28, 0.22) 44px 52px, transparent 52px),
+      linear-gradient(90deg, transparent calc(50% - 16px), var(--sk-tape) 0 calc(50% + 16px), transparent 0),
+      var(--sk-wrap);
+    box-shadow: inset 0 0 0 4px var(--sk-ink), 0 0 0 4px #fff;
+  }
+
+  .home-mix-cover-wrap::before {
+    content: "";
+    position: absolute;
+    top: -50px;
+    left: calc(50% - 48px);
+    z-index: 2;
+    width: 96px;
+    height: 96px;
+    background: url("../assets/bow.svg") center / contain no-repeat;
+    transform-origin: 50% 44%;
+  }
+
+  .home-mix-card:hover .home-mix-cover-wrap::before {
+    animation: sk-wiggle 0.5s ease;
+  }
+
+  .home-mix-cover-img {
+    position: absolute !important;
+    inset: 60px auto auto 50% !important;
+    width: 108px !important;
+    height: 108px !important;
+    overflow: hidden;
+    border-radius: 20px !important;
+    box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--sk-ink);
+    transform: translateX(-50%) !important;
+  }
+
+  .home-mix-pill {
+    inset: auto auto -15px 50%;
+    z-index: 3;
+    justify-content: center;
+    width: max-content;
+    max-width: 190px;
+    height: auto;
+    padding: 5px 15px 6px;
+    border-radius: 12px;
+    background: var(--sk-ink) !important;
+    box-shadow: 0 0 0 3px #fff;
+    color: var(--sk-blush) !important;
+    font-family: var(--sk-display);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.2;
+    text-transform: none;
+    white-space: nowrap;
+    translate: -50%;
+  }
+
+  .home-mix-artists {
+    margin-top: 26px;
+    color: var(--sk-rose);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .home-side-arrow,
+  .home-explore-quadrant .home-side-arrow {
+    width: 46px;
+    height: 46px;
+    border: none;
+    border-radius: 50%;
+    background: var(--sk-hot);
+    box-shadow: 0 0 0 4px var(--sk-milk);
+    color: #fff;
+    backdrop-filter: none;
+  }
+
+  .home-side-arrow:hover {
+    background: var(--sk-ink);
+    color: var(--sk-blush);
+    transform: translateY(-50%);
+  }
+
+  /* «Возможно, вам понравится»: ланчбокс, в каждом отсеке своя салфетка */
+  .home-explore-grid {
+    gap: 18px;
+  }
+
+  .home-explore-quadrant {
+    padding: 18px 16px 8px;
+    border-radius: 34px;
+    background: var(--sk-gingham), #2b1220;
+  }
+
+  .home-explore-quadrant:nth-child(2) {
+    background: radial-gradient(rgba(255, 79, 154, 0.34) 5px, transparent 6px) 0 0 / 34px 34px, #2b1220;
+  }
+
+  .home-explore-quadrant:nth-child(3) {
+    background: repeating-linear-gradient(115deg, rgba(255, 143, 193, 0.13) 0 14px, transparent 14px 28px), #2b1220;
+  }
+
+  .home-explore-qtitle {
+    margin-bottom: 4px;
+    font-family: var(--sk-display);
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: 0;
+  }
+
+  .home-explore-row {
+    gap: 18px;
+    padding: 10px 8px 12px;
+  }
+
+  .home-artist-card {
+    text-align: center;
+  }
+
+  .home-artist-card:hover .home-artist-avatar-img {
+    transform: none;
+  }
+
+  .home-mix-skeleton-card {
+    width: 206px;
+  }
+
+  .home-mix-skeleton-cover {
+    width: 206px;
+    height: 200px;
+    border-radius: 14px;
+  }
+}
+
+@keyframes sk-float {
+  from {
+    translate: 0 6px;
+    rotate: -8deg;
+  }
+
+  to {
+    translate: 0 -8px;
+    rotate: 8deg;
+  }
+}
+
+@media (max-width: 1000px) {
+  :root[data-theme="sugar-kitty"]:not(#_) {
+    .wave-stream-inner {
+      flex-direction: row;
+    }
+
+    .wave-stream-launch {
+      width: 270px;
+      min-width: 270px;
+    }
+
+    .wave-launch-title {
+      font-size: 56px;
+    }
+
+    .wave-arc-stage {
+      width: auto;
+      margin-left: 12%;
+    }
+
+    .wave-cover-item.active {
+      width: 176px;
+      height: 176px;
+      margin: -88px 0 0 -88px;
+    }
+
+    .sk-shop > .sk-shop-kitty {
+      width: 190px;
+      height: 230px;
+    }
+
+    .sk-shop > :is(.sk-shop-flower, .sk-shop-star) {
+      display: none;
+    }
+  }
+}

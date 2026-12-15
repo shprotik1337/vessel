@@ -10,6 +10,7 @@ pub mod providers;
 pub mod system;
 pub mod users;
 pub mod window;
+pub mod workshop;
 
 pub use auth::*;
 pub use catalog::*;
@@ -22,3 +23,4 @@ pub use providers::*;
 pub use system::*;
 pub use users::*;
 pub use window::*;
+pub use workshop::*;

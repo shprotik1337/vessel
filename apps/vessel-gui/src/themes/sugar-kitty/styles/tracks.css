@@ -1,0 +1,116 @@
+/*
+ * Строки списков. Шаг остаётся 62px: на него рассчитан VirtualTrackList, поэтому
+ * прежний отступ между строками стал высотой.
+ */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .tracklist {
+    gap: 0;
+  }
+
+  .trow {
+    position: relative;
+    height: 62px !important;
+    min-height: 62px !important;
+    margin-bottom: 0 !important;
+    padding: 0 16px 0 6px !important;
+    border: none !important;
+    border-radius: 20px !important;
+    background: transparent !important;
+  }
+
+  .trow:hover {
+    background: var(--sk-plum) !important;
+  }
+
+  /* Играющая строка: леденец */
+  .trow.now,
+  .trow.now:hover {
+    background: repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.3) 0 14px, rgba(255, 143, 193, 0.2) 14px 28px) !important;
+    box-shadow: inset 0 0 0 2px var(--sk-icing), 0 0 18px rgba(255, 79, 154, 0.35);
+  }
+
+  .trow.now :is(.c-idx, .t-num, .ttl) {
+    color: #fff !important;
+  }
+
+  .c-idx {
+    width: 44px !important;
+    min-width: 44px !important;
+    color: var(--text3) !important;
+    font-size: 13.5px !important;
+    font-weight: 800;
+    text-align: center;
+  }
+
+  .t-art-wrap {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  .t-art-wrap .t-art {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  .ttl {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0;
+    line-height: 1.3;
+  }
+
+  .sub {
+    color: var(--sk-rose) !important;
+    font-size: 12.5px !important;
+    font-weight: 500;
+  }
+
+  .sub > span > span:hover {
+    color: var(--sk-icing);
+  }
+
+  .c-time,
+  .c-added {
+    color: var(--sk-rose) !important;
+    font-size: 12px !important;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+
+  .c-added {
+    width: 92px !important;
+    min-width: 92px !important;
+    max-width: 92px !important;
+  }
+
+  .row-act-btn:hover,
+  .row-actions .heart:hover,
+  .row-actions .plus-btn:hover {
+    color: var(--sk-hot) !important;
+  }
+
+  .tracklist > .skel {
+    height: 54px;
+    margin-bottom: 8px;
+  }
+
+  .group-title {
+    font-size: 21px;
+  }
+
+  .playlist-picker-card {
+    border: 2px solid var(--sk-icing);
+    border-radius: 22px;
+    background: var(--sk-plum);
+    box-shadow: 0 14px 40px #000;
+    backdrop-filter: none;
+  }
+
+  .playlist-picker-item {
+    border-radius: 14px;
+  }
+
+  .playlist-picker-item:hover {
+    background: var(--sk-jam);
+  }
+}

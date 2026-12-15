@@ -8,6 +8,7 @@ export type SettingsTab =
   | "appearance"
   | "player"
   | "tabs"
+  | "custom"
   | "service_youtube_music"
   | "service_soundcloud"
   | "service_deezer"
@@ -180,6 +181,16 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     keywords: [
       "вкладки", "tabs", "сайдбар", "sidebar", "навигация", "позиция вкладок",
       "стиль вкладок", "компактный", "круглый", "плавающий", "скрытие", "автоскрытие",
+    ],
+  },
+  {
+    id: "custom",
+    group: "interface",
+    labelRu: "Кастом",
+    labelEn: "Custom",
+    keywords: [
+      "кастом", "custom", "фон", "обои", "wallpaper", "gif", "обложка", "курсор", "cursor",
+      "ползунок", "slider", "файлы", "пресеты", "presets", "прозрачность", "стекло",
     ],
   },
   {

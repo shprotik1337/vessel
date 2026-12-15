@@ -83,9 +83,26 @@ pub struct RoomUserActionRequest {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RoomSetMemberRoleRequest {
+    pub user_id: String,
+    /// "co_host" | "guest"
+    pub role: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct RoomUpdateSettingsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_members: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_private: Option<bool>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct RoomMemberInfo {
     pub user: CommunityUser,
-    /// "host" | "guest"
+    /// "host" | "co_host" | "guest"
     pub role: String,
     pub joined_at_ms: i64,
 }
@@ -106,6 +123,9 @@ pub struct RoomPlaybackState {
     pub queue: Vec<TrackRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_index: Option<usize>,
+    /// ID участника (`host` или `co_host`), который последним обновил воспроизведение/очередь.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller_user_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -113,6 +133,12 @@ pub struct RoomTrackSuggestion {
     pub id: String,
     pub room_id: String,
     pub track: TrackRef,
+    /// Для предложения альбома/плейлиста: список треков (если пуст — обычный одиночный трек `track`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TrackRef>,
+    /// Название предложенного альбома/плейлиста.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_title: Option<String>,
     pub suggested_by: CommunityUser,
     /// "pending" | "approved" | "rejected"
     pub status: String,
@@ -239,6 +265,10 @@ pub struct RoomChatSendRequest {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct RoomSuggestTrackRequest {
     pub track: TrackRef,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TrackRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_title: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -291,6 +321,10 @@ pub enum RoomWsClientMsg {
     },
     SuggestTrack {
         track: TrackRef,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tracks: Vec<TrackRef>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        collection_title: Option<String>,
     },
     DecideSuggestion {
         suggestion_id: String,
@@ -328,7 +362,11 @@ pub enum RoomWsServerMsg {
     },
     PlayApprovedTrack {
         track: TrackRef,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tracks: Vec<TrackRef>,
         play_immediately: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        approved_by_user_id: Option<String>,
     },
     RoomClosed {
         room_id: String,

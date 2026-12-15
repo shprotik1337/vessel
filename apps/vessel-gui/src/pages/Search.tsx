@@ -23,6 +23,7 @@ import {
   useSearchRecommendations,
   useSearchExecution,
 } from "./search/index";
+import searchAnim from "./search/SearchAnimations.module.css";
 
 export { SEARCH_PLATFORMS } from "./search/index";
 
@@ -187,6 +188,13 @@ export function Search() {
   const searchGlowArt = isPlayingFromSearch ? searchPlayingCover : null;
   const hasAllResults =
     allTracks.length > 0 || allArtists.length > 0 || allPlaylists.length > 0 || allAlbums.length > 0;
+  const hasVisibleResultsForCategory =
+    category === "all"
+      ? hasAllResults
+      : category === "tracks"
+        ? results.length > 0
+        : collections.length > 0;
+  const showInitialSkeleton = hasActiveQuery && !isOffline && loading && !hasVisibleResultsForCategory;
   const counts: Partial<Record<SearchCategory, number>> =
     !hasActiveQuery || loading
       ? {}
@@ -302,7 +310,7 @@ export function Search() {
             </div>
           )}
 
-          {hasActiveQuery && !isOffline && loading && (
+          {showInitialSkeleton && (
             <div className="tracklist">
               <div className="skel" />
               <div className="skel" />
@@ -312,35 +320,43 @@ export function Search() {
           )}
 
           {/* CATEGORY: ALL */}
-          {!loading && !isOffline && query.trim() && category === "all" && (
-            <SearchResultsAll
-              allTracks={allTracks}
-              allArtists={allArtists}
-              allPlaylists={allPlaylists}
-              allAlbums={allAlbums}
-              hasAllResults={hasAllResults}
-              error={error}
-              nowKey={nowKey}
-              lang={lang}
-              setCategory={setCategory}
-              onPlayTrack={playOne}
-              onArtistClick={(name: string, prov?: string) => navigateTo("artist", { artist: name, provider: prov })}
-              onArtistSelect={(item: CollectionItem) =>
-                navigateTo("artist", {
-                  artist: item.title,
-                  provider: item.provider,
-                  artistId: item.id,
-                })
-              }
-              onOpenPreview={openPreview}
-              onPlayCollection={playCollection}
-            />
+          {!showInitialSkeleton && !isOffline && query.trim() && category === "all" && (
+            <div
+              key={`all:${provider}`}
+              className={`${searchAnim.resultsStage} ${loading ? searchAnim.resultsFetching : ""}`}
+            >
+              <SearchResultsAll
+                allTracks={allTracks}
+                allArtists={allArtists}
+                allPlaylists={allPlaylists}
+                allAlbums={allAlbums}
+                hasAllResults={hasAllResults}
+                error={error}
+                nowKey={nowKey}
+                lang={lang}
+                setCategory={setCategory}
+                onPlayTrack={playOne}
+                onArtistClick={(name: string, prov?: string) => navigateTo("artist", { artist: name, provider: prov })}
+                onArtistSelect={(item: CollectionItem) =>
+                  navigateTo("artist", {
+                    artist: item.title,
+                    provider: item.provider,
+                    artistId: item.id,
+                  })
+                }
+                onOpenPreview={openPreview}
+                onPlayCollection={playCollection}
+              />
+            </div>
           )}
 
           {/* CATEGORY: TRACKS */}
-          {!loading && !isOffline && query.trim() && category === "tracks" && (
-            <>
-              {results.length === 0 && !error && (
+          {!showInitialSkeleton && !isOffline && query.trim() && category === "tracks" && (
+            <div
+              key={`tracks:${provider}`}
+              className={`${searchAnim.resultsStage} ${loading ? searchAnim.resultsFetching : ""}`}
+            >
+              {!loading && results.length === 0 && !error && (
                 <div className="empty">
                   <div className="t1">{t(lang, "search.noResults")}</div>
                   <div className="t2">{t(lang, "search.tryDifferent")}</div>
@@ -368,13 +384,16 @@ export function Search() {
                   />
                 </>
               )}
-            </>
+            </div>
           )}
 
           {/* CATEGORY: ARTISTS */}
-          {!loading && !isOffline && query.trim() && category === "artists" && (
-            <>
-              {collections.length === 0 && !error && (
+          {!showInitialSkeleton && !isOffline && query.trim() && category === "artists" && (
+            <div
+              key={`artists:${provider}`}
+              className={`${searchAnim.resultsStage} ${loading ? searchAnim.resultsFetching : ""}`}
+            >
+              {!loading && collections.length === 0 && !error && (
                 <div className="empty">
                   <div className="t1">{t(lang, "search.noResults")}</div>
                   <div className="t2">{t(lang, "search.tryDifferent")}</div>
@@ -385,7 +404,7 @@ export function Search() {
                   <div className="group-title" style={{ margin: "4px 0 8px" }}>
                     {t(lang, "search.artists")} · {collections.length}
                   </div>
-                  <div className="search-artists-grid">
+                  <div className={`search-artists-grid ${searchAnim.staggerGrid}`}>
                     {collections.map((item: CollectionItem) => (
                       <SearchArtistCard
                         key={`${item.provider}:${item.id}`}
@@ -402,13 +421,16 @@ export function Search() {
                   </div>
                 </>
               )}
-            </>
+            </div>
           )}
 
           {/* CATEGORY: PLAYLISTS & ALBUMS */}
-          {!loading && !isOffline && query.trim() && (category === "playlists" || category === "albums") && (
-            <>
-              {collections.length === 0 && !error && (
+          {!showInitialSkeleton && !isOffline && query.trim() && (category === "playlists" || category === "albums") && (
+            <div
+              key={`${category}:${provider}`}
+              className={`${searchAnim.resultsStage} ${loading ? searchAnim.resultsFetching : ""}`}
+            >
+              {!loading && collections.length === 0 && !error && (
                 <div className="empty">
                   <div className="t1">{t(lang, "search.noResults")}</div>
                   <div className="t2">{t(lang, "search.tryDifferent")}</div>
@@ -422,7 +444,7 @@ export function Search() {
                       : t(lang, "search.albums")}{" "}
                     · {collections.length}
                   </div>
-                  <div className="search-collections-grid">
+                  <div className={`search-collections-grid ${searchAnim.staggerGrid}`}>
                     {collections.map((item: CollectionItem) => (
                       <SearchCollectionCard
                         key={`${item.provider}:${item.id}`}
@@ -435,7 +457,7 @@ export function Search() {
                   </div>
                 </>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>

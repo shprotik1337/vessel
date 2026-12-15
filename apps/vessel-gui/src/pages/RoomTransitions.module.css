@@ -1,0 +1,255 @@
+/* Плавные анимации входа и скелетоны для Room и Community (только CSS-переменные) */
+
+@keyframes roomShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes roomBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes roomSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes commPageFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.roomBackdropIn {
+  animation: roomBackdropFade 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.roomTopIn {
+  animation: roomSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.roomMainIn {
+  animation: roomSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.roomMembersIn {
+  animation: roomSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) 75ms both;
+}
+
+.roomBelowIn {
+  animation: roomSlideUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+
+.commPageIn {
+  animation: commPageFade 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.commSectionIn {
+  animation: commPageFade 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.commRoomJoining {
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+/* Shimmer base */
+.skel {
+  background: linear-gradient(
+    90deg,
+    var(--sett-surface) 25%,
+    var(--sett-surface-hover) 50%,
+    var(--sett-surface) 75%
+  );
+  background-size: 220% 100%;
+  animation: roomShimmer 1.35s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+.skelCircle {
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.skelPill {
+  border-radius: 9999px;
+}
+
+/* Room Skeleton layout (совпадает с геометрией room-fs-page) */
+.roomSkelPage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 4px;
+  padding-bottom: 120px;
+  animation: commPageFade 0.2s ease both;
+}
+
+.roomSkelTopbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.roomSkelTopLeft {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.roomSkelHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roomSkelTopRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roomSkelSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .roomSkelSplit {
+    grid-template-columns: 1fr;
+  }
+}
+
+.roomSkelMain {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.roomSkelHero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.roomSkelArt {
+  width: 220px;
+  height: 220px;
+  border-radius: var(--radius-card);
+  flex-shrink: 0;
+}
+
+.roomSkelMeta {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.roomSkelControls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.roomSkelCard {
+  padding: 16px 18px;
+  border-radius: var(--radius-panel);
+  background: var(--sett-card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.roomSkelRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.roomSkelRowMeta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Community Skeletons */
+.commRoomSkelStrip {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.commRoomSkelCard {
+  width: 220px;
+  height: 118px;
+  border-radius: var(--radius-card);
+  background: var(--sett-card-bg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.commRoomSkelAvatars {
+  display: flex;
+  gap: 6px;
+}
+
+.commListenerSkelList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.commListenerSkelRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roomBackdropIn,
+  .roomTopIn,
+  .roomMainIn,
+  .roomMembersIn,
+  .roomBelowIn,
+  .commPageIn,
+  .commSectionIn,
+  .roomSkelPage,
+  .skel {
+    animation: none;
+  }
+}

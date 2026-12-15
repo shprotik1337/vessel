@@ -206,6 +206,21 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
       typeof raw.theme?.customTrackArt === "string"
         ? (resolveArtworkUrl(raw.theme.customTrackArt) ?? null)
         : null,
+    customTrackArtMode:
+      raw.theme?.customTrackArtMode === "missing_only" ? "missing_only" : "always",
+    customCursor:
+      typeof raw.theme?.customCursor === "string" &&
+      (raw.theme.customCursor.startsWith("data:image/") || Boolean(resolveArtworkUrl(raw.theme.customCursor)))
+        ? raw.theme.customCursor
+        : null,
+    customCursorSourceUrl:
+      typeof raw.theme?.customCursorSourceUrl === "string"
+        ? (resolveArtworkUrl(raw.theme.customCursorSourceUrl) ?? null)
+        : null,
+    customThumb:
+      typeof raw.theme?.customThumb === "string"
+        ? (resolveArtworkUrl(raw.theme.customThumb) ?? null)
+        : null,
   };
 
   const validAligns: BlockAlign[] = ["left", "center", "right"];
@@ -300,6 +315,7 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
             id: item.id,
             url: resolveArtworkUrl(item.url) ?? "",
             name: typeof item.name === "string" ? item.name : "Изображение",
+            kind: item.kind === "gif" ? ("gif" as const) : ("image" as const),
           }))
           .filter((item: any) => Boolean(item.url))
       : [],

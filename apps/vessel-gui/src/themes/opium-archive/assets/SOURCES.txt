@@ -1,0 +1,42 @@
+Изображения обрезаны, обесцвечены, переведены в ксерокс или растр и собраны в коллажи.
+grain.webp и маски дымного края veil*.webp сгенерированы.
+
+1. Cleveland Museum of Art, Open Access (CC0)
+
+nave.webp           Gloucester Cathedral - Cloisters: South and West Alleys, Frederick H. Evans — https://clevelandart.org/art/1975.37
+face.webp           Christ, Odilon Redon — https://clevelandart.org/art/1956.298
+night.webp          The Man Was Alone in a Night Landscape, Odilon Redon — https://clevelandart.org/art/1926.276
+monk.webp           Mourner from the Tomb of Philip the Bold, Claus de Werve — https://clevelandart.org/art/1958.66
+plate-monk.webp     то же
+skull.webp          Memento Mori, "To This Favour", William Michael Harnett — https://clevelandart.org/art/1965.235
+plate-skull.webp    то же
+moon.webp           поверхность луны, натянутая на шар: Photographie Lunaire, Maurice Loewy — https://clevelandart.org/art/2011.172
+plate-crows.webp    луна: Photographie Lunaire, Maurice Loewy — https://clevelandart.org/art/2011.172
+
+2. Wikimedia Commons (CC0 или общественное достояние)
+
+dom.webp            Silhouette of Cologne Cathedral, Julian Lupyan, CC0
+plate-dom.webp      Cologne Cathedral at night - DSC09696, Daderot, CC0
+plate-crows.webp    небо: General view, by moonlight, Cologne, LCCN2002714083, PD
+crow-1, crow-2,     Common Raven on Seedskadee NWR (22850605113, 23181911180),
+plate-crows,        Common Raven on Seedskadee National Wildlife Refuge (22351448823),
+plate-graves        U.S. Fish and Wildlife Service, PD
+smoke.webp,         Cigarettesmoke.JPG, PD; Incense in India, CC0
+plate-skull, plate-graves
+smoke-tall.webp,    Aufsteigender Weihrauch, PD
+plate-monk
+plate-bones.webp    Squelette Vésale (De humani corporis fabrica, 1543), CC0
+vampire.webp,       Film Nosferatu, SFA008003709: кадр к фильму Ф. В. Мурнау, 1922, PD
+plate-vampire
+
+3. Переданы заказчиком темы. С его слов, без авторских прав; первоисточник
+   не установлен, перед публикацией стоит проверить.
+
+fog.webp            кресты и башня в тумане, ветви
+graves.webp         кладбище с распятием
+plate-graves.webp   ангел с поднятыми крыльями
+plate-monk.webp     фон: кресты в тумане
+plate-eye.webp      глаз с подтёком туши
+
+Шрифты — SIL Open Font License 1.1, тексты лицензий лежат в fonts/:
+UnifrakturCook, Ponomar, Cormorant.

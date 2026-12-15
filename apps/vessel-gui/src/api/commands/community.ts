@@ -74,8 +74,17 @@ export async function communityRoomChat(roomId: string, text: string): Promise<v
   return invoke("community_room_chat", { roomId, text });
 }
 
-export async function communityRoomSuggest(roomId: string, track: TrackRef): Promise<void> {
-  return invoke("community_room_suggest", { roomId, track });
+export async function communityRoomSuggest(
+  roomId: string,
+  track: TrackRef,
+  options?: { tracks?: TrackRef[]; collectionTitle?: string | null },
+): Promise<void> {
+  return invoke("community_room_suggest", {
+    roomId,
+    track,
+    tracks: options?.tracks && options.tracks.length > 0 ? options.tracks : undefined,
+    collectionTitle: options?.collectionTitle?.trim() || undefined,
+  });
 }
 
 export async function communityRoomDecideSuggestion(params: {
@@ -101,6 +110,28 @@ export async function communityRoomTransfer(
   userId: string,
 ): Promise<RoomResponse> {
   return invoke<RoomResponse>("community_room_transfer", { roomId, userId });
+}
+
+export async function communityRoomSetRole(
+  roomId: string,
+  userId: string,
+  role: "co_host" | "guest",
+): Promise<RoomResponse> {
+  return invoke<RoomResponse>("community_room_set_role", { roomId, userId, role });
+}
+
+export async function communityRoomUpdateSettings(params: {
+  roomId: string;
+  title?: string;
+  maxMembers?: number;
+  isPrivate?: boolean;
+}): Promise<RoomResponse> {
+  return invoke<RoomResponse>("community_room_update_settings", {
+    roomId: params.roomId,
+    title: params.title ?? null,
+    maxMembers: params.maxMembers ?? null,
+    isPrivate: params.isPrivate ?? null,
+  });
 }
 
 export async function communityUserProfile(

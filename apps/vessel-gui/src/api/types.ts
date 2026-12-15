@@ -516,7 +516,7 @@ export interface CommunityUserProfileResponse {
 
 export interface RoomMemberInfo {
   user: CommunityUser;
-  role: "host" | "guest" | string;
+  role: "host" | "co_host" | "guest" | string;
   joined_at_ms: number;
 }
 
@@ -528,12 +528,15 @@ export interface RoomPlaybackState {
   seq: number;
   queue?: TrackRef[];
   queue_index?: number | null;
+  controller_user_id?: string | null;
 }
 
 export interface RoomTrackSuggestion {
   id: string;
   room_id: string;
   track: TrackRef;
+  tracks?: TrackRef[];
+  collection_title?: string | null;
   suggested_by: CommunityUser;
   status: "pending" | "approved" | "rejected" | string;
   created_at_ms: number;

@@ -1,0 +1,166 @@
+/* Меню, уведомления, диалоги и вход. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .mini-ctx-menu,
+  .sort-dropdown-menu {
+    padding: 8px !important;
+    border: none !important;
+    border-radius: 26px !important;
+    background: #0d0d0d !important;
+    box-shadow: 0 0 50px 8px #000, 0 0 40px rgba(255, 255, 255, 0.12) !important;
+    backdrop-filter: none !important;
+  }
+
+  .mini-ctx-item,
+  .sort-dropdown-item {
+    border-radius: 99px !important;
+    color: var(--oa-white) !important;
+  }
+
+  .mini-ctx-item:hover,
+  .sort-dropdown-item:hover {
+    background: rgba(255, 255, 255, 0.14) !important;
+  }
+
+  .toast {
+    border: none;
+    border-radius: 99px;
+    background: #121212;
+    box-shadow: 0 0 50px #000, 0 0 34px rgba(255, 255, 255, 0.14);
+    color: var(--oa-white);
+    backdrop-filter: none;
+  }
+
+  .toast.error {
+    background: var(--oa-white);
+    color: var(--oa-black);
+  }
+
+  .toast.error svg {
+    color: var(--oa-black) !important;
+  }
+
+  .ov-card,
+  .create-import-playlist-card,
+  .settings-modal-window,
+  .auth-card,
+  .wave-tune-popover {
+    border: none !important;
+    border-radius: 40px !important;
+    box-shadow: 0 0 120px 20px #000, 0 0 80px rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .ov-card,
+  .create-import-playlist-card,
+  .wave-tune-popover {
+    background: #0a0a0a !important;
+    backdrop-filter: none !important;
+  }
+
+  .ov-title,
+  .vessel-dialog-title,
+  .create-import-playlist-card h3,
+  .modal-title-row {
+    font-size: 32px !important;
+  }
+
+  /* Вход: слева анкета, справа из дыма выходит вампир */
+  .auth-card {
+    padding: 26px 34px 32px !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .auth-left {
+    background: var(--oa-black) !important;
+  }
+
+  .auth-right {
+    position: relative;
+    background: var(--oa-black) !important;
+  }
+
+  .auth-right > * {
+    opacity: 0 !important;
+  }
+
+  .auth-right::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      url("../assets/smoke.webp") 50% 108% / 150% auto no-repeat,
+      linear-gradient(transparent 55%, var(--oa-black) 96%),
+      url("../assets/vampire.webp") 50% 0 / cover no-repeat;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%);
+    mask-image: linear-gradient(90deg, transparent, #000 40%);
+  }
+
+  .auth-right::after {
+    content: "Opium Archive";
+    position: absolute;
+    right: 0;
+    bottom: 30px;
+    left: 0;
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 58px;
+    line-height: 1;
+    text-align: center;
+    text-shadow: 0 0 10px #000, 0 0 34px rgba(255, 255, 255, 0.6);
+  }
+
+  .form-title {
+    margin-bottom: 10px !important;
+    font-size: 38px !important;
+    white-space: nowrap;
+  }
+
+  .form-subtitle {
+    color: var(--oa-bone) !important;
+  }
+
+  .tab-switcher {
+    border: none !important;
+    border-radius: 99px !important;
+    background: #121212 !important;
+    box-shadow: none !important;
+  }
+
+  .tab-switcher .tab-pill {
+    border-radius: 99px !important;
+    background: var(--oa-white) !important;
+    box-shadow: none !important;
+  }
+
+  .tab-switcher .tab-btn {
+    color: var(--oa-bone) !important;
+  }
+
+  .tab-switcher .tab-btn.is-active {
+    color: var(--oa-black) !important;
+  }
+
+  .auth-field-input {
+    border: none !important;
+    border-radius: 99px !important;
+    background: #121212 !important;
+    box-shadow: none !important;
+    color: var(--oa-white) !important;
+  }
+
+  .auth-field-input:focus {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34), 0 0 30px rgba(255, 255, 255, 0.16) !important;
+  }
+
+  .auth-submit-btn {
+    border: none !important;
+    border-radius: 99px !important;
+    background: var(--oa-white) !important;
+    box-shadow: none !important;
+    color: var(--oa-black) !important;
+  }
+
+  .auth-submit-btn:hover {
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.4) !important;
+  }
+}

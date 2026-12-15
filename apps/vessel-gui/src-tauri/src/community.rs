@@ -194,6 +194,10 @@ pub fn sanitize_room_detail(room: &mut RoomDetail) {
     sanitize_room_playback(&mut room.playback);
     room.suggestions
         .retain(|s| !commands::common::is_local_or_file_track(&s.track));
+    for s in &mut room.suggestions {
+        s.tracks
+            .retain(|tr| !commands::common::is_local_or_file_track(tr));
+    }
     for msg in &mut room.messages {
         if let Some(ref mut u) = msg.user {
             sanitize_community_user(u);
@@ -260,6 +264,21 @@ pub fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
+pub fn is_room_controller_role(room: &RoomDetail, uid: &str) -> bool {
+    room.summary.owner.id == uid
+        || room
+            .members
+            .iter()
+            .any(|m| m.user.id == uid && (m.role == "host" || m.role == "co_host"))
+}
+
+fn active_controller_uid<'a>(room: &'a RoomDetail) -> &'a str {
+    room.playback
+        .controller_user_id
+        .as_deref()
+        .unwrap_or(room.summary.owner.id.as_str())
+}
+
 #[derive(Default)]
 struct CommunityRuntime {
     room: Option<RoomDetail>,
@@ -269,19 +288,20 @@ struct CommunityRuntime {
     clock_offset_ms: i64,
     best_rtt_ms: Option<i64>,
 
-    // Состояние синхронизации гостя
+    // Состояние синхронизации гостя / пассивного соведущего
     guest_target_track_key: Option<String>,
     guest_needs_initial_seek: bool,
     guest_last_seek_at: Option<Instant>,
     guest_last_seq: u64,
 
-    // Состояние синхронизации ведущего
+    // Состояние синхронизации ведущего / соведущего
     host_last_track_key: Option<String>,
     host_last_is_playing: bool,
     host_last_pos_ms: u64,
     host_last_check_ms: i64,
     host_last_heartbeat_at: Option<Instant>,
     host_last_queue_sig: Option<u64>,
+    suppress_host_sync_until: Option<Instant>,
 
     // Защита от двойного добавления при локальном approve
     locally_approved_tracks: HashSet<String>,
@@ -326,11 +346,11 @@ impl CommunityManager {
     ) -> Option<(TrackRef, PlaybackStatus, u64, u64)> {
         let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         let room = inner.room.as_ref()?;
-        let is_host = inner
+        let can_control = inner
             .my_user_id
             .as_deref()
-            .is_some_and(|uid| room.summary.owner.id == uid);
-        if is_host {
+            .is_some_and(|uid| is_room_controller_role(room, uid));
+        if can_control {
             return None;
         }
         let track = room
@@ -359,7 +379,7 @@ impl CommunityManager {
     pub fn is_guest_in_room(&self) -> bool {
         let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         match (&inner.room, &inner.my_user_id) {
-            (Some(room), Some(uid)) => &room.summary.owner.id != uid,
+            (Some(room), Some(uid)) => !is_room_controller_role(room, uid),
             _ => false,
         }
     }
@@ -399,6 +419,7 @@ impl CommunityManager {
         inner.host_last_track_key = None;
         inner.host_last_heartbeat_at = None;
         inner.host_last_queue_sig = None;
+        inner.suppress_host_sync_until = None;
         inner.locally_approved_tracks.clear();
         if let Some(app_handle) = app {
             let _ = app_handle.emit("vessel:room-updated", Option::<RoomDetail>::None);
@@ -415,7 +436,8 @@ impl CommunityManager {
     ) {
         sanitize_room_detail(&mut room);
         let room_id = room.summary.id.clone();
-        let is_host = room.summary.owner.id == my_user_id;
+        let can_control = is_room_controller_role(&room, &my_user_id);
+        let is_active_controller = active_controller_uid(&room) == my_user_id;
         let gen = {
             let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
             let already_same = inner
@@ -429,20 +451,26 @@ impl CommunityManager {
                 inner.clock_offset_ms = server_ts_ms - now_ms();
             }
 
-            if !is_host {
+            if !is_active_controller {
                 inner.guest_last_seq = room.playback.seq;
                 if !already_same {
                     inner.guest_target_track_key = None;
                     inner.guest_needs_initial_seek = false;
                     inner.guest_last_seek_at = None;
                 }
-            } else if !already_same {
+            }
+            if can_control && !already_same {
                 inner.host_last_track_key = room.playback.track.as_ref().map(|t| t.provider_key());
                 inner.host_last_is_playing = room.playback.is_playing;
                 inner.host_last_pos_ms = room.playback.anchor_pos_ms;
                 inner.host_last_check_ms = now_ms();
                 inner.host_last_heartbeat_at = Some(Instant::now());
                 inner.host_last_queue_sig = None;
+                inner.suppress_host_sync_until = if is_active_controller {
+                    None
+                } else {
+                    Some(Instant::now() + Duration::from_millis(1400))
+                };
             }
 
             if already_same {
@@ -620,8 +648,8 @@ fn handle_ws_server_event(
     app: &AppHandle,
     core: &Arc<Mutex<GuiCore>>,
 ) -> bool {
-    let mut should_sync_guest: Option<(RoomPlaybackState, bool)> = None;
-    let mut play_for_host: Option<(TrackRef, bool)> = None;
+    let mut should_sync_remote: Option<(RoomPlaybackState, bool, bool)> = None;
+    let mut play_for_host: Option<(Vec<TrackRef>, bool)> = None;
     let mut closed_payload: Option<(String, String)> = None;
     let mut kicked_payload: Option<(String, String)> = None;
 
@@ -630,11 +658,17 @@ fn handle_ws_server_event(
         if inner.generation != gen {
             return true;
         }
+        let my_uid_owned = inner.my_user_id.clone();
         let is_host = inner
             .room
             .as_ref()
-            .zip(inner.my_user_id.as_ref())
-            .is_some_and(|(r, uid)| &r.summary.owner.id == uid);
+            .zip(my_uid_owned.as_deref())
+            .is_some_and(|(r, uid)| r.summary.owner.id == uid);
+        let was_controller_role = inner
+            .room
+            .as_ref()
+            .zip(my_uid_owned.as_deref())
+            .is_some_and(|(r, uid)| is_room_controller_role(r, uid));
 
         match ev {
             RoomWsServerMsg::Pong {
@@ -663,15 +697,21 @@ fn handle_ws_server_event(
                 if inner.best_rtt_ms.is_none() && server_ts_ms > 0 {
                     inner.clock_offset_ms = server_ts_ms - now_ms();
                 }
-                let new_is_host = inner
-                    .my_user_id
-                    .as_ref()
-                    .is_some_and(|uid| &room.summary.owner.id == uid);
+                let new_can_control = my_uid_owned
+                    .as_deref()
+                    .is_some_and(|uid| is_room_controller_role(&room, uid));
+                let new_is_active_ctrl = my_uid_owned
+                    .as_deref()
+                    .is_some_and(|uid| active_controller_uid(&room) == uid);
                 let pb = room.playback.clone();
                 inner.room = Some(room.clone());
                 let _ = app.emit("vessel:room-updated", Some(room));
-                if !new_is_host {
-                    should_sync_guest = Some((pb, false));
+                if !new_is_active_ctrl {
+                    if new_can_control {
+                        inner.suppress_host_sync_until =
+                            Some(Instant::now() + Duration::from_millis(1600));
+                    }
+                    should_sync_remote = Some((pb, false, new_can_control));
                 }
             }
             RoomWsServerMsg::PlaybackUpdated {
@@ -683,14 +723,26 @@ fn handle_ws_server_event(
                 if inner.best_rtt_ms.is_none() && server_ts_ms > 0 {
                     inner.clock_offset_ms = server_ts_ms - now_ms();
                 }
+                let mut cur_can_control = was_controller_role;
+                let mut is_my_update = is_host;
                 if let Some(ref mut room) = inner.room {
                     room.playback = playback.clone();
                     room.summary.current_track = playback.track.clone();
+                    cur_can_control = my_uid_owned
+                        .as_deref()
+                        .is_some_and(|uid| is_room_controller_role(room, uid));
+                    is_my_update = my_uid_owned
+                        .as_deref()
+                        .is_some_and(|uid| active_controller_uid(room) == uid);
                     let snapshot = room.clone();
                     let _ = app.emit("vessel:room-updated", Some(snapshot));
                 }
-                if !is_host {
-                    should_sync_guest = Some((playback, reason == "seek"));
+                if !is_my_update {
+                    if cur_can_control {
+                        inner.suppress_host_sync_until =
+                            Some(Instant::now() + Duration::from_millis(1600));
+                    }
+                    should_sync_remote = Some((playback, reason == "seek", cur_can_control));
                 }
             }
             RoomWsServerMsg::MembersUpdated {
@@ -700,13 +752,31 @@ fn handle_ws_server_event(
                 for m in &mut members {
                     sanitize_community_user(&mut m.user);
                 }
+                let mut became_controller_pb: Option<RoomPlaybackState> = None;
                 if let Some(ref mut room) = inner.room {
                     room.members = members.clone();
                     room.summary.member_count = member_count;
                     room.summary.members_preview =
                         members.into_iter().take(3).map(|m| m.user).collect();
+                    let now_can_control = my_uid_owned
+                        .as_deref()
+                        .is_some_and(|uid| is_room_controller_role(room, uid));
+                    if !was_controller_role && now_can_control {
+                        became_controller_pb = Some(room.playback.clone());
+                    }
                     let snapshot = room.clone();
                     let _ = app.emit("vessel:room-updated", Some(snapshot));
+                }
+                if let Some(pb) = became_controller_pb {
+                    // Только что назначили соведущим: синхронизируем локальную очередь с комнатой и гасим эхо.
+                    inner.host_last_track_key = pb.track.as_ref().map(|t| t.provider_key());
+                    inner.host_last_is_playing = pb.is_playing;
+                    inner.host_last_pos_ms = pb.anchor_pos_ms;
+                    inner.host_last_check_ms = now_ms();
+                    inner.host_last_queue_sig = Some(compute_queue_sig(&pb.queue, pb.queue_index));
+                    inner.suppress_host_sync_until =
+                        Some(Instant::now() + Duration::from_millis(1400));
+                    should_sync_remote = Some((pb, false, true));
                 }
             }
             RoomWsServerMsg::ChatMessage { mut message } => {
@@ -750,12 +820,30 @@ fn handle_ws_server_event(
             }
             RoomWsServerMsg::PlayApprovedTrack {
                 track,
+                tracks,
                 play_immediately,
+                approved_by_user_id,
             } => {
-                if is_host && !commands::common::is_local_or_file_track(&track) {
+                let should_apply = match approved_by_user_id.as_deref() {
+                    Some(approver) => my_uid_owned.as_deref() == Some(approver),
+                    None => is_host,
+                };
+                if should_apply {
                     let key = track.provider_key();
                     if !inner.locally_approved_tracks.remove(&key) {
-                        play_for_host = Some((track, play_immediately));
+                        let approved: Vec<TrackRef> = if !tracks.is_empty() {
+                            tracks
+                                .into_iter()
+                                .filter(|t| !commands::common::is_local_or_file_track(t))
+                                .collect()
+                        } else if !commands::common::is_local_or_file_track(&track) {
+                            vec![track]
+                        } else {
+                            Vec::new()
+                        };
+                        if !approved.is_empty() {
+                            play_for_host = Some((approved, play_immediately));
+                        }
                     }
                 }
             }
@@ -813,17 +901,23 @@ fn handle_ws_server_event(
         return true;
     }
 
-    if let Some((track, play_immediately)) = play_for_host {
+    if let Some((approved_tracks, play_immediately)) = play_for_host {
         let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
         if play_immediately {
-            core_g.app.gui_play_tracks(vec![track], 0);
+            core_g.app.gui_play_tracks(approved_tracks, 0);
+        } else if core_g.app.queue_index.is_some() {
+            for tr in approved_tracks.into_iter().rev() {
+                core_g.app.gui_play_next(tr);
+            }
         } else {
-            core_g.app.gui_play_next(track);
+            for tr in approved_tracks {
+                core_g.app.gui_add_to_queue(tr);
+            }
         }
     }
 
-    if let Some((playback, force_seek)) = should_sync_guest {
-        apply_guest_playback_step(mgr, core, &playback, force_seek);
+    if let Some((playback, force_seek, sync_queue)) = should_sync_remote {
+        apply_guest_playback_step(mgr, core, &playback, force_seek, sync_queue);
     }
 
     false
@@ -844,22 +938,59 @@ fn expected_room_pos_ms(playback: &RoomPlaybackState, clock_offset_ms: i64) -> u
     raw
 }
 
+fn sync_host_baseline_from_core(
+    mgr: &Arc<CommunityManager>,
+    core: &Arc<Mutex<GuiCore>>,
+    suppress_ms: u64,
+) {
+    let (track_key, is_playing, pos_ms, queue_sig) = {
+        let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+        let tk = core_g
+            .app
+            .now_playing
+            .as_ref()
+            .filter(|t| !commands::common::is_local_or_file_track(t))
+            .map(|t| t.provider_key());
+        let playing = matches!(
+            core_g.app.player.status,
+            PlaybackStatus::Playing | PlaybackStatus::Buffering
+        );
+        let qsig = compute_queue_sig(&core_g.app.queue, core_g.app.queue_index);
+        (tk, playing, core_g.app.player.position_ms, qsig)
+    };
+    let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+    inner.host_last_track_key = track_key;
+    inner.host_last_is_playing = is_playing;
+    inner.host_last_pos_ms = pos_ms;
+    inner.host_last_check_ms = now_ms();
+    inner.host_last_queue_sig = Some(queue_sig);
+    if suppress_ms > 0 {
+        let until = Instant::now() + Duration::from_millis(suppress_ms);
+        inner.suppress_host_sync_until = match inner.suppress_host_sync_until {
+            Some(prev) if prev > until => Some(prev),
+            _ => Some(until),
+        };
+    }
+}
+
 fn apply_guest_playback_step(
     mgr: &Arc<CommunityManager>,
     core: &Arc<Mutex<GuiCore>>,
     playback: &RoomPlaybackState,
     force_seek: bool,
+    sync_queue: bool,
 ) {
     let offset_ms = mgr.clock_offset_ms();
     let expected_pos = expected_room_pos_ms(playback, offset_ms);
     let room_track_key = playback.track.as_ref().map(|t| t.provider_key());
 
-    let (local_track_key, local_status, local_pos_ms) = {
+    let (local_track_key, local_status, local_pos_ms, local_queue_sig) = {
         let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
         (
             core_g.app.now_playing.as_ref().map(|t| t.provider_key()),
             core_g.app.player.status,
             core_g.app.player.position_ms,
+            compute_queue_sig(&core_g.app.queue, core_g.app.queue_index),
         )
     };
 
@@ -880,18 +1011,75 @@ fn apply_guest_playback_step(
         )
     };
 
-    if need_track_switch {
-        let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(track) = playback
-            .track
-            .clone()
+    let safe_remote_queue: Vec<TrackRef> = if sync_queue && !playback.queue.is_empty() {
+        playback
+            .queue
+            .iter()
             .filter(|t| !commands::common::is_local_or_file_track(t))
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    if need_track_switch {
         {
-            core_g.app.gui_play_tracks(vec![track], 0);
-        } else {
-            core_g.app.control_stop();
+            let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(track) = playback
+                .track
+                .clone()
+                .filter(|t| !commands::common::is_local_or_file_track(t))
+            {
+                if !safe_remote_queue.is_empty() {
+                    let target_key = track.provider_key();
+                    let target_idx = playback
+                        .queue_index
+                        .filter(|&i| {
+                            safe_remote_queue
+                                .get(i)
+                                .is_some_and(|t| t.provider_key() == target_key)
+                        })
+                        .or_else(|| {
+                            safe_remote_queue
+                                .iter()
+                                .position(|t| t.provider_key() == target_key)
+                        });
+                    if let Some(idx) = target_idx {
+                        core_g.app.gui_play_tracks(safe_remote_queue, idx);
+                    } else {
+                        core_g.app.gui_play_tracks(vec![track], 0);
+                    }
+                } else {
+                    core_g.app.gui_play_tracks(vec![track], 0);
+                }
+            } else {
+                core_g.app.control_stop();
+                if sync_queue {
+                    core_g.app.queue = safe_remote_queue;
+                    core_g.app.queue_index = None;
+                }
+            }
+        }
+        if sync_queue {
+            sync_host_baseline_from_core(mgr, core, 1600);
         }
         return;
+    }
+
+    // Если трек тот же, но другой ведущий/соведущий изменил очередь — зеркалим очередь без перезапуска трека
+    if sync_queue && !safe_remote_queue.is_empty() {
+        let remote_idx = playback
+            .queue_index
+            .map(|i| i.min(safe_remote_queue.len() - 1));
+        let remote_q_sig = compute_queue_sig(&safe_remote_queue, remote_idx);
+        if remote_q_sig != local_queue_sig {
+            {
+                let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                core_g.app.queue = safe_remote_queue;
+                core_g.app.queue_index = remote_idx;
+            }
+            sync_host_baseline_from_core(mgr, core, 1200);
+        }
     }
 
     if room_track_key.is_none() {
@@ -917,18 +1105,28 @@ fn apply_guest_playback_step(
                     core_g.app.gui_seek_to(fresh_expected);
                 }
             }
-            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
-            inner.guest_needs_initial_seek = false;
-            inner.guest_last_seek_at = Some(Instant::now());
+            {
+                let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.guest_needs_initial_seek = false;
+                inner.guest_last_seek_at = Some(Instant::now());
+            }
+            if sync_queue {
+                sync_host_baseline_from_core(mgr, core, 1400);
+            }
             return;
         } else if local_status == PlaybackStatus::Paused && !playback.is_playing {
             if playback.anchor_pos_ms > 350 && local_pos_ms.abs_diff(playback.anchor_pos_ms) > 400 {
                 let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
                 core_g.app.gui_seek_to(playback.anchor_pos_ms);
             }
-            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
-            inner.guest_needs_initial_seek = false;
-            inner.guest_last_seek_at = Some(Instant::now());
+            {
+                let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.guest_needs_initial_seek = false;
+                inner.guest_last_seek_at = Some(Instant::now());
+            }
+            if sync_queue {
+                sync_host_baseline_from_core(mgr, core, 1400);
+            }
             return;
         }
     }
@@ -943,16 +1141,26 @@ fn apply_guest_playback_step(
                 core_g.app.gui_seek_to(fresh_expected);
             }
         }
-        let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
-        inner.guest_last_seek_at = Some(Instant::now());
+        {
+            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.guest_last_seek_at = Some(Instant::now());
+        }
+        if sync_queue {
+            sync_host_baseline_from_core(mgr, core, 1400);
+        }
         return;
     }
 
     if !playback.is_playing && local_status == PlaybackStatus::Playing {
-        let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
-        let _ = core_g.app.control_pause();
-        if local_pos_ms.abs_diff(playback.anchor_pos_ms) > 500 {
-            core_g.app.gui_seek_to(playback.anchor_pos_ms);
+        {
+            let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+            let _ = core_g.app.control_pause();
+            if local_pos_ms.abs_diff(playback.anchor_pos_ms) > 500 {
+                core_g.app.gui_seek_to(playback.anchor_pos_ms);
+            }
+        }
+        if sync_queue {
+            sync_host_baseline_from_core(mgr, core, 1400);
         }
         return;
     }
@@ -968,8 +1176,13 @@ fn apply_guest_playback_step(
                 let mut core_g = core.lock().unwrap_or_else(|p| p.into_inner());
                 core_g.app.gui_seek_to(expected_pos);
             }
-            let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
-            inner.guest_last_seek_at = Some(Instant::now());
+            {
+                let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.guest_last_seek_at = Some(Instant::now());
+            }
+            if sync_queue {
+                sync_host_baseline_from_core(mgr, core, 1400);
+            }
         }
     }
 }
@@ -1127,111 +1340,143 @@ pub async fn run_community_background_loop(
         // Проверяем состояние активной комнаты
         let room_opt = mgr.current_room();
         if let (Some(room), Some(uid)) = (room_opt, my_uid) {
-            if room.summary.owner.id == uid {
-                // Ведущий: отслеживаем смену трека, паузу, seek, изменение очереди и шлём в комнату
+            if is_room_controller_role(&room, &uid) {
+                let is_active_controller = active_controller_uid(&room) == uid;
                 let cur_key = now_track.as_ref().map(|t| t.provider_key());
-                let now = now_ms();
-                let (sync_reason, send_queue): (Option<String>, bool) = {
-                    let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
-                    let track_changed = inner.host_last_track_key != cur_key;
-                    let play_changed = inner.host_last_is_playing != is_playing;
-                    let queue_changed = inner.host_last_queue_sig != Some(queue_sig);
-                    let dt = (now - inner.host_last_check_ms).max(0) as u64;
-                    let predicted_pos = if inner.host_last_is_playing {
-                        inner.host_last_pos_ms.saturating_add(dt)
-                    } else {
-                        inner.host_last_pos_ms
-                    };
-                    let jumped = !track_changed
-                        && !play_changed
-                        && pos_ms.abs_diff(predicted_pos) > 950;
-                    let heartbeat_due = inner
-                        .host_last_heartbeat_at
-                        .map(|t| t.elapsed() >= Duration::from_secs(7))
-                        .unwrap_or(true);
 
-                    let reason = if track_changed {
-                        Some("track_change".to_string())
-                    } else if queue_changed {
-                        Some("queue_change".to_string())
-                    } else if play_changed {
-                        Some("play_pause".to_string())
-                    } else if jumped {
-                        Some("seek".to_string())
-                    } else if heartbeat_due && is_playing {
-                        Some("heartbeat".to_string())
-                    } else {
-                        None
-                    };
-
-                    let should_send_q = reason.is_some() && (queue_changed || track_changed);
-                    if reason.is_some() {
-                        inner.host_last_track_key = cur_key;
-                        inner.host_last_is_playing = is_playing;
-                        inner.host_last_pos_ms = pos_ms;
-                        inner.host_last_check_ms = now;
-                        inner.host_last_heartbeat_at = Some(Instant::now());
-                        if should_send_q {
-                            inner.host_last_queue_sig = Some(queue_sig);
-                        }
-                    } else {
-                        inner.host_last_pos_ms = pos_ms;
-                        inner.host_last_check_ms = now;
-                    }
-                    (reason, should_send_q)
+                // Если другой ведущий/соведущий только что переключил трек и мы ещё завершаем буферизацию/начальный seek —
+                // доводим синхронизацию до конца, если пользователь сам не переключил на другой трек.
+                let finishing_remote_switch = if !is_active_controller {
+                    let inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+                    inner.guest_needs_initial_seek && inner.guest_target_track_key == cur_key
+                } else {
+                    false
                 };
 
-                if let Some(reason) = sync_reason {
-                    let (queue_payload, queue_idx_payload) = if send_queue {
-                        let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
-                        let safe_queue: Vec<TrackRef> = core_g
-                            .app
-                            .queue
-                            .iter()
-                            .filter(|t| !commands::common::is_local_or_file_track(t))
-                            .cloned()
-                            .collect();
-                        let safe_idx = core_g.app.queue_index.and_then(|idx| {
-                            if safe_queue.is_empty() {
-                                None
+                if finishing_remote_switch {
+                    apply_guest_playback_step(&mgr, &core, &room.playback, false, true);
+                } else {
+                    // Ведущий / соведущий: отслеживаем смену трека, паузу, seek, изменение очереди и шлём в комнату.
+                    // Heartbeat отправляет только текущий активный контроллер (`controller_user_id`).
+                    let now = now_ms();
+                    let (sync_reason, send_queue): (Option<String>, bool) = {
+                        let mut inner = mgr.inner.lock().unwrap_or_else(|p| p.into_inner());
+                        let suppressed = inner
+                            .suppress_host_sync_until
+                            .is_some_and(|until| Instant::now() < until);
+                        if suppressed {
+                            inner.host_last_track_key = cur_key;
+                            inner.host_last_is_playing = is_playing;
+                            inner.host_last_pos_ms = pos_ms;
+                            inner.host_last_check_ms = now;
+                            inner.host_last_queue_sig = Some(queue_sig);
+                            (None, false)
+                        } else {
+                            let track_changed = inner.host_last_track_key != cur_key;
+                            let play_changed = inner.host_last_is_playing != is_playing;
+                            let queue_changed = inner.host_last_queue_sig != Some(queue_sig);
+                            let dt = (now - inner.host_last_check_ms).max(0) as u64;
+                            let predicted_pos = if inner.host_last_is_playing {
+                                inner.host_last_pos_ms.saturating_add(dt)
                             } else {
-                                Some(idx.min(safe_queue.len() - 1))
+                                inner.host_last_pos_ms
+                            };
+                            let jumped = !track_changed
+                                && !play_changed
+                                && pos_ms.abs_diff(predicted_pos) > 950;
+                            let heartbeat_due = is_active_controller
+                                && inner
+                                    .host_last_heartbeat_at
+                                    .map(|t| t.elapsed() >= Duration::from_secs(7))
+                                    .unwrap_or(true);
+
+                            let reason = if track_changed {
+                                Some("track_change".to_string())
+                            } else if queue_changed {
+                                Some("queue_change".to_string())
+                            } else if play_changed {
+                                Some("play_pause".to_string())
+                            } else if jumped {
+                                Some("seek".to_string())
+                            } else if heartbeat_due && is_playing {
+                                Some("heartbeat".to_string())
+                            } else {
+                                None
+                            };
+
+                            let should_send_q =
+                                reason.is_some() && (queue_changed || track_changed);
+                            if reason.is_some() {
+                                inner.host_last_track_key = cur_key;
+                                inner.host_last_is_playing = is_playing;
+                                inner.host_last_pos_ms = pos_ms;
+                                inner.host_last_check_ms = now;
+                                inner.host_last_heartbeat_at = Some(Instant::now());
+                                inner.guest_needs_initial_seek = false;
+                                if should_send_q {
+                                    inner.host_last_queue_sig = Some(queue_sig);
+                                }
+                            } else {
+                                inner.host_last_pos_ms = pos_ms;
+                                inner.host_last_check_ms = now;
                             }
-                        });
-                        (Some(safe_queue), safe_idx)
-                    } else {
-                        (None, None)
+                            (reason, should_send_q)
+                        }
                     };
-                    let sent_ws = mgr.send_ws(RoomWsClientMsg::HostSync {
-                        track: now_track.clone(),
-                        is_playing,
-                        position_ms: pos_ms,
-                        reason: reason.clone(),
-                        queue: queue_payload.clone(),
-                        queue_index: queue_idx_payload,
-                    });
-                    if !sent_ws {
-                        let secrets = SecretStore::new(secrets_file.clone());
-                        if let Ok(client) = commands::official_client_with_secrets(secrets).await {
-                            let _ = client
-                                .community_room_host_sync(
-                                    &room.summary.id,
-                                    &RoomHostSyncRequest {
-                                        track: now_track.clone(),
-                                        is_playing,
-                                        position_ms: pos_ms,
-                                        reason,
-                                        queue: queue_payload,
-                                        queue_index: queue_idx_payload,
-                                    },
-                                )
-                                .await;
+
+                    if let Some(reason) = sync_reason {
+                        let (queue_payload, queue_idx_payload) = if send_queue {
+                            let core_g = core.lock().unwrap_or_else(|p| p.into_inner());
+                            let safe_queue: Vec<TrackRef> = core_g
+                                .app
+                                .queue
+                                .iter()
+                                .filter(|t| !commands::common::is_local_or_file_track(t))
+                                .cloned()
+                                .collect();
+                            let safe_idx = core_g.app.queue_index.and_then(|idx| {
+                                if safe_queue.is_empty() {
+                                    None
+                                } else {
+                                    Some(idx.min(safe_queue.len() - 1))
+                                }
+                            });
+                            (Some(safe_queue), safe_idx)
+                        } else {
+                            (None, None)
+                        };
+                        let sent_ws = mgr.send_ws(RoomWsClientMsg::HostSync {
+                            track: now_track.clone(),
+                            is_playing,
+                            position_ms: pos_ms,
+                            reason: reason.clone(),
+                            queue: queue_payload.clone(),
+                            queue_index: queue_idx_payload,
+                        });
+                        if !sent_ws {
+                            let secrets = SecretStore::new(secrets_file.clone());
+                            if let Ok(client) = commands::official_client_with_secrets(secrets).await
+                            {
+                                let _ = client
+                                    .community_room_host_sync(
+                                        &room.summary.id,
+                                        &RoomHostSyncRequest {
+                                            track: now_track.clone(),
+                                            is_playing,
+                                            position_ms: pos_ms,
+                                            reason,
+                                            queue: queue_payload,
+                                            queue_index: queue_idx_payload,
+                                        },
+                                    )
+                                    .await;
+                            }
                         }
                     }
                 }
             } else {
                 // Гость: поддерживаем синхронность локального плеера с якорем комнаты
-                apply_guest_playback_step(&mgr, &core, &room.playback, false);
+                apply_guest_playback_step(&mgr, &core, &room.playback, false, false);
             }
         }
 

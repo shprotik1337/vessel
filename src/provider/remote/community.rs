@@ -132,9 +132,16 @@ impl ServerClient {
         &self,
         room_id: &str,
         track: &TrackRef,
+        tracks: &[TrackRef],
+        collection_title: Option<&str>,
     ) -> Result<crate::protocol::RoomTrackSuggestion> {
         let req = crate::protocol::RoomSuggestTrackRequest {
             track: track.clone(),
+            tracks: tracks.to_vec(),
+            collection_title: collection_title
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
         };
         self.post_user_json(
             &format!("/community/rooms/{}/suggest", urlencoding(room_id)),
@@ -203,6 +210,37 @@ impl ServerClient {
         .await
     }
 
+    pub async fn community_room_set_role(
+        &self,
+        room_id: &str,
+        user_id: &str,
+        role: &str,
+    ) -> Result<crate::protocol::RoomResponse> {
+        let req = crate::protocol::RoomSetMemberRoleRequest {
+            user_id: user_id.to_string(),
+            role: role.to_string(),
+        };
+        self.post_user_json(
+            &format!("/community/rooms/{}/role", urlencoding(room_id)),
+            None,
+            &req,
+        )
+        .await
+    }
+
+    pub async fn community_room_update_settings(
+        &self,
+        room_id: &str,
+        req: &crate::protocol::RoomUpdateSettingsRequest,
+    ) -> Result<crate::protocol::RoomResponse> {
+        self.post_user_json(
+            &format!("/community/rooms/{}/settings", urlencoding(room_id)),
+            None,
+            req,
+        )
+        .await
+    }
+
     pub async fn community_user_profile(
         &self,
         user_id: &str,
@@ -216,6 +254,111 @@ impl ServerClient {
             &format!("/community/users/{}/profile", urlencoding(user_id)),
             None,
             &query,
+        )
+        .await
+    }
+
+    // --- Workshop (Мастерская) ---
+
+    pub async fn workshop_list(
+        &self,
+        kind: Option<&str>,
+        sort: Option<&str>,
+        q: Option<&str>,
+        installed: bool,
+        limit: Option<usize>,
+        offset: Option<usize>,
+    ) -> Result<crate::protocol::WorkshopListResponse> {
+        let mut query = Vec::new();
+        if let Some(k) = kind.map(str::trim).filter(|s| !s.is_empty()) {
+            query.push(("kind", k.to_string()));
+        }
+        if let Some(s) = sort.map(str::trim).filter(|s| !s.is_empty()) {
+            query.push(("sort", s.to_string()));
+        }
+        if let Some(search) = q.map(str::trim).filter(|s| !s.is_empty()) {
+            query.push(("q", search.to_string()));
+        }
+        if installed {
+            query.push(("installed", "true".to_string()));
+        }
+        if let Some(lim) = limit {
+            query.push(("limit", lim.to_string()));
+        }
+        if let Some(off) = offset {
+            query.push(("offset", off.to_string()));
+        }
+        self.get_user_json("/workshop/items", None, &query).await
+    }
+
+    pub async fn workshop_publish(
+        &self,
+        req: &crate::protocol::WorkshopPublishRequest,
+    ) -> Result<crate::protocol::WorkshopItem> {
+        self.post_user_json_with_timeout(
+            "/workshop/items",
+            None,
+            req,
+            std::time::Duration::from_secs(30),
+        )
+        .await
+    }
+
+    pub async fn workshop_install(
+        &self,
+        item_id: &str,
+    ) -> Result<crate::protocol::WorkshopInstallResponse> {
+        let empty = serde_json::json!({});
+        self.post_user_json(
+            &format!("/workshop/items/{}/install", urlencoding(item_id)),
+            None,
+            &empty,
+        )
+        .await
+    }
+
+    pub async fn workshop_uninstall(
+        &self,
+        item_id: &str,
+    ) -> Result<crate::protocol::WorkshopInstallResponse> {
+        self.delete_user_json(
+            &format!("/workshop/items/{}/install", urlencoding(item_id)),
+            None,
+        )
+        .await
+    }
+
+    pub async fn workshop_delete(&self, item_id: &str) -> Result<()> {
+        self.delete_user_empty(&format!("/workshop/items/{}", urlencoding(item_id)), None)
+            .await
+    }
+
+    pub async fn workshop_report(&self, item_id: &str, reason: &str) -> Result<()> {
+        let req = crate::protocol::WorkshopReportRequest {
+            reason: reason.to_string(),
+        };
+        self.post_user_empty(
+            &format!("/workshop/items/{}/report", urlencoding(item_id)),
+            None,
+            Some(&req),
+        )
+        .await
+    }
+
+    pub async fn workshop_download_media(&self, media_id: &str) -> Result<Vec<u8>> {
+        let (hash, ext) = media_id
+            .split_once('.')
+            .ok_or_else(|| anyhow::anyhow!("некорректный идентификатор медиа"))?;
+        if hash.len() != 64
+            || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            || !matches!(ext, "webp" | "jpg" | "png")
+        {
+            anyhow::bail!("некорректный идентификатор медиа");
+        }
+        self.get_user_bytes_capped(
+            &format!("/workshop/media/{media_id}"),
+            None,
+            2 * 1024 * 1024,
         )
         .await
     }

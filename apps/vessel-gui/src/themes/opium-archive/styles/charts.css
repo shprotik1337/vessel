@@ -1,0 +1,283 @@
+/* Чарты: первое место — полная луна с цифрой, остальные тянутся под ней цепочкой. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .vessel-charts-section {
+    position: relative;
+    gap: 0;
+    margin: 30px 0;
+    padding: 0;
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .vessel-charts-section .section-title,
+  .vessel-charts-section .vessel-charts-title {
+    font-size: clamp(42px, 4.8vw, 66px);
+    text-align: center;
+  }
+
+  .vessel-charts-head {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+    border: none;
+  }
+
+  .vessel-charts-head {
+    order: -2;
+  }
+
+  .oa-charts-time {
+    display: block;
+    order: -1;
+    color: var(--oa-bone);
+    font-family: var(--oa-serif);
+    font-size: 18px;
+    font-variant-numeric: lining-nums;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .vessel-charts-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 22px;
+    margin-top: 18px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .vessel-charts-col {
+    gap: 0;
+    padding: 0;
+  }
+
+  .vessel-charts-col-title {
+    padding: 0 0 14px;
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 28px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-align: center;
+    text-transform: none;
+  }
+
+  .vessel-charts-col-empty {
+    color: var(--oa-bone);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .vessel-charts-list {
+    gap: 0;
+  }
+
+  .vessel-chart-row {
+    position: relative;
+    gap: 10px;
+    min-height: 54px;
+    padding: 5px 8px 5px 0;
+    border: none;
+    border-radius: 99px;
+    background: none;
+    transition: none;
+  }
+
+  .vessel-chart-row:hover,
+  .vessel-chart-row.active,
+  .vessel-chart-row.active:hover {
+    background: var(--oa-breath);
+  }
+
+  .vessel-chart-rank-cell {
+    width: 28px;
+    flex: none;
+    justify-content: center;
+  }
+
+  .vessel-chart-rank-num,
+  .vessel-chart-rank-num.top {
+    color: var(--text3);
+    font-family: var(--oa-serif);
+    font-size: 22px;
+    font-variant-numeric: lining-nums;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+
+  .vessel-chart-art,
+  .vessel-chart-art * {
+    border-radius: 50% !important;
+  }
+
+  .vessel-chart-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 1px 8px;
+  }
+
+  .vessel-chart-primary {
+    grid-column: 1 / -1;
+    font-family: var(--oa-serif);
+    font-size: 18px;
+    font-variant-numeric: lining-nums;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+
+  .vessel-chart-secondary {
+    grid-column: 1;
+    color: var(--oa-bone);
+    font-size: 12px;
+  }
+
+  .oa-delta {
+    grid-column: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--oa-bone);
+    font-size: 11px;
+  }
+
+  .oa-delta svg {
+    width: 8px;
+    height: 8px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linejoin: round;
+  }
+
+  .oa-delta[data-up] {
+    color: var(--oa-white);
+  }
+
+  .oa-delta[data-up] svg {
+    fill: currentColor;
+  }
+
+  .vessel-chart-more-btn {
+    border-radius: 50%;
+    color: var(--oa-bone);
+  }
+
+  .vessel-chart-more-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--oa-white);
+  }
+
+  /* Первая позиция */
+  .vessel-chart-row:first-child {
+    flex-direction: column;
+    align-items: center;
+    padding: 0 0 18px;
+    border-radius: 0;
+    background: none;
+    text-align: center;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-art {
+    order: -2;
+    width: min(100%, 178px);
+    height: auto;
+    aspect-ratio: 1;
+    box-shadow: var(--oa-halo);
+    transition: box-shadow 0.5s ease;
+  }
+
+  .vessel-chart-row:first-child:is(:hover, .active) .vessel-chart-art {
+    box-shadow: 0 0 52px rgba(255, 255, 255, 0.34);
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: filter 0.5s ease;
+  }
+
+  .vessel-chart-row:first-child:hover .vessel-chart-art img {
+    filter: none;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-rank-cell {
+    position: relative;
+    z-index: 1;
+    width: auto;
+    margin-top: -62px;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-rank-num {
+    color: #fff;
+    font-family: var(--oa-display);
+    font-size: 92px;
+    font-weight: 400;
+    line-height: 0.9;
+    text-shadow: 0 0 10px #000, 0 0 24px #000, 0 0 34px rgba(255, 255, 255, 0.4);
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-meta {
+    display: block;
+    width: 100%;
+    margin-top: -4px;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-primary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 22px;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-more-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .vessel-chart-row.active :is(.vessel-chart-rank-num, .vessel-chart-primary) {
+    color: #fff;
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.65);
+  }
+
+  .vessel-chart-artist-link:hover {
+    color: var(--oa-white);
+  }
+
+  .vessel-charts-col-title-skel,
+  .vessel-chart-row-skel {
+    border-radius: 99px;
+    background: var(--oa-coal);
+  }
+
+  .vessel-charts-section .vessel-offline-banner {
+    margin-top: 12px;
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-coal);
+    backdrop-filter: none;
+  }
+}
+
+@container (max-width: 919px) {
+  :root[data-theme="opium-archive"]:not(#_) .vessel-charts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 34px;
+  }
+}
+
+@container (max-width: 579px) {
+  :root[data-theme="opium-archive"]:not(#_) .vessel-charts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

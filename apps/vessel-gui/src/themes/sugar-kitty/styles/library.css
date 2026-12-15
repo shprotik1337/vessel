@@ -1,0 +1,247 @@
+/* Медиатека: сверху полка с угощениями-счётчиками, ниже подушки, цветы и сердца. */
+:root[data-theme="sugar-kitty"]:not(#_) {
+  .library-header {
+    gap: 10px;
+    padding: 0;
+  }
+
+  .sk-showcase {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 6px 0 0;
+  }
+
+  .sk-showcase > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 54px;
+    padding: 0 18px 0 8px;
+    border-radius: 18px;
+    background: var(--sk-plum);
+  }
+
+  .sk-showcase .sk-sticker {
+    width: 46px;
+    height: 46px;
+  }
+
+  .sk-showcase > div:hover .sk-sticker {
+    animation: sk-wiggle 0.5s ease;
+  }
+
+  .sk-showcase dd {
+    margin: 0;
+    font-family: var(--sk-display);
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .sk-showcase dt {
+    color: var(--sk-rose);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .library-toolbar {
+    margin-top: 8px;
+  }
+
+  .library-tabs-track {
+    gap: 6px;
+    background: none;
+  }
+
+  .library-tab-btn {
+    height: 38px;
+    padding: 0 16px 3px;
+    border-radius: 14px;
+    background: var(--sk-plum);
+    box-shadow: inset 0 -3px 0 rgba(18, 7, 13, 0.45);
+    color: var(--sk-blush);
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  .library-tab-btn:hover {
+    background: var(--sk-jam);
+    color: #fff;
+  }
+
+  .library-tab-btn.active {
+    background: var(--sk-hot);
+    box-shadow: inset 0 -3px 0 var(--sk-syrup), 0 0 18px rgba(255, 79, 154, 0.5);
+    color: #fff;
+    font-weight: 800;
+  }
+
+  .library-view-switch {
+    border: none;
+    border-radius: 14px;
+    background: var(--sk-plum);
+  }
+
+  .library-view-switch-thumb {
+    border-radius: 11px;
+    background: var(--sk-icing);
+    box-shadow: none;
+  }
+
+  .library-view-toggle-btn {
+    color: var(--sk-rose);
+  }
+
+  .library-view-toggle-btn.active {
+    color: var(--sk-ink);
+  }
+
+  .library-section-heading {
+    font-size: 28px;
+  }
+
+  .library-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    gap: 28px 24px;
+  }
+
+  :is(.library-grid-card, .library-artist-card):hover {
+    transform: none;
+  }
+
+  .library-grid-card {
+    position: relative;
+    gap: 9px;
+  }
+
+  .library-artist-card {
+    gap: 8px;
+    text-align: center;
+  }
+
+  /* Свои подборки: подушка в клетку, на ней угощение */
+  .library-system-cover,
+  .library-grid-card:hover .library-system-cover,
+  .library-list-system-thumb,
+  .fav-cover-large {
+    border-radius: 0 !important;
+    background: var(--sk-treat) 50% 50% / 62% no-repeat, var(--sk-gingham), var(--sk-blush) !important;
+    box-shadow: none !important;
+  }
+
+  :is(.library-system-cover, .library-list-system-thumb, .fav-cover-large) svg {
+    display: none;
+  }
+
+  [data-collection="favorites"] { --sk-treat: url("../assets/heart.svg"); }
+  [data-collection="downloads"] { --sk-treat: url("../assets/milk.svg"); }
+  [data-collection="local"] { --sk-treat: url("../assets/cupcake.svg"); }
+
+  .library-card-title,
+  .library-artist-name,
+  .library-list-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.25;
+  }
+
+  .library-card-sub,
+  .library-card-count,
+  .library-list-sub {
+    color: var(--sk-rose);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  /* Бирка «свеженькое» висит на углу подушки */
+  .sk-fresh {
+    display: inline-block;
+    align-self: flex-start;
+    padding: 2px 9px 3px;
+    border-radius: 9px;
+    background: var(--sk-hot);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+
+  .library-grid-card .sk-fresh {
+    position: absolute;
+    top: 4px;
+    left: -4px;
+    z-index: 1;
+    box-shadow: 0 0 0 3px var(--sk-milk);
+    rotate: -8deg;
+  }
+
+  .library-card-more-btn,
+  .library-artist-unfollow-btn {
+    border: none;
+    border-radius: 12px;
+    background: var(--sk-ink);
+    box-shadow: none;
+    color: var(--sk-blush);
+    backdrop-filter: none;
+  }
+
+  .library-card-more-btn {
+    right: 22px !important;
+    top: 22px !important;
+  }
+
+  :is(.library-card-more-btn, .library-artist-unfollow-btn):hover {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+
+  /* Список */
+  .library-list-row {
+    gap: 14px;
+    min-height: 66px;
+    padding: 6px 16px 6px 8px;
+    border: none;
+    border-radius: 20px;
+  }
+
+  .library-list-row:hover {
+    background: var(--sk-plum);
+  }
+
+  .library-list-row :is(.library-list-thumb, .library-list-system-thumb, .library-list-avatar) {
+    width: 54px;
+    height: 54px;
+  }
+
+  .sk-record {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: 96px 150px;
+    color: var(--sk-rose);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .library-row-delete-btn {
+    border-radius: 12px;
+  }
+
+  .library-row-delete-btn:hover {
+    background: var(--sk-hot);
+    color: #fff;
+  }
+}
+
+@media (max-height: 640px) {
+  :root[data-theme="sugar-kitty"]:not(#_) .sk-showcase > div {
+    height: 42px;
+  }
+
+  :root[data-theme="sugar-kitty"]:not(#_) .sk-showcase .sk-sticker {
+    width: 34px;
+    height: 34px;
+  }
+}

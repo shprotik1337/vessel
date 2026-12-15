@@ -19,15 +19,52 @@
   color: var(--text);
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.betaPill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--sett-active-pill);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.resetBtn {
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--radius-btn);
+  background: var(--sett-surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.resetBtn:hover {
+  background: var(--sett-surface-hover);
+}
+
 .subtitle {
   margin-top: 6px;
   font-size: 13px;
+  max-width: 680px;
   color: var(--text2);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 18px;
 }
 
@@ -121,24 +158,11 @@
 }
 
 @media (max-width: 880px) {
-  .cardBody {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-/* На широком окне все темы стоят в один ряд во всю ширину страницы */
-@media (min-width: 1500px) {
   .grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
-  .preview {
-    aspect-ratio: 3 / 2;
+    grid-template-columns: 1fr;
   }
 
   .cardBody {
-    flex: 1;
     flex-direction: column;
     align-items: flex-start;
   }

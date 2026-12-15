@@ -189,4 +189,39 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   root.style.setProperty("--sett-switch-off", hexToRgba(theme.textColor, isLight ? 0.18 : 0.22));
   root.style.setProperty("--sett-switch-thumb-off", isLight ? theme.cardBgColor : theme.textColor);
   root.style.setProperty("--sett-switch-thumb-on", getContrastTextColor(effectiveAccent));
+
+  // Кастомный курсор (32x32 PNG data URL) и кастомный бегунок ползунков
+  const safeCursor =
+    typeof theme.customCursor === "string" &&
+    theme.customCursor.trim().length > 0 &&
+    !theme.customCursor.includes('"') &&
+    !theme.customCursor.includes(")") &&
+    !theme.customCursor.includes("\n")
+      ? theme.customCursor.trim()
+      : null;
+  if (safeCursor) {
+    root.style.setProperty("--custom-cursor-url", `url("${safeCursor}") 4 4, auto`);
+    root.style.setProperty("--custom-cursor-pointer", `url("${safeCursor}") 4 4, pointer`);
+    root.classList.add("vessel-custom-cursor");
+  } else {
+    root.style.removeProperty("--custom-cursor-url");
+    root.style.removeProperty("--custom-cursor-pointer");
+    root.classList.remove("vessel-custom-cursor");
+  }
+
+  const safeThumb =
+    typeof theme.customThumb === "string" &&
+    theme.customThumb.trim().length > 0 &&
+    !theme.customThumb.includes('"') &&
+    !theme.customThumb.includes(")") &&
+    !theme.customThumb.includes("\n")
+      ? theme.customThumb.trim()
+      : null;
+  if (safeThumb) {
+    root.style.setProperty("--custom-thumb-url", `url("${safeThumb}")`);
+    root.classList.add("vessel-custom-thumb");
+  } else {
+    root.style.removeProperty("--custom-thumb-url");
+    root.classList.remove("vessel-custom-thumb");
+  }
 }

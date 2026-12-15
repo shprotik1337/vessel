@@ -35,6 +35,7 @@ export function MiniContextMenu({
 }: MiniContextMenuProps) {
   const {
     state,
+    activeRoom,
     favoriteKeysSet,
     showToast,
     refresh,
@@ -49,6 +50,17 @@ export function MiniContextMenu({
 
   const track = menu?.track;
   const isLocal = track?.provider === "local" || (track?.web_url?.startsWith("file://") ?? false);
+  const myUserId =
+    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const isRoomController = Boolean(
+    activeRoom &&
+      myUserId &&
+      (activeRoom.summary.owner.id === myUserId ||
+        activeRoom.members.some(
+          (m) => m.user.id === myUserId && (m.role === "host" || m.role === "co_host"),
+        )),
+  );
+  const canSuggestToRoom = Boolean(activeRoom && myUserId && !isRoomController && !isLocal);
   const key = track ? trackKey(track) : "";
   const isFav = favoriteKeysSet && key ? favoriteKeysSet.has(key) : false;
   const userPlaylists = (state?.playlists ?? []).filter((pl) => !pl.is_album);
@@ -111,6 +123,23 @@ export function MiniContextMenu({
       el.style.top = `${Math.max(12, rect.top - overflow)}px`;
     }
   }, [menu]);
+
+  const handleSuggestToRoom = async () => {
+    if (!track || !activeRoom) return;
+    const roomId = activeRoom.summary.id;
+    const roomTitle = activeRoom.summary.title;
+    onClose();
+    try {
+      await api.communityRoomSuggest(roomId, track);
+      showToast(
+        lang === "ru"
+          ? `Трек «${track.title}» предложен в комнату «${roomTitle}»`
+          : `Suggested "${track.title}" to room "${roomTitle}"`,
+      );
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  };
 
   const handleToggleFav = async () => {
     if (!track) return;
@@ -240,6 +269,24 @@ export function MiniContextMenu({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* 0. Предложить в комнату (если пользователь — гость активной комнаты) */}
+            {canSuggestToRoom && (
+              <>
+                <div className="mini-ctx-item" onClick={() => void handleSuggestToRoom()}>
+                  <span className="mini-ctx-item-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <line x1="19" y1="8" x2="19" y2="14" />
+                      <line x1="16" y1="11" x2="22" y2="11" />
+                    </svg>
+                  </span>
+                  <span>{lang === "ru" ? "Предложить в комнату" : "Suggest to room"}</span>
+                </div>
+                <div className="mini-ctx-sep" />
+              </>
+            )}
+
             {/* 1. Начать станцию */}
             {!isLocal && (
               <div className="mini-ctx-item" onClick={handleStartStation}>

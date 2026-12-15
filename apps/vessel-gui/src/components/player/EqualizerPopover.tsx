@@ -21,6 +21,7 @@ import {
   findEqCustomPreset,
   loadStoredEqualizer,
   saveStoredEqualizer,
+  EQ_STORAGE_UPDATED_EVENT,
   type EqCategory,
   type EqCustomPreset,
   type EqualizerStoredState,
@@ -73,6 +74,12 @@ function formatPreampDb(db: number, lang: string): string {
 
 export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverProps) {
   const [eqState, setEqState] = useState(() => loadStoredEqualizer());
+
+  useEffect(() => {
+    const sync = () => setEqState(loadStoredEqualizer());
+    window.addEventListener(EQ_STORAGE_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(EQ_STORAGE_UPDATED_EVENT, sync);
+  }, []);
   const [tab, setTab] = useState<EqCategory>(() => {
     const initial = loadStoredEqualizer();
     const custom = findEqCustomPreset(initial.customPresets, initial.bands);

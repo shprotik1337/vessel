@@ -2,6 +2,8 @@ import type { ThemeColors } from "../customization/types";
 import type { ThemeSkinId } from "./ids";
 import { INDUSTRIAL_PRESS_PALETTE } from "./industrial-press/palette";
 import { FRUTIGER_AERO_PALETTE } from "./frutiger-aero/palette";
+import { OPIUM_ARCHIVE_PALETTE } from "./opium-archive/palette";
+import { SUGAR_KITTY_PALETTE } from "./sugar-kitty/palette";
 
 /**
  * Базовая палитра скина. Нужна коду, который читает цвета темы из конфига
@@ -22,6 +24,8 @@ export type SkinPalette = Pick<
 export const SKIN_PALETTES: Record<ThemeSkinId, SkinPalette> = {
   "industrial-press": INDUSTRIAL_PRESS_PALETTE,
   "frutiger-aero": FRUTIGER_AERO_PALETTE,
+  "opium-archive": OPIUM_ARCHIVE_PALETTE,
+  "sugar-kitty": SUGAR_KITTY_PALETTE,
 };
 
 /**

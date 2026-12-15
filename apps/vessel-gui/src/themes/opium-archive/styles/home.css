@@ -1,0 +1,602 @@
+/*
+ * Главная. Всё стоит по оси, как перед алтарём: луна за шпилями, обложки ходят
+ * по небу дугой, по бокам двое безликих. Ниже круги, окна и клочья дыма.
+ */
+:root[data-theme="opium-archive"]:not(#_) {
+  --oa-stage: clamp(400px, 76vh, 760px);
+
+  /* Слои сцены. --oa-x и --oa-y — положение указателя, от -0.5 до 0.5 */
+  .oa-scene {
+    --oa-x: 0;
+    --oa-y: 0;
+
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--oa-stage) + 60px);
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(#000 70%, transparent);
+    mask-image: linear-gradient(#000 70%, transparent);
+  }
+
+  .oa-layer {
+    position: absolute;
+    background: center / contain no-repeat;
+    transform: translate3d(calc(var(--oa-x) * var(--oa-depth, 0) * 1px), calc(var(--oa-y) * var(--oa-depth, 0) * 0.6px), 0);
+    transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .oa-layer-fog {
+    --oa-depth: -8;
+
+    inset: -12px;
+    background: url("../assets/fog.webp") 50% 40% / cover;
+    opacity: 0.5;
+    -webkit-mask-image: radial-gradient(70% 80% at 50% 46%, #000 20%, transparent);
+    mask-image: radial-gradient(70% 80% at 50% 46%, #000 20%, transparent);
+  }
+
+  .oa-layer-moon {
+    --oa-depth: -14;
+
+    top: -5%;
+    left: calc(50% - var(--oa-stage) * 0.42);
+    width: calc(var(--oa-stage) * 0.84);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background-image: url("../assets/moon.webp");
+    box-shadow: 0 0 120px 20px rgba(255, 255, 255, 0.14);
+    filter: brightness(0.62);
+  }
+
+  /* Собор стоит перед луной, обложка висит между его шпилями */
+  .oa-layer-dom {
+    --oa-depth: -22;
+
+    top: 1%;
+    left: calc(50% - var(--oa-stage) * 0.46);
+    width: calc(var(--oa-stage) * 0.92);
+    aspect-ratio: 620 / 988;
+    background-image: url("../assets/dom.webp");
+  }
+
+  .oa-layer-monk {
+    --oa-depth: -36;
+
+    top: 30%;
+    left: 3%;
+    height: 106%;
+    aspect-ratio: 620 / 1420;
+    background-image: url("../assets/monk.webp");
+    filter: brightness(0.78);
+  }
+
+  .oa-layer-monk-right {
+    right: 3%;
+    left: auto;
+    scale: -1 1;
+  }
+
+  .oa-layer-crow {
+    --oa-depth: 40;
+
+    top: 5%;
+    right: 15%;
+    width: clamp(110px, 13vw, 200px);
+    aspect-ratio: 560 / 500;
+    background-image: url("../assets/crow-2.webp");
+  }
+
+  .oa-layer-crow-far {
+    --oa-depth: 18;
+
+    top: 9%;
+    right: auto;
+    left: 19%;
+    width: clamp(60px, 7vw, 104px);
+    background-image: url("../assets/crow-1.webp");
+  }
+
+  .oa-layer-smoke {
+    --oa-depth: 22;
+
+    bottom: 0;
+    left: 26%;
+    width: 84%;
+    aspect-ratio: 1300 / 620;
+    background-image: url("../assets/smoke.webp");
+    opacity: 0.5;
+    animation: oa-drift 46s ease-in-out infinite alternate;
+  }
+
+  .oa-layer-smoke-near {
+    bottom: -12%;
+    left: 4%;
+    width: 44%;
+    aspect-ratio: 760 / 889;
+    background-image: url("../assets/smoke-tall.webp");
+    opacity: 0.6;
+    animation-duration: 34s;
+    animation-direction: alternate-reverse;
+  }
+
+  .oa-sign {
+    position: absolute;
+    top: 14px;
+    left: 24px;
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 25px;
+    line-height: 1;
+    text-shadow: 0 0 14px rgba(255, 255, 255, 0.4);
+  }
+
+  /* «Моя волна»: обложки сверху, имя и кнопки под ними */
+  .wave-stream-widget {
+    min-height: var(--oa-stage);
+    align-items: flex-start;
+    margin-bottom: 0;
+    padding: 4px 0 0;
+  }
+
+  .wave-stream-canvas {
+    display: none;
+  }
+
+  .wave-stream-inner {
+    flex-direction: column-reverse;
+    gap: 0;
+    padding: 0;
+  }
+
+  .wave-arc-stage {
+    flex: none;
+    width: 100%;
+    height: calc(var(--oa-stage) * 0.52);
+    min-height: 260px;
+  }
+
+  .wave-stream-launch {
+    z-index: 2;
+    width: 100%;
+    max-width: none;
+    align-items: center;
+    margin-top: -14px;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .wave-launch-title {
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: clamp(76px, 9.6vw, 138px);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
+    text-shadow: 0 0 10px #000, 0 2px 34px #000, 0 0 46px rgba(255, 255, 255, 0.4);
+  }
+
+  .wave-launch-desc {
+    max-width: 460px;
+    margin-top: 2px;
+    color: var(--oa-pale);
+    font-family: var(--oa-serif);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-shadow: 0 0 8px #000, 0 0 3px #000;
+  }
+
+  .wave-btn-row {
+    margin-top: 16px;
+    pointer-events: auto;
+  }
+
+  .wave-listen-pill {
+    height: 52px;
+    min-width: 178px;
+    background: var(--oa-white);
+    box-shadow: 0 0 34px rgba(255, 255, 255, 0.2);
+    color: var(--oa-black);
+    font-size: 15px;
+    font-weight: 700;
+    transition: box-shadow 0.4s ease;
+  }
+
+  .wave-listen-pill:hover {
+    box-shadow: 0 0 54px rgba(255, 255, 255, 0.42);
+    filter: none;
+    transform: none;
+  }
+
+  .wave-tune-btn {
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(20, 20, 20, 0.86);
+    backdrop-filter: none;
+  }
+
+  .wave-tune-btn:hover,
+  .wave-tune-btn.active {
+    background: var(--oa-iron);
+    box-shadow: var(--oa-glow);
+    color: var(--oa-white);
+  }
+
+  /* Обложки — фазы луны: середина полная, у боковых тень с внешней стороны */
+  .wave-cover-item {
+    border: none;
+    border-radius: 50%;
+    background: var(--oa-coal);
+    box-shadow: 0 0 40px 6px rgba(0, 0, 0, 0.8);
+  }
+
+  .wave-cover-item img {
+    filter: var(--oa-print);
+  }
+
+  .wave-cover-item:not(.active)::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    box-shadow: inset -62px 0 46px -8px #000;
+  }
+
+  .wave-cover-item[style*="translate3d(-"]:not(.active)::after {
+    box-shadow: inset 62px 0 46px -8px #000;
+  }
+
+  .wave-cover-item.active {
+    width: 232px;
+    height: 232px;
+    margin: -126px 0 0 -116px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 60px 8px rgba(255, 255, 255, 0.34);
+  }
+
+  .wave-cover-item.active:hover img {
+    filter: none;
+  }
+
+  .wave-cover-placeholder {
+    background: var(--oa-coal);
+  }
+
+  .wave-cover-fallback {
+    background: var(--oa-moon);
+    color: var(--oa-black);
+    font-family: var(--oa-display);
+    font-size: 90px;
+    font-weight: 400;
+  }
+
+  .wave-cover-loader {
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: none;
+  }
+
+  /* Разделы */
+  .home-section-head {
+    position: relative;
+    justify-content: center;
+    margin-bottom: 20px;
+    text-align: center;
+  }
+
+  .home-section-title-wrap {
+    align-items: center;
+    gap: 0;
+  }
+
+  .home-section-title {
+    font-size: clamp(42px, 4.8vw, 66px);
+  }
+
+  .home-section-sub {
+    color: var(--oa-bone);
+    font-family: var(--oa-serif);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .home-cards-scroll-row {
+    align-items: flex-start;
+    gap: 34px;
+    padding: 12px 20px 26px;
+  }
+
+  .home-rec-card {
+    width: 190px;
+    padding: 0;
+    text-align: center;
+    transition: none;
+  }
+
+  :is(.home-rec-card, .home-mix-card, .home-explore-card, .home-artist-card):hover {
+    transform: none;
+  }
+
+  .home-rec-cover-wrap {
+    width: 190px;
+    height: 190px;
+    background: none;
+    box-shadow: var(--oa-halo);
+    transition: box-shadow 0.5s ease;
+  }
+
+  .home-rec-card:hover .home-rec-cover-wrap {
+    box-shadow: 0 0 46px rgba(255, 255, 255, 0.3);
+  }
+
+  .home-rec-cover-wrap img {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    object-fit: cover;
+  }
+
+  .home-rec-title,
+  .home-artist-name,
+  .home-explore-card-title {
+    margin-top: 12px;
+    font-family: var(--oa-serif);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.08;
+    text-align: center;
+  }
+
+  .home-rec-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .home-rec-artist {
+    margin-top: 3px;
+    color: var(--oa-bone);
+    font-size: 12.5px;
+    text-align: center;
+  }
+
+  .home-rec-play-overlay {
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.3);
+  }
+
+  .home-rec-play-btn,
+  .home-rec-play-btn:hover {
+    border-radius: 50%;
+    background: var(--oa-white) !important;
+    box-shadow: var(--oa-glow);
+    color: var(--oa-black) !important;
+    transform: none;
+  }
+
+  .home-rec-play-btn svg {
+    color: var(--oa-black) !important;
+    fill: var(--oa-black) !important;
+  }
+
+  .home-rec-empty {
+    border: none;
+    background: none;
+  }
+
+  /* Миксы: витражи. Окна стоят вплотную, как в нефе */
+  .home-mix-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 218px;
+    margin-right: -8px;
+    text-align: center;
+    transition: none;
+  }
+
+  .home-mix-cover-wrap {
+    width: 100%;
+    height: 342px;
+    overflow: hidden;
+    border-radius: 0;
+    background:
+      linear-gradient(transparent 34%, rgba(0, 0, 0, 0.9) 92%),
+      var(--oa-sheet, var(--oa-plate-bones)) 50% 30% / cover;
+    box-shadow: none;
+    filter: brightness(0.9);
+    transition: filter 0.6s ease;
+  }
+
+  .home-mix-card:hover .home-mix-cover-wrap {
+    filter: brightness(1.3);
+  }
+
+  .home-mix-card:nth-child(6n + 1) {
+    --oa-sheet: var(--oa-plate-vampire);
+  }
+
+  .home-mix-card:nth-child(6n + 2) {
+    --oa-sheet: var(--oa-plate-eye);
+  }
+
+  .home-mix-card:nth-child(6n + 3) {
+    --oa-sheet: var(--oa-plate-skull);
+  }
+
+  .home-mix-card:nth-child(6n + 4) {
+    --oa-sheet: var(--oa-plate-monk);
+  }
+
+  .home-mix-card:nth-child(6n + 5) {
+    --oa-sheet: var(--oa-plate-crows);
+  }
+
+  .home-mix-cover-img {
+    position: absolute !important;
+    inset: auto auto 20px 50% !important;
+    width: 92px !important;
+    height: 92px !important;
+    overflow: hidden;
+    border-radius: 50% !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 0 26px rgba(255, 255, 255, 0.2);
+    transform: translateX(-50%) !important;
+  }
+
+  .home-mix-pill {
+    inset: auto 0 118px;
+    height: auto;
+    padding: 0;
+    background: none !important;
+    box-shadow: none;
+    color: var(--oa-white) !important;
+    font-family: var(--oa-display);
+    font-size: 46px;
+    font-weight: 400;
+    letter-spacing: 0;
+    justify-content: center;
+    line-height: 1;
+    text-align: center;
+    text-transform: none;
+    text-shadow: 0 0 10px #000, 0 0 22px #000, 0 0 30px rgba(255, 255, 255, 0.4);
+    white-space: nowrap;
+  }
+
+  .home-mix-artists {
+    max-width: 176px;
+    margin-top: 10px;
+    color: var(--oa-bone);
+    font-size: 12.5px;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .home-side-arrow,
+  .home-explore-quadrant .home-side-arrow {
+    width: 46px;
+    height: 46px;
+    border: none;
+    border-radius: 50%;
+    background: var(--oa-coal);
+    box-shadow: 0 0 24px #000;
+    color: var(--oa-white);
+    backdrop-filter: none;
+  }
+
+  .home-side-arrow:hover {
+    background: var(--oa-white);
+    color: var(--oa-black);
+    transform: translateY(-50%);
+  }
+
+  /* «Возможно, вам понравится» */
+  .home-explore-grid {
+    gap: 34px;
+  }
+
+  .home-explore-qtitle {
+    margin-bottom: 8px;
+    font-family: var(--oa-display);
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .home-explore-row {
+    gap: 24px;
+    padding: 14px 14px 18px;
+  }
+
+  .home-explore-card-cover,
+  .home-explore-card-cover * {
+    border-radius: 0 !important;
+    box-shadow: none;
+  }
+
+  .home-explore-card {
+    text-align: center;
+  }
+
+  .home-artist-avatar-wrap * {
+    border-radius: 0 !important;
+  }
+
+  .home-artist-card:hover .home-artist-avatar-img {
+    transform: none;
+  }
+
+  /* Заготовки на время загрузки */
+  .home-skeleton-cover,
+  .home-mix-skeleton-cover,
+  .home-explore-skeleton-cover {
+    border-radius: 50%;
+  }
+
+  .home-mix-skeleton-card {
+    width: 218px;
+    margin-right: -8px;
+  }
+
+  .home-mix-skeleton-cover {
+    width: 218px;
+    height: 342px;
+    border-radius: 0;
+    clip-path: var(--oa-lancet);
+  }
+}
+
+@keyframes oa-drift {
+  from {
+    translate: -4% 2%;
+    scale: 1;
+  }
+
+  to {
+    translate: 5% -3%;
+    scale: 1.12;
+  }
+}
+
+@media (max-width: 860px) {
+  :root[data-theme="opium-archive"]:not(#_) .wave-cover-item.active {
+    width: 190px;
+    height: 190px;
+    margin: -100px 0 0 -95px;
+  }
+}
+
+/* В низком окне остаются обложки, имя и кнопки */
+@media (max-height: 640px) {
+  :root[data-theme="opium-archive"]:not(#_) {
+    .wave-cover-item.active {
+      width: 172px;
+      height: 172px;
+      margin: -100px 0 0 -86px;
+    }
+
+    .wave-stream-launch {
+      margin-top: -22px;
+    }
+
+    .wave-launch-title {
+      font-size: 76px;
+    }
+
+    .wave-launch-desc {
+      display: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="opium-archive"]:not(#_) .oa-layer {
+    animation: none;
+    transition: none;
+  }
+}
