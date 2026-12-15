@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import * as api from "../api/commands";
-import { resolveFontFamily, type AccountChangeReason } from "../lib/utils";
+import { applyUserFont, type AccountChangeReason } from "../lib/utils";
 
 const PRESERVED_DEVICE_STORAGE_KEYS = new Set([
   "vessel_lang",
@@ -51,8 +51,7 @@ export function useAccountState({
       }
       clearAccountLocalStorage();
       if (typeof document !== "undefined") {
-        document.body.style.fontFamily = resolveFontFamily("Inter");
-        document.documentElement.style.setProperty("--custom-font", "Inter");
+        applyUserFont("Inter");
       }
       resetSessionCaches("logout");
       await refresh();

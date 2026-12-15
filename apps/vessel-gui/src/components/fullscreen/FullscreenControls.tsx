@@ -1,4 +1,5 @@
 import type { TrackRef, PlayerState } from "../../api/types";
+import { usePlaybackProgress } from "../../store";
 import { formatTime, filterValidArtists } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
 import { Artwork } from "../Artwork";
@@ -40,8 +41,6 @@ export interface FullscreenControlsProps {
   playing: boolean;
   smartShuffle: boolean;
   guestLocked?: boolean;
-  durationMs: number;
-  positionMs: number;
   lang: Lang;
   onToggle: () => void;
   onPrev: () => void;
@@ -63,8 +62,6 @@ export function FullscreenControls({
   playing,
   smartShuffle,
   guestLocked = false,
-  durationMs,
-  positionMs,
   lang,
   onToggle,
   onPrev,
@@ -76,6 +73,9 @@ export function FullscreenControls({
   refresh,
   showToast,
 }: FullscreenControlsProps) {
+  const progress = usePlaybackProgress();
+  const durationMs = progress.duration_ms || player?.duration_ms || track?.duration_ms || 0;
+  const positionMs = progress.position_ms ?? player?.position_ms ?? 0;
   const {
     muted,
     volBarRef,

@@ -127,6 +127,8 @@ export interface ThemePreset {
 
 export interface CustomizationContextType {
   config: CustomizationConfig;
+  /** Сохранённая конфигурация пользователя без подмен от активного скина и system-mode. */
+  savedConfig: CustomizationConfig;
   /** Сохранённая тема без наложенного скина и без раскрытия режима «как в системе». */
   savedTheme: ThemeColors;
   /** Какая тема библиотеки сейчас на экране. */

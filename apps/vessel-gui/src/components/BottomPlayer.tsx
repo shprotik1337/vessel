@@ -8,9 +8,8 @@ import { Artwork } from "./Artwork";
 import { IconSparkle } from "./Icons";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { EqualizerPopover } from "./player/EqualizerPopover";
-import { loadStoredEqualizer, isAudioEffectsActive } from "./player/equalizerData";
-import { syncEqualizer } from "./player/equalizerSync";
-import { usePlaybackRate } from "./player/usePlaybackRate";
+import { useAudioEffectsActive, usePlaybackRate } from "./player/usePlaybackRate";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { PlayerContextMenu, type ContextMenuState } from "../pages/player";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import type { TrackRef } from "../api/types";
@@ -19,11 +18,11 @@ import * as api from "../api/commands";
 
 
 const HEART_SVG = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
 );
 
 const SHUFFLE_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
 );
 
 const PREV_SVG = (
@@ -41,7 +40,7 @@ const NEXT_SVG = (
 );
 
 const REPEAT_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
 );
 
 const VOLUME_LOW_SVG = (
@@ -287,22 +286,13 @@ export function BottomPlayer() {
   const isVertical = config.player?.position === "left" || config.player?.position === "right";
   const isProgressFill = config.player?.style === "progress_fill";
   const effectiveHeight = isProgressFill ? 66 : 68;
-  const eqState = loadStoredEqualizer();
-  const eqActive = isAudioEffectsActive(eqState);
-
-  // Восстанавливаем глобальные настройки эквалайзера, усиления и скорости на старте приложения
-  useEffect(() => {
-    const initial = loadStoredEqualizer();
-    syncEqualizer(initial.enabled, initial.bands);
-    void api.setAudioPreamp(initial.preampDb).catch(() => {});
-    void api.setPlaybackSpeed(initial.playbackRate).catch(() => {});
-  }, []);
+  const eqActive = useAudioEffectsActive();
 
   const track = state?.now_playing ?? null;
   const player = state?.player;
   const fav = track && state ? isFavorite(state.library, track) : false;
   const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
-  const guestLocked = Boolean(activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId);
+  const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
 
   const durationMs = player?.duration_ms || track?.duration_ms || 0;
 

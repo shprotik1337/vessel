@@ -1,3 +1,4 @@
+import { useMemo, useRef } from "react";
 import type {
   BlockAlign,
   BlockCanvasPos,
@@ -39,6 +40,10 @@ export function useChromeControls({
   updateDraft: ConfigUpdater;
   persistOrDraft: ConfigUpdater;
 }) {
+  const sidebarPositionRef = useRef(activeConfig.sidebar.position);
+  sidebarPositionRef.current = activeConfig.sidebar.position;
+
+  return useMemo(() => {
   const updateThemeDirectly = (partial: Partial<ThemeColors>) => {
     persistOrDraft((prev) => ({
       ...prev,
@@ -226,7 +231,7 @@ export function useChromeControls({
   };
 
   const toggleSidebarPosition = () => {
-    const current = activeConfig.sidebar.position;
+    const current = sidebarPositionRef.current;
     const next =
       current === "left" ? "right" : current === "right" ? "top" : current === "top" ? "bottom" : "left";
     setSidebarPosition(next);
@@ -333,4 +338,5 @@ export function useChromeControls({
     addBlock,
     setBlockGridColumns,
   };
+  }, [persistOrDraft, updateDraft]);
 }

@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { PLAYBACK_RATE_EVENT, getStoredPlaybackRate } from "./equalizerData";
+import {
+  EQ_STORAGE_UPDATED_EVENT,
+  PLAYBACK_RATE_EVENT,
+  getStoredPlaybackRate,
+  isAudioEffectsActive,
+  loadStoredEqualizer,
+} from "./equalizerData";
 
 export function usePlaybackRate(): number {
   const [rate, setRate] = useState<number>(() => getStoredPlaybackRate());
@@ -23,4 +29,24 @@ export function usePlaybackRate(): number {
   }, []);
 
   return rate;
+}
+
+export function useAudioEffectsActive(): boolean {
+  const [active, setActive] = useState<boolean>(() =>
+    isAudioEffectsActive(loadStoredEqualizer()),
+  );
+
+  useEffect(() => {
+    const sync = () => setActive(isAudioEffectsActive(loadStoredEqualizer()));
+    window.addEventListener(EQ_STORAGE_UPDATED_EVENT, sync);
+    window.addEventListener(PLAYBACK_RATE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(EQ_STORAGE_UPDATED_EVENT, sync);
+      window.removeEventListener(PLAYBACK_RATE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  return active;
 }

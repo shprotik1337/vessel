@@ -108,7 +108,7 @@ function removeWorkshopCacheItem(itemId: string): void {
 
 export function Workshop() {
   const { state, lang, showToast, openSettings } = useApp();
-  const { config, replaceConfig } = useCustomization();
+  const { savedConfig, replaceConfig } = useCustomization();
   const ru = lang === "ru";
   const isAuth = state?.account_state?.kind === "authenticated";
 
@@ -285,9 +285,9 @@ export function Workshop() {
   const handlePreview = async (item: WorkshopItem) => {
     setBusyItemId(item.id);
     try {
-      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : config;
+      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : savedConfig;
       if (!previewBackupRef.current) {
-        previewBackupRef.current = captureLocalSnapshot(config);
+        previewBackupRef.current = captureLocalSnapshot(savedConfig);
       }
       await applyWorkshopItem(item, baseConfig, replaceConfig, { preview: true });
       setPreviewItem(item);
@@ -308,7 +308,7 @@ export function Workshop() {
     }
     setBusyItemId(item.id);
     try {
-      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : config;
+      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : savedConfig;
       saveBackupIfMissing(baseConfig);
 
       const meta = await applyWorkshopItem(item, baseConfig, replaceConfig, { preview: false });

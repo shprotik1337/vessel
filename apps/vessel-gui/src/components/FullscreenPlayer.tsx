@@ -1,8 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, usePlaybackProgress } from "../store";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useCustomization, resolveEffectiveTrackArt } from "../customization";
 import { isFavorite, resolveArtworkUrl } from "../lib/utils";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
+import type { TrackRef } from "../api/types";
+import type { Lang } from "../i18n";
 import * as api from "../api/commands";
 import {
   FullscreenHeader,
@@ -11,6 +14,57 @@ import {
   useFullscreenLyrics,
   KawarpBackground,
 } from "./fullscreen";
+
+function FullscreenLyricsPane({
+  track,
+  playerStatus,
+  playerPositionMs,
+  playerDurationMs,
+  followTrack,
+  refresh,
+  showToast,
+  lang,
+  onWordSyncChange,
+}: {
+  track: TrackRef;
+  playerStatus: string | undefined;
+  playerPositionMs: number | undefined;
+  playerDurationMs: number | undefined;
+  followTrack: boolean;
+  refresh: () => Promise<void>;
+  showToast: (msg: string, isError?: boolean) => void;
+  lang: Lang;
+  onWordSyncChange: (hasWordSync: boolean) => void;
+}) {
+  const progress = usePlaybackProgress();
+  const lyrics = useFullscreenLyrics({
+    track,
+    playerStatus,
+    playerPositionMs,
+    playerDurationMs,
+    progressPositionMs: progress.position_ms,
+    progressDurationMs: progress.duration_ms,
+    followTrack,
+    refresh,
+    showToast,
+    lang,
+    defaultProvider: "Vessel",
+  });
+
+  const hasWordSync = Boolean(lyrics.lyricsData?.hasWordSync);
+  useEffect(() => {
+    onWordSyncChange(hasWordSync);
+  }, [hasWordSync, onWordSyncChange]);
+
+  return (
+    <FullscreenLyrics
+      track={track}
+      playerStatus={playerStatus}
+      lang={lang}
+      lyrics={lyrics}
+    />
+  );
+}
 
 export function FullscreenPlayer() {
   const { fullscreenOpen } = useApp();
@@ -69,8 +123,8 @@ function FullscreenPlayerInner({
     playNextTrack,
     activeRoom,
   } = useApp();
-  const progress = usePlaybackProgress();
   const { config } = useCustomization();
+  const [hasWordSync, setHasWordSync] = useState(false);
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
 
@@ -87,24 +141,12 @@ function FullscreenPlayerInner({
   const player = state?.player;
   const fav = track && state ? isFavorite(state.library, track) : false;
   const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
-  const guestLocked = Boolean(activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId);
+  const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
   const playing = player?.status === "playing" || player?.status === "buffering";
-  const durationMs = progress.duration_ms || player?.duration_ms || track?.duration_ms || 0;
-  const positionMs = progress.position_ms ?? player?.position_ms ?? 0;
 
-  const lyrics = useFullscreenLyrics({
-    track,
-    playerStatus: player?.status,
-    playerPositionMs: player?.position_ms,
-    playerDurationMs: player?.duration_ms,
-    progressPositionMs: progress.position_ms,
-    progressDurationMs: progress.duration_ms,
-    followTrack,
-    refresh,
-    showToast,
-    lang,
-    defaultProvider: "Vessel",
-  });
+  const handleWordSyncChange = useCallback((next: boolean) => {
+    setHasWordSync(next);
+  }, []);
 
   // Escape закрывает плеер; остальные клавиши, пробел тоже, слушает src/hotkeys
   useEffect(() => {
@@ -177,6 +219,7 @@ function FullscreenPlayerInner({
     config.theme?.customTrackArt,
     config.theme?.customTrackArtMode,
   );
+  const resolvedCoverUrl = resolveArtworkUrl(effectiveTrackArt);
 
   const renderControls = () => (
     <FullscreenControls
@@ -188,8 +231,6 @@ function FullscreenPlayerInner({
       playing={playing}
       smartShuffle={smartShuffle}
       guestLocked={guestLocked}
-      durationMs={durationMs}
-      positionMs={positionMs}
       lang={lang}
       onToggle={handleToggle}
       onPrev={handlePrev}
@@ -204,11 +245,16 @@ function FullscreenPlayerInner({
   );
 
   const renderLyrics = () => (
-    <FullscreenLyrics
+    <FullscreenLyricsPane
       track={track}
       playerStatus={player.status}
+      playerPositionMs={player.position_ms}
+      playerDurationMs={player.duration_ms}
+      followTrack={followTrack}
+      refresh={refresh}
+      showToast={showToast}
       lang={lang}
-      lyrics={lyrics}
+      onWordSyncChange={handleWordSyncChange}
     />
   );
 
@@ -219,7 +265,7 @@ function FullscreenPlayerInner({
       onAnimationEnd={handleAnimationEnd}
     >
       {/* Living fluid animated background from album artwork */}
-      <KawarpBackground coverUrl={resolveArtworkUrl(effectiveTrackArt)} />
+      <KawarpBackground coverUrl={resolvedCoverUrl} />
       <div className="fs-backdrop-scrim" />
 
       {/* Top Header Bar */}
@@ -227,7 +273,7 @@ function FullscreenPlayerInner({
         onClose={() => setFullscreenOpen(false)}
         lang={lang}
         trackKey={track ? `${track.provider}:${track.id}` : ""}
-        hasWordSync={Boolean(lyrics.lyricsData?.hasWordSync)}
+        hasWordSync={hasWordSync}
       />
 
       {/* Main Content Layout (Split View: Controls + Lyrics) */}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApp } from "../store";
 import { useCustomization, resolveEffectiveTrackArt } from "../customization";
 import { isFavorite } from "../lib/utils";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 import {
@@ -31,7 +32,7 @@ export function PlayerPage() {
   const track = state?.now_playing;
   const player = state?.player;
   const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
-  const guestLocked = Boolean(activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId);
+  const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
   const queue = state?.queue || [];
   const currentIndex = state?.queue_index ?? -1;
   const fav = track && state ? isFavorite(state.library, track) : false;

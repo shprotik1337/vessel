@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import * as api from "../api/commands";
-import { useApp, usePlaybackProgress } from "../store";
+import { getLatestPlaybackProgress, useApp } from "../store";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { useQueueDrawer } from "../customization/QueueDrawerContext";
 import { HOTKEY_ACTION_IDS, SEEK_STEP_S, actionsFor, type HotkeyActionId } from "./actions";
 import { actionForCombo, comboOf, type HotkeySettings } from "./bindings";
@@ -58,22 +59,22 @@ function globalBindings(settings: HotkeySettings): api.GlobalHotkeyBinding[] {
 /** Слушает горячие клавиши окна и глобальные сочетания и выполняет действия плеера. */
 export function Hotkeys() {
   const app = useApp();
-  const progress = usePlaybackProgress();
   const { toggleQueue } = useQueueDrawer();
   const { settings } = useHotkeyState();
 
   const myUserId = app.state?.account_state.kind === "authenticated" ? app.state.account_state.user_id : null;
-  const guestLocked = Boolean(app.activeRoom && myUserId && app.activeRoom.summary.owner.id !== myUserId);
+  const guestLocked = isRoomGuestLocked(app.activeRoom, myUserId);
 
-  const live = useRef({ app, progress, toggleQueue, guestLocked });
-  live.current = { app, progress, toggleQueue, guestLocked };
+  const live = useRef({ app, toggleQueue, guestLocked });
+  live.current = { app, toggleQueue, guestLocked };
   const pendingVolume = useRef<{ value: number; at: number } | null>(null);
   const pendingSeek = useRef<{ value: number; at: number } | null>(null);
   const lastSeekAt = useRef(0);
   const runRef = useRef<(id: HotkeyActionId, repeat: boolean) => void>(() => undefined);
 
   runRef.current = (id, repeat) => {
-    const { app: store, progress: now, toggleQueue: toggleDrawer, guestLocked: locked } = live.current;
+    const { app: store, toggleQueue: toggleDrawer, guestLocked: locked } = live.current;
+    const now = getLatestPlaybackProgress();
     const player = store.state?.player;
     const track = store.state?.now_playing ?? null;
     const fail = (error: unknown) => store.showToast(String(error), true);

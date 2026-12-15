@@ -4,6 +4,7 @@ import type { TrackRef } from "../api/types";
 import { t, type Lang } from "../i18n";
 import { useApp } from "../store";
 import { resolveArtworkUrl, trackKey } from "../lib/utils";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
 
 export interface MiniContextMenuState {
@@ -52,15 +53,9 @@ export function MiniContextMenu({
   const isLocal = track?.provider === "local" || (track?.web_url?.startsWith("file://") ?? false);
   const myUserId =
     state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
-  const isRoomController = Boolean(
-    activeRoom &&
-      myUserId &&
-      (activeRoom.summary.owner.id === myUserId ||
-        activeRoom.members.some(
-          (m) => m.user.id === myUserId && (m.role === "host" || m.role === "co_host"),
-        )),
+  const canSuggestToRoom = Boolean(
+    activeRoom && myUserId && isRoomGuestLocked(activeRoom, myUserId) && !isLocal,
   );
-  const canSuggestToRoom = Boolean(activeRoom && myUserId && !isRoomController && !isLocal);
   const key = track ? trackKey(track) : "";
   const isFav = favoriteKeysSet && key ? favoriteKeysSet.has(key) : false;
   const userPlaylists = (state?.playlists ?? []).filter((pl) => !pl.is_album);

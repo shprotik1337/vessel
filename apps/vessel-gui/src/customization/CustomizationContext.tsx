@@ -195,6 +195,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   const contextValue = useMemo(
     () => ({
       config: activeConfig,
+      savedConfig: rawActiveConfig,
       savedTheme,
       activeThemeId,
       isEditMode,
@@ -216,6 +217,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     }),
     [
       activeConfig,
+      rawActiveConfig,
       savedTheme,
       activeThemeId,
       isEditMode,

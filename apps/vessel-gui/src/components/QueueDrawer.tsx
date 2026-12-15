@@ -21,6 +21,70 @@ interface CompactLyricsProps {
   lang: string;
 }
 
+interface CompactActiveWordLineProps {
+  words: NonNullable<LyricsData["lines"][number]["words"]>;
+  syncRef: React.MutableRefObject<{ pos: number; time: number; rate: number }>;
+  offsetMs: number;
+  isPlaying: boolean;
+}
+
+function CompactActiveWordLine({ words, syncRef, offsetMs, isPlaying }: CompactActiveWordLineProps) {
+  const [curSeconds, setCurSeconds] = useState(() => {
+    const elapsed = isPlaying ? (Date.now() - syncRef.current.time) * syncRef.current.rate : 0;
+    return Math.max(0, (syncRef.current.pos + elapsed + offsetMs) / 1000);
+  });
+
+  useEffect(() => {
+    const compute = () => {
+      const elapsed = isPlaying ? (Date.now() - syncRef.current.time) * syncRef.current.rate : 0;
+      return Math.max(0, (syncRef.current.pos + elapsed + offsetMs) / 1000);
+    };
+    setCurSeconds(compute());
+    if (!isPlaying) return;
+    let animId: number;
+    const tick = () => {
+      setCurSeconds(compute());
+      animId = requestAnimationFrame(tick);
+    };
+    animId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animId);
+  }, [isPlaying, offsetMs, syncRef, words]);
+
+  return (
+    <span className="queue-lyric-words-wrap">
+      {words.map((w, wIdx) => {
+        const wEnd =
+          w.duration != null && w.duration > 0
+            ? w.time + w.duration
+            : (words[wIdx + 1]?.time ?? w.time + 0.6);
+        const wDur = Math.max(0.1, wEnd - w.time);
+        const isWordDone = curSeconds >= wEnd;
+        const isWordFuture = curSeconds < w.time;
+        const wRatio = isWordDone
+          ? 1
+          : isWordFuture
+          ? 0
+          : Math.min(1, Math.max(0, (curSeconds - w.time) / wDur));
+        return (
+          <span key={wIdx}>
+            <span
+              className={`fs-lyric-word ${isWordDone ? "done" : isWordFuture ? "future" : "current"}`}
+              style={
+                {
+                  "--word-progress": `${wRatio * 100}%`,
+                } as React.CSSProperties
+              }
+            >
+              {w.text}
+            </span>
+            {wIdx < words.length - 1 && <span className="fs-lyric-space"> </span>}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
   const progress = usePlaybackProgress();
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
@@ -44,13 +108,25 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
     return () => window.removeEventListener(LYRICS_SETTINGS_EVENT, onSettings);
   }, [currentTrackKey]);
 
-  const [posMs, setPosMs] = useState(progress.position_ms);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const syncRef = useRef({ pos: progress.position_ms, time: Date.now(), rate: playbackRate });
+
+  const computeLineIndex = (posMs: number): number => {
+    if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
+    const curSeconds = Math.max(0, (posMs + offsetMs) / 1000);
+    for (let i = lyrics.lines.length - 1; i >= 0; i--) {
+      if (curSeconds >= lyrics.lines[i].time) {
+        return i;
+      }
+    }
+    return -1;
+  };
 
   useEffect(() => {
     syncRef.current = { pos: progress.position_ms, time: Date.now(), rate: playbackRate };
-    setPosMs(progress.position_ms);
-  }, [progress.position_ms, isPlaying]);
+    const nextIdx = computeLineIndex(progress.position_ms);
+    setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+  }, [progress.position_ms, isPlaying, lyrics, offsetMs]);
 
   useEffect(() => {
     const now = Date.now();
@@ -63,16 +139,17 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
   }, [playbackRate, isPlaying]);
 
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || !lyrics?.synced || lyrics.lines.length === 0) return;
     let animId: number;
     const update = () => {
       const elapsed = (Date.now() - syncRef.current.time) * syncRef.current.rate;
-      setPosMs(syncRef.current.pos + elapsed);
+      const nextIdx = computeLineIndex(syncRef.current.pos + elapsed);
+      setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
       animId = requestAnimationFrame(update);
     };
     animId = requestAnimationFrame(update);
     return () => cancelAnimationFrame(animId);
-  }, [isPlaying, playbackRate]);
+  }, [isPlaying, playbackRate, lyrics, offsetMs]);
 
   useEffect(() => {
     if (!track) {
@@ -110,17 +187,6 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
       cancelled = true;
     };
   }, [track?.id, track?.title]);
-
-  const curSeconds = Math.max(0, (posMs + offsetMs) / 1000);
-  let activeIndex = -1;
-  if (lyrics?.synced && lyrics.lines.length > 0) {
-    for (let i = lyrics.lines.length - 1; i >= 0; i--) {
-      if (curSeconds >= lyrics.lines[i].time) {
-        activeIndex = i;
-        break;
-      }
-    }
-  }
 
   // Auto-scroll to active line
   useEffect(() => {
@@ -222,37 +288,12 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
               onClick={() => lyrics.synced && void seekToLine(line.time)}
             >
               {isActive && line.words && line.words.length > 0 ? (
-                <span className="queue-lyric-words-wrap">
-                  {line.words.map((w, wIdx) => {
-                    const wEnd =
-                      w.duration != null && w.duration > 0
-                        ? w.time + w.duration
-                        : (line.words![wIdx + 1]?.time ?? (w.time + 0.6));
-                    const wDur = Math.max(0.1, wEnd - w.time);
-                    const isWordDone = curSeconds >= wEnd;
-                    const isWordFuture = curSeconds < w.time;
-                    const wRatio = isWordDone
-                      ? 1
-                      : isWordFuture
-                      ? 0
-                      : Math.min(1, Math.max(0, (curSeconds - w.time) / wDur));
-                    return (
-                      <span key={wIdx}>
-                        <span
-                          className={`fs-lyric-word ${isWordDone ? "done" : isWordFuture ? "future" : "current"}`}
-                          style={
-                            {
-                              "--word-progress": `${wRatio * 100}%`,
-                            } as React.CSSProperties
-                          }
-                        >
-                          {w.text}
-                        </span>
-                        {wIdx < line.words!.length - 1 && <span className="fs-lyric-space"> </span>}
-                      </span>
-                    );
-                  })}
-                </span>
+                <CompactActiveWordLine
+                  words={line.words}
+                  syncRef={syncRef}
+                  offsetMs={offsetMs}
+                  isPlaying={isPlaying}
+                />
               ) : (
                 <span className="queue-lyric-text">{line.text}</span>
               )}

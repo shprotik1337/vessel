@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Lang } from "../i18n";
 import type { Playlist } from "../api/types";
 import { useApp } from "../store";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
 
 export type CollectionMenuTarget =
@@ -69,15 +70,7 @@ export function CollectionContextMenu({
 
   const myUserId =
     state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
-  const isRoomController = Boolean(
-    activeRoom &&
-      myUserId &&
-      (activeRoom.summary.owner.id === myUserId ||
-        activeRoom.members.some(
-          (m) => m.user.id === myUserId && (m.role === "host" || m.role === "co_host"),
-        )),
-  );
-  const isRoomGuest = Boolean(activeRoom && myUserId && !isRoomController);
+  const isRoomGuest = Boolean(activeRoom && myUserId && isRoomGuestLocked(activeRoom, myUserId));
 
   useEffect(() => {
     if (!menu) return;

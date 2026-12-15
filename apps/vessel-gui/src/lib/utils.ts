@@ -601,6 +601,20 @@ export function resolveFontFamily(font: string | null | undefined): string {
   return `'${clean}', sans-serif`;
 }
 
+/**
+ * Применяет пользовательский шрифт через CSS-переменную `--user-font` на `:root`,
+ * не вешая inline-стиль на `document.body` (чтобы премиум-скины могли задавать свой шрифт через CSS).
+ */
+export function applyUserFont(font: string | null | undefined): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.style.setProperty("--user-font", resolveFontFamily(font));
+  root.style.setProperty("--custom-font", font?.trim() || "Inter");
+  if (document.body?.style.fontFamily) {
+    document.body.style.removeProperty("font-family");
+  }
+}
+
 function isPrivateYoutubeListId(listId: string): boolean {
   const upper = listId.trim().replace(/[a-z]/g, (c) => c.toUpperCase());
   return (

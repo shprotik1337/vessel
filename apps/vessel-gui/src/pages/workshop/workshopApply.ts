@@ -6,7 +6,7 @@ import {
   sanitizeConfig,
   type CustomizationConfig,
 } from "../../customization";
-import { resolveFontFamily } from "../../lib/utils";
+import { applyUserFont } from "../../lib/utils";
 import {
   defaultEqBand,
   loadStoredEqualizer,
@@ -114,7 +114,7 @@ export function applyScaleAndFont(scale: number | undefined, font: string | unde
         localStorage.setItem("vessel_font", clean);
       } catch {}
     }
-    document.body.style.fontFamily = resolveFontFamily(clean);
+    applyUserFont(clean);
   }
 }
 

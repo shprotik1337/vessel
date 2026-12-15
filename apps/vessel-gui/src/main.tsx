@@ -13,13 +13,13 @@ import "./themes/styles.css";
 import "./customization/customAssets.css";
 
 import * as api from "./api/commands";
-import { resolveFontFamily } from "./lib/utils";
+import { applyUserFont } from "./lib/utils";
 
 // Restore font and UI scale on application startup
 try {
   const savedFont = localStorage.getItem("vessel_font");
   if (savedFont) {
-    document.body.style.fontFamily = resolveFontFamily(savedFont);
+    applyUserFont(savedFont);
   }
   const savedScale = localStorage.getItem("vessel_scale") || localStorage.getItem("vessel_scale_windowed");
   if (savedScale) {

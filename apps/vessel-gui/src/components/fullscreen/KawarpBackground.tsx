@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { resolveArtworkUrl, SAFE_RASTER_DATA_RE } from "../../lib/utils";
 
 function isAllowedProxiedOrLocalUrl(url: string): boolean {
@@ -637,7 +637,7 @@ export interface KawarpBackgroundProps {
   className?: string;
 }
 
-export function KawarpBackground({ coverUrl, className = "" }: KawarpBackgroundProps) {
+export const KawarpBackground = memo(function KawarpBackground({ coverUrl, className = "" }: KawarpBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<KawarpEngine | null>(null);
 
@@ -710,4 +710,4 @@ export function KawarpBackground({ coverUrl, className = "" }: KawarpBackgroundP
       }}
     />
   );
-}
+});

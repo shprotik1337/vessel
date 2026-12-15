@@ -4,7 +4,7 @@ import { useCustomization } from "../customization";
 import { ConfirmModal, PathModal } from "../components/Modal";
 import { getHotkeyState, resetHotkeys } from "../hotkeys/store";
 import * as api from "../api/commands";
-import { resolveFontFamily } from "../lib/utils";
+import { applyUserFont } from "../lib/utils";
 
 import {
   LAST_SETTINGS_TAB_KEY,
@@ -160,7 +160,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const handleFontSelect = (font: string) => {
     setSelectedFont(font);
     localStorage.setItem("vessel_font", font);
-    document.body.style.fontFamily = resolveFontFamily(font);
+    applyUserFont(font);
   };
 
   const changeDownloadDir = async (value: string) => {
@@ -204,8 +204,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
       document.documentElement.style.setProperty("--ui-scale", "1");
       localStorage.removeItem("vessel_font");
       setSelectedFont("Inter");
-      document.body.style.fontFamily = resolveFontFamily("Inter");
-      document.documentElement.style.setProperty("--custom-font", "Inter");
+      applyUserFont("Inter");
       showToast(lang === "ru" ? "Настройки и интерфейс сброшены к значениям по умолчанию" : "Settings reset to defaults");
     } else {
       await api.resetData();
@@ -223,8 +222,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
       document.documentElement.style.setProperty("--ui-scale", "1");
       localStorage.removeItem("vessel_font");
       setSelectedFont("Inter");
-      document.body.style.fontFamily = resolveFontFamily("Inter");
-      document.documentElement.style.setProperty("--custom-font", "Inter");
+      applyUserFont("Inter");
       showToast(lang === "ru" ? "Все данные и настройки очищены" : "All data and settings purged");
     }
     await refresh();

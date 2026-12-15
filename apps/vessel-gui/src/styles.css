@@ -32,7 +32,7 @@
 html,body{height:100%;user-select:none;-webkit-user-select:none}
 input,textarea,[contenteditable="true"]{user-select:text;-webkit-user-select:text}
 img,a{-webkit-user-drag:none}
-body{background:var(--bg);color:var(--text);font-family:Inter,-apple-system,'Segoe UI',sans-serif;font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:var(--user-font, Inter,-apple-system,'Segoe UI',sans-serif);font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
 button{font-family:inherit}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:5px;border:2px solid var(--bg)}

@@ -75,7 +75,7 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   root.style.setProperty("--radius-card", r.card);
   root.style.setProperty("--radius-panel", r.panel);
   root.style.setProperty("--radius-btn", r.btn);
-  root.style.setProperty("--radius-player", "16px");
+  root.style.setProperty("--radius-player", r.player);
   const isCompactRail = sidebar.variant === "compact";
   const effectiveSidebarWidth = isCompactRail ? 58 : (sidebar.width || 232);
   root.style.setProperty("--sidebar-width", `${effectiveSidebarWidth}px`);

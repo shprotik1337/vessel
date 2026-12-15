@@ -81,6 +81,7 @@ export function CustomSection({
   const ru = lang === "ru";
   const {
     config,
+    savedConfig,
     savedTheme,
     updateThemeDirectly,
     setWallpaperData,
@@ -204,7 +205,7 @@ export function CustomSection({
     const cleanName = name.trim().slice(0, 64);
     if (!cleanName) return;
 
-    const cloned = JSON.parse(JSON.stringify(config)) as typeof config;
+    const cloned = JSON.parse(JSON.stringify(savedConfig)) as typeof savedConfig;
     cloned.theme.skin = null;
     delete cloned.imageLibrary;
 

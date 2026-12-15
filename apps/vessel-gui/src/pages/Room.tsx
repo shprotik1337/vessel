@@ -9,8 +9,8 @@ import { PlatformSwitchMenu } from "../components/PlatformSwitchMenu";
 import { IconSparkle } from "../components/Icons";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { EqualizerPopover } from "../components/player/EqualizerPopover";
-import { loadStoredEqualizer, isAudioEffectsActive } from "../components/player/equalizerData";
-import { usePlaybackRate } from "../components/player/usePlaybackRate";
+import { isRoomCoHost, isRoomHost } from "../lib/roomPermissions";
+import { useAudioEffectsActive, usePlaybackRate } from "../components/player/usePlaybackRate";
 import { KawarpBackground } from "../components/fullscreen";
 import { UserAvatar } from "./Community";
 import {
@@ -307,7 +307,7 @@ export function Room() {
   const eqBtnRef = useRef<HTMLButtonElement | null>(null);
 
   usePlaybackRate();
-  const eqActive = isAudioEffectsActive(loadStoredEqualizer());
+  const eqActive = useAudioEffectsActive();
 
   const {
     muted,
@@ -368,13 +368,8 @@ export function Room() {
   }, [settingsOpen]);
 
   const room = activeRoom;
-  const isHost = Boolean(room && myUserId && room.summary.owner.id === myUserId);
-  const isCoHost = Boolean(
-    room &&
-      myUserId &&
-      !isHost &&
-      room.members.some((m) => m.user.id === myUserId && m.role === "co_host"),
-  );
+  const isHost = isRoomHost(room, myUserId);
+  const isCoHost = isRoomCoHost(room, myUserId);
   const canControl = isHost || isCoHost;
 
   const localQueue = state?.queue || [];

@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 import type {
   BorderRadiusPreset,
   CustomizationConfig,
@@ -46,9 +46,29 @@ export function useThemePresets({
   updateThemeDirectly,
   setBorderRadius,
 }: UseThemePresetsProps) {
+  const stateRef = useRef({
+    savedConfig,
+    userPresets,
+    previewPreset,
+    prePreviewConfig,
+    systemPrefersDark,
+  });
+  stateRef.current = {
+    savedConfig,
+    userPresets,
+    previewPreset,
+    prePreviewConfig,
+    systemPrefersDark,
+  };
+
+  const isPreviewActive = previewPreset !== null;
+  const customTrackArt = activeConfig.theme?.customTrackArt ?? null;
+  const imageLibrary = activeConfig.imageLibrary ?? [];
+
+  return useMemo(() => {
   const setThemeMode = (mode: "system" | "light" | "dark") => {
     const resolved = mode === "system"
-      ? (systemPrefersDark ? DARK_THEME_PRESET : LIGHT_THEME_PRESET)
+      ? (stateRef.current.systemPrefersDark ? DARK_THEME_PRESET : LIGHT_THEME_PRESET)
       : (mode === "light" ? LIGHT_THEME_PRESET : DARK_THEME_PRESET);
     updateThemeDirectly({
       skin: null,
@@ -100,11 +120,12 @@ export function useThemePresets({
     themeOverride?: Partial<ThemeColors>,
   ) => {
     if (slotIndex < 0 || slotIndex >= 3) return;
+    const { savedConfig: curSavedConfig, userPresets: curUserPresets } = stateRef.current;
     const slotName = customName?.trim() || `Пользовательский пресет ${slotIndex + 1}`;
     // Основа — сохранённая тема, а не активная: иначе в палитру попали бы цвета скина.
     const nextConfig = themeOverride
-      ? sanitizeConfig({ ...savedConfig, theme: { ...savedConfig.theme, ...themeOverride, skin: null } })
-      : savedConfig;
+      ? sanitizeConfig({ ...curSavedConfig, theme: { ...curSavedConfig.theme, ...themeOverride, skin: null } })
+      : curSavedConfig;
 
     const newPreset = sanitizeThemePreset({
       id: `user_slot_${slotIndex + 1}`,
@@ -124,7 +145,7 @@ export function useThemePresets({
       borderRadius: nextConfig.borderRadius,
     });
 
-    const nextPresets = [...userPresets];
+    const nextPresets = [...curUserPresets];
     nextPresets[slotIndex] = newPreset;
     if (themeOverride) {
       setSavedConfig(nextConfig);
@@ -143,42 +164,42 @@ export function useThemePresets({
 
   const deleteUserSlot = (slotIndex: number) => {
     if (slotIndex < 0 || slotIndex >= 3) return;
-    const nextPresets = [...userPresets];
+    const { savedConfig: curSavedConfig, userPresets: curUserPresets } = stateRef.current;
+    const nextPresets = [...curUserPresets];
     nextPresets[slotIndex] = null;
     setUserPresets(nextPresets);
     try {
       localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(nextPresets));
     } catch {}
-    void api.saveCustomization(savedConfig, nextPresets).catch(() => {});
+    void api.saveCustomization(curSavedConfig, nextPresets).catch(() => {});
     notifySettingsDirty();
   };
 
   const loadFromUserSlot = (slotIndex: number) => {
-    const p = userPresets[slotIndex];
+    const p = stateRef.current.userPresets[slotIndex];
     if (p) applyPreset(p);
   };
 
-  const isPreviewActive = previewPreset !== null;
-
   const startPreview = (preset: ThemePreset) => {
-    setPrePreviewConfig(JSON.parse(JSON.stringify(savedConfig)));
+    setPrePreviewConfig(JSON.parse(JSON.stringify(stateRef.current.savedConfig)));
     setPreviewPreset(preset);
     applyPreset(preset);
   };
 
   const applyPreview = () => {
-    if (previewPreset) {
-      applyPreset(previewPreset);
+    if (stateRef.current.previewPreset) {
+      applyPreset(stateRef.current.previewPreset);
     }
     setPreviewPreset(null);
     setPrePreviewConfig(null);
   };
 
   const cancelPreview = () => {
-    if (prePreviewConfig) {
-      setSavedConfig(prePreviewConfig);
+    const backup = stateRef.current.prePreviewConfig;
+    if (backup) {
+      setSavedConfig(backup);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(prePreviewConfig));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(backup));
       } catch {}
     }
     setPreviewPreset(null);
@@ -195,12 +216,9 @@ export function useThemePresets({
       localStorage.removeItem("vessel_customization_v1");
       localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
     } catch {}
-    void api.saveCustomization(def, userPresets).catch(() => {});
+    void api.saveCustomization(def, stateRef.current.userPresets).catch(() => {});
     notifySettingsDirty();
   };
-
-  const customTrackArt = activeConfig.theme?.customTrackArt ?? null;
-  const imageLibrary = activeConfig.imageLibrary ?? [];
 
   const setCustomTrackArt = (url: string | null) => {
     updateThemeDirectly({ customTrackArt: url });
@@ -228,7 +246,7 @@ export function useThemePresets({
       } catch (e) {
         console.error("Failed to save imageLibrary", e);
       }
-      void api.saveCustomization(next, userPresets).catch(() => {});
+      void api.saveCustomization(next, stateRef.current.userPresets).catch(() => {});
       return next;
     });
     setDraftConfig((prev) => {
@@ -248,7 +266,7 @@ export function useThemePresets({
       } catch (e) {
         console.error("Failed to save imageLibrary", e);
       }
-      void api.saveCustomization(next, userPresets).catch(() => {});
+      void api.saveCustomization(next, stateRef.current.userPresets).catch(() => {});
       return next;
     });
     setDraftConfig((prev) => {
@@ -277,4 +295,17 @@ export function useThemePresets({
     addToImageLibrary,
     removeFromImageLibrary,
   };
+  }, [
+    customTrackArt,
+    imageLibrary,
+    isPreviewActive,
+    setBorderRadius,
+    setDraftConfig,
+    setIsEditMode,
+    setPrePreviewConfig,
+    setPreviewPreset,
+    setSavedConfig,
+    setUserPresets,
+    updateThemeDirectly,
+  ]);
 }

@@ -8,7 +8,7 @@ import {
   hasLegacyCustomizationFields,
 } from "./configSanitizer";
 import * as api from "../api/commands";
-import { resolveFontFamily } from "../lib/utils";
+import { applyUserFont } from "../lib/utils";
 import { withSkin } from "../themes/skins";
 
 export function notifySettingsDirty() {
@@ -160,7 +160,7 @@ export function useCustomizationSync({
       }
       if (remote.font) {
         localStorage.setItem("vessel_font", remote.font);
-        document.body.style.fontFamily = resolveFontFamily(remote.font);
+        applyUserFont(remote.font);
       }
       if (migratedRemote) {
         // Сразу перезаписываем очищенную кастомизацию в облако, чтобы старые поля
@@ -189,8 +189,7 @@ export function useCustomizationSync({
         setDraftConfig(def);
         setUserPresets([null, null, null]);
         if (typeof document !== "undefined") {
-          document.body.style.fontFamily = resolveFontFamily("Inter");
-          document.documentElement.style.setProperty("--custom-font", "Inter");
+          applyUserFont("Inter");
         }
         return;
       }

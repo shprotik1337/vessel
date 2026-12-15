@@ -29,6 +29,8 @@ import { useAccountState } from "./useAccountState";
 import { useAutoplayAndQueue } from "./useAutoplayAndQueue";
 import { AccountSubscriptionProvider } from "./AccountContext";
 import { SearchProvider } from "./SearchContext";
+import { loadStoredEqualizer } from "../components/player/equalizerData";
+import { syncEqualizer } from "../components/player/equalizerSync";
 
 const AppContext = createContext<AppStore | null>(null);
 
@@ -346,7 +348,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     resetSessionCaches,
   });
 
-  // Синхронизация Crossfade и AGC аудиодвижка при старте
+  // Синхронизация Crossfade, AGC, автокэша и DSP (EQ / preamp / speed) при старте приложения
   useEffect(() => {
     const cfEnabled = localStorage.getItem("vessel_crossfade_enabled") === "true";
     const cfSec = Number(localStorage.getItem("vessel_crossfade_sec") || 5);
@@ -354,6 +356,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void api.setAudioAgc(localStorage.getItem("vessel_audio_agc") === "true");
     const autoCacheEnabled = localStorage.getItem("vessel_auto_cache") !== "false";
     void api.setAutoCache(autoCacheEnabled);
+    const initialEq = loadStoredEqualizer();
+    syncEqualizer(initialEq.enabled, initialEq.bands);
+    void api.setAudioPreamp(initialEq.preampDb).catch(() => {});
+    void api.setPlaybackSpeed(initialEq.playbackRate).catch(() => {});
   }, []);
 
   // Кэширование воспроизводимого трека
@@ -368,15 +374,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void api.downloadTrackToCache(track).catch(() => {});
   }, [state?.now_playing, state?.server_offline]);
 
+  const nowPlayingRef = useRef(state?.now_playing ?? null);
+  nowPlayingRef.current = state?.now_playing ?? null;
+  const playerPosMsRef = useRef(state?.player?.position_ms ?? 0);
+  playerPosMsRef.current = state?.player?.position_ms ?? 0;
+
+  const currentTrackKey = state?.now_playing
+    ? `${state.now_playing.provider}:${state.now_playing.id}`
+    : null;
+  const playerStatus = state?.player?.status;
+
   // Live-лента платформы «Сейчас популярно в Vessel» (15-секундный порог чистого воспроизведения)
   useEffect(() => {
-    const track = state?.now_playing;
-    const isPlaying =
-      state?.player?.status === "playing" || state?.player?.status === "buffering";
-    const posMs = state?.player?.position_ms ?? 0;
-    const currentKey = track ? `${track.provider}:${track.id}` : null;
+    const track = nowPlayingRef.current;
+    const isPlaying = playerStatus === "playing" || playerStatus === "buffering";
 
-    if (!track || !currentKey) {
+    if (!track || !currentTrackKey) {
       listenAccumulatorRef.current = {
         key: null,
         accumulatedMs: 0,
@@ -387,18 +400,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     // Смена трека: полный сброс аккумулятора
-    if (listenAccumulatorRef.current.key !== currentKey) {
+    if (listenAccumulatorRef.current.key !== currentTrackKey) {
       listenAccumulatorRef.current = {
-        key: currentKey,
+        key: currentTrackKey,
         accumulatedMs: 0,
         reported: false,
         lastTick: isPlaying ? Date.now() : null,
       };
-    } else if (listenAccumulatorRef.current.reported && posMs < 2000) {
-      // Повтор / Loop / перемотка в начало: сбрасываем флаг, чтобы учесть повторное прослушивание
-      listenAccumulatorRef.current.accumulatedMs = 0;
-      listenAccumulatorRef.current.reported = false;
-      listenAccumulatorRef.current.lastTick = isPlaying ? Date.now() : null;
     }
 
     if (!isPlaying) {
@@ -413,8 +421,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     const interval = setInterval(() => {
-      if (!isPlaying || listenAccumulatorRef.current.reported) return;
+      const activeTrack = nowPlayingRef.current;
+      if (!activeTrack) return;
       const now = Date.now();
+
+      // Повтор / Loop / перемотка в начало: сбрасываем флаг, чтобы учесть повторное прослушивание
+      if (listenAccumulatorRef.current.reported) {
+        if (playerPosMsRef.current < 2000) {
+          listenAccumulatorRef.current.accumulatedMs = 0;
+          listenAccumulatorRef.current.reported = false;
+          listenAccumulatorRef.current.lastTick = now;
+        }
+        return;
+      }
+
       const last = listenAccumulatorRef.current.lastTick ?? now;
       listenAccumulatorRef.current.lastTick = now;
       const delta = now - last;
@@ -424,20 +444,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       // 15 секунд (или 50% длительности очень короткого трека)
       const targetMs =
-        track.duration_ms && track.duration_ms < 30_000
-          ? Math.min(15_000, track.duration_ms * 0.5)
+        activeTrack.duration_ms && activeTrack.duration_ms < 30_000
+          ? Math.min(15_000, activeTrack.duration_ms * 0.5)
           : 15_000;
 
       if (listenAccumulatorRef.current.accumulatedMs >= targetMs && !isServerOfflineRef.current) {
         listenAccumulatorRef.current.reported = true;
-        void api.reportNowPlaying(track).catch(() => {});
+        void api.reportNowPlaying(activeTrack).catch(() => {});
       }
     }, 500);
 
     return () => {
       clearInterval(interval);
     };
-  }, [state?.now_playing, state?.player?.status, state?.player?.position_ms]);
+  }, [currentTrackKey, playerStatus]);
 
   useEffect(() => {
     setActiveImageProxy(state?.image_proxy);
