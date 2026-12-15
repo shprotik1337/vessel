@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import {
   canPlay,
   filterValidArtists,
@@ -285,6 +286,7 @@ export function ChartsSection({
   if (loading && !hasAnyData) {
     return (
       <section className="vessel-charts-section">
+        <ThemeSlot name="charts.masthead" updatedAtMs={0} />
         <div className="vessel-charts-head">
           <h2 className="sec-title vessel-charts-title">
             {lang === "ru" ? "Чарты" : "Charts"}
@@ -310,6 +312,7 @@ export function ChartsSection({
     if (isOffline) {
       return (
         <section className="vessel-charts-section">
+          <ThemeSlot name="charts.masthead" updatedAtMs={0} />
           <div className="vessel-charts-head">
             <h2 className="sec-title vessel-charts-title">
               {lang === "ru" ? "Чарты" : "Charts"}
@@ -512,6 +515,12 @@ export function ChartsSection({
                 ))
               : "—"}
           </div>
+          <ThemeSlot
+            name="charts.entry"
+            rank={entry.rank}
+            rankDelta={entry.rank_delta}
+            playCount={entry.play_count}
+          />
         </div>
         <button
           type="button"
@@ -532,6 +541,7 @@ export function ChartsSection({
 
   return (
     <section className="vessel-charts-section">
+      <ThemeSlot name="charts.masthead" updatedAtMs={charts.updated_at_ms} />
       <div className="vessel-charts-head">
         <h2 className="sec-title vessel-charts-title">
           {lang === "ru" ? "Чарты" : "Charts"}
@@ -599,6 +609,12 @@ export function ChartsSection({
                         <div className="vessel-chart-secondary" title={subtitle}>
                           {subtitle}
                         </div>
+                        <ThemeSlot
+                          name="charts.entry"
+                          rank={item.rank}
+                          rankDelta={item.rank_delta}
+                          playCount={item.play_count}
+                        />
                       </div>
                     </div>
                   );
@@ -643,6 +659,12 @@ export function ChartsSection({
                         <div className="vessel-chart-secondary" title={playsLabel}>
                           {playsLabel}
                         </div>
+                        <ThemeSlot
+                          name="charts.entry"
+                          rank={item.rank}
+                          rankDelta={item.rank_delta}
+                          playCount={item.play_count}
+                        />
                       </div>
                     </div>
                   );
@@ -694,6 +716,12 @@ export function ChartsSection({
                         <div className="vessel-chart-secondary" title={item.artist_name}>
                           {item.artist_name || "—"}
                         </div>
+                        <ThemeSlot
+                          name="charts.entry"
+                          rank={item.rank}
+                          rankDelta={item.rank_delta}
+                          playCount={item.play_count}
+                        />
                       </div>
                     </div>
                   );

@@ -1,7 +1,11 @@
+import type { ThemeId, ThemeSkinId } from "../themes/ids";
+
 export type ThemeMode = "system" | "light" | "dark" | "custom";
 
 export interface ThemeColors {
   themeMode?: ThemeMode;
+  /** Тема с собственным оформлением поверх палитры; null — обычная палитра. */
+  skin?: ThemeSkinId | null;
   accentColor: string;
   secondaryColor?: string;
   appBgColor: string;
@@ -115,6 +119,10 @@ export interface ThemePreset {
 
 export interface CustomizationContextType {
   config: CustomizationConfig;
+  /** Сохранённая тема без наложенного скина и без раскрытия режима «как в системе». */
+  savedTheme: ThemeColors;
+  /** Какая тема библиотеки сейчас на экране. */
+  activeThemeId: ThemeId;
   isEditMode: boolean;
   enterEditMode: () => void;
   saveEditMode: () => void;
@@ -156,6 +164,7 @@ export interface CustomizationContextType {
   setIsAddModalOpen: (open: boolean) => void;
   setBlockGridColumns: (id: string, cols: number) => void;
   setThemeMode: (mode: "system" | "light" | "dark") => void;
+  setThemeSkin: (skin: ThemeSkinId | null) => void;
   applyPreset: (preset: ThemePreset) => void;
   userPresets: (ThemePreset | null)[];
   saveToUserSlot: (slotIndex: number, customName?: string, themeOverride?: Partial<ThemeColors>) => void;

@@ -1,0 +1,104 @@
+/* Пластинки: край диска выглядывает из каждого альбомного конверта. */
+:root[data-theme="industrial-press"]:not(#_) {
+  /* Отверстие, этикетка, блики и дорожки. Всё в долях, поэтому диск годится любого размера. */
+  --ip-record:
+    radial-gradient(closest-side, var(--ip-coal) 0 3%, transparent 4%),
+    radial-gradient(closest-side, transparent 0 24%, rgba(238, 238, 236, 0.34) 25% 26%, transparent 27%),
+    radial-gradient(closest-side, var(--ip-burgundy) 0 33%, #c9c8c8 34% 35.5%, transparent 36.5%),
+    conic-gradient(
+      from 34deg,
+      transparent 0 8%,
+      rgba(242, 241, 241, 0.24) 14%,
+      transparent 21% 58%,
+      rgba(242, 241, 241, 0.2) 64%,
+      transparent 72%
+    ),
+    radial-gradient(closest-side, transparent 0 52%, #040506 53% 54%, transparent 55% 76%, #040506 77% 78%, transparent 79%),
+    repeating-radial-gradient(circle, #303233 0 1px, #0b0d0e 1.5px 3px);
+
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover::before {
+    background: var(--ip-record);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+    transition: transform 0.7s var(--ip-ease);
+  }
+
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover:hover::before {
+    transform: translateX(14px) rotate(70deg);
+  }
+
+  /* Блик по корешку и тень от прорези конверта */
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(245, 244, 244, 0.24) 0 2px, transparent 3px calc(100% - 9px), rgba(0, 0, 0, 0.4));
+    box-shadow:
+      inset 0 0 0 1px rgba(227, 227, 226, 0.16),
+      5px 10px 24px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+  }
+
+  /* Альбомы в медиатеке, у исполнителя, на главной и в поиске */
+  .library-grid-card.is-album .library-card-cover-wrap,
+  .artist-release-item,
+  .home-explore-card-cover,
+  .search-collection-card.is-album .search-collection-art-wrap {
+    position: relative;
+    isolation: isolate;
+    overflow: visible;
+  }
+
+  .library-grid-card.is-album .library-card-cover-wrap,
+  .home-explore-card-cover {
+    width: calc(100% - 22px);
+  }
+
+  .library-grid-card.is-album .library-card-cover-wrap::before,
+  .artist-release-item::before,
+  .home-explore-card-cover::before,
+  .search-collection-card.is-album .search-collection-art-wrap::before {
+    content: "";
+    position: absolute;
+    top: 3%;
+    left: 6%;
+    z-index: -1;
+    width: 94%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--ip-record);
+    transform: translateX(22px);
+    transition: transform 0.55s var(--ip-ease);
+  }
+
+  .library-grid-card.is-album:hover .library-card-cover-wrap::before,
+  .artist-release-item:hover::before,
+  .home-explore-card:hover .home-explore-card-cover::before,
+  .search-collection-card.is-album:hover .search-collection-art-wrap::before {
+    transform: translateX(34px) rotate(60deg);
+  }
+
+  .library-grid-card.is-album .library-card-cover-wrap::after,
+  .artist-release-art::after,
+  .search-collection-card.is-album .search-collection-art-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(245, 244, 244, 0.24) 0 2px, transparent 3px 94%, rgba(0, 0, 0, 0.36));
+    box-shadow: inset 0 0 0 1px rgba(227, 227, 226, 0.14);
+    pointer-events: none;
+  }
+
+  .artist-release-art {
+    box-shadow: 3px 5px 14px rgba(0, 0, 0, 0.45);
+  }
+
+  .artist-release-item {
+    margin-right: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="industrial-press"]:not(#_) :is(.hero-ref-cover, .library-card-cover-wrap, .artist-release-item, .home-explore-card-cover, .search-collection-art-wrap)::before {
+    transition: none;
+  }
+}

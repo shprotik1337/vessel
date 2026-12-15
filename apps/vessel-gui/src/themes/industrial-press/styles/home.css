@@ -1,0 +1,575 @@
+/* Главная — первая полоса «The Daily Edition». */
+:root[data-theme="industrial-press"]:not(#_) {
+  .home-view-container {
+    counter-reset: ip-section;
+  }
+
+  /* Шапка издания: имя газеты слева, выпуск и дата справа, одна линейка */
+  .ip-masthead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 2px 2px 12px;
+  }
+
+  .ip-masthead-name {
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .ip-masthead-issue {
+    overflow: hidden;
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-size: 13px;
+    font-stretch: 75%;
+    letter-spacing: 0.05em;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Главный материал: фотография города, заголовок и кнопка */
+  .wave-stream-widget {
+    min-height: 396px;
+    margin: 0;
+    padding: 0 40px;
+    overflow: hidden;
+    border: none;
+    border-radius: 4px;
+    background: var(--ip-soot);
+  }
+
+  /* Прежняя волна остаётся дымкой над рекой */
+  .wave-stream-canvas {
+    inset: 0;
+    z-index: 2;
+    height: 100%;
+    filter: blur(34px) grayscale(1) brightness(1.1);
+    opacity: 0.22;
+    mix-blend-mode: screen;
+  }
+
+  .wave-stream-vignette {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(38, 39, 40, 0.94) 0%, rgba(38, 39, 40, 0.72) 32%, rgba(38, 39, 40, 0.12) 66%, rgba(38, 39, 40, 0.3) 100%),
+      linear-gradient(0deg, rgba(38, 39, 40, 0.85) 0%, transparent 46%),
+      url("../assets/bridge.webp") 50% 34% / cover no-repeat;
+  }
+
+  .wave-stream-launch {
+    width: 40%;
+    max-width: 480px;
+  }
+
+  .wave-stream-launch::before {
+    content: "Today\2019s frequency";
+    margin-bottom: 12px;
+    color: var(--ip-silver-light);
+    font-family: var(--ip-label);
+    font-size: 13px;
+    font-stretch: 75%;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .wave-launch-title {
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: clamp(54px, 6.4vw, 92px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 0.9;
+    text-shadow: none;
+  }
+
+  .wave-launch-desc {
+    max-width: 320px;
+    margin-top: 16px;
+    color: #c2c4c5;
+    font-family: var(--ip-serif);
+    font-size: 16px;
+    font-style: italic;
+    line-height: 1.45;
+  }
+
+  .wave-btn-row {
+    margin-top: 26px;
+  }
+
+  .wave-listen-pill {
+    height: 46px;
+    min-width: 152px;
+    border-radius: 4px;
+    background: var(--ip-silver);
+    box-shadow: none;
+    color: var(--ip-coal);
+    font-size: 15px;
+    font-weight: 700;
+    transition: background 0.15s ease, transform 0.12s ease;
+  }
+
+  .wave-listen-pill:hover {
+    background: var(--ip-silver-light);
+    transform: none;
+  }
+
+  .wave-listen-pill:active {
+    transform: translateY(1px);
+  }
+
+  .wave-listen-pill svg {
+    color: var(--ip-coal);
+  }
+
+  .wave-btn-spinner {
+    border-color: rgba(23, 24, 26, 0.25);
+    border-top-color: var(--ip-ink);
+  }
+
+  .wave-tune-btn {
+    border-radius: 4px;
+    border-color: transparent;
+    background: rgba(58, 60, 61, 0.8);
+    backdrop-filter: none;
+  }
+
+  /* Обложки волны — отпечатки с белым полем, брошенные на стол под углом */
+  .wave-cover-item {
+    border: 7px solid #cececd;
+    border-bottom-width: 18px;
+    border-radius: 1px;
+    background: #cececd;
+    box-shadow: 0 12px 26px rgba(3, 4, 5, 0.62);
+    transition:
+      transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1),
+      rotate 0.65s cubic-bezier(0.2, 0.9, 0.25, 1),
+      opacity 0.65s ease,
+      filter 0.65s ease;
+  }
+
+  .wave-cover-item:nth-child(3n + 1):not(.active) {
+    rotate: -4deg;
+  }
+
+  .wave-cover-item:nth-child(3n + 2):not(.active) {
+    rotate: 3deg;
+  }
+
+  .wave-cover-item.active {
+    border-color: #dfdfde;
+    box-shadow: 0 18px 40px rgba(3, 4, 5, 0.78);
+  }
+
+  .wave-cover-placeholder {
+    border-color: var(--ip-rule-2);
+    background: var(--ip-graphite-2);
+  }
+
+  .wave-cover-fallback {
+    background: var(--ip-slate-dark);
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+  }
+
+  .wave-cover-loader {
+    background: rgba(38, 39, 40, 0.5);
+    backdrop-filter: none;
+  }
+
+  /* Рубрики номера */
+  .home-rows-container .section,
+  .home-rows-container .vessel-charts-section {
+    counter-increment: ip-section;
+  }
+
+  .home-section-head {
+    margin-bottom: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--ip-rule-2);
+  }
+
+  .home-section-title-wrap {
+    position: relative;
+    flex: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 18px;
+  }
+
+  .home-rows-container .home-section-title-wrap::before {
+    content: "Section " counter(ip-section, upper-alpha);
+    align-self: center;
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 2;
+    text-transform: uppercase;
+  }
+
+  .home-section-title {
+    font-family: var(--ip-display);
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .home-section-sub {
+    margin-left: auto;
+    color: var(--ip-gray);
+    font-family: var(--ip-serif);
+    font-size: 14px;
+    font-style: italic;
+  }
+
+  /* Рекомендации: передовица и колонка заметок */
+  .home-cards-scroll-row {
+    gap: 22px;
+    padding: 0 0 14px;
+    scrollbar-color: var(--ip-silver-dark) transparent;
+  }
+
+  .home-rec-card {
+    width: 164px;
+    padding: 0;
+    transition: none;
+  }
+
+  .home-rec-card:first-child {
+    width: 452px;
+    min-height: 238px;
+    padding-left: 258px;
+  }
+
+  .home-rec-card:hover {
+    transform: none;
+  }
+
+  .home-rec-cover-wrap {
+    width: 164px;
+    height: 164px;
+    border-radius: 3px;
+    background: var(--ip-graphite-2);
+    box-shadow: none;
+  }
+
+  .home-rec-card:first-child .home-rec-cover-wrap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 238px;
+    height: 238px;
+  }
+
+  .home-rec-card .ip-kicker {
+    margin-top: 12px;
+  }
+
+  .home-rec-card:first-child .ip-kicker {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .home-rec-title {
+    display: -webkit-box;
+    margin-top: 6px;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-family: var(--ip-serif);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.16;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .home-rec-card:first-child .home-rec-title {
+    margin-top: 12px;
+    -webkit-line-clamp: 4;
+    font-family: var(--ip-display);
+    font-size: 32px;
+    letter-spacing: -0.025em;
+    line-height: 0.98;
+  }
+
+  .home-rec-artist {
+    margin-top: 5px;
+    color: var(--ip-gray);
+    font-size: 12.5px;
+  }
+
+  .home-rec-card:first-child .home-rec-artist {
+    margin-top: 10px;
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .home-rec-card:hover .home-rec-title {
+    text-decoration: underline;
+    text-decoration-color: var(--ip-silver);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .home-rec-play-overlay {
+    background: rgba(29, 31, 32, 0.42);
+  }
+
+  .home-rec-play-btn {
+    background: var(--ip-silver-plate) !important;
+    box-shadow: var(--ip-silver-shadow);
+    color: var(--ip-ink) !important;
+  }
+
+  .home-rec-play-btn:hover {
+    background: var(--ip-silver-plate) !important;
+    filter: brightness(1.12);
+    transform: none;
+  }
+
+  .home-rec-play-btn svg {
+    color: var(--ip-ink) !important;
+    fill: var(--ip-ink) !important;
+  }
+
+  .home-rec-empty {
+    padding: 34px 20px;
+    border: 1px solid var(--ip-rule);
+  }
+
+  .home-rec-empty-title {
+    font-family: var(--ip-serif);
+    font-size: 17px;
+    text-wrap: balance;
+    font-style: italic;
+  }
+
+  /* Миксы: обложки журнальных номеров в цвете микса */
+  .home-mix-card {
+    display: flex;
+    flex-direction: column;
+    width: 204px;
+    margin-right: 18px;
+    transition: none;
+  }
+
+  .home-mix-card:hover {
+    transform: none;
+  }
+
+  .home-mix-cover-wrap {
+    width: 100%;
+    height: 260px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--mix-color) 66%, #333536);
+    box-shadow: none;
+  }
+
+  .home-mix-cover-img {
+    position: absolute !important;
+    inset: 76px 18px auto;
+    width: 168px !important;
+    height: 168px !important;
+  }
+
+  .home-mix-card:hover .home-mix-cover-img {
+    transform: none;
+  }
+
+  .home-mix-pill {
+    top: 17px;
+    right: 18px;
+    bottom: auto;
+    left: 18px;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none !important;
+    box-shadow: none;
+    font-family: var(--ip-display);
+    font-size: 44px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .home-mix-cover-wrap .home-rec-play-overlay {
+    inset: 76px 18px auto;
+    z-index: 3;
+    height: 168px;
+  }
+
+  .home-mix-artists {
+    margin-top: 12px;
+    color: var(--ip-bone);
+    font-family: var(--ip-serif);
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  /* Стрелки прокрутки */
+  .home-side-arrow,
+  .home-explore-quadrant .home-side-arrow {
+    width: 34px;
+    height: 44px;
+    border: none;
+    border-radius: 4px;
+    background: var(--ip-graphite-3);
+    box-shadow: 0 4px 14px rgba(15, 16, 17, 0.5);
+    color: var(--ip-bone);
+    backdrop-filter: none;
+    transition: filter 0.16s ease;
+  }
+
+  .home-side-arrow:hover {
+    background: var(--ip-slate);
+    box-shadow: 0 4px 14px rgba(15, 16, 17, 0.5);
+    color: var(--ip-bone);
+    transform: translateY(-50%);
+  }
+
+  /* «Возможно, вам понравится» */
+  .home-explore-grid {
+    gap: 30px;
+  }
+
+  .home-explore-qtitle {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 2px;
+    font-family: var(--ip-serif);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .home-explore-row {
+    gap: 22px;
+    padding: 4px 0 10px;
+  }
+
+  .home-explore-card,
+  .home-artist-card,
+  .home-explore-skeleton-card {
+    flex-basis: 186px;
+    width: 186px;
+    min-width: 186px;
+  }
+
+  .home-explore-card:hover,
+  .home-artist-card:hover {
+    transform: none;
+  }
+
+  .home-explore-card-cover {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .home-artist-card {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .home-artist-avatar-wrap {
+    aspect-ratio: 4 / 5;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .home-artist-card:hover .home-artist-avatar-img {
+    transform: none;
+  }
+
+  .home-artist-name,
+  .home-explore-card-title {
+    margin-top: 10px;
+    font-family: var(--ip-serif);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .home-artist-card:hover .home-artist-name,
+  .home-explore-card:hover .home-explore-card-title {
+    text-decoration: underline;
+    text-decoration-color: var(--ip-silver);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  /* Заготовки на время загрузки */
+  .home-skeleton-card {
+    width: 164px;
+  }
+
+  .home-skeleton-cover,
+  .home-mix-skeleton-cover,
+  .home-explore-skeleton-cover,
+  .home-explore-skeleton-cover.circle,
+  .home-skeleton-title,
+  .home-skeleton-sub,
+  .home-mix-skeleton-artists {
+    border-radius: 0;
+    background-image: linear-gradient(
+      90deg,
+      rgba(196, 198, 199, 0.06) 25%,
+      rgba(196, 198, 199, 0.13) 50%,
+      rgba(196, 198, 199, 0.06) 75%
+    );
+  }
+
+  .home-skeleton-cover {
+    width: 164px;
+    height: 164px;
+  }
+
+  .home-mix-skeleton-card {
+    width: 204px;
+    margin-right: 18px;
+  }
+
+  .home-mix-skeleton-cover {
+    width: 204px;
+    height: 260px;
+  }
+}
+
+@media (max-width: 1080px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .home-rec-card:first-child {
+      width: 430px;
+    }
+  }
+}
+
+@media (max-width: 860px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .wave-stream-launch {
+      width: 100%;
+      max-width: none;
+      padding-top: 14px;
+    }
+  }
+}

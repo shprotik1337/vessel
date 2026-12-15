@@ -9,6 +9,7 @@ import {
 } from "./configSanitizer";
 import * as api from "../api/commands";
 import { resolveFontFamily } from "../lib/utils";
+import { withSkin } from "../themes/skins";
 
 export function notifySettingsDirty() {
   if (typeof window !== "undefined") {
@@ -42,6 +43,9 @@ export function resolveActiveConfig(
   rawActiveConfig: CustomizationConfig,
   systemPrefersDark: boolean,
 ): CustomizationConfig {
+  if (rawActiveConfig.theme.skin) {
+    return { ...rawActiveConfig, theme: withSkin(rawActiveConfig.theme) };
+  }
   if (rawActiveConfig.theme.themeMode === "system") {
     const targetPreset = systemPrefersDark ? DARK_THEME_PRESET : LIGHT_THEME_PRESET;
     return {

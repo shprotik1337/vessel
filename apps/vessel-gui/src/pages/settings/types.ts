@@ -98,6 +98,9 @@ export interface SettingsNavItemMeta {
   keywords: string[];
 }
 
+/** Вкладка, с которой откроются настройки. */
+export const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
+
 export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
   {
     id: "account",

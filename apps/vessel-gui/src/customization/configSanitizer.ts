@@ -11,6 +11,7 @@ import type {
 import { DEFAULT_CUSTOMIZATION } from "./defaults";
 import { sanitizeHexColor } from "./colorUtils";
 import { resolveArtworkUrl } from "../lib/utils";
+import { isThemeSkinId } from "../themes/ids";
 
 function isForbiddenProtoKey(key: string): boolean {
   return key === "__proto__" || key === "constructor" || key === "prototype";
@@ -170,6 +171,7 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
 
   const theme: ThemeColors = {
     themeMode,
+    skin: isThemeSkinId(raw.theme?.skin) ? raw.theme.skin : null,
     accentColor: sanitizeHexColor(raw.theme?.accentColor, "#ffffff"),
     appBgColor: sanitizeHexColor(raw.theme?.appBgColor, "#000000"),
     sidebarBgColor: sanitizeHexColor(raw.theme?.sidebarBgColor, "#000000"),

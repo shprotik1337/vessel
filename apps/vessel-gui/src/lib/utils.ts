@@ -593,6 +593,8 @@ export function resolveFontFamily(font: string | null | undefined): string {
     return "'Helvetica Neue', Helvetica, Arial, sans-serif";
   }
   const clean = font.trim();
+  if (clean === "Times New Roman" || clean === "Georgia") return `'${clean}', serif`;
+  if (clean === "Courier New") return "'Courier New', monospace";
   if (!/^[A-Za-z0-9 _-]{1,48}$/.test(clean)) {
     return "Inter, -apple-system, 'Segoe UI', sans-serif";
   }

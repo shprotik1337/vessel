@@ -209,6 +209,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                       )}
                     </div>
                     <div
+                      className="artist-release-grid"
                       style={{
                         display: "grid",
                         gridTemplateColumns: "repeat(auto-fill, minmax(130px, 140px))",
@@ -246,6 +247,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                       )}
                     </div>
                     <div
+                      className="artist-release-grid"
                       style={{
                         display: "grid",
                         gridTemplateColumns: "repeat(auto-fill, minmax(130px, 140px))",

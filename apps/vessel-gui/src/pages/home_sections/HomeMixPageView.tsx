@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useApp } from "../../store";
 import { PageAmbientBackdrop } from "../../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import { PlaylistCover } from "../../components/PlaylistCover";
 import { VirtualTrackList } from "../../components/VirtualTrackList";
 import { TrackRow } from "../../components/TrackRow";
@@ -188,6 +189,13 @@ export function HomeMixPageView({
               />
             </div>
             <div className="hero-ref-info">
+              <ThemeSlot
+                name="edition.head"
+                kind="mix"
+                id={String(mix.id)}
+                title={mix.title}
+                tracks={mix.tracks}
+              />
               <div className="hero-ref-title" style={{ maxWidth: 650, wordBreak: "break-word" }}>
                 {mix.title}
               </div>

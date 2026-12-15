@@ -14808,7 +14808,7 @@ body.vessel-block-dragging .section-slot-wrapper {
 
 .sett-font-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
 }
 

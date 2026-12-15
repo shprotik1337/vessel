@@ -7,6 +7,7 @@ import { Artwork } from "../components/Artwork";
 import { MorphPlayIcon } from "../components/MorphPlayIcon";
 import { PlatformSwitchMenu } from "../components/PlatformSwitchMenu";
 import { IconSparkle } from "../components/Icons";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { EqualizerPopover } from "../components/player/EqualizerPopover";
 import { loadStoredEqualizer, isAudioEffectsActive } from "../components/player/equalizerData";
 import { usePlaybackRate } from "../components/player/usePlaybackRate";
@@ -1174,6 +1175,7 @@ export function Room() {
 
         {/* Правая колонка: Участники комнаты (ПКМ по участнику для кика / передачи комнаты) */}
         <aside className="room-fs-members-col">
+          <ThemeSlot name="room.bill" room={room.summary} />
           <div className="room-fs-subhead-row">
             <h3 className="room-fs-subhead">
               {lang === "ru"

@@ -1,5 +1,6 @@
 import { resolveArtworkUrl } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import type { ArtistProfile, GeniusArtistInfo, TrackRef } from "../../api/types";
 import type { PlayTracksOptions } from "../../store";
 
@@ -50,6 +51,7 @@ export function ArtistHeroHeader({
     <>
       {/* Top Bar with Back Button */}
       <div
+        className="artist-hero-top"
         style={{
           position: "relative",
           zIndex: 2,
@@ -59,6 +61,7 @@ export function ArtistHeroHeader({
         }}
       >
         <button
+          className="artist-back-btn"
           onClick={goBack}
           title={t(lang, "common.back")}
           style={{
@@ -98,7 +101,7 @@ export function ArtistHeroHeader({
           flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "18px", minWidth: 0, flex: 1 }}>
+        <div className="artist-hero-main" style={{ display: "flex", alignItems: "center", gap: "18px", minWidth: 0, flex: 1 }}>
           {/* Round Avatar in a Circle (Large, No Border) */}
           <div
             className="artist-round-avatar"
@@ -146,9 +149,11 @@ export function ArtistHeroHeader({
           </div>
 
           {/* Artist Details */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <div className="artist-hero-details" style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 }}>
+            <ThemeSlot name="artist.head" artist={profile.name} />
+            <div className="artist-hero-title" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <h1
+                className="artist-hero-name"
                 style={{
                   fontSize: "36px",
                   fontWeight: 800,
@@ -161,7 +166,7 @@ export function ArtistHeroHeader({
                 {profile.name}
               </h1>
               {profile.verified && (
-                <span title={lang === "ru" ? "Верифицированный исполнитель" : "Verified Artist"}>
+                <span className="artist-hero-verified" title={lang === "ru" ? "Верифицированный исполнитель" : "Verified Artist"}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="#3b82f6">
                     <circle cx="12" cy="12" r="10" />
                     <path d="M9 12l2 2 4-4" stroke="#ffffff" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -171,7 +176,7 @@ export function ArtistHeroHeader({
             </div>
 
             {profile.monthly_listeners != null && (
-              <div style={{ fontSize: "14px", fontWeight: 500, color: "var(--text2, rgba(255, 255, 255, 0.72))" }}>
+              <div className="artist-hero-listeners" style={{ fontSize: "14px", fontWeight: 500, color: "var(--text2, rgba(255, 255, 255, 0.72))" }}>
                 {profile.monthly_listeners >= 1_000_000
                   ? `${(profile.monthly_listeners / 1_000_000).toFixed(2)}M`
                   : profile.monthly_listeners >= 1_000
@@ -182,9 +187,10 @@ export function ArtistHeroHeader({
             )}
 
             {/* Action buttons row */}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
+            <div className="artist-hero-actions" style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
               {popular.length > 0 && (
                 <button
+                  className="artist-hero-play"
                   onClick={() => onPlayPopular(popular[0])}
                   style={{
                     background: "var(--accent, #ffffff)",
@@ -214,6 +220,7 @@ export function ArtistHeroHeader({
 
               {popular.length > 0 && (
                 <button
+                  className="artist-hero-btn"
                   onClick={() => {
                     const shuffled = [...popular].sort(() => Math.random() - 0.5);
                     void onPlayTracks(shuffled, 0, true);
@@ -248,6 +255,7 @@ export function ArtistHeroHeader({
               )}
 
               <button
+                className={`artist-hero-btn ${isFollowed ? "is-active" : ""}`}
                 onClick={() => void onToggleFollow()}
                 disabled={followLoading}
                 title={isFollowed ? (lang === "ru" ? "В библиотеке" : "In library") : (lang === "ru" ? "Сохранить в библиотеку" : "Save to library")}
@@ -282,6 +290,7 @@ export function ArtistHeroHeader({
 
               <button
                 type="button"
+                className={`artist-hero-btn ${isTasteExcluded ? "is-excluded" : ""}`}
                 onClick={() => void onToggleTasteExclude()}
                 disabled={tasteExcludeLoading}
                 title={
@@ -333,6 +342,7 @@ export function ArtistHeroHeader({
         {/* Bio Card (Floating Glass on Right) */}
         {(geniusData?.biography || profile.biography) && (
           <div
+            className="artist-bio-card"
             style={{
               width: "300px",
               maxWidth: "100%",
@@ -348,7 +358,7 @@ export function ArtistHeroHeader({
               boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="artist-bio-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--text, rgba(255, 255, 255, 0.85))", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                 {lang === "ru" ? "Об исполнителе" : "About the artist"}
               </span>
@@ -368,6 +378,7 @@ export function ArtistHeroHeader({
               </button>
             </div>
             <div
+              className="artist-bio-text"
               style={{
                 fontSize: "12.5px",
                 lineHeight: "1.4",

@@ -1,0 +1,18 @@
+import { useApp } from "../../../store";
+import { issueNumber, longDate, pad } from "../edition";
+import { useToday } from "../../shared/useToday";
+
+/** Шапка первой полосы: название, номер выпуска и дата. */
+export function Masthead() {
+  const { lang } = useApp();
+  const today = useToday();
+
+  return (
+    <header className="ip-masthead">
+      <div className="ip-masthead-name">The Daily Edition</div>
+      <div className="ip-masthead-issue">
+        No. {pad(issueNumber(today))} · {longDate(today, lang === "ru", true)}
+      </div>
+    </header>
+  );
+}

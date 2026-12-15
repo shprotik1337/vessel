@@ -10,6 +10,7 @@ import { MorphPlayIcon } from "../../components/MorphPlayIcon";
 import { EqualizerPopover } from "../../components/player/EqualizerPopover";
 import { loadStoredEqualizer, isAudioEffectsActive } from "../../components/player/equalizerData";
 import { usePlaybackRate } from "../../components/player/usePlaybackRate";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import { usePlayerProgress } from "./usePlayerProgress";
 import {
   HEART_SVG,
@@ -50,9 +51,10 @@ function PlayerNowPlayingSeekBar({
   });
 
   return (
-    <div style={{ marginBottom: 18 }}>
+    <div className="np-seek" style={{ marginBottom: 18 }}>
       <div
         ref={seekBarRef}
+        className="np-seek-bar"
         onPointerDown={guestLocked ? undefined : onSeekPointerDown}
         style={{
           width: "100%",
@@ -65,6 +67,7 @@ function PlayerNowPlayingSeekBar({
         }}
       >
         <div
+          className="np-seek-fill"
           style={{
             width: `${shownPercent}%`,
             height: "100%",
@@ -75,6 +78,7 @@ function PlayerNowPlayingSeekBar({
         />
       </div>
       <div
+        className="np-times"
         style={{
           display: "flex",
           justifyContent: "space-between",
@@ -116,6 +120,7 @@ interface PlayerNowPlayingCardProps {
   fav: boolean;
   muted: boolean;
   smartShuffle: boolean;
+  queuePosition: number | null;
   fullscreenOpen: boolean;
   guestLocked?: boolean;
   lang: Lang;
@@ -142,6 +147,7 @@ export function PlayerNowPlayingCard({
   fav,
   muted,
   smartShuffle,
+  queuePosition,
   fullscreenOpen,
   guestLocked = false,
   lang,
@@ -184,6 +190,7 @@ export function PlayerNowPlayingCard({
     >
       {/* Left Artwork */}
       <div
+        className="np-art"
         onClick={onToggleFullscreen}
         title={lang === "ru" ? "Открыть полноэкранный плеер" : "Open fullscreen player"}
         style={{
@@ -234,6 +241,7 @@ export function PlayerNowPlayingCard({
 
       {/* Right Info & Controls */}
       <div
+        className="np-info"
         style={{
           flex: 1,
           minWidth: 0,
@@ -245,8 +253,10 @@ export function PlayerNowPlayingCard({
       >
         {track ? (
           <>
+            <ThemeSlot name="player.signal" playing={playing} position={queuePosition} />
             {/* Title */}
             <div
+              className="np-title"
               style={{
                 fontSize: 38,
                 fontWeight: 800,
@@ -265,6 +275,7 @@ export function PlayerNowPlayingCard({
 
             {/* Artists */}
             <div
+              className="np-artists"
               style={{
                 fontSize: 17.5,
                 color: "rgba(255, 255, 255, 0.85)",
@@ -299,10 +310,11 @@ export function PlayerNowPlayingCard({
             />
 
             {/* Playback Controls & Volume Row */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div className="np-controls" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               {/* Center controls */}
-              <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+              <div className="np-transport" style={{ display: "flex", alignItems: "center", gap: 18 }}>
                 <button
+                  className={`np-icon-btn ${smartShuffle || player?.shuffle ? "is-active" : ""}`}
                   onClick={onCycleShuffle}
                   disabled={guestLocked}
                   style={{
@@ -368,6 +380,7 @@ export function PlayerNowPlayingCard({
                   {NEXT_SVG}
                 </button>
                 <button
+                  className={`np-icon-btn ${player?.repeat !== "off" ? "is-active" : ""}`}
                   onClick={onRepeat}
                   disabled={guestLocked}
                   style={{
@@ -390,7 +403,7 @@ export function PlayerNowPlayingCard({
               </div>
 
               {/* Platform Switch, Like, Expand & Volume slider */}
-              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div className="np-tools" style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 {/* Platform Switch Menu (BEFORE Like) */}
                 <PlayerPlatformSwitchButton
                   track={track}
@@ -400,6 +413,7 @@ export function PlayerNowPlayingCard({
 
                 {/* Like button */}
                 <button
+                  className={`np-icon-btn np-heart ${fav ? "is-active" : ""}`}
                   onClick={onFav}
                   style={{
                     background: "none",
@@ -436,6 +450,7 @@ export function PlayerNowPlayingCard({
 
                 {/* Expand button (mini player icon) */}
                 <button
+                  className="np-icon-btn"
                   onClick={onToggleFullscreen}
                   style={{
                     background: "none",
@@ -458,6 +473,7 @@ export function PlayerNowPlayingCard({
                 <button
                   ref={eqBtnRef}
                   type="button"
+                  className={`np-icon-btn ${eqActive || isEqOpen ? "is-active" : ""}`}
                   onClick={() => setIsEqOpen((prev) => !prev)}
                   style={{
                     background: "none",
@@ -485,8 +501,9 @@ export function PlayerNowPlayingCard({
                 )}
 
                 {/* Volume slider */}
-                <div style={{ display: "flex", alignItems: "center", gap: 10, width: 130 }}>
+                <div className="np-volume" style={{ display: "flex", alignItems: "center", gap: 10, width: 130 }}>
                   <button
+                    className="np-icon-btn"
                     onClick={onMute}
                     style={{ background: "none", border: "none", color: "var(--text3)", cursor: "pointer", padding: 2, display: "flex" }}
                     title={muted ? "Включить звук" : "Выключить звук"}
@@ -495,6 +512,7 @@ export function PlayerNowPlayingCard({
                   </button>
                   <div
                     ref={volBarRef}
+                    className="np-volume-bar"
                     onPointerDown={onVolPointerDown}
                     style={{
                       flex: 1,
@@ -506,6 +524,7 @@ export function PlayerNowPlayingCard({
                     }}
                   >
                     <div
+                      className="np-volume-fill"
                       style={{
                         width: `${player?.volume_percent || 0}%`,
                         height: "100%",

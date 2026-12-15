@@ -1,0 +1,60 @@
+/*
+ * Бумажные листы. Внутри листа общие цвета Vessel переключаются на чернила,
+ * поэтому вложенным компонентам не нужны отдельные правила для бумаги.
+ */
+:root[data-theme="industrial-press"]:not(#_) {
+  .vessel-charts-section,
+  .search-pill,
+  .search-cat-pill.active,
+  .search-collection-card,
+  .fs-right,
+  .comm-room-card,
+  .room-fs-members-col,
+  .ip-paper {
+    --text: var(--ip-ink) !important;
+    --text2: var(--ip-ink-2) !important;
+    --text3: var(--ip-ink-3) !important;
+    --accent: var(--ip-burgundy) !important;
+    --accent-hover: #5e1a23 !important;
+    --accent-contrast-text: var(--ip-paper-light) !important;
+    --border: var(--ip-ink-rule) !important;
+    --border2: rgba(23, 24, 26, 0.4) !important;
+    --border3: var(--ip-ink-rule-2) !important;
+    --elev: rgba(23, 24, 26, 0.08) !important;
+    --elev2: rgba(23, 24, 26, 0.12) !important;
+    --hover: rgba(23, 24, 26, 0.1) !important;
+    --card-bg: rgba(23, 24, 26, 0.07) !important;
+    --sett-surface: rgba(23, 24, 26, 0.09) !important;
+    --sett-surface-hover: rgba(23, 24, 26, 0.16) !important;
+    --sett-active-pill: rgba(23, 24, 26, 0.18) !important;
+    --ip-rule: var(--ip-ink-rule);
+    --ip-rule-2: var(--ip-ink-rule-2);
+    --ip-heart: var(--ip-burgundy);
+
+    color: var(--ip-ink);
+    background: var(--ip-paper-sheet);
+  }
+
+  /*
+   * Выделенные поверхности приложения: приподнятый тёмный тон. Чернила и бумага
+   * здесь меняются ролями, поэтому правила компонентов общие для обоих случаев.
+   */
+  .trow.now,
+  .library-tab-btn.active,
+  .library-view-toggle-btn.active,
+  .btn-pill.btn-pill-active,
+  .sort-dropdown-menu,
+  .mini-ctx-menu,
+  .toast,
+  .player-qrow.is-current {
+    --ip-ink: var(--ip-bone);
+    --ip-ink-2: var(--ip-gray);
+    --ip-ink-3: var(--ip-gray-2);
+    --ip-ink-rule: var(--ip-rule);
+    --ip-ink-rule-2: var(--ip-rule-2);
+    --ip-paper: var(--ip-graphite-2);
+    --ip-paper-light: var(--ip-graphite-2);
+    --ip-paper-sheet: var(--ip-graphite-2);
+    --ip-burgundy: var(--ip-silver-light);
+  }
+}

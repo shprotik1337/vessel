@@ -1,0 +1,46 @@
+import type { ThemeColors } from "../customization/types";
+import type { ThemeSkinId } from "./ids";
+import { INDUSTRIAL_PRESS_PALETTE } from "./industrial-press/palette";
+
+/**
+ * Базовая палитра скина. Нужна коду, который читает цвета темы из конфига
+ * (холст «Моей волны», подбор контраста), и служит основой для токенов `:root`.
+ * Всё остальное оформление скин описывает сам в своих CSS под `:root[data-theme]`.
+ */
+export type SkinPalette = Pick<
+  ThemeColors,
+  | "accentColor"
+  | "secondaryColor"
+  | "appBgColor"
+  | "sidebarBgColor"
+  | "playerBgColor"
+  | "cardBgColor"
+  | "textColor"
+>;
+
+export const SKIN_PALETTES: Record<ThemeSkinId, SkinPalette> = {
+  "industrial-press": INDUSTRIAL_PRESS_PALETTE,
+};
+
+/**
+ * Накладывает скин поверх сохранённых настроек. Сами настройки не меняются:
+ * палитра, стекло и обои пользователя возвращаются, как только скин выключен.
+ */
+export function withSkin(theme: ThemeColors): ThemeColors {
+  if (!theme.skin) return theme;
+  return {
+    ...theme,
+    ...SKIN_PALETTES[theme.skin],
+    wallpaperData: null,
+    glassMode: false,
+    glassOpacity: 1,
+    windowOpacity: 100,
+  };
+}
+
+/** Включает стили скина. Возврат к обычной палитре — вызов с null. */
+export function applySkinAttribute(skin: ThemeSkinId | null | undefined): void {
+  if (typeof document === "undefined") return;
+  if (skin) document.documentElement.setAttribute("data-theme", skin);
+  else document.documentElement.removeAttribute("data-theme");
+}

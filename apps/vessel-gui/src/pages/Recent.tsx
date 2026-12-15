@@ -1,4 +1,5 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { useApp } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { PlaylistCover } from "../components/PlaylistCover";
@@ -72,6 +73,13 @@ export function Recent() {
               />
             </div>
             <div className="hero-ref-info">
+              <ThemeSlot
+                name="edition.head"
+                kind="recent"
+                id="recent"
+                title={t(lang, "recent.title")}
+                tracks={uniqueHistory.map((h) => h.track)}
+              />
               <div className="hero-ref-title" style={{ maxWidth: 650, wordBreak: "break-word" }}>
                 {t(lang, "recent.title")}
               </div>

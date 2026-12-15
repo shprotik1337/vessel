@@ -1,4 +1,5 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { useState, useRef, useEffect } from "react";
 
 import { useApp } from "../store";
@@ -426,6 +427,16 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
               <PlaylistCover tracks={playlist.tracks} coverUrl={playlist.cover_url} size={260} borderRadius={20} />
             </div>
             <div className="hero-ref-info">
+              <ThemeSlot
+                name="edition.head"
+                kind={isAlbum ? "album" : "playlist"}
+                id={playlist.source_url || playlist.id}
+                title={playlist.title}
+                tracks={playlist.tracks}
+                description={playlist.description}
+                createdAtMs={isSaved ? playlist.created_at_ms : undefined}
+                updatedAtMs={isSaved ? playlist.updated_at_ms : undefined}
+              />
               <div className="hero-ref-title" style={{ maxWidth: 650, wordBreak: "break-word" }}>
                 {playlist.title}
               </div>

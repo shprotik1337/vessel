@@ -12,6 +12,7 @@ import { loadStoredEqualizer, isAudioEffectsActive } from "./player/equalizerDat
 import { syncEqualizer } from "./player/equalizerSync";
 import { usePlaybackRate } from "./player/usePlaybackRate";
 import { PlayerContextMenu, type ContextMenuState } from "../pages/player";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 
@@ -699,6 +700,11 @@ export function BottomPlayer() {
         </div>
       </div>
       <div className="pl-center">
+        <ThemeSlot
+          name="player.signal"
+          playing={Boolean(track) && playing}
+          position={track ? state.queue_index : null}
+        />
         <div className="pl-controls">
           {!isProgressFill && (
             <button

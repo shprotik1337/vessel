@@ -22,6 +22,7 @@ export function ArtistHeroSkeleton({
         }}
       >
         <button
+          className="artist-back-btn"
           onClick={goBack}
           title={t(lang, "common.back")}
           style={{
@@ -46,6 +47,7 @@ export function ArtistHeroSkeleton({
 
       {/* Artist Header Skeleton Row (Circle Avatar + Details) */}
       <div
+        className="artist-skeleton-row"
         style={{
           position: "relative",
           zIndex: 2,

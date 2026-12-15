@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { useApp } from "../store";
 import { WaveSection, type WaveAmbientInfo } from "../components/WaveSection";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { trackKey } from "../lib/utils";
 import type { MixItem } from "../api/types";
 import {
@@ -57,6 +58,7 @@ export function Home() {
         className="page-ambient-home"
         disableInLight
       />
+      <ThemeSlot name="home.masthead" />
       <div className="home-rows-container">
         {/* 1. Wave Section */}
         <div className="home-row-line">
