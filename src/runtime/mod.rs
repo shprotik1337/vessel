@@ -121,6 +121,14 @@ impl PlaybackTelemetryTracker {
         }
     }
 
+    pub fn peek_active_ms(&self) -> u64 {
+        let running = self
+            .playing_since
+            .map(|since| since.elapsed().as_millis() as u64)
+            .unwrap_or(0);
+        self.active_accumulated_ms.saturating_add(running)
+    }
+
     pub fn take_active_ms(&mut self) -> u64 {
         self.on_paused();
         let ms = self.active_accumulated_ms;

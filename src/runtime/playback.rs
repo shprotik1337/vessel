@@ -357,6 +357,78 @@ impl Runtime {
         self.record_current_with_error(completed, skipped, false);
     }
 
+    /// Фиксирует дослушанное воспроизведение при ручной перемотке трека в самое начало
+    /// (чтобы повторное прослушивание через seek не склеивалось в 1 событие).
+    pub(super) fn record_manual_rewind_if_completed(&mut self) {
+        let Some(track) = self.current_track.clone() else {
+            return;
+        };
+        if !self.current_track_started {
+            return;
+        }
+        let duration_ms = track.duration_ms.or_else(|| {
+            self.last_audio_status
+                .as_ref()
+                .map(|s| s.duration_ms)
+                .filter(|&d| d > 0)
+        });
+        let active_ms = self.telemetry_tracker.peek_active_ms();
+        let qualifies = match duration_ms.filter(|&d| d > 0) {
+            Some(d) => {
+                let ratio = active_ms as f64 / d as f64;
+                (d >= 30_000 && ratio >= 0.75 && active_ms >= 20_000)
+                    || (d < 30_000 && ratio >= 0.75 && active_ms >= 10_000)
+            }
+            None => active_ms >= 45_000,
+        };
+        if !qualifies {
+            return;
+        }
+        let was_playing = self.telemetry_tracker.playing_since.is_some();
+        let taken_ms = self.telemetry_tracker.take_active_ms();
+        if was_playing {
+            self.telemetry_tracker.on_playing();
+        }
+        let context = self.telemetry_tracker.context;
+        let wave_session_id = self.telemetry_tracker.wave_session_id.clone();
+        let coll = self.telemetry_tracker.collection.clone();
+        let played_at_ms = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as i64)
+            .unwrap_or_default();
+        let outcome = classify_playback_outcome(taken_ms, duration_ms, true, false);
+        let event = crate::protocol::TelemetryEventPayload {
+            event_id: uuid::Uuid::new_v4().to_string(),
+            track: track.clone(),
+            outcome,
+            context,
+            active_played_ms: taken_ms,
+            duration_ms,
+            occurred_at_ms: played_at_ms,
+            wave_session_id,
+            context_playlist_id: coll.as_ref().and_then(|c| c.playlist_id.clone()),
+            context_playlist_url: coll.as_ref().and_then(|c| c.playlist_url.clone()),
+            context_playlist_title: coll.as_ref().and_then(|c| c.title.clone()),
+            context_playlist_author: coll.as_ref().and_then(|c| c.author.clone()),
+            context_playlist_cover: coll.as_ref().and_then(|c| c.cover_url.clone()),
+            context_is_album: coll.as_ref().map(|c| c.is_album),
+        };
+        let storage = self.storage.clone();
+        std::thread::spawn(move || {
+            if let Err(error) = storage.record_history(&HistoryEntry {
+                track,
+                played_at_ms,
+                completed: true,
+                skipped: false,
+            }) {
+                crate::dlog!("[vessel] record_history error: {error}");
+            }
+            if let Err(error) = storage.enqueue_telemetry(&event) {
+                crate::dlog!("[vessel] enqueue_telemetry error: {error}");
+            }
+        });
+    }
+
     pub(super) fn record_current_with_error(
         &mut self,
         completed: bool,

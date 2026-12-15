@@ -118,6 +118,9 @@ impl Runtime {
                     }
                 }
                 AppEffect::Seek(position_ms) => {
+                    if position_ms <= 5_000 {
+                        self.record_manual_rewind_if_completed();
+                    }
                     if let Some(audio) = &self.audio
                         && let Err(error) = audio.seek_to(position_ms)
                         && !error

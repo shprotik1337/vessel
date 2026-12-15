@@ -21,7 +21,12 @@ function pluralRu(n: number, one: string, few: string, many: string): string {
 }
 
 export function formatDurationBadge(totalMs: number, lang: "ru" | "en"): string {
-  const mins = Math.max(0, Math.floor(totalMs / 60000));
+  const safeMs = Math.max(0, totalMs);
+  if (safeMs > 0 && safeMs < 60_000) {
+    const secs = Math.max(1, Math.round(safeMs / 1000));
+    return lang === "ru" ? `${secs} с` : `${secs}s`;
+  }
+  const mins = Math.round(safeMs / 60_000);
   if (mins < 60) {
     return lang === "ru" ? `${mins} м` : `${mins} m`;
   }

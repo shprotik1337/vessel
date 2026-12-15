@@ -103,6 +103,44 @@ export function Sidebar() {
     config,
   } = useCustomization();
   const [createOpen, setCreateOpen] = useState(false);
+  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
+
+  const isCommunityView = view === "community" || view === "room" || view === "user_profile";
+
+  // Расширяемый список категорий Сообщества (сюда в будущем добавится Мастерская и др.)
+  const communityCategories: Array<{
+    id: string;
+    label: string;
+    icon: JSX.Element;
+    active: boolean;
+    onSelect: () => void;
+  }> = [
+    {
+      id: "community",
+      label: t(lang, "nav.community"),
+      icon: <IconCommunity />,
+      active: isCommunityView,
+      onSelect: () => {
+        handleNavClick("community");
+      },
+    },
+  ];
+
+  const hasCommunitySubcategories = communityCategories.length > 1;
+  const isCommunityTrayOpen = hasCommunitySubcategories && communityMenuOpen;
+
+  const handleCommunityTriggerClick = () => {
+    if (!hasCommunitySubcategories) {
+      handleNavClick("community");
+      return;
+    }
+    if (communityMenuOpen) {
+      setCommunityMenuOpen(false);
+      return;
+    }
+    setCommunityMenuOpen(true);
+    handleNavClick("community");
+  };
 
   const isSidebarRight = config.sidebar?.position === "right";
   const isSidebarTop = config.sidebar?.position === "top";
@@ -207,6 +245,9 @@ export function Sidebar() {
   const isCompactRail = (config.sidebar?.variant || "standard") === "compact";
 
   const handleNavClick = (v: string) => {
+    if (v !== "community") {
+      setCommunityMenuOpen(false);
+    }
     if (view === v) {
       window.dispatchEvent(new CustomEvent("vessel:scroll-content-top"));
     }
@@ -272,9 +313,9 @@ export function Sidebar() {
               >
                 <span className="island-nav-icon">{getNavMeta("home").icon}</span>
               </button>
-              {(["search", "player", "library", "community", "recent"] as const).map((v) => {
+              {(["search", "player", "library", "recent"] as const).map((v) => {
                 const meta = getNavMeta(v);
-                const isActive = view === v || (v === "community" && view === "room");
+                const isActive = view === v;
                 return (
                   <button
                     key={v}
@@ -286,9 +327,41 @@ export function Sidebar() {
                   </button>
                 );
               })}
+              <div className={`sidebar-comm-dock is-island ${isSidebarTop || isSidebarBottom ? "is-horizontal" : "is-vertical"} ${isCommunityTrayOpen ? "is-open" : ""}`}>
+                {hasCommunitySubcategories && (
+                  <div className="sidebar-comm-tray" aria-hidden={!isCommunityTrayOpen}>
+                    <div className="sidebar-comm-tray-inner">
+                      {communityCategories.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          className={`island-nav-item sidebar-comm-subitem ${cat.active ? "active" : ""}`}
+                          onClick={cat.onSelect}
+                          title={cat.label}
+                          tabIndex={isCommunityTrayOpen ? 0 : -1}
+                        >
+                          <span className="island-nav-icon">{cat.icon}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className={`island-nav-item sidebar-comm-trigger ${isCommunityView || isCommunityTrayOpen ? "active" : ""}`}
+                  onClick={handleCommunityTriggerClick}
+                  title={t(lang, "nav.community")}
+                  aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
+                >
+                  <span className="island-nav-icon"><IconCommunity /></span>
+                </button>
+              </div>
               <button
                 className={`island-nav-item ${isSettingsOpen ? "active" : ""}`}
-                onClick={openSettings}
+                onClick={() => {
+                  setCommunityMenuOpen(false);
+                  openSettings();
+                }}
                 title={t(lang, "nav.settings")}
               >
                 <span className="island-nav-icon"><IconSettings /></span>
@@ -344,9 +417,9 @@ export function Sidebar() {
                 </button>
               </div>
               <div className="top-nav-center">
-                {(["search", "player", "library", "community", "recent"] as const).map((v) => {
+                {(["search", "player", "library", "recent"] as const).map((v) => {
                   const meta = getNavMeta(v);
-                  const isActive = view === v || (v === "community" && view === "room");
+                  const isActive = view === v;
                   return (
                     <button
                       key={v}
@@ -360,9 +433,41 @@ export function Sidebar() {
                 })}
               </div>
               <div className="top-nav-right">
+                <div className={`sidebar-comm-dock is-horizontal ${isCommunityTrayOpen ? "is-open" : ""}`}>
+                  {hasCommunitySubcategories && (
+                    <div className="sidebar-comm-tray" aria-hidden={!isCommunityTrayOpen}>
+                      <div className="sidebar-comm-tray-inner">
+                        {communityCategories.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            className={`nav-item top-nav-item sidebar-comm-subitem ${cat.active ? "active" : ""}`}
+                            onClick={cat.onSelect}
+                            title={cat.label}
+                            tabIndex={isCommunityTrayOpen ? 0 : -1}
+                          >
+                            <span className="nav-item-icon">{cat.icon}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={`nav-item top-nav-item sidebar-comm-trigger ${isCommunityView || isCommunityTrayOpen ? "active" : ""}`}
+                    onClick={handleCommunityTriggerClick}
+                    title={t(lang, "nav.community")}
+                    aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
+                  >
+                    <span className="nav-item-icon"><IconCommunity /></span>
+                  </button>
+                </div>
                 <button
                   className={`nav-item top-nav-item ${isSettingsOpen ? "active" : ""}`}
-                  onClick={openSettings}
+                  onClick={() => {
+                    setCommunityMenuOpen(false);
+                    openSettings();
+                  }}
                   title={t(lang, "nav.settings")}
                 >
                   <span className="nav-item-icon"><IconSettings /></span>
@@ -416,14 +521,49 @@ export function Sidebar() {
 
           {/* Main navigation list */}
           <div className="nav" style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center", width: "100%" }}>
-            {(["search", "player", "library", "community", "recent"] as const).map((v) => nav(v))}
+            {(["search", "player", "library", "recent"] as const).map((v) => nav(v))}
           </div>
 
-          {/* Bottom section: settings */}
+          {/* Bottom section: community dock above settings */}
           <div className="sidebar-bottom-collapsed" style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center", paddingBottom: "12px", width: "100%" }}>
+            <div className={`sidebar-comm-dock is-vertical ${isCommunityTrayOpen ? "is-open" : ""}`}>
+              {hasCommunitySubcategories && (
+                <div className="sidebar-comm-tray" aria-hidden={!isCommunityTrayOpen}>
+                  <div className="sidebar-comm-tray-inner">
+                    {communityCategories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        className={`nav-item icon-only sidebar-comm-subitem ${cat.active ? "active" : ""}`}
+                        onClick={cat.onSelect}
+                        title={cat.label}
+                        aria-label={cat.label}
+                        tabIndex={isCommunityTrayOpen ? 0 : -1}
+                      >
+                        <span className="nav-item-icon">{cat.icon}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                className={`nav-item icon-only sidebar-comm-trigger ${isCommunityView || isCommunityTrayOpen ? "active" : ""}`}
+                onClick={handleCommunityTriggerClick}
+                title={t(lang, "nav.community")}
+                aria-label={t(lang, "nav.community")}
+                aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
+              >
+                <span className="nav-item-icon"><IconCommunity /></span>
+              </button>
+            </div>
+
             <button
               className={`nav-item icon-only ${isSettingsOpen ? "active" : ""}`}
-              onClick={openSettings}
+              onClick={() => {
+                setCommunityMenuOpen(false);
+                openSettings();
+              }}
               title={t(lang, "nav.settings")}
               aria-label={t(lang, "nav.settings")}
             >

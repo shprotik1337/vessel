@@ -111,7 +111,7 @@ export function UserProfile({ userId }: { userId: string }) {
   useEffect(() => {
     void loadProfile(false);
     let debounceTimer: number | null = null;
-    const unlisten = listen<string>("vessel:community-updated", () => {
+    const scheduleRefresh = () => {
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
@@ -119,11 +119,15 @@ export function UserProfile({ userId }: { userId: string }) {
         debounceTimer = null;
         void loadProfile(true);
       }, 300);
-    });
+    };
+    const unlisten = listen<string>("vessel:community-updated", scheduleRefresh);
+    const onProfileUpdated = () => void loadProfile(true);
+    window.addEventListener("vessel:profile-updated", onProfileUpdated);
     return () => {
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
+      window.removeEventListener("vessel:profile-updated", onProfileUpdated);
       void unlisten.then((fn) => fn());
     };
   }, [loadProfile]);
@@ -187,7 +191,8 @@ export function UserProfile({ userId }: { userId: string }) {
 
   const u = profile.user;
   const displayName = u.display_name || u.username;
-  const bannerImg = resolveArtworkUrl(profile.banner_url || u.avatar_url);
+  const customBannerImg = resolveArtworkUrl(profile.banner_url);
+  const ambientFallbackImg = !customBannerImg ? resolveArtworkUrl(u.avatar_url) : undefined;
   const reg = formatRegistrationInfo(profile.created_at_ms, lang);
 
   return (
@@ -199,17 +204,28 @@ export function UserProfile({ userId }: { userId: string }) {
       </div>
 
       {/* Герой профиля */}
-      <section className="user-prof-hero">
-        {bannerImg && (
-          <div
-            className="user-prof-banner-bg"
-            style={{ backgroundImage: safeCssUrl(bannerImg) }}
-          />
+      <section className={`user-prof-hero${customBannerImg ? " has-banner" : ""}`}>
+        {customBannerImg ? (
+          <div className="user-prof-banner-media">
+            <img key={customBannerImg} src={customBannerImg} alt="" />
+            <div className="user-prof-banner-fade" />
+          </div>
+        ) : (
+          <>
+            {ambientFallbackImg && (
+              <div
+                className="user-prof-banner-bg"
+                style={{ backgroundImage: safeCssUrl(ambientFallbackImg) }}
+              />
+            )}
+            <div className="user-prof-hero-scrim" />
+          </>
         )}
-        <div className="user-prof-hero-scrim" />
 
         <div className="user-prof-hero-content">
-          <UserAvatar user={u} size={92} showOnline />
+          <div className="user-prof-avatar-wrap">
+            <UserAvatar user={u} size={92} showOnline />
+          </div>
 
           <div className="user-prof-identity">
             <div className="user-prof-name-row">

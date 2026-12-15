@@ -22,10 +22,20 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState("");
   const [profileBannerUrl, setProfileBannerUrl] = useState("");
+  const [avatarImgErr, setAvatarImgErr] = useState(false);
+  const [bannerImgErr, setBannerImgErr] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState("");
   const [profileStatus, setProfileStatus] = useState("");
   const [profileBio, setProfileBio] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
+
+  useEffect(() => {
+    setAvatarImgErr(false);
+  }, [profileAvatarUrl]);
+
+  useEffect(() => {
+    setBannerImgErr(false);
+  }, [profileBannerUrl]);
 
   const [sessions, setSessions] = useState<ActiveSessionInfo[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -144,6 +154,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
     file: File,
     maxWidth: number,
     maxHeight: number,
+    maxDataUrlBytes: number,
     setter: (val: string) => void,
   ) => {
     if (!file || !file.type.startsWith("image/")) {
@@ -156,29 +167,55 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         reader.onload = () => {
           const img = new Image();
           img.onload = () => {
-            let { width, height } = img;
-            if (width > maxWidth || height > maxHeight) {
-              const ratio = Math.min(maxWidth / width, maxHeight / height);
-              width = Math.round(width * ratio);
-              height = Math.round(height * ratio);
+            let baseW = img.width;
+            let baseH = img.height;
+            if (baseW > maxWidth || baseH > maxHeight) {
+              const ratio = Math.min(maxWidth / baseW, maxHeight / baseH);
+              baseW = Math.max(1, Math.round(baseW * ratio));
+              baseH = Math.max(1, Math.round(baseH * ratio));
             }
-            const canvas = document.createElement("canvas");
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext("2d");
-            if (!ctx) {
-              reject(new Error("Canvas error"));
-              return;
-            }
-            ctx.drawImage(img, 0, 0, width, height);
-            try {
-              const webp = canvas.toDataURL("image/webp", 0.85);
-              if (webp.startsWith("data:image/webp")) {
-                resolve(webp);
-                return;
+            const encodeCanvas = (w: number, h: number, quality: number): string => {
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) throw new Error("Canvas error");
+              ctx.drawImage(img, 0, 0, w, h);
+              try {
+                const webp = canvas.toDataURL("image/webp", quality);
+                if (webp.startsWith("data:image/webp")) {
+                  return webp;
+                }
+              } catch {}
+              return canvas.toDataURL("image/jpeg", quality);
+            };
+
+            const scales = [1, 0.85, 0.7, 0.55];
+            const qualities = [0.85, 0.72, 0.58, 0.45];
+            let best = "";
+            for (const scale of scales) {
+              const w = Math.max(1, Math.round(baseW * scale));
+              const h = Math.max(1, Math.round(baseH * scale));
+              for (const q of qualities) {
+                const candidate = encodeCanvas(w, h, q);
+                best = candidate;
+                if (candidate.length <= maxDataUrlBytes) {
+                  resolve(candidate);
+                  return;
+                }
               }
-            } catch {}
-            resolve(canvas.toDataURL("image/jpeg", 0.85));
+            }
+            if (best && best.length <= maxDataUrlBytes) {
+              resolve(best);
+            } else {
+              reject(
+                new Error(
+                  lang === "ru"
+                    ? "Изображение слишком велико даже после сжатия — выберите файл поменьше"
+                    : "Image is still too large after compression — please choose a smaller file",
+                ),
+              );
+            }
           };
           img.onerror = () => reject(new Error(lang === "ru" ? "Ошибка декодирования изображения" : "Failed to decode image"));
           img.src = reader.result as string;
@@ -216,6 +253,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         username: updated.username,
         avatarUrl: av,
       });
+      window.dispatchEvent(new CustomEvent("vessel:profile-updated"));
       showToast(lang === "ru" ? "Профиль сохранён" : "Profile saved");
     } catch (e) {
       showToast(String(e), true);
@@ -264,13 +302,12 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             return (
           <div className="sett-profile-preview-card">
             <div className="sett-profile-banner-box">
-              {safeBannerUrl && (
+              {safeBannerUrl && !bannerImgErr && (
                 <img
+                  key={safeBannerUrl}
                   src={safeBannerUrl}
                   alt="Banner"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
+                  onError={() => setBannerImgErr(true)}
                 />
               )}
               <div className="sett-profile-banner-overlay" />
@@ -278,13 +315,12 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
 
             <div className="sett-profile-preview-body">
               <div className="sett-profile-preview-avatar">
-                {safeAvatarUrl ? (
+                {safeAvatarUrl && !avatarImgErr ? (
                   <img
+                    key={safeAvatarUrl}
                     src={safeAvatarUrl}
                     alt="Avatar"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
+                    onError={() => setAvatarImgErr(true)}
                   />
                 ) : (
                   <span>{(profileDisplayName || state.account_state.username || "U").slice(0, 1).toUpperCase()}</span>
@@ -332,7 +368,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
                 style={{ display: "none" }}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) void handleImageFileSelect(f, 256, 256, setProfileAvatarUrl);
+                  if (f) void handleImageFileSelect(f, 256, 256, 90 * 1024, setProfileAvatarUrl);
                   e.target.value = "";
                 }}
               />
@@ -385,7 +421,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
                 style={{ display: "none" }}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) void handleImageFileSelect(f, 1200, 400, setProfileBannerUrl);
+                  if (f) void handleImageFileSelect(f, 1200, 400, 240 * 1024, setProfileBannerUrl);
                   e.target.value = "";
                 }}
               />
