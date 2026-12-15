@@ -1,30 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { useApp } from "../store";
-import { PlaylistCover } from "../components/PlaylistCover";
-import { ConfirmModal, TextInputModal } from "../components/Modal";
-import { PlaylistCoverModal } from "../components/PlaylistCoverModal";
 import {
   CollectionContextMenu,
   type CollectionMenuTarget,
 } from "../components/CollectionContextMenu";
 import { CreateOrImportPlaylistModal } from "../components/CreateOrImportPlaylistModal";
 import { ThemeSlot } from "../themes/ThemeSlot";
-import { buildCollectionPlaybackOptions, resolveArtworkUrl } from "../lib/utils";
+import { buildCollectionPlaybackOptions } from "../lib/utils";
 import { t } from "../i18n";
 import * as api from "../api/commands";
 import type { FollowedArtist, Playlist } from "../api/types";
+import {
+  buildLibrarySystemCards,
+  LibraryPlaylistsSection,
+} from "./library/LibraryPlaylistsSection";
+import { LibraryAlbumsSection } from "./library/LibraryAlbumsSection";
+import { LibraryArtistsSection } from "./library/LibraryArtistsSection";
+import { LibraryModals, type LibraryDeleteTarget } from "./library/LibraryModals";
 
 type LibraryTab = "all" | "playlists" | "albums" | "artists";
 type ViewMode = "grid" | "list";
-
-const MORE_DOTS_SVG = (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <circle cx="5" cy="12" r="2" />
-    <circle cx="12" cy="12" r="2" />
-    <circle cx="19" cy="12" r="2" />
-  </svg>
-);
 
 export function Library() {
   const { state, navigateTo, showToast, refresh, playTracks, smartShuffle, cacheProgress, lang } =
@@ -48,11 +44,7 @@ export function Library() {
   const [renameTarget, setRenameTarget] = useState<Playlist | null>(null);
   const [descTarget, setDescTarget] = useState<Playlist | null>(null);
   const [coverTarget, setCoverTarget] = useState<Playlist | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: string;
-    title: string;
-    isAlbum: boolean;
-  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LibraryDeleteTarget | null>(null);
 
   const selectViewMode = (next: ViewMode) => {
     setViewMode(next);
@@ -66,8 +58,8 @@ export function Library() {
       ? state.account_state.user_id
       : state?.account_state?.kind ?? "signed_out";
   const playlistsCount = state?.playlists.length ?? 0;
-  const libraryCount = state?.library.length ?? 0;
 
+  // Загружаем подписки, скачанные и локальные файлы при смене аккаунта (без лишних IPC при каждом лайке)
   useEffect(() => {
     let active = true;
     setLoadingArtists(true);
@@ -97,6 +89,13 @@ export function Library() {
       })
       .catch(() => {});
 
+    return () => {
+      active = false;
+    };
+  }, [accountKey]);
+
+  useEffect(() => {
+    let active = true;
     void api
       .getExcludedRecommendationPlaylists()
       .then((ids) => {
@@ -107,7 +106,7 @@ export function Library() {
     return () => {
       active = false;
     };
-  }, [accountKey, playlistsCount, libraryCount]);
+  }, [accountKey, playlistsCount]);
 
   const playlists = state?.playlists ?? [];
   const userPlaylists = useMemo(() => playlists.filter((p) => !p.is_album), [playlists]);
@@ -308,288 +307,11 @@ export function Library() {
     }
   };
 
-  const systemCards = [
-    {
-      id: "favorites" as const,
-      title: lang === "ru" ? "Любимые" : "Favorites",
-      subtitle: lang === "ru" ? "Лайкнутые треки" : "Liked tracks",
-      count: state.library.length,
-      target: "favorites",
-      icon: (size: number) => (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.72 1.06-1.06a5.5 5.5 0 0 0 0-7.84z" />
-        </svg>
-      ),
-    },
-    {
-      id: "downloads" as const,
-      title: lang === "ru" ? "Скачанные" : "Downloaded",
-      subtitle: lang === "ru" ? "Кэш и загрузки" : "Cache & downloads",
-      count: downloadedCount,
-      target: "downloads",
-      icon: (size: number) => (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-      ),
-    },
-    {
-      id: "local" as const,
-      title: lang === "ru" ? "На устройстве" : "On Device",
-      subtitle: lang === "ru" ? "Локальные файлы" : "Local audio files",
-      count: localCount,
-      target: "local",
-      icon: (size: number) => (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-        </svg>
-      ),
-    },
-  ];
-
-  const renderPlaylistsGrid = (items: Playlist[], includeSystem: boolean) => (
-    <div className="library-cards-grid">
-      {includeSystem &&
-        systemCards.map((card) => (
-          <div
-            key={card.id}
-            className="library-grid-card"
-            data-collection={card.id}
-            onClick={() => navigateTo(card.target)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setCtxMenu({
-                kind: "system",
-                id: card.id,
-                title: card.title,
-                hasTracks: card.count > 0,
-                x: e.clientX,
-                y: e.clientY,
-              });
-            }}
-          >
-            <div className="library-system-cover">
-              {card.icon(44)}
-            </div>
-            <div className="library-card-meta">
-              <div className="library-card-title">{card.title}</div>
-              <div className="library-card-sub">
-                {card.subtitle}
-              </div>
-              <div className="library-card-count">
-                {card.count} {t(lang, "playlists.tracks")}
-              </div>
-            </div>
-          </div>
-        ))}
-
-      {items.map((pl) => (
-        <div
-          key={pl.id}
-          className="library-grid-card"
-          onClick={() => navigateTo("playlist", { playlistId: pl.id })}
-          onContextMenu={(e) => openCollectionMenu(e, pl)}
-        >
-          <div className="library-card-cover-wrap">
-            <PlaylistCover tracks={pl.tracks} coverUrl={pl.cover_url} borderRadius={12} border={false} />
-            <button
-              type="button"
-              className="library-card-more-btn"
-              title={t(lang, "trackrow.more")}
-              aria-label={t(lang, "trackrow.more")}
-              onClick={(e) => openCollectionMenuFromButton(e, pl)}
-            >
-              {MORE_DOTS_SVG}
-            </button>
-          </div>
-          <div className="library-card-meta">
-            <ThemeSlot name="library.entry" playlist={pl} />
-            <div className="library-card-title">{pl.title}</div>
-            {pl.description && (
-              <div className="library-card-sub">{pl.description}</div>
-            )}
-            <div className="library-card-count">
-              {pl.tracks.length} {t(lang, "playlists.tracks")}
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-
-  const renderPlaylistsList = (items: Playlist[], includeSystem: boolean) => (
-    <div className="library-list-stack">
-      {includeSystem &&
-        systemCards.map((card) => (
-          <div
-            key={card.id}
-            className="library-list-row"
-            data-collection={card.id}
-            onClick={() => navigateTo(card.target)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setCtxMenu({
-                kind: "system",
-                id: card.id,
-                title: card.title,
-                hasTracks: card.count > 0,
-                x: e.clientX,
-                y: e.clientY,
-              });
-            }}
-          >
-            <div className="library-list-system-thumb">
-              {card.icon(22)}
-            </div>
-            <div className="library-list-meta">
-              <div className="library-list-title">{card.title}</div>
-              <div className="library-list-sub">
-                {card.subtitle} · {card.count} {t(lang, "playlists.tracks")}
-              </div>
-            </div>
-          </div>
-        ))}
-
-      {items.map((pl) => (
-        <div
-          key={pl.id}
-          className="library-list-row"
-          onClick={() => navigateTo("playlist", { playlistId: pl.id })}
-          onContextMenu={(e) => openCollectionMenu(e, pl)}
-        >
-          <div className="library-list-thumb">
-            <PlaylistCover size={50} tracks={pl.tracks} coverUrl={pl.cover_url} borderRadius={8} border={false} />
-          </div>
-          <div className="library-list-meta">
-            <div className="library-list-title">{pl.title}</div>
-            <div className="library-list-sub">
-              {pl.description ? `${pl.description} · ` : ""}
-              {pl.tracks.length} {t(lang, "playlists.tracks")}
-            </div>
-          </div>
-          <ThemeSlot name="library.record" playlist={pl} />
-          <button
-            type="button"
-            className="library-row-delete-btn"
-            onClick={(e) => openCollectionMenuFromButton(e, pl)}
-            title={t(lang, "trackrow.more")}
-            aria-label={t(lang, "trackrow.more")}
-          >
-            {MORE_DOTS_SVG}
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-
-  const renderAlbums = () => {
-    if (savedAlbums.length === 0) {
-      return (
-        <div className="library-empty-box">
-          <div className="t1">{lang === "ru" ? "Нет сохранённых альбомов" : "No saved albums yet"}</div>
-          <div className="t2">
-            {lang === "ru"
-              ? "Импортируйте альбом по ссылке или добавьте его в карточке артиста"
-              : "Import an album via link or save one from an artist profile"}
-          </div>
-        </div>
-      );
-    }
-
-    if (viewMode === "grid") {
-      return (
-        <div className="library-cards-grid">
-          {savedAlbums.map((album) => (
-            <div
-              key={album.id}
-              className="library-grid-card is-album"
-              onClick={() => navigateTo("playlist", { playlistId: album.id })}
-              onContextMenu={(e) => openCollectionMenu(e, album)}
-            >
-              <div className="library-card-cover-wrap">
-                <PlaylistCover tracks={album.tracks} coverUrl={album.cover_url} borderRadius={12} border={false} />
-                <button
-                  type="button"
-                  className="library-card-more-btn"
-                  title={t(lang, "trackrow.more")}
-                  aria-label={t(lang, "trackrow.more")}
-                  onClick={(e) => openCollectionMenuFromButton(e, album)}
-                >
-                  {MORE_DOTS_SVG}
-                </button>
-              </div>
-              <div className="library-card-meta">
-                <ThemeSlot name="library.entry" playlist={album} />
-                <div className="library-card-title">{album.title}</div>
-                <div className="library-card-sub">
-                  {album.artist_name || (lang === "ru" ? "Альбом" : "Album")}
-                </div>
-                <div className="library-card-count">
-                  {album.tracks.length} {t(lang, "playlists.tracks")}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    return (
-      <div className="library-list-stack">
-        {savedAlbums.map((album) => (
-          <div
-            key={album.id}
-            className="library-list-row"
-            onClick={() => navigateTo("playlist", { playlistId: album.id })}
-            onContextMenu={(e) => openCollectionMenu(e, album)}
-          >
-            <div className="library-list-thumb">
-              <PlaylistCover size={50} tracks={album.tracks} coverUrl={album.cover_url} borderRadius={8} border={false} />
-            </div>
-            <div className="library-list-meta">
-              <div className="library-list-title">{album.title}</div>
-              <div className="library-list-sub">
-                {album.artist_name || (lang === "ru" ? "Альбом" : "Album")} · {album.tracks.length}{" "}
-                {t(lang, "playlists.tracks")}
-              </div>
-            </div>
-            <ThemeSlot name="library.record" playlist={album} />
-            <button
-              type="button"
-              className="library-row-delete-btn"
-              onClick={(e) => openCollectionMenuFromButton(e, album)}
-              title={t(lang, "trackrow.more")}
-              aria-label={t(lang, "trackrow.more")}
-            >
-              {MORE_DOTS_SVG}
-            </button>
-          </div>
-        ))}
-      </div>
-    );
-  };
+  const systemCards = buildLibrarySystemCards(lang, {
+    favorites: state.library.length,
+    downloads: downloadedCount,
+    local: localCount,
+  });
 
   const handleUnfollowArtist = async (e: React.MouseEvent, artist: FollowedArtist) => {
     e.stopPropagation();
@@ -614,121 +336,41 @@ export function Library() {
     }
   };
 
-  const renderArtists = () => {
-    if (loadingArtists && followedArtists.length === 0) {
-      return (
-        <div className="library-empty-box">
-          <div className="t2">{lang === "ru" ? "Загрузка исполнителей…" : "Loading artists…"}</div>
-        </div>
-      );
-    }
-    if (followedArtists.length === 0) {
-      return (
-        <div className="library-empty-box">
-          <div className="t1">{lang === "ru" ? "Нет отслеживаемых исполнителей" : "No followed artists"}</div>
-          <div className="t2">
-            {lang === "ru"
-              ? "Нажмите кнопку «+ Подписаться» в карточке любого артиста, чтобы добавить его сюда"
-              : "Click '+ Follow' on any artist card to pin them to your library"}
-          </div>
-        </div>
-      );
-    }
+  const renderPlaylists = (items: Playlist[], includeSystem: boolean) => (
+    <LibraryPlaylistsSection
+      viewMode={viewMode}
+      items={items}
+      includeSystem={includeSystem}
+      systemCards={systemCards}
+      lang={lang}
+      onNavigate={navigateTo}
+      onOpenSystemMenu={setCtxMenu}
+      onOpenCollectionMenu={openCollectionMenu}
+      onOpenCollectionMenuFromButton={openCollectionMenuFromButton}
+    />
+  );
 
-    if (viewMode === "grid") {
-      return (
-        <div className="library-cards-grid">
-          {followedArtists.map((artist) => {
-            const avatar = resolveArtworkUrl(artist.avatar_url);
-            return (
-              <div
-                key={`${artist.provider}:${artist.id}`}
-                className="library-artist-card"
-                onClick={() =>
-                  navigateTo("artist", {
-                    artist: artist.name,
-                    provider: artist.provider,
-                    artistId: artist.id,
-                  })
-                }
-              >
-                <button
-                  type="button"
-                  className="library-artist-unfollow-btn"
-                  title={lang === "ru" ? "Отписаться" : "Unfollow"}
-                  onClick={(e) => void handleUnfollowArtist(e, artist)}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-                <div className="library-artist-avatar">
-                  {avatar ? (
-                    <img src={avatar} alt="" loading="lazy" />
-                  ) : (
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" strokeWidth="1.8">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                  )}
-                </div>
-                <div className="library-artist-name">{artist.name}</div>
-                <div className="library-card-sub">{lang === "ru" ? "Исполнитель" : "Artist"}</div>
-              </div>
-            );
-          })}
-        </div>
-      );
-    }
+  const renderAlbums = () => (
+    <LibraryAlbumsSection
+      viewMode={viewMode}
+      savedAlbums={savedAlbums}
+      lang={lang}
+      onNavigate={navigateTo}
+      onOpenCollectionMenu={openCollectionMenu}
+      onOpenCollectionMenuFromButton={openCollectionMenuFromButton}
+    />
+  );
 
-    return (
-      <div className="library-list-stack">
-        {followedArtists.map((artist) => {
-          const avatar = resolveArtworkUrl(artist.avatar_url);
-          return (
-            <div
-              key={`${artist.provider}:${artist.id}`}
-              className="library-list-row"
-              onClick={() =>
-                navigateTo("artist", {
-                  artist: artist.name,
-                  provider: artist.provider,
-                  artistId: artist.id,
-                })
-              }
-            >
-              <div className="library-list-avatar">
-                {avatar ? (
-                  <img src={avatar} alt="" loading="lazy" />
-                ) : (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" strokeWidth="1.8">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                )}
-              </div>
-              <div className="library-list-meta">
-                <div className="library-list-title">{artist.name}</div>
-                <div className="library-list-sub">{lang === "ru" ? "Исполнитель" : "Artist"}</div>
-              </div>
-              <button
-                type="button"
-                className="library-row-delete-btn"
-                title={lang === "ru" ? "Отписаться" : "Unfollow"}
-                onClick={(e) => void handleUnfollowArtist(e, artist)}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
+  const renderArtists = () => (
+    <LibraryArtistsSection
+      viewMode={viewMode}
+      followedArtists={followedArtists}
+      loadingArtists={loadingArtists}
+      lang={lang}
+      onNavigate={navigateTo}
+      onUnfollowArtist={handleUnfollowArtist}
+    />
+  );
 
   return (
     <div className="view library-page">
@@ -837,9 +479,7 @@ export function Library() {
                   <polyline points="9 18 15 12 9 6" />
                 </svg>
               </button>
-              {viewMode === "grid"
-                ? renderPlaylistsGrid(userPlaylists, true)
-                : renderPlaylistsList(userPlaylists, true)}
+              {renderPlaylists(userPlaylists, true)}
             </section>
 
             {savedAlbums.length > 0 && (
@@ -876,10 +516,7 @@ export function Library() {
           </div>
         )}
 
-        {activeTab === "playlists" &&
-          (viewMode === "grid"
-            ? renderPlaylistsGrid(userPlaylists, true)
-            : renderPlaylistsList(userPlaylists, true))}
+        {activeTab === "playlists" && renderPlaylists(userPlaylists, true)}
 
         {activeTab === "albums" && renderAlbums()}
 
@@ -922,67 +559,21 @@ export function Library() {
         }
       />
 
-      {renameTarget && (
-        <TextInputModal
-          lang={lang}
-          title={t(lang, "playlist.renamePrompt")}
-          initial={renameTarget.title}
-          confirmText={t(lang, "common.rename")}
-          onSubmit={doRename}
-          onClose={() => setRenameTarget(null)}
-        />
-      )}
-
-      {descTarget && (
-        <TextInputModal
-          lang={lang}
-          title={lang === "ru" ? "Описание плейлиста" : "Playlist description"}
-          hint={lang === "ru" ? "Оставьте пустым, чтобы убрать описание" : "Leave empty to clear description"}
-          placeholder={lang === "ru" ? "Например: вечерний чилл…" : "E.g. late night chill…"}
-          initial={descTarget.description ?? ""}
-          confirmText={t(lang, "common.save")}
-          onSubmit={doEditDescription}
-          onClose={() => setDescTarget(null)}
-        />
-      )}
-
-      {coverTarget && (
-        <PlaylistCoverModal
-          lang={lang}
-          playlistTitle={coverTarget.title}
-          tracks={coverTarget.tracks}
-          initialUrl={coverTarget.cover_url}
-          onSave={doChangeCover}
-          onClose={() => setCoverTarget(null)}
-        />
-      )}
-
-      {deleteTarget && (
-        <ConfirmModal
-          lang={lang}
-          title={
-            deleteTarget.isAlbum
-              ? lang === "ru"
-                ? "Удалить альбом?"
-                : "Remove album?"
-              : lang === "ru"
-                ? "Удалить плейлист?"
-                : "Delete playlist?"
-          }
-          text={
-            deleteTarget.isAlbum
-              ? lang === "ru"
-                ? `Удалить альбом «${deleteTarget.title}» из библиотеки?`
-                : `Remove album "${deleteTarget.title}" from library?`
-              : lang === "ru"
-                ? `Удалить плейлист «${deleteTarget.title}»?`
-                : `Delete playlist "${deleteTarget.title}"?`
-          }
-          confirmText={t(lang, "common.delete")}
-          onConfirm={doDelete}
-          onClose={() => setDeleteTarget(null)}
-        />
-      )}
+      <LibraryModals
+        lang={lang}
+        renameTarget={renameTarget}
+        descTarget={descTarget}
+        coverTarget={coverTarget}
+        deleteTarget={deleteTarget}
+        onRename={doRename}
+        onCloseRename={() => setRenameTarget(null)}
+        onEditDescription={doEditDescription}
+        onCloseDescription={() => setDescTarget(null)}
+        onChangeCover={doChangeCover}
+        onCloseCover={() => setCoverTarget(null)}
+        onDelete={doDelete}
+        onCloseDelete={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
