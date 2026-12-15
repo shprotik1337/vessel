@@ -1,0 +1,424 @@
+/* Главная: окно в небо с водой и пузырями, под ним полки с обложками. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .fa-welcome {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 4px 14px;
+    color: var(--fa-navy);
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.9);
+  }
+
+  .fa-clock {
+    flex: none;
+    width: 54px;
+    height: 54px;
+    filter: drop-shadow(0 3px 6px rgba(0, 48, 84, 0.45));
+  }
+
+  .fa-welcome strong {
+    display: block;
+    font-size: 30px;
+    font-weight: 300;
+    line-height: 1.15;
+  }
+
+  .fa-welcome span {
+    font-size: 14px;
+  }
+
+  /* Моя волна */
+  .wave-stream-widget {
+    min-height: 384px;
+    margin: 0 0 8px;
+    padding: 0 34px 12px;
+    overflow: hidden;
+    border-radius: 14px;
+    background:
+      linear-gradient(rgba(6, 74, 140, 0.36), rgba(54, 178, 240, 0.12) 52%, rgba(8, 108, 178, 0.5)),
+      url("../assets/sky.webp") 50% 62% / cover;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.8),
+      0 0 0 1px #2c7aa8,
+      0 10px 30px rgba(0, 64, 110, 0.4);
+  }
+
+  .wave-stream-canvas {
+    inset: 0;
+    height: 100%;
+    filter: blur(30px) saturate(1.6) brightness(1.5);
+    mix-blend-mode: soft-light;
+    opacity: 0.85;
+  }
+
+  /* Вода у нижнего края и шар вдали */
+  .wave-stream-vignette {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.06) 49%, transparent 49.5%) 0 0 / 100% 46px no-repeat,
+      url("../assets/balloon.webp") 43% 24px / 62px auto no-repeat,
+      url("../assets/splash.webp") 0 calc(100% + 74px) / 440px auto no-repeat,
+      linear-gradient(90deg, rgba(0, 62, 122, 0.55), rgba(0, 62, 122, 0.2) 36%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .wave-stream-widget::before,
+  .wave-stream-widget::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    width: 190px;
+    height: 190px;
+    background: url("../assets/bubble.webp") center / contain no-repeat;
+    pointer-events: none;
+    animation: fa-float 13s ease-in-out infinite alternate;
+  }
+
+  .wave-stream-widget::before {
+    top: -34px;
+    right: 3%;
+  }
+
+  .wave-stream-widget::after {
+    bottom: 22px;
+    left: 36%;
+    width: 84px;
+    height: 84px;
+    animation-duration: 9s;
+    animation-direction: alternate-reverse;
+  }
+
+  .wave-launch-title {
+    color: #fff;
+    font-size: clamp(50px, 5.6vw, 76px);
+    font-weight: 300;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    text-shadow: 0 2px 3px rgba(0, 44, 86, 0.75), 0 0 24px rgba(0, 56, 110, 0.7);
+  }
+
+  .wave-launch-desc {
+    max-width: 320px;
+    color: #fff;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0, 44, 86, 0.9), 0 0 10px rgba(0, 44, 86, 0.75);
+  }
+
+  .wave-listen-pill {
+    height: 50px;
+    border-radius: 25px;
+  }
+
+  .wave-btn-spinner {
+    border-color: rgba(255, 255, 255, 0.4);
+    border-top-color: #fff;
+  }
+
+  .wave-tune-btn {
+    border: 1px solid #5c8ca8;
+    border-radius: 50%;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge), 0 2px 6px rgba(0, 44, 86, 0.5);
+    color: var(--fa-navy);
+    backdrop-filter: none;
+  }
+
+  .wave-tune-btn:hover {
+    background: var(--fa-gel-silver-hover);
+    box-shadow: var(--fa-edge), 0 0 14px rgba(160, 240, 255, 0.95);
+    color: var(--fa-blue-deep);
+  }
+
+  /* Обложки — стеклянные пластины над водой; ближняя отражается */
+  .wave-cover-item {
+    border: 4px solid rgba(255, 255, 255, 0.72);
+    border-radius: 12px;
+    background: rgba(220, 244, 255, 0.7);
+    box-shadow: 0 0 0 1px rgba(0, 62, 110, 0.7), 0 14px 30px rgba(0, 40, 78, 0.5);
+  }
+
+  .wave-cover-item::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    background: linear-gradient(168deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.12) 42%, transparent 42.6%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+    pointer-events: none;
+  }
+
+  .wave-cover-item.active {
+    border-color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 0 0 1px rgba(0, 62, 110, 0.8), 0 0 26px rgba(170, 238, 255, 0.85);
+    -webkit-box-reflect: below 3px linear-gradient(transparent 66%, rgba(0, 0, 0, 0.42));
+  }
+
+  .wave-cover-item img {
+    border-radius: 8px;
+  }
+
+  .wave-cover-fallback {
+    background: var(--fa-gel-blue);
+    color: #fff;
+  }
+
+  .wave-cover-loader {
+    background: rgba(4, 60, 104, 0.45);
+    backdrop-filter: none;
+  }
+
+  /* Заголовки полок */
+  .home-section-head {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    background: var(--fa-groove) 0 100% / 100% 1px no-repeat;
+    box-shadow: 0 1px 0 -0.5px rgba(255, 255, 255, 0.6);
+  }
+
+  .home-section-title {
+    color: var(--fa-navy);
+    font-size: 25px;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.9);
+  }
+
+  .home-section-sub,
+  .home-explore-qtitle {
+    color: var(--fa-navy-2);
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  }
+
+  .home-explore-qtitle {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  /* Рекомендации: коробки компакт-дисков на стеклянных плитках */
+  .home-cards-scroll-row {
+    gap: 14px;
+    padding: 4px 2px 14px;
+  }
+
+  .home-rec-card {
+    width: 168px;
+    padding: 10px;
+    border: 1px solid rgba(60, 140, 186, 0.55);
+    border-radius: 10px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+    transition: background 0.2s ease, box-shadow 0.2s ease, translate 0.25s var(--fa-ease);
+  }
+
+  .home-rec-card:hover {
+    border-color: #2f9cdc;
+    background: linear-gradient(#fff, #e8f8ff 42%, #bfeaff 46%, #e2f8ff);
+    box-shadow: var(--fa-edge), 0 0 18px rgba(60, 196, 250, 0.8);
+    transform: none;
+    translate: 0 -3px;
+  }
+
+  .home-rec-cover-wrap {
+    width: 146px;
+    height: 146px;
+    border-radius: 3px;
+    box-shadow: none;
+  }
+
+  .home-rec-title {
+    margin-top: 9px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .home-rec-artist {
+    color: var(--fa-navy-3);
+    font-size: 12.5px;
+  }
+
+  .home-rec-play-overlay {
+    background: radial-gradient(circle, rgba(0, 62, 110, 0.6), rgba(0, 62, 110, 0.15));
+  }
+
+  .home-rec-empty {
+    border: 1px solid #8fc3de;
+    border-radius: 12px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  /* Пластик коробки: корешок слева, блик наискосок */
+  .home-rec-cover-wrap::after,
+  .home-explore-card-cover::after,
+  .library-grid-card.is-album .library-card-cover-wrap::after,
+  .artist-release-art::after,
+  .search-collection-card.is-album .search-collection-art-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, 0.78), rgba(120, 160, 184, 0.55) 4px, rgba(255, 255, 255, 0.5) 6px, rgba(0, 24, 44, 0.34) 8px, transparent 9px),
+      linear-gradient(162deg, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0.1) 38%, transparent 38.6%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), inset 0 0 0 2px rgba(0, 48, 84, 0.22);
+    pointer-events: none;
+  }
+
+  .home-rec-play-overlay {
+    z-index: 3;
+  }
+
+  /* Миксы: глянцевые значки в цвете микса */
+  .home-mix-card {
+    transition: translate 0.25s var(--fa-ease);
+  }
+
+  .home-mix-card:hover {
+    transform: none;
+    translate: 0 -4px;
+  }
+
+  .home-mix-cover-wrap {
+    border: 1px solid color-mix(in srgb, var(--mix-color, #0b74c4) 60%, #04263f);
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--mix-color, #0b74c4) 78%, #fff);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 0 4px rgba(24, 108, 160, 0.5), var(--fa-shadow);
+    -webkit-box-reflect: below 6px linear-gradient(transparent 82%, rgba(0, 0, 0, 0.26));
+  }
+
+  .home-mix-card:hover .home-mix-cover-wrap {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 4px #2f9cdc, 0 0 22px rgba(60, 196, 250, 0.85);
+  }
+
+  .home-mix-cover-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 1px 1px 46%;
+    z-index: 2;
+    border-radius: 21px 21px 50% 50% / 21px 21px 26% 26%;
+    background: linear-gradient(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.12));
+    pointer-events: none;
+  }
+
+  .home-mix-pill {
+    z-index: 3;
+    border: 1px solid rgba(0, 32, 60, 0.55);
+    border-radius: 14px;
+    background: var(--fa-gel-ocean) !important;
+    box-shadow: var(--fa-gel-edge), 0 2px 5px rgba(0, 32, 60, 0.45);
+    color: #fff !important;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0, 24, 44, 0.9);
+  }
+
+  .home-mix-cover-wrap .home-rec-play-overlay {
+    border-radius: 21px;
+  }
+
+  .home-mix-artists {
+    position: relative;
+    margin-top: 16px;
+    color: var(--fa-navy);
+    font-size: 12.5px;
+    text-shadow: 0 0 8px #fff, 0 0 3px #fff;
+  }
+
+  /* Стрелки */
+  .home-side-arrow,
+  .home-explore-quadrant .home-side-arrow {
+    width: 38px;
+    height: 38px;
+    border: 1px solid #5c8ca8;
+    border-radius: 50%;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge), 0 2px 8px rgba(0, 56, 98, 0.45);
+    color: var(--fa-blue-deep);
+    backdrop-filter: none;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .home-side-arrow:hover {
+    background: var(--fa-gel-silver-hover);
+    box-shadow: var(--fa-edge), 0 0 14px rgba(60, 196, 250, 0.9);
+    color: var(--fa-blue-deep);
+    transform: translateY(-50%);
+  }
+
+  /* «Возможно, вам понравится» */
+  .home-explore-card,
+  .home-artist-card {
+    transition: translate 0.25s var(--fa-ease);
+  }
+
+  .home-explore-card:hover,
+  .home-artist-card:hover {
+    transform: none;
+    translate: 0 -3px;
+  }
+
+  .home-explore-card-cover {
+    position: relative;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.5), var(--fa-shadow);
+  }
+
+  .home-explore-card:hover .home-explore-card-cover {
+    box-shadow: 0 0 0 1px #0b74c4, 0 0 18px rgba(60, 196, 250, 0.95);
+  }
+
+  .home-explore-card-title,
+  .home-artist-name {
+    color: var(--fa-navy);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-shadow: 0 0 8px #fff, 0 0 3px #fff;
+  }
+
+  /* Исполнители — портреты в мыльных пузырях */
+  .home-artist-avatar-wrap,
+  .library-artist-avatar,
+  .search-artist-avatar-wrap,
+  .artist-round-avatar {
+    position: relative;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 0 4px rgba(24, 108, 160, 0.6), var(--fa-shadow);
+  }
+
+  :is(.home-artist-avatar-wrap, .library-artist-avatar, .search-artist-avatar-wrap, .artist-round-avatar)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: 50%;
+    background:
+      radial-gradient(56% 34% at 50% 15%, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.05) 96%, transparent),
+      url("../assets/bubble.webp") center / 100%;
+    pointer-events: none;
+  }
+
+  .home-artist-card:hover .home-artist-avatar-wrap,
+  .library-artist-card:hover .library-artist-avatar,
+  .search-artist-card:hover .search-artist-avatar-wrap {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 4px #2f9cdc, 0 0 20px rgba(60, 196, 250, 0.95);
+  }
+}
+
+@keyframes fa-float {
+  from {
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    transform: translate3d(14px, -10px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="frutiger-aero"]:not(#_) .wave-stream-widget:is(*)::before,
+  :root[data-theme="frutiger-aero"]:not(#_) .wave-stream-widget:is(*)::after {
+    animation: none;
+  }
+}

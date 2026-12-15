@@ -1,6 +1,7 @@
 import type { ThemeColors } from "../customization/types";
 import type { ThemeSkinId } from "./ids";
 import { INDUSTRIAL_PRESS_PALETTE } from "./industrial-press/palette";
+import { FRUTIGER_AERO_PALETTE } from "./frutiger-aero/palette";
 
 /**
  * Базовая палитра скина. Нужна коду, который читает цвета темы из конфига
@@ -20,6 +21,7 @@ export type SkinPalette = Pick<
 
 export const SKIN_PALETTES: Record<ThemeSkinId, SkinPalette> = {
   "industrial-press": INDUSTRIAL_PRESS_PALETTE,
+  "frutiger-aero": FRUTIGER_AERO_PALETTE,
 };
 
 /**

@@ -1,0 +1,127 @@
+/* Рамка окна: кнопки Vista, стеклянная панель навигации, баннер связи. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .titlebar-btn {
+    color: #0c4468;
+    transition: background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+  }
+
+  .titlebar-btn:hover {
+    background: var(--fa-gel-blue);
+    box-shadow: var(--fa-gel-edge), 0 0 12px rgba(55, 190, 242, 0.8);
+    color: #fff;
+  }
+
+  .titlebar-btn.close:hover {
+    background:
+      radial-gradient(70% 46% at 50% 108%, rgba(255, 190, 130, 0.95), transparent),
+      linear-gradient(#f2a997, #d9583f 46%, #b1220b 50%, #d9482a);
+    box-shadow: var(--fa-gel-edge), 0 0 12px rgba(240, 110, 80, 0.8);
+  }
+
+  .titlebar-update-btn {
+    border: 1px solid #2b6a0b;
+    border-radius: 12px;
+    background: var(--fa-gel-green);
+    box-shadow: var(--fa-gel-edge);
+    color: #fff;
+    text-shadow: 0 1px 1px rgba(16, 60, 0, 0.8);
+  }
+
+  /* Панель — полоса тёмного стекла с бликом вдоль всей длины */
+  .sidebar:not(.island-dock),
+  .island-dock-wrap .sidebar.island-dock {
+    border: none !important;
+    background:
+      radial-gradient(120% 130px at 50% 100%, rgba(70, 214, 250, 0.6), transparent),
+      linear-gradient(90deg, rgba(214, 242, 255, 0.62) 0, rgba(138, 194, 222, 0.42) 44%, rgba(8, 60, 96, 0.1) 50%, rgba(6, 52, 86, 0.35)),
+      linear-gradient(#2c7da8, #0f4a72 60%, #0c5a86) !important;
+    backdrop-filter: none !important;
+    box-shadow: inset 0 0 0 1px rgba(205, 240, 255, 0.5), 0 0 0 1px #0a3a5c, 0 4px 18px rgba(0, 50, 88, 0.4) !important;
+  }
+
+  .sidebar:is(.dock-top, .dock-bottom, .island-dock):not(.rail-sidebar) {
+    background:
+      radial-gradient(50% 80% at 50% 115%, rgba(70, 214, 250, 0.6), transparent),
+      linear-gradient(rgba(214, 242, 255, 0.62) 0, rgba(138, 194, 222, 0.42) 46%, rgba(8, 60, 96, 0.1) 50%, rgba(6, 52, 86, 0.3)),
+      #14557f !important;
+  }
+
+  .nav-item.icon-only,
+  .nav-item.top-nav-item,
+  .island-nav-item {
+    border-radius: 50% !important;
+    color: #fff !important;
+    transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease !important;
+  }
+
+  :is(.nav-item, .island-nav-item) svg {
+    filter: drop-shadow(0 1px 1px rgba(0, 32, 56, 0.8));
+  }
+
+  .nav-item.top-nav-item {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover {
+    background: radial-gradient(circle at 50% 100%, rgba(160, 244, 255, 0.85), rgba(255, 255, 255, 0.22) 70%) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75) !important;
+    transform: none;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):active {
+    transform: scale(0.93) !important;
+  }
+
+  /* Открытый раздел — синяя стеклянная кнопка в светлом кольце */
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
+    background: var(--fa-gel-blue) !important;
+    box-shadow:
+      inset 0 2px 2px rgba(255, 255, 255, 0.75),
+      0 0 0 1px #063a66,
+      0 0 0 3px rgba(222, 246, 255, 0.95),
+      0 0 16px rgba(70, 214, 250, 0.9) !important;
+  }
+
+  :is(.nav-item, .island-nav-item) :is(.nav-item-icon, .island-nav-icon),
+  :is(.nav-item, .island-nav-item) :is(.nav-item-icon, .island-nav-icon) svg {
+    color: inherit !important;
+  }
+
+  .server-offline-banner {
+    border: 1px solid #d4a70a;
+    border-radius: 9px;
+    background: linear-gradient(#fffbe2, #fff0a8 48%, #ffe37a 52%, #fff2b5);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), var(--fa-shadow);
+    color: #4a3500;
+    backdrop-filter: none;
+  }
+
+  .server-offline-banner-title {
+    color: #3d2c00;
+  }
+
+  .server-offline-banner-sub {
+    color: #5c4500;
+  }
+
+  .server-offline-banner-icon {
+    border-color: transparent;
+    background: transparent;
+    color: #9a6a00;
+  }
+
+  .server-offline-banner-btn {
+    border: 1px solid #b08e2c;
+    border-radius: 7px;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge);
+    color: #3d2c00;
+  }
+
+  .server-offline-banner-btn:hover {
+    background: linear-gradient(#fff, #fff8d6 48%, #ffec9c 52%, #fff6cf);
+  }
+}

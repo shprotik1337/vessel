@@ -1,0 +1,298 @@
+/* Нижний плеер: пульт Windows Media Player в тёмном стекле. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .player.bg-theme {
+    border: none !important;
+    background:
+      radial-gradient(44% 90% at 50% 122%, rgba(92, 226, 255, 0.75), transparent),
+      linear-gradient(rgba(224, 246, 255, 0.72) 0, rgba(122, 182, 212, 0.5) 46%, rgba(8, 56, 90, 0.2) 50%, rgba(10, 74, 112, 0.2)),
+      #135480 !important;
+    backdrop-filter: none !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      inset 0 0 0 1px rgba(196, 236, 255, 0.5),
+      0 0 0 1px #07314f,
+      0 10px 28px rgba(0, 44, 78, 0.5) !important;
+  }
+
+  .player.floating-island {
+    border-radius: 14px !important;
+  }
+
+  /* Прогресс: вода, налитая в корпус */
+  .player.style-progress-fill .pl-progress-fill-bg {
+    border-radius: 0;
+    background: linear-gradient(rgba(190, 248, 255, 0.5), rgba(84, 214, 250, 0.42) 46%, rgba(20, 168, 226, 0.5) 50%, rgba(98, 234, 255, 0.62));
+    box-shadow: 1px 0 0 rgba(224, 252, 255, 0.95), 4px 0 12px rgba(110, 236, 255, 0.7);
+    opacity: 1;
+  }
+
+  .player .pl-art {
+    box-sizing: border-box;
+    border: 1px solid #07314f;
+    border-radius: 5px !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75), 0 2px 6px rgba(0, 24, 44, 0.6);
+  }
+
+  .player.bg-theme .ttl {
+    color: #fff !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    text-shadow: 0 1px 2px #04263f, 0 0 6px rgba(4, 38, 63, 0.8);
+  }
+
+  .player.bg-theme .pl-sub {
+    color: #e0f4ff !important;
+    text-shadow: 0 1px 2px #04263f, 0 0 5px rgba(4, 38, 63, 0.7);
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn) {
+    border-radius: 50%;
+    background: transparent;
+    color: #fff !important;
+    opacity: 1;
+    filter: drop-shadow(0 1px 1px rgba(0, 28, 50, 0.9));
+    transform: none;
+    transition: background 0.18s ease, box-shadow 0.18s ease, scale 0.1s ease;
+  }
+
+  .player.bg-theme .ctrl-btn.muted {
+    color: #cde6f3 !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):hover {
+    background: radial-gradient(circle at 50% 100%, rgba(150, 242, 255, 0.85), rgba(255, 255, 255, 0.2) 70%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
+    color: #fff !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):active {
+    scale: 0.92;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn):disabled {
+    opacity: 0.45;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
+    color: #a6f6ff !important;
+  }
+
+  /* Включённый режим — зелёный огонёк */
+  .ctrl-btn.active::after {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin: 0 0 0 -2.5px;
+    border-radius: 50%;
+    background: #b5f23c;
+    box-shadow: 0 0 6px #a6f01e;
+  }
+
+  .ctrl-btn .rep-one {
+    background: #d8ff8a;
+    color: #17400a;
+  }
+
+  .smart-sparkle-badge {
+    color: var(--fa-sun) !important;
+  }
+
+  /* Серебряная капсула с кнопками перехода; линза выступает из неё */
+  .player .pl-controls {
+    gap: 4px !important;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid #07314f;
+    border-radius: 18px;
+    background: linear-gradient(#fff, #e4eff5 46%, #bdd1dc 50%, #e3f0f6);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 1px 0 rgba(190, 236, 255, 0.5), 0 2px 7px rgba(0, 28, 50, 0.45);
+  }
+
+  .player.bg-theme .pl-controls .ctrl-btn {
+    color: #0d4a78 !important;
+    filter: drop-shadow(0 1px 0 #fff);
+  }
+
+  .player.bg-theme .pl-controls .ctrl-btn.muted {
+    color: #54788f !important;
+  }
+
+  .player.bg-theme .pl-controls .ctrl-btn.active {
+    color: #0b74c4 !important;
+  }
+
+  .player.bg-theme .pl-controls .ctrl-btn:hover {
+    background: radial-gradient(circle at 50% 100%, #9fe9ff, rgba(255, 255, 255, 0.4) 75%);
+    box-shadow: inset 0 0 0 1px #6bb6dc;
+    color: #0a4f8c !important;
+  }
+
+  .player .p-play {
+    width: 46px !important;
+    height: 46px !important;
+    margin: 0 4px;
+  }
+
+  .player .pl-left .heart {
+    color: #fff;
+    opacity: 1;
+    filter: drop-shadow(0 1px 1px rgba(0, 28, 50, 0.9));
+  }
+
+  .player .pl-left .heart:hover {
+    color: #ffd1de;
+    transform: none;
+  }
+
+  .player .vol-bar {
+    height: 7px !important;
+  }
+
+  .player .vol-bar .fill {
+    height: 100%;
+  }
+
+  .player .pl-right {
+    padding-left: 14px;
+  }
+
+  .pl-time {
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 2px #04263f;
+  }
+
+  .pl-bar {
+    height: 7px;
+  }
+
+  .player .err-banner {
+    border-radius: 8px;
+    background: linear-gradient(#f2a997, #cf4a32 46%, #a81f0a 50%, #c93f22);
+    color: #fff;
+    text-shadow: 0 1px 1px rgba(80, 0, 0, 0.8);
+  }
+
+  .player .err-banner span:first-child {
+    color: #fff !important;
+  }
+
+  /* Столбики: движутся, пока идёт музыка */
+  .fa-signal {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    width: 23px;
+    height: 18px;
+  }
+
+  .fa-signal i {
+    width: 3px;
+    height: 100%;
+    border-radius: 1px;
+    background: linear-gradient(#ffe45c, #a9ee3c 40%, #35c6f0);
+    box-shadow: 0 0 4px rgba(150, 240, 90, 0.5);
+    transform: scaleY(0.2);
+    transform-origin: 50% 100%;
+    transition: transform 0.3s ease;
+  }
+
+  /* На паузе столбики гаснут, а не остаются строкой точек */
+  .fa-signal:not([data-live]) {
+    visibility: hidden;
+  }
+
+  .fa-signal[data-live] i {
+    animation: fa-bar 0.9s ease-in-out infinite alternate;
+  }
+
+  .fa-signal i:nth-child(2) {
+    animation-duration: 0.62s;
+  }
+
+  .fa-signal i:nth-child(3) {
+    animation-duration: 0.78s;
+    animation-delay: -0.3s;
+  }
+
+  .fa-signal i:nth-child(4) {
+    animation-duration: 0.54s;
+    animation-delay: -0.2s;
+  }
+
+  .fa-signal i:nth-child(5) {
+    animation-duration: 1.02s;
+    animation-delay: -0.5s;
+  }
+
+  /* Столбики стоят слева от капсулы и не сдвигают её с середины */
+  .player .pl-center {
+    position: relative;
+  }
+
+  .player .pl-center > .fa-signal {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 14px);
+    margin-top: -9px;
+  }
+
+  /* Плеер с полосой под кнопками: капсула ниже, чтобы линза не ложилась на полосу */
+  .player:not(.style-progress-fill, .player-vertical) {
+    .pl-center {
+      gap: 6px;
+    }
+
+    .pl-controls {
+      height: 30px;
+    }
+
+    .p-play {
+      width: 38px !important;
+      height: 38px !important;
+    }
+
+    .pl-controls .ctrl-btn.active::after {
+      bottom: 1px;
+    }
+
+    .pl-center > .fa-signal {
+      top: 6px;
+      right: calc(50% + 116px);
+      margin-top: 0;
+    }
+  }
+}
+
+@keyframes fa-bar {
+  0% {
+    transform: scaleY(0.2);
+  }
+  40% {
+    transform: scaleY(0.75);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@media (max-width: 1060px) {
+  :root[data-theme="frutiger-aero"]:not(#_) {
+    .player .pl-center > .fa-signal {
+      display: none;
+    }
+
+    .player.style-progress-fill .pl-right .vol-bar {
+      width: 60px !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="frutiger-aero"]:not(#_) .fa-signal[data-live] i {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+}

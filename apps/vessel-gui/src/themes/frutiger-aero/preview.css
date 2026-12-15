@@ -1,0 +1,54 @@
+/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета здесь свои. */
+.fa-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(rgba(60, 170, 240, 0.3), transparent 60%), url("./assets/field.webp") 50% 78% / cover;
+  color: #fff;
+}
+.fa-preview > i {
+  position: absolute;
+  top: 12%;
+  right: 9%;
+  width: 25%;
+  aspect-ratio: 1;
+  background: url("./assets/bubble.webp") center / contain no-repeat;
+}
+.fa-preview > i + i {
+  top: 44%;
+  right: 33%;
+  width: 12%;
+}
+.fa-preview b {
+  position: absolute;
+  top: 14%;
+  left: 7%;
+  font: 300 24px/1.1 "Segoe UI", sans-serif;
+  text-shadow: 0 1px 5px rgba(0, 62, 120, 0.85);
+}
+.fa-preview-bar {
+  position: absolute;
+  inset: auto 7% 10%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 30px;
+  border: 1px solid #0a3d62;
+  border-radius: 9px;
+  background: linear-gradient(#79b5d4, #24688f 48%, #0b4266 51%, #1e7dac);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.7), 0 4px 10px rgba(0, 48, 90, 0.4);
+}
+.fa-preview-bar em {
+  width: 26px;
+  height: 26px;
+  border: 2px solid #d9eef9;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 110%, #7df0ff, transparent 60%), linear-gradient(#8fd2fb, #2f89d4 48%, #0a58a4 51%, #1d94e4);
+}
+.fa-preview-bar span {
+  width: 18%;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(#b9f3ff, #25b6ea);
+}

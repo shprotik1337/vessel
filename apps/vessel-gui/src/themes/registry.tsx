@@ -3,6 +3,8 @@ import type { ThemeDefinition, ThemeSlots } from "./types";
 import { CustomPreview, DarkPreview, LightPreview } from "./previews/PalettePreviews";
 import { INDUSTRIAL_PRESS_SLOTS } from "./industrial-press";
 import { IndustrialPressPreview } from "./industrial-press/Preview";
+import { FRUTIGER_AERO_SLOTS } from "./frutiger-aero";
+import { FrutigerAeroPreview } from "./frutiger-aero/Preview";
 
 /**
  * Библиотека тем в порядке показа. Новая тема добавляется так: идентификатор в
@@ -46,8 +48,18 @@ export const THEME_LIBRARY: ThemeDefinition[] = [
     },
     Preview: IndustrialPressPreview,
   },
+  {
+    id: "frutiger-aero",
+    name: "Frutiger Aero",
+    description: {
+      ru: "Светлое будущее из 2007-го: стекло, глянец, небо, трава и вода.",
+      en: "The bright future as seen from 2007: glass, gloss, sky, grass and water.",
+    },
+    Preview: FrutigerAeroPreview,
+  },
 ];
 
 export const SKIN_SLOTS: Record<ThemeSkinId, ThemeSlots> = {
   "industrial-press": INDUSTRIAL_PRESS_SLOTS,
+  "frutiger-aero": FRUTIGER_AERO_SLOTS,
 };

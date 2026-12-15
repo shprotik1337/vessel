@@ -1,0 +1,24 @@
+/*
+ * Frutiger Aero. Все правила лежат под :root[data-theme="frutiger-aero"],
+ * поэтому другие темы этот файл не затрагивает. Добавка :not(#_) ничего не
+ * отбирает, а только поднимает вес: правила темы важнее базовой таблицы при
+ * любом числе классов в её селекторах.
+ */
+@import "./tokens.css";
+@import "./base.css";
+@import "./ocean.css";
+@import "./chrome.css";
+@import "./controls.css";
+@import "./home.css";
+@import "./charts.css";
+@import "./search.css";
+@import "./library.css";
+@import "./lists.css";
+@import "./artist.css";
+@import "./player.css";
+@import "./desk.css";
+@import "./listening.css";
+@import "./equalizer.css";
+@import "./rooms.css";
+@import "./menus.css";
+@import "./settings.css";

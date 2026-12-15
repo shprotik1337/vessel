@@ -1,0 +1,174 @@
+/* Плейлисты, альбомы и таблицы треков. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  /* Шапка — окно с листом в каплях */
+  .hero-ref {
+    position: relative;
+    margin-bottom: 14px;
+    padding: 24px 26px;
+    overflow: hidden;
+    border: 1px solid #2c7aa8;
+    border-radius: 14px;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06) 49%, transparent 49.5%) 0 0 / 100% 40px no-repeat,
+      linear-gradient(90deg, #eef9ff 40%, rgba(238, 250, 255, 0.86) 62%, rgba(238, 252, 240, 0)),
+      url("../assets/leaf.webp") 100% 55% / 62% no-repeat,
+      #e6f6ff;
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  .hero-ref:has([data-kind="album"], [data-kind="mix"]) {
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06) 49%, transparent 49.5%) 0 0 / 100% 40px no-repeat,
+      linear-gradient(90deg, #eef9ff 40%, rgba(236, 250, 255, 0.84) 62%, rgba(220, 246, 255, 0)),
+      url("../assets/pool.webp") 100% 50% / 62% no-repeat,
+      #e6f6ff;
+  }
+
+  .hero-ref-cover {
+    position: relative;
+    border-radius: 8px;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.95), 0 0 0 5px rgba(0, 62, 110, 0.65), 0 10px 24px rgba(0, 48, 84, 0.45);
+  }
+
+  .hero-ref-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(168deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 42%, transparent 42.5%);
+    pointer-events: none;
+  }
+
+  .hero-ref-title {
+    color: var(--fa-navy);
+    font-weight: 300;
+    letter-spacing: -0.015em;
+  }
+
+  .hero-ref-subtitle,
+  .hero-ref-meta {
+    color: var(--fa-navy-2);
+  }
+
+  .playlist-meta-pill {
+    border: 1px solid rgba(24, 108, 160, 0.4);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.7);
+    color: var(--fa-navy-2);
+  }
+
+  .fa-edition {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin-bottom: 6px;
+    color: var(--fa-navy-2);
+    font-size: 13px;
+  }
+
+  .fa-edition > span {
+    padding: 1px 11px 2px;
+    border: 1px solid #0a4f8c;
+    border-radius: 11px;
+    background: var(--fa-gel-blue);
+    box-shadow: var(--fa-gel-edge);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-shadow: 0 1px 1px rgba(0, 40, 80, 0.85);
+  }
+
+  .fa-edition small {
+    font-size: 12.5px;
+  }
+
+  .hero-ref-info:has(.fa-edition[data-long]) .hero-ref-title {
+    font-size: clamp(26px, 3.2vw, 38px);
+  }
+
+  /* Таблица треков */
+  .tracklist {
+    padding: 6px !important;
+    border: 1px solid #5f9dbf !important;
+    border-radius: 10px !important;
+    background: linear-gradient(rgba(255, 255, 255, 0.96), rgba(246, 252, 255, 0.93)) !important;
+    box-shadow: var(--fa-edge), var(--fa-shadow) !important;
+    backdrop-filter: none !important;
+  }
+
+  .trow {
+    border: 1px solid transparent !important;
+    border-radius: 6px;
+    transition: none;
+  }
+
+  .tracklist .trow:nth-child(even):not(.now, :hover) {
+    background: rgba(30, 150, 232, 0.06) !important;
+  }
+
+  .trow.now,
+  .library-list-row.active,
+  .qrow.now {
+    border-color: #58b4e0 !important;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
+  }
+
+  .trow .t-art-wrap,
+  .trow .t-art {
+    border-radius: 4px;
+  }
+
+  .trow .t-art-wrap {
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.45), 0 1px 3px rgba(0, 56, 98, 0.35);
+  }
+
+  .trow .ttl {
+    color: var(--fa-navy);
+    font-weight: 600;
+  }
+
+  .trow.now .ttl {
+    color: #06406e !important;
+  }
+
+  .trow .sub,
+  .trow :is(.c-idx, .c-time, .c-added, .t-num) {
+    color: var(--fa-navy-3);
+  }
+
+  .row-act-btn,
+  .plus-btn {
+    border-radius: 50%;
+    color: var(--fa-navy-2);
+  }
+
+  :is(.row-act-btn, .plus-btn):hover {
+    background: var(--fa-gel-silver-hover);
+    box-shadow: 0 0 0 1px #6bb6dc, 0 0 9px rgba(60, 196, 250, 0.8);
+    color: #075a9c;
+  }
+
+  .group-title {
+    color: var(--fa-navy);
+    font-size: 20px;
+    font-weight: 400;
+    text-shadow: 0 0 14px #fff;
+  }
+
+  .page-panel {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .playlist-picker-card {
+    border: 1px solid #4f93b8;
+    border-radius: 12px;
+    background: rgba(250, 254, 255, 0.98);
+    box-shadow: var(--fa-edge), 0 16px 40px rgba(0, 48, 84, 0.45);
+  }
+
+  .playlist-picker-item:hover {
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff);
+  }
+}
