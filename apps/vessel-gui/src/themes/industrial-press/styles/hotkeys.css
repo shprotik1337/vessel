@@ -1,0 +1,78 @@
+/* Горячие клавиши: ведомость с линейками и круглые клавиши пишущей машинки. */
+:root[data-theme="industrial-press"]:not(#_) {
+  .hotkey-card {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: inset 0 -1px 0 var(--ip-rule-2);
+  }
+
+  .hotkey-card:hover {
+    background: var(--sett-surface);
+  }
+
+  .hotkey-card[data-state="recording"] {
+    background: var(--ip-paper-sheet);
+    box-shadow: none;
+  }
+
+  .hotkey-card[data-state="error"] {
+    box-shadow: inset 0 0 0 2px var(--ip-burgundy-light);
+  }
+
+  .hotkey-card[data-state="recording"] :is(button, .hotkey-caption) {
+    color: var(--ip-ink);
+  }
+
+  .hotkey-card:is([data-state="error"], [data-state="busy"]) .hotkey-caption {
+    color: var(--ip-burgundy-light);
+  }
+
+  .hotkey-icon {
+    width: 26px;
+    background: none;
+    color: var(--ip-silver);
+  }
+
+  .hotkey-card[data-state="recording"] .hotkey-icon {
+    background: none;
+    color: var(--ip-ink);
+  }
+
+  .hotkey-caption,
+  .hotkey-empty {
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 12.5px;
+    color: var(--ip-gray-2);
+  }
+
+  /* Клавиша: чёрная чашка в металлическом ободке */
+  .hotkey-cap {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 9px;
+    border: 2px solid var(--ip-silver);
+    border-radius: 16px;
+    background: radial-gradient(ellipse at 50% 30%, var(--ip-graphite-3), var(--ip-soot) 72%);
+    box-shadow: 0 0 0 1px var(--ip-soot), 0 3px 0 1px var(--ip-silver-dark);
+    color: var(--ip-bone);
+    font-family: var(--ip-serif);
+    font-size: 13px;
+  }
+
+  .hotkey-card[data-state="recording"] .hotkey-cap {
+    box-shadow: 0 0 0 1px var(--ip-soot);
+    translate: 0 2px;
+  }
+
+  .hotkey-clear {
+    border-radius: 50% !important;
+    background: var(--ip-graphite-3);
+    color: var(--ip-bone);
+  }
+
+  .hotkey-clear:hover {
+    background: var(--ip-burgundy);
+    color: var(--ip-bone);
+  }
+}

@@ -1,0 +1,352 @@
+/* Радиостанция: нижний плеер, страница плеера и очередь. */
+:root[data-theme="industrial-press"]:not(#_) {
+  /* Индикатор эфира: лампа и два слова */
+  .ip-onair {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ip-gray-2);
+    font-family: var(--ip-label);
+    font-size: 12px;
+    font-stretch: 75%;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ip-onair::before {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ip-slate);
+    transition: background 0.2s ease;
+  }
+
+  .ip-onair[data-live] {
+    color: var(--ip-bone);
+  }
+
+  .ip-onair[data-live]::before {
+    background: #c4574c;
+    animation: ip-lamp 2.8s ease-in-out infinite;
+  }
+
+  .ip-record {
+    display: inline-flex;
+    flex-direction: column;
+    color: var(--ip-gray-2);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1.35;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ip-record span:first-child {
+    color: var(--ip-silver);
+  }
+
+  .player.bg-theme {
+    background: var(--ip-grain-light), #2d2e2f !important;
+    box-shadow:
+      inset 0 0 0 1px var(--ip-rule),
+      0 10px 30px rgba(15, 16, 17, 0.5);
+  }
+
+  .player.floating-island {
+    border-radius: 4px !important;
+  }
+
+  /* Прогресс: спокойная заливка и тонкая серебряная черта по нижнему краю */
+  .player.style-progress-fill .pl-progress-fill-bg {
+    border-radius: 0;
+    background: rgba(185, 188, 188, 0.09);
+    opacity: 1;
+  }
+
+  .player.style-progress-fill .pl-progress-fill-bg::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: var(--ip-silver);
+  }
+
+  .player .pl-art {
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px !important;
+    min-height: 46px !important;
+    box-sizing: border-box;
+    border-radius: 3px !important;
+    box-shadow: none;
+  }
+
+  .player.bg-theme .ttl {
+    color: var(--ip-bone) !important;
+    font-family: var(--ip-serif);
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0;
+  }
+
+  .player.bg-theme .pl-sub {
+    color: var(--ip-gray) !important;
+    font-size: 12.5px;
+  }
+
+  .player .pl-title-link:hover,
+  .player .pl-artist-link:hover {
+    color: var(--ip-silver-light) !important;
+    text-underline-offset: 2px;
+  }
+
+  /* Переключатели */
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn) {
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ip-gray) !important;
+    opacity: 1;
+    filter: none;
+    transform: none;
+    transition: color 0.14s ease, background 0.14s ease;
+  }
+
+  .player.bg-theme .ctrl-btn.muted {
+    color: var(--ip-gray-2) !important;
+  }
+
+  .player.bg-theme .ctrl-btn.skip-btn {
+    color: var(--ip-bone) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):hover {
+    color: var(--ip-silver-light) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn):disabled {
+    opacity: 0.38;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
+    background: transparent;
+    color: var(--ip-silver-light) !important;
+  }
+
+  /* Включённый режим отмечен точкой */
+  .ctrl-btn.active::after {
+    position: absolute;
+    bottom: 1px;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    margin: 0 0 0 -2px;
+    background: var(--ip-silver-light);
+  }
+
+  .ctrl-btn .rep-one {
+    background: var(--ip-graphite);
+    color: var(--ip-silver-light);
+  }
+
+  .smart-sparkle-badge {
+    color: var(--ip-lamp) !important;
+  }
+
+  .player .p-play,
+  .np-play-btn {
+    background: var(--ip-silver) !important;
+    color: var(--ip-coal) !important;
+    box-shadow: none !important;
+    transition: filter 0.14s ease !important;
+  }
+
+  .player .p-play svg,
+  .np-play-btn svg {
+    color: var(--ip-coal) !important;
+    fill: currentColor !important;
+  }
+
+  .player .p-play:hover,
+  .np-play-btn:hover {
+    filter: brightness(1.1);
+  }
+
+  .player .p-play:active,
+  .np-play-btn:active {
+    filter: brightness(0.88);
+  }
+
+  .player .p-play:disabled,
+  .np-play-btn:disabled {
+    filter: grayscale(0.7) brightness(0.7);
+  }
+
+  .player .pl-left .heart {
+    color: var(--ip-gray);
+    opacity: 1;
+  }
+
+  .player .pl-left .heart:hover {
+    color: var(--ip-silver-light);
+    transform: none;
+  }
+
+  /* Регулятор громкости: тонкая линия */
+  .player .vol-bar {
+    height: 3px !important;
+    border-radius: 2px;
+    background: var(--track2);
+  }
+
+  .player .vol-bar .fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ip-silver);
+  }
+
+  .player .vol-bar .knob {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ip-silver-light);
+    box-shadow: none;
+  }
+
+  .player .pl-right {
+    padding-left: 14px;
+  }
+
+  /* Табло слева от кнопок, этикетка справа; кнопки остаются по центру */
+  .player.style-progress-fill .pl-center {
+    display: grid !important;
+    grid-template-columns: 78px auto 78px;
+    justify-items: center;
+    gap: 16px !important;
+  }
+
+  .player .pl-center .ip-onair {
+    justify-self: end;
+  }
+
+  .player .pl-center .ip-record {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .player .pl-center .pl-controls {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* Плеер-док */
+  .player:not(.style-progress-fill) .pl-center {
+    position: relative;
+  }
+
+  .player:not(.style-progress-fill) .pl-center .ip-onair {
+    position: absolute;
+    top: 8px;
+    left: 0;
+  }
+
+  .player:not(.style-progress-fill) .pl-center .ip-record {
+    position: absolute;
+    top: 5px;
+    right: 0;
+    text-align: right;
+  }
+
+  .pl-time {
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .pl-bar {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--track2);
+  }
+
+  .pl-bar .fill {
+    border-radius: 2px;
+    background: var(--ip-silver);
+  }
+
+  .pl-bar .knob {
+    background: var(--ip-silver-light);
+    box-shadow: none;
+  }
+
+  /* Сбой воспроизведения — срочная телеграмма поверх шкалы */
+  .player .err-banner {
+    border-radius: 0;
+    border-bottom: none;
+    background: var(--ip-burgundy);
+    color: #e9e9e8;
+  }
+
+  .player .err-banner span:first-child {
+    color: #dfdfdf !important;
+  }
+}
+
+@keyframes ip-lamp {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 1180px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .player.style-progress-fill .pl-right {
+      gap: 7px !important;
+      padding-left: 10px;
+    }
+
+    .player.style-progress-fill .pl-right .vol-bar {
+      width: 78px !important;
+    }
+  }
+}
+
+/* В узком окне остаётся одна лампа */
+@media (max-width: 1060px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .player .pl-center .ip-record {
+      display: none;
+    }
+
+    .player .pl-center .ip-onair {
+      width: 7px;
+      overflow: hidden;
+      gap: 12px;
+    }
+
+    .player.style-progress-fill .pl-center {
+      grid-template-columns: 12px auto 12px;
+      gap: 10px !important;
+    }
+
+    .player.style-progress-fill .pl-right .vol-bar {
+      width: 60px !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="industrial-press"]:not(#_) .ip-onair[data-live]::before {
+    animation: none;
+  }
+}

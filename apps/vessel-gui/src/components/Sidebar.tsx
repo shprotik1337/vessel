@@ -79,6 +79,28 @@ function IconCommunity() {
   );
 }
 
+function IconThemes() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2.8a9.2 9.2 0 1 0 0 18.4c1.3 0 2-.9 2-1.9 0-.6-.3-1-.6-1.4-.3-.4-.6-.8-.6-1.4 0-1 .8-1.7 1.8-1.7h2.2a4.4 4.4 0 0 0 4.4-4.4c0-4.2-4.1-7.6-9.2-7.6z" />
+      <circle cx="7.3" cy="11.8" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="10.2" cy="7.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.2" cy="7.7" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function IconWorkshop() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 9.5 4.8 4.8A1.5 1.5 0 0 1 6.2 4h11.6a1.5 1.5 0 0 1 1.4.8L21 9.5" />
+      <path d="M3 9.5a2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 2.4 0" />
+      <path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7" />
+      <path d="M9.5 20.5v-5a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v5" />
+    </svg>
+  );
+}
+
 function IconSettings() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -105,9 +127,12 @@ export function Sidebar() {
   const [createOpen, setCreateOpen] = useState(false);
   const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
 
-  const isCommunityView = view === "community" || view === "room" || view === "user_profile";
+  const isCommunityHubView = view === "community" || view === "room" || view === "user-profile" || view === "user_profile";
+  const isWorkshopView = view === "workshop";
+  const isThemesView = view === "themes";
+  const isCommunityView = isCommunityHubView || isWorkshopView || isThemesView;
 
-  // Расширяемый список категорий Сообщества (сюда в будущем добавится Мастерская и др.)
+  // Категории Сообщества: выдвигаются вверх (или влево в горизонтальном баре) при нажатии на Сообщество
   const communityCategories: Array<{
     id: string;
     label: string;
@@ -116,10 +141,28 @@ export function Sidebar() {
     onSelect: () => void;
   }> = [
     {
+      id: "themes",
+      label: lang === "ru" ? "Премиальные темы" : "Premium Themes",
+      icon: <IconThemes />,
+      active: isThemesView,
+      onSelect: () => {
+        handleNavClick("themes");
+      },
+    },
+    {
+      id: "workshop",
+      label: lang === "ru" ? "Мастерская" : "Workshop",
+      icon: <IconWorkshop />,
+      active: isWorkshopView,
+      onSelect: () => {
+        handleNavClick("workshop");
+      },
+    },
+    {
       id: "community",
       label: t(lang, "nav.community"),
       icon: <IconCommunity />,
-      active: isCommunityView,
+      active: isCommunityHubView,
       onSelect: () => {
         handleNavClick("community");
       },
@@ -139,7 +182,9 @@ export function Sidebar() {
       return;
     }
     setCommunityMenuOpen(true);
-    handleNavClick("community");
+    if (!isCommunityView) {
+      handleNavClick("community");
+    }
   };
 
   const isSidebarRight = config.sidebar?.position === "right";
@@ -237,6 +282,8 @@ export function Sidebar() {
         return { label: t(lang, "nav.favorites"), icon: <IconFavorites />, count: state?.library.length };
       case "recent":
         return { label: t(lang, "nav.recent"), icon: <IconRecent /> };
+      case "themes":
+        return { label: t(lang, "nav.themes"), icon: <IconThemes /> };
       default:
         return { label: v, icon: null };
     }
@@ -245,7 +292,8 @@ export function Sidebar() {
   const isCompactRail = (config.sidebar?.variant || "standard") === "compact";
 
   const handleNavClick = (v: string) => {
-    if (v !== "community") {
+    const isCommunityTarget = v === "community" || v === "workshop" || v === "themes";
+    if (!isCommunityTarget) {
       setCommunityMenuOpen(false);
     }
     if (view === v) {
@@ -557,7 +605,6 @@ export function Sidebar() {
                 <span className="nav-item-icon"><IconCommunity /></span>
               </button>
             </div>
-
             <button
               className={`nav-item icon-only ${isSettingsOpen ? "active" : ""}`}
               onClick={() => {

@@ -1,0 +1,326 @@
+/*
+ * Страницы списков — «Record Editions». У плейлиста обложка журнала, у альбома
+ * конверт с пластинкой, у системных подборок тканевый переплёт, как на полке.
+ */
+:root[data-theme="industrial-press"]:not(#_) {
+  .page-panel-header:has(.hero-ref) {
+    padding: 0 0 34px !important;
+  }
+
+  .hero-ref {
+    align-items: stretch !important;
+    gap: 40px !important;
+    padding: 0;
+  }
+
+  .hero-ref-info {
+    justify-content: flex-start;
+    gap: 0 !important;
+  }
+
+  /* Колонтитул: серия слева, номер справа */
+  .ip-folio {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 20px;
+    padding: 8px 0 7px;
+    border-top: 1px solid var(--ip-rule-2);
+    border-bottom: 1px solid var(--ip-rule);
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1.2;
+    order: -1;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .hero-ref-title {
+    max-width: none !important;
+    margin-bottom: 14px;
+    font-family: var(--ip-display);
+    font-size: clamp(44px, 5.8vw, 84px) !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.045em;
+    line-height: 0.88 !important;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    word-break: normal !important;
+  }
+
+  .ip-folio[data-long] ~ .hero-ref-title {
+    font-size: clamp(34px, 3.7vw, 54px) !important;
+    letter-spacing: -0.035em;
+    line-height: 0.95 !important;
+  }
+
+  .hero-ref-subtitle {
+    order: 1;
+    color: var(--ip-silver-light) !important;
+    font-family: var(--ip-serif);
+    font-size: 17px !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.35;
+    text-transform: none !important;
+    font-style: italic;
+  }
+
+  .ip-colophon {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 12px;
+    order: 2;
+  }
+
+  .ip-colophon strong {
+    color: var(--ip-bone);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .ip-colophon p {
+    display: -webkit-box;
+    max-width: 62ch;
+    margin: 2px 0 0;
+    overflow: hidden;
+    color: var(--ip-bone);
+    font-family: var(--ip-serif);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .ip-colophon small {
+    color: var(--ip-gray);
+    font-family: var(--ip-serif);
+    font-size: 13.5px;
+    font-style: italic;
+  }
+
+  /* Количество и длительность уже в выходных данных; остаются отметки-кнопки */
+  .hero-ref-meta {
+    margin-top: 10px;
+    order: 3;
+  }
+
+  .hero-ref-meta > span {
+    display: none;
+  }
+
+  .hero-ref-meta:not(:has(button)) {
+    display: none !important;
+  }
+
+  .hero-ref-meta > button {
+    border: 1px solid currentColor !important;
+    border-radius: 0 !important;
+    background: none !important;
+    color: var(--ip-silver-light) !important;
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .hero-ref-meta > button:not(.playlist-meta-pill) {
+    color: var(--ip-burgundy-light) !important;
+  }
+
+  .hero-ref-meta > button:hover {
+    background: rgba(196, 198, 199, 0.1) !important;
+  }
+
+  .hero-ref-actions {
+    margin-top: auto !important;
+    padding-top: 22px;
+    order: 4;
+  }
+
+  /* Обложка издания */
+  .hero-ref-cover {
+    width: 264px;
+    min-width: 264px;
+    height: auto;
+    min-height: 0;
+    align-self: flex-start;
+    border-radius: 4px;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .hero-ref-cover > div,
+  .hero-ref-cover img {
+    border-radius: 4px !important;
+  }
+
+
+
+
+
+  /* Альбом: конверт и край пластинки */
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover {
+    display: block;
+    width: 260px;
+    min-width: 260px;
+    margin: 12px 106px 12px 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    isolation: isolate;
+  }
+
+  .hero-ref:has([data-kind="album"]) .hero-ref-cover::before {
+    content: "";
+    position: absolute;
+    top: 5px;
+    right: -106px;
+    z-index: -1;
+    width: 250px;
+    height: 250px;
+    padding: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--ip-coal) 0 4px, transparent 5px),
+      radial-gradient(circle, var(--ip-burgundy) 0 41px, #c9c8c8 42px 43px, transparent 44px),
+      repeating-radial-gradient(circle, #2e2f30 0 1px, #151718 1.5px 3px);
+    box-shadow: none;
+  }
+
+
+  /* Обложка системной подборки: та же гравюра, что в медиатеке */
+  .fav-cover-large {
+    position: relative;
+    width: 264px;
+    border-radius: 4px;
+    background:
+    linear-gradient(0deg, color-mix(in srgb, var(--ip-cloth, #585b5d) 96%, #000) 8%, transparent 72%),
+    linear-gradient(var(--ip-cloth, #585b5d), var(--ip-cloth, #585b5d)),
+    url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat;
+    background-blend-mode: normal, color, normal;
+    box-shadow: none;
+  }
+
+  .fav-cover-large svg {
+    --text: var(--ip-bone) !important;
+    
+    position: absolute;
+    top: 22px;
+    left: 22px;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+  }
+
+  .fav-cover-large::after {
+    position: absolute;
+    right: 22px;
+    bottom: 20px;
+    left: 22px;
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 0.98;
+  }
+
+  .hero-ref:has([data-kind="favorites"]) .fav-cover-large {
+    --ip-cloth: #44484b;
+    --ip-plate: 34% 34%;
+  }
+
+  .hero-ref:has([data-kind="downloads"]) .fav-cover-large {
+    --ip-cloth: #505253;
+    --ip-plate: 62% 86%;
+  }
+
+  .hero-ref:has([data-kind="local"]) .fav-cover-large {
+    --ip-cloth: #4c4d4e;
+    --ip-plate: 12% 78%;
+  }
+
+  .hero-ref:has([data-kind="favorites"]) .fav-cover-large::after {
+    content: "Personal collection";
+  }
+
+  .hero-ref:has([data-kind="downloads"]) .fav-cover-large::after {
+    content: "Offline archive";
+  }
+
+  .hero-ref:has([data-kind="local"]) .fav-cover-large::after {
+    content: "Private records";
+  }
+
+  /* Содержание номера */
+  .page-panel:has(.hero-ref) > .page-panel-body {
+    padding: 0;
+  }
+
+  .page-panel:has(.hero-ref) > .page-panel-body:not(:has(> .empty, > .local-empty-state))::before {
+    content: "Contents Time";
+    display: block;
+    margin-bottom: 2px;
+    padding: 8px 14px 7px 6px;
+    border-top: 1px solid var(--ip-rule-2);
+    border-bottom: 1px solid var(--ip-rule-2);
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1.2;
+    text-align-last: justify;
+    text-transform: uppercase;
+  }
+
+  .local-empty-state {
+    border: 1px solid var(--ip-rule);
+    background: var(--ip-graphite);
+  }
+
+  .local-empty-state .t1 {
+    font-family: var(--ip-display);
+    font-size: 26px;
+    font-weight: 700;
+  }
+
+  .local-empty-state .t2 {
+    color: var(--ip-gray);
+  }
+
+  .local-drop-active {
+    border-radius: 2px;
+  }
+}
+
+@media (max-width: 1020px), (max-height: 640px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .hero-ref {
+      gap: 30px !important;
+    }
+
+    .hero-ref-cover,
+    .fav-cover-large {
+      zoom: 0.78;
+    }
+
+    .ip-folio {
+      margin-bottom: 14px;
+    }
+  }
+}

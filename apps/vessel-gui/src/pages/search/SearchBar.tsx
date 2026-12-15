@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { PlatformIcon } from "../../components/PlatformIcon";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import type { Lang } from "../../i18n";
 import {
   IconDiscTab,
@@ -22,6 +23,8 @@ interface SearchBarProps {
   isSidebarTop: boolean;
   isSidebarAutoHide: boolean;
   inputRef: RefObject<HTMLInputElement>;
+  /** Сколько найдено по разделам; разделы без запроса отсутствуют. */
+  counts: Partial<Record<SearchCategory, number>>;
 }
 
 export function SearchBar({
@@ -36,6 +39,7 @@ export function SearchBar({
   isSidebarTop,
   isSidebarAutoHide,
   inputRef,
+  counts,
 }: SearchBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -73,6 +77,7 @@ export function SearchBar({
       }`}
       style={{ paddingBottom: hasActiveQuery ? 6 : 0 }}
     >
+      <ThemeSlot name="search.masthead" query={query} />
       <div className="search-interactive-group">
         {/* Capsule Search Bar */}
         <div className="search-pill-container">
@@ -178,6 +183,7 @@ export function SearchBar({
                 >
                   <span className="search-cat-icon">{tab.icon}</span>
                   <span>{tab.label}</span>
+                  <ThemeSlot name="search.count" count={counts[tab.id] ?? null} />
                 </button>
               );
             })}

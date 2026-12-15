@@ -4,6 +4,7 @@ export type SettingsGroup = "account" | "player" | "interface" | "integrations" 
 
 export type SettingsTab =
   | "playback"
+  | "hotkeys"
   | "appearance"
   | "player"
   | "tabs"
@@ -98,6 +99,9 @@ export interface SettingsNavItemMeta {
   keywords: string[];
 }
 
+/** Вкладка, с которой откроются настройки. */
+export const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
+
 export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
   {
     id: "account",
@@ -134,6 +138,16 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
       "похожие", "similar", "agc", "нормализация", "громкость", "кроссфейд", "crossfade",
       "кэширование", "платформы", "волна", "рекомендации", "автозапуск", "трей", "tray",
       "восстанавливать очередь", "вывод звука", "аудио", "audio",
+    ],
+  },
+  {
+    id: "hotkeys",
+    group: "player",
+    labelRu: "Горячие клавиши",
+    labelEn: "Hotkeys",
+    keywords: [
+      "горячие клавиши", "клавиши", "клавиатура", "бинды", "сочетания", "пробел",
+      "hotkeys", "shortcuts", "keyboard", "keybinds", "bindings", "space",
     ],
   },
   {

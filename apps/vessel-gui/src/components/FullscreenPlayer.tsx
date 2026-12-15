@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useApp, usePlaybackProgress } from "../store";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { useCustomization } from "../customization";
 import { isFavorite, resolveArtworkUrl } from "../lib/utils";
 import * as api from "../api/commands";
@@ -105,31 +106,18 @@ function FullscreenPlayerInner({
     defaultProvider: "Vessel",
   });
 
-  // Keyboard shortcuts
+  // Escape закрывает плеер; остальные клавиши, пробел тоже, слушает src/hotkeys
   useEffect(() => {
     if (!fullscreenOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         setFullscreenOpen(false);
-      } else if (e.key === " ") {
-        const target = e.target as HTMLElement | null;
-        const tag = target?.tagName;
-        if (
-          tag !== "INPUT" &&
-          tag !== "TEXTAREA" &&
-          tag !== "SELECT" &&
-          tag !== "BUTTON" &&
-          !target?.isContentEditable
-        ) {
-          e.preventDefault();
-          if (!guestLocked) void handleToggle();
-        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [fullscreenOpen, playing, guestLocked]);
+  }, [fullscreenOpen]);
 
   const handleToggle = async () => {
     if (guestLocked) return;
@@ -186,6 +174,7 @@ function FullscreenPlayerInner({
 
   const renderControls = () => (
     <FullscreenControls
+      signal={<ThemeSlot name="player.signal" playing={playing} position={state?.queue_index ?? null} />}
       track={track}
       player={player}
       customTrackArt={config.theme?.customTrackArt}

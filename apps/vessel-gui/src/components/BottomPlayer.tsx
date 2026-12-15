@@ -12,7 +12,9 @@ import { loadStoredEqualizer, isAudioEffectsActive } from "./player/equalizerDat
 import { syncEqualizer } from "./player/equalizerSync";
 import { usePlaybackRate } from "./player/usePlaybackRate";
 import { PlayerContextMenu, type ContextMenuState } from "../pages/player";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import type { TrackRef } from "../api/types";
+import { rememberVolumeBeforeMute, volumeAfterUnmute } from "../hotkeys/volume";
 import * as api from "../api/commands";
 
 
@@ -277,8 +279,6 @@ export function BottomPlayer() {
   const { isQueueOpen, toggleQueue } = useQueueDrawer();
   const volBarRef = useRef<HTMLDivElement>(null);
   const [dragPercent, setDragPercent] = useState<number | null>(null);
-  // Мут: запоминаем последнюю громкость, чтобы вернуть её при размуте
-  const lastVolumeRef = useRef<number | null>(null);
   const [isEqOpen, setIsEqOpen] = useState(false);
   const eqBtnRef = useRef<HTMLButtonElement>(null);
   const footerRef = useRef<HTMLElement>(null);
@@ -444,10 +444,10 @@ export function BottomPlayer() {
   const handleMute = async () => {
     try {
       if (!muted) {
-        lastVolumeRef.current = player.volume_percent;
+        rememberVolumeBeforeMute(player.volume_percent);
         await api.setVolume(0);
       } else {
-        await api.setVolume(lastVolumeRef.current ?? 50);
+        await api.setVolume(volumeAfterUnmute());
       }
       await refresh();
     } catch (error) {
@@ -699,6 +699,11 @@ export function BottomPlayer() {
         </div>
       </div>
       <div className="pl-center">
+        <ThemeSlot
+          name="player.signal"
+          playing={Boolean(track) && playing}
+          position={track ? state.queue_index : null}
+        />
         <div className="pl-controls">
           {!isProgressFill && (
             <button

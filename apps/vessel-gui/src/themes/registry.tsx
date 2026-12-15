@@ -1,0 +1,65 @@
+import type { ThemeSkinId } from "./ids";
+import type { ThemeDefinition, ThemeSlots } from "./types";
+import { CustomPreview, DarkPreview, LightPreview } from "./previews/PalettePreviews";
+import { INDUSTRIAL_PRESS_SLOTS } from "./industrial-press";
+import { IndustrialPressPreview } from "./industrial-press/Preview";
+import { FRUTIGER_AERO_SLOTS } from "./frutiger-aero";
+import { FrutigerAeroPreview } from "./frutiger-aero/Preview";
+
+/**
+ * Библиотека тем в порядке показа. Новая тема добавляется так: идентификатор в
+ * ids.ts, палитра в skins.ts, слоты в SKIN_SLOTS и карточка здесь. Полноту
+ * первых трёх проверяет TypeScript.
+ */
+export const THEME_LIBRARY: ThemeDefinition[] = [
+  {
+    id: "dark",
+    name: "Dark",
+    description: {
+      ru: "Глубокий чёрный фон и матовое стекло. Основной вид Vessel.",
+      en: "Deep black with frosted glass. The default Vessel look.",
+    },
+    Preview: DarkPreview,
+  },
+  {
+    id: "light",
+    name: "Light",
+    description: {
+      ru: "Светлые поверхности и тёмный текст для дневного света.",
+      en: "Light surfaces and dark text for daytime.",
+    },
+    Preview: LightPreview,
+  },
+  {
+    id: "custom",
+    name: "Custom",
+    description: {
+      ru: "Ваши цвета, ваш фон. До трёх сохранённых палитр.",
+      en: "Your colours and your wallpaper. Up to three saved palettes.",
+    },
+    Preview: CustomPreview,
+  },
+  {
+    id: "industrial-press",
+    name: "The Daily Edition",
+    description: {
+      ru: "Ночная редакция Нью-Йорка 1930-х: газетные полосы, серебро, бумага и радиоэфир.",
+      en: "A 1930s New York newsroom at night: newsprint, silver, paper and radio.",
+    },
+    Preview: IndustrialPressPreview,
+  },
+  {
+    id: "frutiger-aero",
+    name: "Frutiger Aero",
+    description: {
+      ru: "Светлое будущее из 2007-го: стекло, глянец, небо, трава и вода.",
+      en: "The bright future as seen from 2007: glass, gloss, sky, grass and water.",
+    },
+    Preview: FrutigerAeroPreview,
+  },
+];
+
+export const SKIN_SLOTS: Record<ThemeSkinId, ThemeSlots> = {
+  "industrial-press": INDUSTRIAL_PRESS_SLOTS,
+  "frutiger-aero": FRUTIGER_AERO_SLOTS,
+};

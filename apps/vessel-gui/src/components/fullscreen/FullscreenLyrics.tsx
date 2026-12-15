@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import type { TrackRef } from "../../api/types";
 import { t, type Lang } from "../../i18n";
 import { type useFullscreenLyrics } from "./useFullscreenLyrics";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import { BraccatoLyricsView } from "./BraccatoLyricsView";
 import {
   LYRICS_SETTINGS_EVENT,
@@ -55,6 +56,11 @@ export function FullscreenLyrics({
 
   return (
     <div className="fs-right no-lyrics-blur">
+      <ThemeSlot
+        name="lyrics.head"
+        line={activeIndex + 1}
+        total={lyricsData?.synced ? lyricsData.lines?.length ?? 0 : 0}
+      />
       <div className="fs-lyrics-wrap">
         {loadingLyrics ? (
         <div className="fs-lyrics-container">

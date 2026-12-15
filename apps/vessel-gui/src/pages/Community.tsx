@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../store";
 import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import * as api from "../api/commands";
 import type {
   CommunityOverviewResponse,
@@ -569,6 +570,7 @@ export function Community() {
             style={{ backgroundImage: safeCssUrl(cover) }}
           />
         )}
+        <ThemeSlot name="room.ticket" room={room} />
         <div className="comm-room-card-inner">
           <div className="comm-room-card-top">
             <div className="comm-room-avatars">

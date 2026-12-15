@@ -11,6 +11,7 @@ import { DARK_THEME_PRESET, LIGHT_THEME_PRESET } from "./builtinThemes";
 import { sanitizeConfig, sanitizeThemePreset } from "./configSanitizer";
 import * as api from "../api/commands";
 import { notifySettingsDirty } from "./useCustomizationSync";
+import type { ThemeSkinId } from "../themes/ids";
 
 interface UseThemePresetsProps {
   savedConfig: CustomizationConfig;
@@ -50,6 +51,7 @@ export function useThemePresets({
       ? (systemPrefersDark ? DARK_THEME_PRESET : LIGHT_THEME_PRESET)
       : (mode === "light" ? LIGHT_THEME_PRESET : DARK_THEME_PRESET);
     updateThemeDirectly({
+      skin: null,
       themeMode: mode,
       accentColor: resolved.accentColor,
       secondaryColor: resolved.secondaryColor,
@@ -66,10 +68,14 @@ export function useThemePresets({
     });
   };
 
+  // Скин накладывается поверх: палитра, стекло и обои пользователя остаются в конфиге нетронутыми.
+  const setThemeSkin = (skin: ThemeSkinId | null) => updateThemeDirectly({ skin });
+
   const applyPreset = (preset: ThemePreset) => {
     const safePreset = sanitizeThemePreset(preset);
     if (!safePreset) return;
     updateThemeDirectly({
+      skin: null,
       themeMode: safePreset.themeMode ?? "custom",
       accentColor: safePreset.accentColor,
       secondaryColor: safePreset.secondaryColor,
@@ -95,11 +101,9 @@ export function useThemePresets({
   ) => {
     if (slotIndex < 0 || slotIndex >= 3) return;
     const slotName = customName?.trim() || `Пользовательский пресет ${slotIndex + 1}`;
-    const mergedTheme: ThemeColors = themeOverride
-      ? { ...activeConfig.theme, ...themeOverride }
-      : activeConfig.theme;
+    // Основа — сохранённая тема, а не активная: иначе в палитру попали бы цвета скина.
     const nextConfig = themeOverride
-      ? sanitizeConfig({ ...savedConfig, theme: mergedTheme })
+      ? sanitizeConfig({ ...savedConfig, theme: { ...savedConfig.theme, ...themeOverride, skin: null } })
       : savedConfig;
 
     const newPreset = sanitizeThemePreset({
@@ -251,6 +255,7 @@ export function useThemePresets({
 
   return {
     setThemeMode,
+    setThemeSkin,
     applyPreset,
     saveToUserSlot,
     deleteUserSlot,

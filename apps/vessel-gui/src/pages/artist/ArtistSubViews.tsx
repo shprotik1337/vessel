@@ -81,6 +81,7 @@ export function ArtistReleasesView({
       <ArtistSubHeader title={profile?.name || artistName} mode={mode} back={true} lang={lang} goBack={goBack} />
       {loading && !profile && (
         <div
+          className="artist-release-grid"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fill, minmax(130px, 140px))",
@@ -104,6 +105,7 @@ export function ArtistReleasesView({
           </div>
         ) : (
           <div
+            className="artist-release-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fill, minmax(130px, 140px))",

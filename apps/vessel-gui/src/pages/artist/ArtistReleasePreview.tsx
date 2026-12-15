@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PageAmbientBackdrop } from "../../components/PageAmbientBackdrop";
 import { TrackRow } from "../../components/TrackRow";
 import { PlaylistCover } from "../../components/PlaylistCover";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import { trackKey, formatDuration, artistLabel, buildCollectionPlaybackOptions } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
 import type { PlayTracksOptions } from "../../store";
@@ -94,6 +95,13 @@ export function ArtistReleasePreview({
                 <PlaylistCover tracks={pl.tracks} coverUrl={pl.cover_url} size={260} borderRadius={20} />
               </div>
               <div className="hero-ref-info">
+                <ThemeSlot
+                  name="edition.head"
+                  kind="album"
+                  id={pl.source_url || pl.id}
+                  title={pl.title}
+                  tracks={pl.tracks}
+                />
                 <div className="hero-ref-title">{pl.title}</div>
                 <div className="hero-ref-subtitle">
                   {profileName || t(lang, "artist.playlist")}

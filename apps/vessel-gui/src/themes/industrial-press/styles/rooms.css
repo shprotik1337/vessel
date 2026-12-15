@@ -1,0 +1,294 @@
+/* Остальные комнаты редакции: сообщество, статистика, комнаты, вход, настройки, диалоги. */
+:root[data-theme="industrial-press"]:not(#_) {
+  .comm-section-title,
+  .comm-section-title-btn,
+  .stats-card-title,
+  .modal-title-row,
+  .ov-title,
+  .vessel-dialog-title,
+  .create-import-playlist-card h3,
+  .auth-banner-title,
+  .comm-auth-banner-title,
+  .comm-empty-title,
+  .room-fs-title,
+  .room-fs-subhead {
+    font-family: var(--ip-display) !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  .comm-section-title,
+  .comm-section-title-btn {
+    font-size: 30px !important;
+    line-height: 1.05 !important;
+  }
+
+  .stats-card-title {
+    font-size: 22px !important;
+    line-height: 1.1 !important;
+  }
+
+  .ov-title,
+  .vessel-dialog-title,
+  .create-import-playlist-card h3,
+  .modal-title-row {
+    font-size: 24px;
+    line-height: 1.1;
+  }
+
+  .sett-page-title {
+    font-size: 30px !important;
+    line-height: 1.1 !important;
+  }
+
+  .comm-room-card-title,
+  .room-card-title,
+  .comm-friend-name,
+  .comm-listener-name,
+  .stats-track-title,
+  .stats-artist-name,
+  .room-sugg-title,
+  .room-fs-track-title {
+    font-family: var(--ip-serif);
+    font-weight: 700;
+  }
+
+  .sett-section-title,
+  .sett-section-label,
+  .sett-sidebar-group-title,
+  .comm-listeners-col-title,
+  .comm-my-room-caption,
+  .room-caption {
+    color: var(--ip-silver) !important;
+    font-family: var(--ip-label) !important;
+    font-size: 12.5px !important;
+    font-stretch: 75%;
+    font-weight: 600 !important;
+    letter-spacing: 0.07em !important;
+    text-transform: uppercase;
+  }
+
+  .sett-group-card,
+  .sett-profile-preview-card,
+  .sett-discord-preview-card,
+  .stats-card,
+  .comm-listeners-card,
+  .comm-friend-card,
+  .comm-room-card,
+  .comm-empty-state,
+  .comm-auth-banner,
+  .comm-incoming-pill,
+  .comm-create-popover,
+  .comm-friends-popover,
+  .room-card,
+  .modal-card,
+  .ov-card,
+  .create-import-playlist-card,
+  .auth-card {
+    border-radius: 4px !important;
+  }
+
+  .stats-card,
+  .comm-listeners-card {
+    background: var(--ip-graphite) !important;
+    box-shadow: inset 0 0 0 1px var(--ip-rule) !important;
+  }
+
+  .stats-header-row > :first-child {
+    color: var(--ip-bone) !important;
+    font-family: var(--ip-display) !important;
+    font-size: 28px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+    text-transform: none;
+  }
+
+  /* Строки рейтинга — ведомость с линейками, а не стопка плашек */
+  .comm-listener-row,
+  .stats-track-row {
+    border-radius: 0 !important;
+    border-bottom: 1px solid var(--ip-rule) !important;
+  }
+
+  .comm-listener-row:last-child,
+  .stats-track-row:last-child {
+    border-bottom-color: transparent !important;
+  }
+
+  .comm-listener-rank,
+  .stats-rank,
+  .stats-artist-rank {
+    color: var(--ip-gray) !important;
+    font-family: var(--ip-display) !important;
+    font-size: 19px !important;
+    font-weight: 700 !important;
+  }
+
+  .comm-listener-row:nth-child(1) .comm-listener-rank,
+  .stats-track-row:first-child .stats-rank {
+    color: var(--ip-silver-light) !important;
+  }
+
+  .comm-listener-hours,
+  .stats-duration-badge,
+  .stats-play-count,
+  .stats-recent-age {
+    border: none !important;
+    background: none !important;
+    color: var(--ip-gray) !important;
+    font-family: var(--ip-label);
+    font-size: 13.5px !important;
+    font-stretch: 75%;
+  }
+
+  .stats-cover,
+  .room-sugg-art,
+  .room-fs-art {
+    border-radius: 3px !important;
+  }
+
+  .comm-primary-btn,
+  .comm-ghost-btn,
+  .comm-mini-btn,
+  .comm-code-join-wrap,
+  .comm-code-input,
+  .comm-create-confirm-btn,
+  .comm-create-input,
+  .comm-modal-search,
+  .comm-req-badge,
+  .comm-you-badge,
+  .comm-room-tag,
+  .room-tag,
+  .room-sync-pill,
+  .room-fs-pill-btn,
+  .stats-period-pills,
+  .stats-period-btn,
+  .stats-artist-pill,
+  .auth-submit-btn,
+  .auth-field,
+  .auth-field-input,
+  :is(.ov-card, .create-import-playlist-card) :is(button, input, textarea),
+  .settings-modal-window :is(button, input[type="text"], input[type="search"], input:not([type])):not([role="switch"], .sett-switch, .sett-toggle) {
+    border-radius: 4px !important;
+  }
+
+  .room-progress-bar {
+    border-radius: 2px !important;
+    background: var(--track2) !important;
+  }
+
+  .room-progress-fill {
+    border-radius: 2px !important;
+    background: var(--ip-silver) !important;
+  }
+
+  /* Вход: форма на ровном фоне, справа город вместо узора */
+  .auth-left {
+    background: var(--ip-coal) !important;
+  }
+
+  .auth-right {
+    background:
+      linear-gradient(90deg, var(--ip-coal), transparent 30%),
+      linear-gradient(0deg, rgba(38, 39, 40, 0.7), transparent 60%),
+      url("../assets/bridge.webp") 46% 40% / cover no-repeat !important;
+  }
+
+  .auth-right > * {
+    opacity: 0 !important;
+  }
+
+  .create-import-playlist-card,
+  .ov-card {
+    background: var(--ip-graphite) !important;
+    box-shadow: 0 24px 60px rgba(15, 16, 17, 0.6) !important;
+  }
+
+  .mini-ctx-menu [fill="#ff4060"] {
+    fill: var(--ip-heart);
+    stroke: var(--ip-heart);
+  }
+
+  .form-title {
+    color: var(--ip-bone) !important;
+    font-family: var(--ip-display) !important;
+    font-size: 36px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.025em !important;
+    line-height: 1.05 !important;
+  }
+
+  .form-subtitle {
+    color: var(--ip-gray) !important;
+  }
+
+  .tab-switcher {
+    border: none !important;
+    border-radius: 4px !important;
+    background: var(--ip-graphite) !important;
+    box-shadow: none !important;
+  }
+
+  .tab-switcher .tab-pill {
+    border-radius: 3px !important;
+    background: var(--ip-graphite-3) !important;
+    box-shadow: none !important;
+  }
+
+  .tab-switcher .tab-btn {
+    color: var(--ip-gray) !important;
+  }
+
+  .tab-switcher .tab-btn.is-active {
+    color: var(--ip-bone) !important;
+  }
+
+  .auth-field-input {
+    border: 1px solid var(--ip-rule-2) !important;
+    background: var(--ip-graphite) !important;
+    color: var(--ip-bone) !important;
+  }
+
+  .auth-field-input:focus {
+    border-color: var(--ip-silver) !important;
+    box-shadow: none !important;
+  }
+
+  .auth-submit-btn {
+    background: var(--ip-silver) !important;
+    color: var(--ip-coal) !important;
+  }
+
+  /* Профиль слушателя */
+  .user-prof-name {
+    font-family: var(--ip-display) !important;
+    font-size: 44px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.03em !important;
+    line-height: 1 !important;
+  }
+
+  .user-prof-sec-title {
+    font-family: var(--ip-display) !important;
+    font-size: 24px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  .user-prof-stat-val {
+    color: var(--ip-silver-light) !important;
+    font-family: var(--ip-display) !important;
+    font-size: 30px !important;
+    font-weight: 700 !important;
+  }
+
+  .user-prof-hero,
+  .user-prof-section,
+  .user-prof-stat-tile,
+  .user-prof-track-row,
+  .user-prof-period-btn,
+  .user-prof-status-pill,
+  .user-prof-now-listening {
+    border-radius: 4px !important;
+  }
+}

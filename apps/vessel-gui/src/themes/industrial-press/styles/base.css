@@ -1,0 +1,182 @@
+/* Основа: фон окна, полосы прокрутки, фокус, заголовки и общие кнопки. */
+:root[data-theme="industrial-press"]:not(#_) {
+  & ::selection {
+    background: var(--ip-silver);
+    color: var(--ip-ink);
+  }
+
+  & ::-webkit-scrollbar-thumb {
+    border-radius: 0;
+    border: 3px solid transparent;
+    background: var(--ip-silver-dark) content-box;
+  }
+
+  & ::-webkit-scrollbar-thumb:hover {
+    background: var(--ip-silver) content-box;
+  }
+
+  & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+    outline: 2px solid var(--ip-silver-light) !important;
+    outline-offset: 2px;
+  }
+
+  .app-shell {
+    background: var(--ip-grain-light), var(--ip-coal);
+  }
+
+  /* Свечение от обложки: серый свет фотографии вместо цветного пятна */
+  .page-ambient-layer-img,
+  .page-ambient-layer-palette,
+  .app-ambient-backdrop {
+    filter: blur(90px) grayscale(1) brightness(0.42) !important;
+  }
+
+  .page-ambient-layer-img.visible {
+    opacity: 0.22 !important;
+  }
+
+  .page-ambient-layer-theme {
+    opacity: 0.16 !important;
+  }
+
+  .page-ambient-grain {
+    display: none;
+  }
+
+  /* Заголовки страниц */
+  .view-title,
+  .library-page-title,
+  .themes-page h1,
+  .sett-page-title {
+    font-family: var(--ip-display);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.05;
+  }
+
+  .view-title,
+  .library-page-title,
+  .themes-page h1 {
+    font-size: clamp(34px, 3.4vw, 46px);
+  }
+
+  .view {
+    animation: ip-appear 0.32s var(--ip-ease) both;
+  }
+
+  /* Пустые состояния */
+  .empty {
+    border: 1px solid var(--ip-rule);
+    border-radius: 0;
+    background: var(--ip-graphite);
+  }
+
+  .empty .t1 {
+    font-family: var(--ip-display);
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  .btn-back-pill,
+  .artist-back-btn {
+    border-radius: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--ip-gray) !important;
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 13px !important;
+    letter-spacing: 0.04em;
+    padding-inline: 2px !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .btn-back-pill:hover,
+  .artist-back-btn:hover {
+    color: var(--ip-bone) !important;
+  }
+
+  /* Кнопки действий: серебро — главное, тёмная пластина — остальное, бумага — включено */
+  .btn-pill {
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: var(--ip-graphite-2);
+    color: var(--ip-bone);
+    transition: background 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+  }
+
+  .btn-pill:hover {
+    background: var(--ip-graphite-3);
+    transform: none;
+  }
+
+  .btn-pill:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .btn-pill.btn-pill-primary,
+  .artist-hero-play {
+    border: none !important;
+    border-radius: 4px !important;
+    background: var(--ip-silver-plate) !important;
+    box-shadow: var(--ip-silver-shadow) !important;
+    color: var(--ip-ink) !important;
+    font-weight: 700;
+  }
+
+  .btn-pill.btn-pill-primary {
+    padding: 0 18px;
+  }
+
+  .btn-pill.btn-pill-primary:hover,
+  .artist-hero-play:hover {
+    filter: brightness(1.1);
+    transform: none !important;
+  }
+
+  .btn-pill.btn-pill-primary:active,
+  .artist-hero-play:active {
+    filter: brightness(0.92);
+  }
+
+  .btn-pill.btn-pill-active {
+    border-color: transparent;
+    background: var(--ip-paper-sheet);
+    color: var(--ip-ink);
+  }
+
+  .btn-pill.btn-pill-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 4px;
+  }
+
+  /* «Любимое» — сургуч вместо неонового красного */
+  :is(.heart, .fs-heart-btn).active,
+  .np-heart.is-active {
+    color: var(--ip-heart) !important;
+  }
+
+  :is(.heart, .fs-heart-btn).active svg,
+  .np-heart.is-active svg {
+    fill: var(--ip-heart) !important;
+    stroke: var(--ip-heart) !important;
+  }
+}
+
+@keyframes ip-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="industrial-press"] .view {
+    animation: none;
+  }
+}

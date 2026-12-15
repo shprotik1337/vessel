@@ -1,0 +1,478 @@
+/*
+ * Эквалайзер — прибор из 2007-го: корпус из тёмного стекла, табло, две ручки в
+ * кольце огоньков, утопленные ползунки и светящийся график.
+ */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .equalizer-popover {
+    padding: 14px 16px 16px !important;
+    border: none !important;
+    border-radius: 18px !important;
+    background:
+      linear-gradient(168deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1) 96%, transparent) 0 0 / 100% 74px no-repeat,
+      radial-gradient(90% 40% at 50% 104%, rgba(60, 214, 250, 0.6), transparent),
+      linear-gradient(#2d7ba6, #0f4a72 40%, #073350) !important;
+    box-shadow:
+      inset 0 1px 0 #fff,
+      inset 0 0 0 1px rgba(205, 240, 255, 0.5),
+      0 0 0 1px #052640,
+      0 0 0 5px rgba(232, 247, 255, 0.85),
+      0 0 0 6px #3f86ad,
+      0 24px 60px rgba(0, 30, 58, 0.65) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .fa-eq-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-right: 34px;
+  }
+
+  .fa-eq-head .fa-led {
+    width: 11px;
+    height: 11px;
+  }
+
+  .fa-eq-head .fa-lcd {
+    flex: 1;
+    padding: 4px 12px 5px;
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+
+  /* Крестик окна */
+  .eq-speed > div:first-child button {
+    position: absolute;
+    top: 13px;
+    right: 14px;
+    width: 26px;
+    height: 26px;
+    border: 1px solid #5f1405 !important;
+    background:
+      radial-gradient(70% 46% at 50% 108%, rgba(255, 190, 130, 0.95), transparent),
+      linear-gradient(#f2a997, #d9583f 46%, #b1220b 50%, #d9482a) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    color: #fff !important;
+  }
+
+  .eq-speed > div:first-child button:hover {
+    filter: brightness(1.15);
+  }
+
+  /* Ручки и питание */
+  .fa-eq-panel {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    justify-items: center;
+    padding: 10px 8px 10px;
+    border-radius: 12px;
+    background: linear-gradient(rgba(1, 22, 40, 0.5), rgba(3, 44, 72, 0.32));
+    box-shadow: var(--fa-well);
+  }
+
+  .fa-knob {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    width: 112px;
+    border-radius: 12px;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .fa-knob:active {
+    cursor: grabbing;
+  }
+
+  .fa-knob > svg {
+    display: block;
+    width: 94px;
+    height: 94px;
+  }
+
+  .fa-knob-led {
+    fill: #0a2d45;
+    stroke: rgba(160, 220, 246, 0.28);
+    stroke-width: 0.5;
+  }
+
+  .fa-knob-led[data-lit] {
+    fill: #8df3ff;
+    stroke: #dcfcff;
+    filter: drop-shadow(0 0 2.5px #37d2f2);
+  }
+
+  /* Металл колпачка не вращается вместе с меткой: свет всегда падает сверху */
+  .fa-knob-cap {
+    position: absolute;
+    top: 13px;
+    left: calc(50% - 34px);
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.95), transparent 46%),
+      conic-gradient(from 20deg, #c3d6e0, #fbfeff 12%, #a9c1ce 25%, #eef6fa 38%, #b4cad6 50%, #fbfeff 62%, #a3bccb 75%, #f1f8fb 88%, #c3d6e0);
+    box-shadow:
+      inset 0 -3px 6px rgba(20, 70, 104, 0.55),
+      inset 0 0 0 1px #fff,
+      0 0 0 1px #052640,
+      0 0 0 4px #27688e,
+      0 0 0 5px #052640,
+      0 7px 12px rgba(0, 14, 28, 0.7);
+    pointer-events: none;
+  }
+
+  .fa-knob-cap i {
+    position: absolute;
+    inset: 6px;
+  }
+
+  .fa-knob-cap i::before {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: calc(50% - 2.5px);
+    width: 5px;
+    height: 15px;
+    border-radius: 3px;
+    background: linear-gradient(#0c5fae, #37d2f2);
+    box-shadow: 0 0 5px rgba(55, 210, 242, 0.95), inset 0 0 0 0.5px #063a66;
+  }
+
+  .fa-knob:hover .fa-knob-cap {
+    filter: brightness(1.06);
+  }
+
+  .fa-knob-min,
+  .fa-knob-max {
+    position: absolute;
+    top: 78px;
+    color: #cbe8f8;
+    font-size: 10px;
+  }
+
+  .fa-knob-min {
+    left: 14px;
+  }
+
+  .fa-knob-max {
+    right: 14px;
+  }
+
+  .fa-knob-label {
+    margin-top: -2px;
+    font-size: 12px;
+    font-weight: 600;
+    text-shadow: 0 1px 2px #04263f;
+  }
+
+  .fa-knob .fa-lcd {
+    min-width: 62px;
+    margin-top: 4px;
+    padding: 1px 9px 2px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .fa-power {
+    width: 54px;
+    height: 54px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: linear-gradient(#8fa9b8, #4a6879 46%, #2a4556 50%, #43616f);
+    box-shadow:
+      inset 0 2px 2px rgba(255, 255, 255, 0.6),
+      0 0 0 1px #052640,
+      0 0 0 5px #dbe9f0,
+      0 0 0 6px #052640,
+      0 5px 10px rgba(0, 14, 28, 0.6);
+    color: #d0e2ec;
+    cursor: pointer;
+    transition: filter 0.18s ease, scale 0.1s ease;
+  }
+
+  .fa-power[aria-checked="true"] {
+    background: var(--fa-gel-green);
+    box-shadow:
+      inset 0 2px 2px rgba(255, 255, 255, 0.8),
+      0 0 0 1px #173f05,
+      0 0 0 5px #eef7ea,
+      0 0 0 6px #052640,
+      0 0 22px rgba(166, 240, 30, 0.75);
+    color: #fff;
+  }
+
+  .fa-power:hover {
+    filter: brightness(1.14);
+  }
+
+  .fa-power:active {
+    filter: brightness(0.9);
+    scale: 0.95;
+  }
+
+  .fa-power svg {
+    width: 25px;
+    height: 25px;
+    filter: drop-shadow(0 1px 1px rgba(0, 24, 0, 0.8));
+  }
+
+  /* Клавиши */
+  .eq-chip,
+  .eq-bar button {
+    border: 1px solid #052640 !important;
+    border-radius: 8px !important;
+    background: var(--fa-gel-silver) !important;
+    box-shadow: var(--fa-edge), 0 1px 3px rgba(0, 14, 28, 0.6) !important;
+    color: var(--fa-navy) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+  }
+
+  .eq-chip:not(.is-active):hover,
+  .eq-bar button:not(:disabled):hover {
+    background: var(--fa-gel-silver-hover) !important;
+    box-shadow: var(--fa-edge), 0 0 10px rgba(110, 232, 255, 0.95) !important;
+  }
+
+  .eq-chip:active,
+  .eq-bar button:active {
+    translate: 0 1px;
+  }
+
+  .eq-chip.is-active {
+    background: var(--fa-gel-blue) !important;
+    box-shadow: var(--fa-gel-edge), 0 0 12px rgba(110, 232, 255, 0.9) !important;
+    color: #fff !important;
+    text-shadow: 0 1px 1px rgba(0, 40, 80, 0.85);
+  }
+
+  /* Ползунки приложения: желоб, налитый свет и прежнее поведение */
+  .eq-track {
+    border-radius: 8px !important;
+    background: linear-gradient(#02203a, #124a70) !important;
+    box-shadow: var(--fa-well);
+  }
+
+  .eq-track > div:first-child {
+    background: var(--fa-gel-aqua) !important;
+    box-shadow: 2px 0 0 #eafdff, 4px 0 9px rgba(110, 236, 255, 0.9);
+    opacity: 0.72 !important;
+  }
+
+  .eq-track > span {
+    color: #fff !important;
+    text-shadow: 0 1px 2px #02182a, 0 0 4px #02182a;
+  }
+
+  .eq-bar label > span {
+    border: 1px solid #052640 !important;
+    background: linear-gradient(#5d7c8e, #9bb4c2) !important;
+    box-shadow: inset 0 2px 4px rgba(0, 14, 28, 0.7);
+  }
+
+  .eq-bar label > input:checked + span {
+    background: linear-gradient(#3f8d12, #a4e03e) !important;
+  }
+
+  .eq-bar label > span > span {
+    top: 1px !important;
+    width: 16px !important;
+    height: 16px !important;
+    background: radial-gradient(circle at 50% 22%, #fff 30%, #cfe1ea 52%, #93b4c5 60%, #e9f6fc) !important;
+  }
+
+  .eq-bar label:focus-within > span {
+    outline: 2px solid #8df3ff;
+    outline-offset: 2px;
+  }
+
+  .eq-tabs {
+    border-radius: 9px !important;
+    background: linear-gradient(#02203a, #0c4064) !important;
+    box-shadow: var(--fa-well);
+  }
+
+  .eq-tab {
+    border-radius: 7px !important;
+    color: #d6ecf8 !important;
+  }
+
+  .eq-tab:hover {
+    color: #fff !important;
+  }
+
+  .eq-tab.is-active {
+    background: linear-gradient(#9fc7db, #3f83a8 46%, #17587f 50%, #2c7ba4) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px #052640 !important;
+    color: #fff !important;
+    text-shadow: 0 1px 2px #04263f;
+  }
+
+  /* Экран графика */
+  .eq-graph {
+    border-radius: 10px;
+    background:
+      linear-gradient(90deg, rgba(40, 226, 190, 0.16) 0 37%, rgba(54, 176, 250, 0.16) 37% 76.5%, rgba(160, 130, 255, 0.18) 76.5%),
+      linear-gradient(#021b30, #06395a);
+    box-shadow:
+      inset 0 2px 10px rgba(0, 6, 14, 0.9),
+      inset 0 0 0 1px rgba(150, 226, 255, 0.28),
+      0 1px 0 rgba(190, 232, 252, 0.45);
+    transition: filter 0.25s ease;
+  }
+
+  .fa-eq-scale {
+    position: absolute;
+    inset: 0 0 auto;
+    display: grid;
+    grid-template-columns: 37fr 39.5fr 23.5fr;
+    height: 3px;
+    border-radius: 10px 10px 0 0;
+    color: transparent;
+    font-size: 0;
+    pointer-events: none;
+  }
+
+  .fa-eq-scale span:nth-child(1) {
+    border-radius: 10px 0 0;
+    background: #2fe0bd;
+  }
+
+  .fa-eq-scale span:nth-child(2) {
+    background: #37b4fa;
+  }
+
+  .fa-eq-scale span:nth-child(3) {
+    border-radius: 0 10px 0 0;
+    background: #a48aff;
+  }
+
+  .eq-graph-grid {
+    stroke: rgba(150, 218, 250, 0.17);
+  }
+
+  .eq-graph-zero {
+    stroke: rgba(190, 240, 255, 0.55);
+  }
+
+  .eq-graph-label {
+    fill: #c4e7f8;
+  }
+
+  .eq-graph-curve {
+    stroke: #9ef6ff;
+    stroke-width: 2.4;
+    filter: drop-shadow(0 0 4px #2bd0f5);
+  }
+
+  .eq-graph-area {
+    fill: rgba(60, 214, 250, 0.3);
+  }
+
+  .eq-graph-band {
+    stroke: #ffd23c;
+  }
+
+  .eq-graph-dot {
+    fill: #f4fdff;
+    stroke: #1488dc;
+    stroke-width: 2.4;
+    filter: drop-shadow(0 1px 3px rgba(0, 10, 22, 0.9));
+  }
+
+  .eq-graph-dot-idle {
+    fill: #9ccbe2;
+    stroke: #0c4268;
+  }
+
+  .eq-graph-halo {
+    fill: rgba(120, 236, 255, 0.36);
+  }
+
+  .eq-graph-tip {
+    border: 1px solid #07314f;
+    border-radius: 7px;
+    background: linear-gradient(#fff, #d5eefb);
+    box-shadow: 0 4px 12px rgba(0, 10, 22, 0.7);
+    backdrop-filter: none;
+    color: var(--fa-navy-2);
+  }
+
+  .eq-graph-tip b {
+    color: var(--fa-navy);
+  }
+}
+
+/* В низком окне ручки ложатся рядом с подписями и занимают меньше места */
+@media (max-height: 760px) {
+  :root[data-theme="frutiger-aero"]:not(#_) {
+    .equalizer-popover {
+      gap: 9px !important;
+      padding: 11px 14px 12px !important;
+    }
+
+    .fa-eq-panel {
+      padding: 6px 4px;
+    }
+
+    .fa-knob {
+      grid-template-columns: 78px auto;
+      column-gap: 6px;
+      align-items: center;
+      justify-items: start;
+      width: 152px;
+    }
+
+    .fa-knob > svg {
+      grid-row: 1 / span 2;
+      width: 78px;
+      height: 78px;
+    }
+
+    .fa-knob-cap {
+      top: 11px;
+      left: 11px;
+      width: 56px;
+      height: 56px;
+    }
+
+    .fa-knob-label {
+      align-self: end;
+      margin: 0;
+    }
+
+    .fa-knob .fa-lcd {
+      align-self: start;
+      min-width: 0;
+      padding-inline: 7px;
+    }
+
+    .fa-knob-min,
+    .fa-knob-max {
+      display: none;
+    }
+
+    .fa-power {
+      width: 44px;
+      height: 44px;
+    }
+  }
+}
+
+/* В самом низком окне график поднимается к ручкам, остальное прокручивается под ним */
+@media (max-height: 640px) {
+  :root[data-theme="frutiger-aero"]:not(#_) {
+    .equalizer-popover > :not(.fa-eq-head, .fa-eq-panel, .eq-graph) {
+      order: 2;
+    }
+
+    .equalizer-popover > .eq-graph {
+      order: 1;
+    }
+  }
+}

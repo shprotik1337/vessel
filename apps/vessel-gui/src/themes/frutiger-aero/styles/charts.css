@@ -1,0 +1,181 @@
+/* Чарты: белая панель медиатеки WMP, места — глянцевые значки. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .vessel-charts-section {
+    position: relative;
+    overflow: hidden;
+    padding: 0 0 14px;
+    border: 1px solid #4f93b8;
+    border-radius: 12px;
+    background: linear-gradient(rgba(255, 255, 255, 0.96), rgba(246, 252, 255, 0.94));
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  .vessel-charts-head {
+    position: relative;
+    padding: 11px 20px 12px;
+    background: var(--fa-gel-ocean);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 0 #07314f;
+  }
+
+  .vessel-charts-title {
+    color: #fff !important;
+    font-size: 20px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-shadow: 0 1px 3px #04263f;
+  }
+
+  .fa-charts-status {
+    position: absolute;
+    top: 17px;
+    right: 20px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #fff;
+    font-size: 12px;
+    text-shadow: 0 1px 2px #04263f;
+  }
+
+  .vessel-charts-grid {
+    gap: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .vessel-charts-col {
+    padding: 0 10px;
+    box-shadow: inset -1px 0 0 #cfe4ef;
+  }
+
+  .vessel-charts-col:last-child {
+    box-shadow: none;
+  }
+
+  /* Шапка колонки, как заголовок таблицы в проводнике */
+  .vessel-charts-col-title {
+    margin: 0 -10px 4px;
+    padding: 8px 16px;
+    border-bottom: 1px solid #b9d7e6;
+    background: linear-gradient(#fff, #f1f8fc 48%, #e0eff7 52%, #f4fafd);
+    color: var(--fa-navy-2);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .vessel-charts-col-empty {
+    padding: 14px 8px;
+    color: var(--fa-navy-3);
+  }
+
+  .vessel-chart-row {
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  .vessel-chart-row:hover,
+  .trow:hover,
+  .library-list-row:hover,
+  .player-qrow:hover,
+  .qrow:hover {
+    border-color: #9bd2ee !important;
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff) !important;
+  }
+
+  .vessel-chart-row.active {
+    border-color: #58b4e0;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
+  }
+
+  .vessel-chart-rank-num {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: var(--fa-navy-3);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .vessel-chart-rank-num.top {
+    border: 1px solid #52809a;
+    border-radius: 50%;
+    background: linear-gradient(#fff, #dde9ef 46%, #a9c0cc 50%, #e6f1f6);
+    box-shadow: inset 0 1px 1px #fff, 0 1px 3px rgba(0, 48, 84, 0.4);
+    color: #173c52;
+    font-weight: 700;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+
+  .vessel-chart-row:nth-child(1) .vessel-chart-rank-num.top {
+    border-color: #a87900;
+    background: linear-gradient(#fffbd9, #ffe067 46%, #f5b400 50%, #ffe87a);
+    color: #523a00;
+  }
+
+  .vessel-chart-row:nth-child(3) .vessel-chart-rank-num.top {
+    border-color: #8b4d1c;
+    background: linear-gradient(#ffeedd, #eab184 46%, #c9783b 50%, #f3c69e);
+    color: #4a2406;
+  }
+
+  .vessel-chart-art {
+    border-radius: 5px;
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.45), 0 2px 4px rgba(0, 56, 98, 0.3);
+  }
+
+  .vessel-chart-art.round {
+    border-radius: 50%;
+  }
+
+  .vessel-chart-primary {
+    color: var(--fa-navy);
+    font-weight: 600;
+  }
+
+  .vessel-chart-secondary {
+    color: var(--fa-navy-3);
+  }
+
+  .vessel-chart-artist-link:hover {
+    color: var(--fa-blue);
+  }
+
+  .vessel-chart-meta:has(> .fa-delta) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+  }
+
+  .vessel-chart-meta > .fa-delta {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .fa-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
+    padding: 0 7px 0 5px;
+    border: 1px solid #a5301c;
+    border-radius: 8px;
+    background: linear-gradient(#f6b5a6, #d9583f 46%, #b92f17 50%, #d9482a);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 15px;
+    text-shadow: 0 1px 1px rgba(80, 0, 0, 0.7);
+  }
+
+  .fa-delta[data-up] {
+    border-color: #2b6a0b;
+    background: linear-gradient(#b9e282, #4c9c22 46%, #2c7c0c 50%, #4c9c22);
+    text-shadow: 0 1px 1px rgba(16, 60, 0, 0.8);
+  }
+}

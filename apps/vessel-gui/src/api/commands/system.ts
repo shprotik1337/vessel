@@ -327,3 +327,19 @@ export async function addLocalTrackPaths(paths: string[]): Promise<TrackRef[]> {
 export async function removeLocalTrack(id: string): Promise<TrackRef[]> {
   return invoke<TrackRef[]>("remove_local_track", { id });
 }
+
+export interface GlobalHotkeyBinding {
+  id: string;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
+  /** Клавиша в обозначениях `KeyboardEvent.code`. */
+  code: string;
+  /** Повторять, пока клавиша зажата. */
+  repeat: boolean;
+}
+
+/** Заменяет глобальные сочетания; возвращает id тех, что заняты другой программой. */
+export async function setGlobalHotkeys(hotkeys: GlobalHotkeyBinding[]): Promise<string[]> {
+  return invoke<string[]>("set_global_hotkeys", { hotkeys });
+}

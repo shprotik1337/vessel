@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { useApp } from "../store";
@@ -143,6 +144,13 @@ export function Downloads() {
               </svg>
             </div>
             <div className="hero-ref-info">
+              <ThemeSlot
+                name="edition.head"
+                kind="downloads"
+                id="downloads"
+                title={lang === "ru" ? "Скачанные" : "Downloaded"}
+                tracks={tracks}
+              />
               <div className="hero-ref-title" style={{ maxWidth: 650, wordBreak: "break-word" }}>
                 {lang === "ru" ? "Скачанные" : "Downloaded"}
               </div>

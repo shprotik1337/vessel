@@ -1,0 +1,41 @@
+/*
+ * Океан: тёмное стекло панелей, плееров и приборов. Внутри него общие цвета
+ * Vessel светлеют, поэтому вложенным компонентам не нужны отдельные правила.
+ */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .titlebar,
+  .sidebar,
+  .player.bg-theme,
+  .player-main-card,
+  .equalizer-popover,
+  .fs-overlay,
+  .fs-visual-quality-popover,
+  .room-fs-overlay,
+  .room-fs-topbar,
+  .room-fs-split,
+  .queue-drawer-nav-row,
+  .fa-ocean {
+    --text: #fff !important;
+    --text2: #d6ecf8 !important;
+    --text3: #b3d4e6 !important;
+    --accent: #5fe0f8 !important;
+    --accent-hover: #a8f2ff !important;
+    --accent-contrast-text: #04304e !important;
+    --border: rgba(190, 232, 252, 0.22) !important;
+    --border2: rgba(190, 232, 252, 0.32) !important;
+    --border3: rgba(190, 232, 252, 0.44) !important;
+    --elev: rgba(190, 232, 252, 0.14) !important;
+    --elev2: rgba(190, 232, 252, 0.2) !important;
+    --hover: rgba(150, 226, 255, 0.24) !important;
+    --card-bg: #0d4166 !important;
+    --track: rgba(2, 24, 42, 0.5) !important;
+    --track2: rgba(2, 24, 42, 0.6) !important;
+    --sett-surface: rgba(190, 232, 252, 0.14) !important;
+    --sett-surface-hover: rgba(190, 232, 252, 0.24) !important;
+    --fa-heart: #ff6f97;
+    --fa-line: rgba(190, 232, 252, 0.3);
+    --fa-well: inset 0 1px 3px rgba(0, 14, 28, 0.75), 0 1px 0 rgba(190, 232, 252, 0.25);
+
+    color: #fff;
+  }
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { useApp } from "../store";
@@ -209,6 +210,13 @@ export function LocalTracks() {
               </svg>
             </div>
             <div className="hero-ref-info">
+              <ThemeSlot
+                name="edition.head"
+                kind="local"
+                id="local"
+                title={lang === "ru" ? "На устройстве" : "On Device"}
+                tracks={tracks}
+              />
               <div className="hero-ref-title" style={{ maxWidth: 650, wordBreak: "break-word" }}>
                 {lang === "ru" ? "На устройстве" : "On Device"}
               </div>

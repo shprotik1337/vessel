@@ -1,0 +1,297 @@
+/* Библиотека: медиатека WMP с вкладками, счётчиками, сеткой и таблицей. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .library-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px 24px;
+  }
+
+  .library-page-title {
+    margin: 0;
+  }
+
+  .fa-summary {
+    display: flex;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid rgba(24, 108, 160, 0.6);
+    border-radius: 10px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  .fa-summary > div {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 6px 18px 8px;
+    text-align: center;
+  }
+
+  .fa-summary > div + div {
+    background: linear-gradient(transparent, rgba(24, 108, 160, 0.35) 20% 80%, transparent) 0 0 / 1px 100% no-repeat;
+  }
+
+  .fa-summary dt {
+    color: var(--fa-navy-2);
+    font-size: 12px;
+  }
+
+  .fa-summary dd {
+    margin: 0;
+    color: #075a9c;
+    font-size: 25px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 300;
+    line-height: 1.1;
+  }
+
+  /* Полоса вкладок, как верх Windows Media Player */
+  .library-toolbar {
+    grid-column: 1 / -1;
+    padding: 0 10px;
+    border: 1px solid #07314f;
+    border-radius: 10px;
+    background: var(--fa-gel-ocean);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(196, 236, 255, 0.35), var(--fa-shadow);
+  }
+
+  .library-tabs-track {
+    gap: 0;
+  }
+
+  .library-tab-btn {
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 0;
+    background: linear-gradient(transparent, rgba(255, 255, 255, 0.3) 20% 80%, transparent) 100% 0 / 1px 100% no-repeat;
+    color: #fff;
+    font-size: 13.5px;
+    text-shadow: 0 1px 2px #04263f;
+    transition: box-shadow 0.2s ease;
+  }
+
+  .library-tab-btn:hover {
+    background: radial-gradient(60% 80% at 50% 110%, rgba(140, 240, 255, 0.85), rgba(255, 255, 255, 0.12));
+    color: #fff;
+  }
+
+  .library-tab-btn.active {
+    background:
+      radial-gradient(60% 70% at 50% 115%, rgba(110, 236, 255, 0.95), transparent),
+      linear-gradient(rgba(2, 28, 48, 0.75), rgba(4, 52, 86, 0.6) 50%, rgba(6, 70, 112, 0.5));
+    box-shadow: inset 0 2px 6px rgba(0, 12, 24, 0.75), inset 0 0 0 1px rgba(150, 226, 255, 0.35);
+    color: #fff;
+  }
+
+  .library-create-btn,
+  .library-view-switch {
+    border: 1px solid #07314f;
+    border-radius: 8px;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge);
+    color: var(--fa-navy);
+  }
+
+  .library-create-btn {
+    font-weight: 600;
+  }
+
+  .library-create-btn:hover {
+    background: var(--fa-gel-silver-hover);
+    box-shadow: var(--fa-edge), 0 0 12px rgba(120, 232, 255, 0.95);
+    color: var(--fa-navy);
+  }
+
+  .library-view-switch-thumb {
+    border-radius: 5px;
+    background: var(--fa-gel-blue);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), 0 0 0 1px #073e6c;
+  }
+
+  .library-view-toggle-btn {
+    color: var(--fa-navy-2);
+  }
+
+  .library-view-toggle-btn.active {
+    color: #fff;
+  }
+
+  .library-section-heading {
+    padding-bottom: 8px;
+    background: var(--fa-groove) 0 100% / 100% 1px no-repeat;
+    color: var(--fa-navy);
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-shadow: 0 0 16px #fff;
+  }
+
+  /* Сетка */
+  .library-grid-card {
+    position: relative;
+    padding: 10px;
+    border: 1px solid rgba(60, 140, 186, 0.55);
+    border-radius: 10px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+    transition: background 0.2s ease, box-shadow 0.2s ease, translate 0.25s var(--fa-ease);
+  }
+
+  .library-grid-card:hover {
+    border-color: #2f9cdc;
+    background: linear-gradient(#fff, #e8f8ff 42%, #bfeaff 46%, #e2f8ff);
+    box-shadow: var(--fa-edge), 0 0 20px rgba(60, 196, 250, 0.85);
+    transform: none;
+    translate: 0 -3px;
+  }
+
+  .library-card-cover-wrap {
+    border-radius: 5px;
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.5), 0 4px 10px rgba(0, 56, 98, 0.35);
+  }
+
+  /* Плейлист — глянцевая фотография, альбом — коробка диска */
+  .library-grid-card:not(.is-album) .library-card-cover-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(168deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.08) 40%, transparent 40.6%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+    pointer-events: none;
+  }
+
+  .library-system-cover,
+  .library-list-system-thumb,
+  .fav-cover-large {
+    background:
+      radial-gradient(70% 46% at 50% 108%, rgba(255, 176, 204, 0.95), transparent),
+      linear-gradient(#f9a9c2 0, #e0486f 46%, #b8123f 50%, #dd2f5e 100%) !important;
+    color: #fff !important;
+  }
+
+  /* Скачанные — зелёные, файлы с компьютера — жёлтые, как папка */
+  :is(.library-grid-card:nth-child(2), .library-list-row:nth-child(2)) :is(.library-system-cover, .library-list-system-thumb),
+  .hero-ref:has([data-kind="downloads"]) .fav-cover-large {
+    background: var(--fa-gel-green) !important;
+  }
+
+  :is(.library-grid-card:nth-child(3), .library-list-row:nth-child(3)) :is(.library-system-cover, .library-list-system-thumb),
+  .hero-ref:has([data-kind="local"]) .fav-cover-large {
+    background:
+      radial-gradient(70% 46% at 50% 108%, rgba(255, 246, 170, 0.95), transparent),
+      linear-gradient(#ffe9a0 0, #f0b21e 46%, #cc8400 50%, #eeab14 100%) !important;
+  }
+
+  :is(.library-system-cover, .library-list-system-thumb, .fav-cover-large) {
+    --text: #fff !important;
+
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  }
+
+  :is(.library-system-cover, .library-list-system-thumb, .fav-cover-large) svg {
+    color: #fff !important;
+    filter: drop-shadow(0 2px 3px rgba(40, 24, 0, 0.6));
+  }
+
+  .library-card-title {
+    color: var(--fa-navy);
+    font-weight: 600;
+  }
+
+  .library-card-sub,
+  .library-card-count {
+    color: var(--fa-navy-3);
+  }
+
+  .library-artist-name {
+    font-weight: 600;
+    text-shadow: 0 0 8px #fff, 0 0 3px #fff;
+  }
+
+  /* Наклейка «Новое» */
+  .fa-starburst {
+    position: absolute;
+    top: -9px;
+    right: -9px;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    background: linear-gradient(#fff6b8, #ffd83d 48%, #f7ab00 52%, #ffd94f);
+    clip-path: polygon(50% 0, 59% 12%, 71% 4%, 75% 18%, 90% 15%, 88% 30%, 100% 35%, 92% 48%, 100% 60%, 88% 67%, 92% 82%, 77% 82%, 73% 96%, 60% 88%, 50% 100%, 40% 88%, 27% 96%, 23% 82%, 8% 82%, 12% 67%, 0 60%, 8% 48%, 0 35%, 12% 30%, 10% 15%, 25% 18%, 29% 4%, 41% 12%);
+    color: #4a3200;
+    font-size: 11px;
+    font-weight: 700;
+    rotate: 10deg;
+  }
+
+  /* Таблица */
+  .library-list-stack {
+    gap: 0;
+    padding: 6px;
+    border: 1px solid #5f9dbf;
+    border-radius: 10px;
+    background: linear-gradient(rgba(255, 255, 255, 0.96), rgba(246, 252, 255, 0.93));
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  .library-list-row {
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+  }
+
+  .library-list-row:nth-child(even) {
+    background: rgba(30, 150, 232, 0.06);
+  }
+
+  .library-list-thumb,
+  .library-list-avatar {
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.45), 0 2px 4px rgba(0, 56, 98, 0.3);
+  }
+
+  .library-list-title {
+    color: var(--fa-navy);
+    font-weight: 600;
+  }
+
+  .fa-record {
+    display: grid;
+    grid-template-columns: 96px 170px;
+    margin-left: auto;
+    color: var(--fa-navy-3);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .library-list-row .fa-starburst {
+    position: static;
+  }
+
+  .library-empty-box {
+    border: 1px solid #8fc3de;
+    border-radius: 12px;
+    background: url("../assets/bubble.webp") calc(100% + 30px) -40px / 180px no-repeat, var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+}
+
+@media (max-width: 1080px) {
+  :root[data-theme="frutiger-aero"]:not(#_) {
+    .fa-summary > div {
+      padding-inline: 12px;
+    }
+
+    .fa-record {
+      grid-template-columns: 90px;
+    }
+
+    .fa-record span + span {
+      display: none;
+    }
+  }
+}

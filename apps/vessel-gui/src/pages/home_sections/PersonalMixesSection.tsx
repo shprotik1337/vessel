@@ -222,6 +222,7 @@ export function MixesBlockContent({
                 className="home-mix-card"
                 onClick={() => handleOpenMixItem(mix)}
                 title={`MIX ${mix.id} — ${mix.relatedArtists.join(", ")}`}
+                style={{ "--mix-color": mix.pillColor, "--mix-text": mix.pillTextColor } as React.CSSProperties}
               >
                 <div className="home-mix-cover-wrap">
                   <Artwork url={mix.coverUrl} alt={mix.title} seed={mix.id} className="home-mix-cover-img" />

@@ -1,0 +1,515 @@
+/*
+ * Медиатека — «Private Collection»: сетка обложек или опись с графами.
+ */
+:root[data-theme="industrial-press"]:not(#_) {
+  .library-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 14px 28px;
+    padding: 14px 0 0;
+  }
+
+  .library-page-title {
+    align-self: end;
+    margin: 0;
+    font-size: clamp(46px, 5.2vw, 70px);
+    letter-spacing: -0.045em;
+    line-height: 0.82;
+  }
+
+  .library-page-title::before {
+    content: "Private collection";
+    display: block;
+    margin-bottom: 14px;
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  /* Опись коллекции одной строкой */
+  .ip-index-card {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 26px;
+    max-width: 620px;
+    margin: 0 0 4px;
+    background: none;
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 13px;
+  }
+
+  .ip-index-card > div {
+    display: flex;
+    flex-direction: column-reverse;
+    line-height: 1.35;
+  }
+
+  .ip-index-card dt {
+    font-weight: 400;
+  }
+
+  .ip-index-card dd {
+    margin: 0;
+    color: var(--ip-bone);
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .library-toolbar {
+    grid-column: 1 / -1;
+    align-items: flex-end;
+    gap: 10px 16px;
+    margin-top: 8px;
+    border-bottom: 1px solid var(--ip-rule-2);
+  }
+
+  .library-tabs-track {
+    align-items: flex-end;
+    gap: 24px;
+  }
+
+  .library-tab-btn {
+    height: 36px;
+    padding: 0 2px;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .library-tab-btn:hover {
+    background: none;
+    color: var(--ip-bone);
+  }
+
+  .library-tab-btn.active {
+    border-bottom-color: var(--ip-silver);
+    background: none;
+    color: var(--ip-bone);
+  }
+
+  .library-toolbar-actions {
+    padding-bottom: 7px;
+  }
+
+  .library-view-switch {
+    width: auto;
+    height: 34px;
+    padding: 0;
+    gap: 0;
+    border: 1px solid var(--ip-rule-2);
+    border-radius: 4px;
+    background: none;
+  }
+
+  .library-view-switch-thumb {
+    display: none;
+  }
+
+  .library-view-toggle-btn {
+    gap: 7px;
+    width: auto;
+    height: 100%;
+    padding: 0 12px;
+    border-radius: 0;
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .library-view-toggle-btn::after {
+    content: "Archive Grid";
+  }
+
+  .library-view-toggle-btn + .library-view-toggle-btn::after {
+    content: "Catalog List";
+  }
+
+  .library-view-toggle-btn.active {
+    background: var(--ip-paper-sheet);
+    color: var(--ip-ink);
+  }
+
+  .library-create-btn {
+    border-radius: 2px;
+    background: var(--ip-silver-plate);
+    box-shadow: var(--ip-silver-shadow);
+    color: var(--ip-ink);
+    font-weight: 700;
+    transition: filter 0.15s ease;
+  }
+
+  .library-create-btn:hover {
+    filter: brightness(1.1);
+    opacity: 1;
+  }
+
+  .library-all-sections {
+    gap: 40px;
+  }
+
+  .library-section-heading {
+    align-self: stretch;
+    gap: 14px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--ip-rule-2);
+    font-family: var(--ip-display);
+    font-size: 32px;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .library-section-heading svg {
+    color: var(--ip-silver);
+  }
+
+  .library-section-heading:hover {
+    color: var(--ip-silver-light);
+  }
+
+  .library-section-heading::after {
+    margin-left: auto;
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  [data-section="playlists"] .library-section-heading::after {
+    content: "Collected editions";
+  }
+
+  [data-section="albums"] .library-section-heading::after {
+    content: "Archival releases";
+  }
+
+  [data-section="artists"] .library-section-heading::after {
+    content: "Artist files";
+  }
+
+  /* Сетка */
+  .library-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
+    gap: 28px 20px;
+  }
+
+  .library-grid-card,
+  .library-artist-card {
+    gap: 12px;
+    animation: ip-appear 0.32s var(--ip-ease) both;
+  }
+
+  .library-grid-card:hover,
+  .library-artist-card:hover {
+    transform: none;
+  }
+
+  .library-card-cover-wrap {
+    border-radius: 3px;
+    box-shadow: none;
+    transition: translate 0.2s var(--ip-ease);
+  }
+
+  .library-grid-card:hover .library-card-cover-wrap {
+    translate: 0 -2px;
+  }
+
+  .library-card-cover-wrap > div:first-child {
+    border-radius: 0 !important;
+  }
+
+
+  /* Подборки: офорт порта, окрашенный в цвет коллекции */
+  .library-system-cover {
+    position: relative;
+    border-radius: 3px;
+    background:
+    linear-gradient(0deg, color-mix(in srgb, var(--ip-cloth, #585b5d) 96%, #000) 8%, transparent 72%),
+    linear-gradient(var(--ip-cloth, #585b5d), var(--ip-cloth, #585b5d)),
+    url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat;
+    background-blend-mode: normal, color, normal;
+    box-shadow: none;
+    color: var(--ip-bone);
+    transition: translate 0.2s var(--ip-ease);
+  }
+
+  .library-grid-card:hover .library-system-cover {
+    background:
+    linear-gradient(0deg, color-mix(in srgb, var(--ip-cloth, #585b5d) 96%, #000) 8%, transparent 72%),
+    linear-gradient(var(--ip-cloth, #585b5d), var(--ip-cloth, #585b5d)),
+    url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat;
+    background-blend-mode: normal, color, normal;
+    translate: 0 -2px;
+  }
+
+  .library-system-cover svg {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .library-system-cover::after {
+    position: absolute;
+    right: 16px;
+    bottom: 15px;
+    left: 16px;
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+
+  [data-collection="favorites"] {
+    --ip-cloth: #44484b;
+    --ip-plate: 34% 34%;
+  }
+
+  [data-collection="downloads"] {
+    --ip-cloth: #505253;
+    --ip-plate: 62% 86%;
+  }
+
+  [data-collection="local"] {
+    --ip-cloth: #4c4d4e;
+    --ip-plate: 12% 78%;
+  }
+
+  [data-collection="favorites"] .library-system-cover::after {
+    content: "Personal collection";
+  }
+
+  [data-collection="downloads"] .library-system-cover::after {
+    content: "Offline archive";
+  }
+
+  [data-collection="local"] .library-system-cover::after {
+    content: "Private records";
+  }
+
+  .ip-edition {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ip-fresh {
+    color: var(--ip-burgundy-light);
+  }
+
+  .library-card-title {
+    font-family: var(--ip-serif);
+    font-size: 16.5px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .library-grid-card:hover .library-card-title {
+    text-decoration: underline;
+    text-decoration-color: var(--ip-silver);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .library-card-sub {
+    color: var(--ip-gray);
+    font-family: var(--ip-serif);
+    font-size: 13px;
+    font-style: italic;
+  }
+
+  .library-card-count {
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+
+  .library-card-more-btn,
+  .library-artist-unfollow-btn {
+    border: none;
+    border-radius: 2px;
+    background: var(--ip-paper-sheet);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+    color: var(--ip-ink);
+    backdrop-filter: none;
+  }
+
+  .library-card-more-btn:hover,
+  .library-artist-unfollow-btn:hover {
+    background: var(--ip-paper-sheet);
+    color: var(--ip-burgundy);
+    transform: none;
+  }
+
+  /* Исполнители */
+  .library-artist-card {
+    align-items: flex-start;
+    gap: 0;
+    text-align: left;
+  }
+
+  .library-artist-avatar {
+    aspect-ratio: 4 / 5;
+    margin-bottom: 12px;
+    border: none;
+    border-radius: 4px;
+    background: var(--ip-graphite-3);
+    box-shadow: none;
+  }
+
+  .library-artist-name {
+    font-family: var(--ip-serif);
+    font-size: 16.5px;
+    font-weight: 700;
+  }
+
+  .library-artist-unfollow-btn {
+    top: 12px;
+    right: 12px;
+  }
+
+  /* Опись */
+  .library-list-stack {
+    gap: 0;
+  }
+
+  .library-list-row {
+    gap: 16px;
+    min-height: 66px;
+    margin: 0;
+    padding: 7px 8px 7px 4px;
+    border-bottom: 1px solid var(--ip-rule);
+    border-radius: 0;
+    animation: ip-appear 0.28s var(--ip-ease) both;
+  }
+
+  .library-list-row:hover {
+    background: rgba(196, 198, 199, 0.07);
+  }
+
+  .library-list-thumb,
+  .library-list-thumb > div,
+  .library-list-system-thumb,
+  .library-list-avatar {
+    border-radius: 0 !important;
+  }
+
+  .library-list-system-thumb {
+    background: var(--ip-cloth, #4a4b4c);
+    box-shadow: inset 5px 0 0 rgba(0, 0, 0, 0.3);
+    color: var(--ip-silver-light);
+  }
+
+  .library-list-title {
+    font-family: var(--ip-serif);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .library-list-sub {
+    color: var(--ip-gray);
+    font-size: 12.5px;
+  }
+
+  .ip-ledger {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: 92px 108px 152px;
+    color: var(--ip-gray);
+    font-family: var(--ip-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+
+  .ip-ledger span {
+    padding: 4px 10px;
+    border-left: 1px solid var(--ip-rule);
+    white-space: nowrap;
+  }
+
+  .library-row-delete-btn {
+    border-radius: 2px;
+  }
+
+  .library-row-delete-btn:hover {
+    background: rgba(196, 198, 199, 0.14);
+  }
+
+  .library-empty-box {
+    padding: 44px 20px;
+    border: 1px solid var(--ip-rule);
+  }
+
+  .library-empty-box .t1 {
+    font-family: var(--ip-display);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .library-empty-box .t2 {
+    font-family: var(--ip-serif);
+    font-size: 14.5px;
+    font-style: italic;
+  }
+}
+
+@media (max-width: 980px) {
+  :root[data-theme="industrial-press"]:not(#_) .library-view-toggle-btn::after {
+    display: none;
+  }
+}
+
+@media (max-height: 640px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .ip-index-card {
+      display: none;
+    }
+
+    .library-page-title {
+      font-size: 54px;
+    }
+  }
+}
+
+@media (max-width: 1080px) {
+  :root[data-theme="industrial-press"]:not(#_) {
+    .ip-ledger {
+      grid-template-columns: 86px 100px;
+    }
+
+    .ip-ledger span:last-child {
+      display: none;
+    }
+  }
+}

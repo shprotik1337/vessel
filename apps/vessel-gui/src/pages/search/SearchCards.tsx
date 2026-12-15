@@ -48,7 +48,7 @@ export function SearchCollectionCard({
 
   return (
     <div
-      className="search-collection-card"
+      className={`search-collection-card${isAlbum ? " is-album" : ""}`}
       title={item.title}
       onClick={() => void onOpenPreview(item)}
     >

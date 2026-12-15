@@ -53,17 +53,18 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
         zIndex: 2,
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div className="player-queue-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text, #fff)" }}>
+          <div className="player-queue-title" style={{ fontSize: 16, fontWeight: 700, color: "var(--text, #fff)" }}>
             {lang === "ru" ? "Очередь воспроизведения" : "Playback Queue"}
           </div>
-          <div style={{ fontSize: 12.5, color: "var(--text3)", marginTop: 2 }}>
+          <div className="player-queue-count" style={{ fontSize: 12.5, color: "var(--text3)", marginTop: 2 }}>
             {queue.length > 0 ? `${currentIndex + 1 > 0 ? currentIndex + 1 : 1} ${lang === "ru" ? "из" : "of"} ${queue.length}` : (lang === "ru" ? "Пусто" : "Empty")}
           </div>
         </div>
         {queue.length > 0 && !readOnly && (
           <button
+            className="player-queue-clear"
             onClick={onClearQueue}
             style={{
               background: "none",
@@ -107,7 +108,7 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
               <div
                 key={`${qTrack.id}-${idx}`}
                 data-player-queue-idx={idx}
-                className="player-qrow"
+                className={`player-qrow ${isCur ? "is-current" : ""}`}
                 onPointerDown={readOnly ? undefined : (e) => onPointerDownRow(e, idx)}
                 onContextMenu={readOnly ? undefined : (e) => onContextMenuRow(e, qTrack, idx)}
                 style={{
@@ -138,6 +139,7 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                 }}
               >
                 <span
+                  className="player-qrow-num"
                   style={{
                     width: 24,
                     fontSize: 12.5,
@@ -170,6 +172,7 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
+                    className="player-qrow-title"
                     style={{
                       fontSize: 15,
                       fontWeight: 600,
@@ -184,6 +187,7 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                     {qTrack.title}
                   </div>
                   <div
+                    className="player-qrow-sub"
                     style={{
                       fontSize: 13,
                       color: "var(--text2)",
@@ -196,6 +200,7 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                   </div>
                 </div>
                 <span
+                  className="player-qrow-time"
                   style={{
                     fontSize: 12,
                     color: "var(--text3)",

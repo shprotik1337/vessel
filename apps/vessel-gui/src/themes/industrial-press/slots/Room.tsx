@@ -1,0 +1,45 @@
+import type { ThemeSlotProps } from "../../slots";
+import { useApp } from "../../../store";
+import { editionNumber } from "../edition";
+
+/** Афиша комнаты: название, ведущий и час открытия — из данных самой комнаты. */
+export function RoomBill({ room }: ThemeSlotProps["room.bill"]) {
+  const { lang } = useApp();
+  const ru = lang === "ru";
+  const host = room.owner.display_name || room.owner.username;
+  const opened = new Date(room.created_at_ms).toLocaleTimeString(ru ? "ru-RU" : "en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return (
+    <header className="ip-bill">
+      <div className="ip-bill-programme">
+        Programme <i>for the evening</i>
+      </div>
+      <strong className="ip-bill-scene">{room.title}</strong>
+      <dl>
+        <div>
+          <dt>{ru ? "Ведущий" : "Host"}</dt>
+          <dd>{host}</dd>
+        </div>
+        <div>
+          <dt>{ru ? "Открыта с" : "Open since"}</dt>
+          <dd>{opened}</dd>
+        </div>
+      </dl>
+      <div className="ip-bill-cast">Cast</div>
+    </header>
+  );
+}
+
+/** Отрывной корешок билета. Номер выводится из идентификатора комнаты. */
+export function RoomTicket({ room }: ThemeSlotProps["room.ticket"]) {
+  const full = room.member_count >= room.max_members;
+  return (
+    <span className="ip-ticket-stub" aria-hidden="true">
+      <b>{full ? "Full house" : "Admit one"}</b>
+      <small>No. {editionNumber(room.id)}</small>
+    </span>
+  );
+}

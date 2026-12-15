@@ -6,6 +6,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 import App from "./App";
 import "./styles.css";
+import "./themes/styles.css";
 
 import * as api from "./api/commands";
 import { resolveFontFamily } from "./lib/utils";

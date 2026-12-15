@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode, useEffect, useRef, useState } from "react";
+import { Hotkeys } from "./hotkeys/Hotkeys";
 import { AppProvider, PlaybackProgressProvider, useApp } from "./store";
 import { UpdateModal } from "./components/UpdateModal";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
@@ -17,6 +18,7 @@ import { Settings } from "./pages/Settings";
 import { Artist } from "./pages/Artist";
 import { PlayerPage } from "./pages/PlayerPage";
 import { Community } from "./pages/Community";
+import { Themes } from "./pages/Themes";
 import { Room } from "./pages/Room";
 import { UserProfile } from "./pages/UserProfile";
 import { UserSelector } from "./components/UserSelector";
@@ -293,6 +295,8 @@ function AppContent() {
         return <PlayerPage />;
       case "community":
         return <Community />;
+      case "themes":
+        return <Themes />;
       case "room":
         return <Room />;
       case "user-profile":
@@ -395,7 +399,7 @@ function AppContent() {
               className="preview-btn-apply"
               onClick={() => {
                 applyPreview();
-                navigateTo("settings");
+                navigateTo("themes");
               }}
             >
               {lang === "ru" ? "Применить" : "Apply"}
@@ -405,10 +409,10 @@ function AppContent() {
               className="preview-btn-back"
               onClick={() => {
                 cancelPreview();
-                navigateTo("settings");
+                navigateTo("themes");
               }}
             >
-              {lang === "ru" ? "Назад к настройкам" : "Back to settings"}
+              {lang === "ru" ? "Назад к темам" : "Back to themes"}
             </button>
           </div>
         </div>
@@ -506,6 +510,7 @@ function AppContent() {
         </div>
       )}
       <FullscreenPlayer />
+      <Hotkeys />
       {isSettingsOpen && <Settings onClose={closeSettings} />}
       <QueueDrawer />
       {state?.needs_user_selection && <UserSelector />}

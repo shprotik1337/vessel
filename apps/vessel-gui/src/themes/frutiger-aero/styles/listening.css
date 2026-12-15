@@ -1,0 +1,317 @@
+/* Полный экран: аквариум. Риф за стеклом, обложка с отражением, текст на тёмной пластине. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .fs-overlay {
+    background: #04345c;
+  }
+
+  .fs-backdrop-scrim {
+    background:
+      radial-gradient(70vw 55vh at 30% -8%, rgba(150, 240, 255, 0.75), transparent 72%),
+      linear-gradient(rgba(0, 150, 220, 0.34), rgba(0, 60, 120, 0.22) 50%, rgba(0, 30, 62, 0.74)),
+      url("../assets/reef.webp") 50% 66% / cover no-repeat !important;
+  }
+
+  /* Пузыри поднимаются медленно: двигаются только два слоя */
+  .fs-overlay::before,
+  .fs-overlay::after {
+    content: "";
+    position: absolute;
+    bottom: -20vmin;
+    left: 4%;
+    z-index: 0;
+    width: 20vmin;
+    height: 20vmin;
+    background: url("../assets/bubble.webp") center / contain no-repeat;
+    pointer-events: none;
+    animation: fa-rise 26s linear infinite;
+  }
+
+  .fs-overlay::after {
+    left: 41%;
+    width: 8vmin;
+    height: 8vmin;
+    animation-duration: 17s;
+    animation-delay: -8s;
+  }
+
+  .fs-artwork-wrap {
+    box-sizing: border-box;
+    border: 4px solid rgba(255, 255, 255, 0.82) !important;
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px rgba(0, 24, 50, 0.85), 0 0 60px rgba(120, 232, 255, 0.5) !important;
+    -webkit-box-reflect: below 4px linear-gradient(transparent 84%, rgba(0, 0, 0, 0.3));
+  }
+
+  .fs-artwork-wrap > * {
+    border-radius: 10px;
+  }
+
+  .fs-artwork-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+    background: linear-gradient(166deg, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.08) 42%, transparent 42.3%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+    pointer-events: none;
+  }
+
+  .fs-track-info {
+    position: relative;
+    z-index: 1;
+  }
+
+  .fs-track-info > .fa-signal {
+    position: absolute;
+    right: 2px;
+    bottom: 0;
+    height: 14px;
+  }
+
+  .fs-track-title {
+    color: #fff;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    text-shadow: 0 2px 4px rgba(0, 20, 44, 0.95), 0 0 18px rgba(0, 30, 62, 0.9);
+  }
+
+  .fs-track-artists {
+    color: #c5f6ff;
+    text-shadow: 0 1px 3px rgba(0, 20, 44, 0.95);
+  }
+
+  .fs-seek-bar {
+    height: 9px;
+  }
+
+  .fs-time-row {
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 20, 44, 0.95);
+  }
+
+  /* Кнопки в стеклянной капсуле */
+  .fs-controls {
+    padding: 8px 16px;
+    border-radius: 40px;
+    background:
+      radial-gradient(60% 80% at 50% 120%, rgba(96, 228, 255, 0.6), transparent),
+      linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.16) 48%, rgba(0, 40, 82, 0.4) 50%, rgba(0, 62, 110, 0.4));
+    box-shadow: inset 0 0 0 1px rgba(214, 244, 255, 0.6), 0 0 0 1px rgba(0, 24, 50, 0.7), 0 8px 22px rgba(0, 20, 44, 0.45);
+  }
+
+  .fs-ctrl-btn,
+  .fs-vol-btn,
+  .fs-heart-btn {
+    color: #fff !important;
+    filter: drop-shadow(0 1px 2px rgba(0, 20, 44, 0.95));
+    opacity: 1;
+  }
+
+  .fs-ctrl-btn {
+    border-radius: 50%;
+  }
+
+  .fs-ctrl-btn:hover {
+    background: radial-gradient(circle at 50% 100%, rgba(150, 242, 255, 0.85), rgba(255, 255, 255, 0.2) 70%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
+  }
+
+  .fs-ctrl-btn.active {
+    color: #a6f6ff !important;
+  }
+
+  .fs-ctrl-btn.active::after {
+    background: #b5f23c;
+    box-shadow: 0 0 6px #a6f01e;
+  }
+
+  .fs-lyrics-island {
+    border: none;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .fs-close-btn,
+  .fs-island-blur-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 24, 50, 0.8);
+    background: var(--fa-gel-ocean);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(196, 236, 255, 0.35);
+    color: #fff;
+    backdrop-filter: none;
+  }
+
+  .fs-island-blur-btn:hover {
+    background: var(--fa-gel-ocean);
+    filter: brightness(1.2);
+  }
+
+  .fs-island-blur-btn.active {
+    background: var(--fa-gel-blue);
+    color: #fff;
+  }
+
+  .fs-close-btn:hover {
+    background:
+      radial-gradient(70% 46% at 50% 108%, rgba(255, 190, 130, 0.95), transparent),
+      linear-gradient(#f2a997, #d9583f 46%, #b1220b 50%, #d9482a);
+  }
+
+  .fs-vol-bar {
+    height: 8px;
+  }
+
+  /* Текст */
+  .fs-right {
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    margin: 58px clamp(18px, 3vw, 46px) 26px 0;
+    padding: 0 clamp(16px, 2.2vw, 36px);
+    border-radius: 16px;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.05) 98%, transparent) 0 0 / 100% 44px no-repeat,
+      linear-gradient(rgba(0, 36, 74, 0.74), rgba(0, 48, 92, 0.6));
+    box-shadow: inset 0 0 0 1px rgba(196, 240, 255, 0.5), 0 0 0 1px rgba(0, 20, 44, 0.7), 0 18px 46px rgba(0, 20, 44, 0.5);
+  }
+
+  .fs-container.lyrics-left .fs-right {
+    margin: 58px 0 26px clamp(18px, 3vw, 46px);
+  }
+
+  .fs-top-right {
+    margin-left: auto;
+  }
+
+  .fs-lyrics-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .fs-lyrics-blur-top,
+  .fs-lyrics-blur-bottom {
+    display: none;
+  }
+
+  .fa-lyrics-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 44px;
+    border-bottom: 1px solid rgba(0, 18, 40, 0.65);
+    box-shadow: 0 1px 0 rgba(196, 240, 255, 0.25);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0, 20, 44, 0.95);
+  }
+
+  .fa-lyrics-progress {
+    flex: 1;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: linear-gradient(#02203a, #14507a);
+    box-shadow: var(--fa-well);
+  }
+
+  .fa-lyrics-progress i {
+    display: block;
+    height: 100%;
+    background: var(--fa-gel-aqua);
+    transform-origin: 0 50%;
+    transition: transform 0.5s var(--fa-ease);
+  }
+
+  .fa-lyrics-count {
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+  }
+
+  .fs-lyrics-container,
+  .fs-plain-text,
+  braccato-lyrics,
+  .blyrics-container,
+  .blyrics-container * {
+    font-family: var(--fa-font) !important;
+  }
+
+  .fs-lyric-line,
+  .fs-plain-text,
+  .fs-status-main,
+  .fs-status-sub,
+  .fs-lyrics-status {
+    color: #d8effb;
+  }
+
+  .fs-lyric-line.active {
+    color: #fff !important;
+    text-shadow: 0 0 20px rgba(120, 236, 255, 0.95), 0 1px 3px rgba(0, 20, 44, 0.9);
+  }
+
+  /* Слова Braccato закрашены фоном под буквами: тень легла бы поверх них, поэтому свечение — фильтром */
+  .blyrics-container > div.blyrics--active {
+    filter: drop-shadow(0 0 9px rgba(110, 236, 255, 0.75));
+  }
+
+  .blyrics-container > div:not(.blyrics--active) {
+    opacity: 0.86;
+  }
+
+  .fs-visual-quality-popover {
+    border: 1px solid #07314f !important;
+    border-radius: 12px !important;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.03)) 0 0 / 100% 40px no-repeat,
+      linear-gradient(#14557f, #083050) !important;
+    box-shadow: inset 0 0 0 1px rgba(196, 236, 255, 0.45), 0 16px 44px rgba(0, 20, 44, 0.6) !important;
+    backdrop-filter: none !important;
+  }
+
+  .fs-vq-slider {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(#02203a, #1c5a80);
+    box-shadow: var(--fa-well);
+  }
+
+  .fs-vq-slider::-webkit-slider-thumb {
+    width: 17px;
+    height: 17px;
+    border: 1px solid #56809a;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 22%, #fff 30%, #cfe1ea 52%, #93b4c5 60%, #e9f6fc);
+    box-shadow: 0 1px 4px rgba(0, 20, 44, 0.7);
+  }
+}
+
+@keyframes fa-rise {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(5vw, -65vh, 0);
+  }
+  to {
+    transform: translate3d(-1vw, -130vh, 0);
+  }
+}
+
+@media (max-width: 768px) {
+  :root[data-theme="frutiger-aero"]:not(#_) .fs-right {
+    margin: 0;
+    min-height: 70vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="frutiger-aero"]:not(#_) .fs-overlay:is(*)::before,
+  :root[data-theme="frutiger-aero"]:not(#_) .fs-overlay:is(*)::after {
+    bottom: 12vh;
+    animation: none;
+  }
+}

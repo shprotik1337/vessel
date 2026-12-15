@@ -1,0 +1,218 @@
+/* Комната прослушивания: ночной город за окном, снимок в паспарту и лист с текстом. */
+:root[data-theme="industrial-press"]:not(#_) {
+  .fs-overlay {
+    background: var(--ip-soot);
+  }
+  .fs-backdrop-scrim {
+    background:
+      linear-gradient(90deg, rgba(27, 28, 29, 0.5), rgba(27, 28, 29, 0.78) 58%),
+      linear-gradient(0deg, rgba(27, 28, 29, 0.88), transparent 62%),
+      url("../assets/manhattan.webp") 50% 40% / cover no-repeat !important;
+  }
+  .fs-artwork-wrap {
+    box-sizing: border-box;
+    border: clamp(7px, 1.3vh, 14px) solid var(--ip-paper-light) !important;
+    border-radius: 0;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65) !important;
+  }
+  .fs-track-info > .ip-record {
+    position: absolute;
+    top: 0;
+    right: 0;
+    flex-direction: row;
+    gap: 10px;
+  }
+  .fs-track-title {
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: clamp(22px, min(2.9vw, 4vh), 42px);
+  }
+  .fs-track-artists {
+    color: var(--ip-silver-light);
+    font-family: var(--ip-serif);
+    font-style: italic;
+  }
+  .fs-seek-bar {
+    height: 14px;
+    border-radius: 0;
+    background:
+      linear-gradient(var(--ip-rule-2) 0 0) 0 100% / 100% 1px no-repeat,
+      repeating-linear-gradient(90deg, rgba(196, 198, 199, 0.55) 0 1px, transparent 1px 10%) 0 100% / 100% 11px no-repeat,
+      repeating-linear-gradient(90deg, rgba(196, 198, 199, 0.26) 0 1px, transparent 1px 2%) 0 100% / 100% 6px no-repeat;
+  }
+  .fs-seek-bar .fill {
+    top: auto;
+    height: 2px;
+    border-radius: 0;
+    background: var(--ip-silver);
+  }
+  .fs-seek-bar .knob {
+    width: 2px;
+    height: 18px;
+    border-radius: 0;
+    background: var(--ip-lamp);
+    box-shadow: 0 0 8px rgba(177, 179, 180, 0.7);
+    transform: translate(-50%, -50%) !important;
+  }
+  .fs-time-row {
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+  }
+  .fs-ctrl-btn,
+  .fs-vol-btn,
+  .fs-heart-btn {
+    color: var(--ip-bone) !important;
+  }
+  .fs-ctrl-btn.active {
+    color: var(--ip-silver-light) !important;
+  }
+  .fs-ctrl-btn.active::after {
+    background: var(--ip-lamp);
+  }
+  .fs-play-btn {
+    border-radius: 50%;
+    background: radial-gradient(circle at 36% 28%, #e4e4e3, #adafb0 46%, #707273) !important;
+    box-shadow: 0 0 0 4px #1b1d1e, 0 0 0 5px rgba(196, 198, 199, 0.26), 0 6px 14px rgba(0, 0, 0, 0.5) !important;
+    color: var(--ip-ink);
+    filter: none;
+    opacity: 1;
+  }
+  .fs-play-btn > svg {
+    width: 52%;
+    height: 52%;
+  }
+  .fs-vol-bar {
+    height: 4px;
+    border-radius: 0;
+    background: #111213;
+  }
+  .fs-vol-bar .fill {
+    border-right: 6px solid var(--ip-silver-light);
+    border-radius: 0;
+    background: var(--ip-silver);
+  }
+
+  /* Лист с текстом */
+  .fs-right {
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    margin: 46px clamp(18px, 3vw, 46px) 24px 0;
+    padding: 0 clamp(16px, 2.4vw, 38px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 0 70px rgba(74, 76, 77, 0.35);
+  }
+  .fs-container.lyrics-left .fs-right {
+    margin: 46px 0 24px clamp(18px, 3vw, 46px);
+  }
+  .fs-lyrics-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+  .fs-lyrics-blur-top,
+  .fs-lyrics-blur-bottom {
+    display: none;
+  }
+  .ip-lyrics-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 18px;
+    padding: 16px 0 10px;
+    border-bottom: 3px double var(--ip-ink-rule-2);
+    font-family: var(--ip-label);
+    font-size: 12.5px;
+    font-stretch: 75%;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .ip-lyrics-title {
+    margin-right: auto;
+    color: var(--ip-burgundy);
+  }
+  .ip-reading-toggle {
+    padding: 4px 8px 3px;
+    border: 1px solid var(--ip-ink-rule-2);
+    background: transparent;
+    color: var(--ip-ink);
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+  .ip-reading-toggle:hover,
+  .ip-reading-toggle[aria-pressed="true"] {
+    background: var(--ip-ink);
+    color: var(--ip-paper-light);
+  }
+  .fs-lyrics-container,
+  .fs-plain-text {
+    font-family: var(--ip-serif);
+  }
+  .fs-lyric-line,
+  .fs-plain-text,
+  .fs-status-main,
+  .fs-status-sub,
+  .fs-lyrics-status {
+    color: var(--ip-ink-2);
+  }
+  .fs-lyric-line,
+  .fs-lyric-line.past {
+    opacity: 0.74;
+  }
+  .fs-lyric-line.active {
+    color: var(--ip-ink) !important;
+  }
+  .fs-lyrics-spinner {
+    border-color: var(--ip-ink-rule);
+    border-top-color: var(--ip-ink);
+  }
+
+  /* Режим чтения: остаются обложка, название, перемотка и три кнопки */
+  .fs-overlay:has(.ip-reading-toggle[aria-pressed="true"]) {
+    .fs-left {
+      flex: 0 0 26%;
+      width: 26%;
+    }
+    .fs-artwork-wrap,
+    .fs-track-info,
+    .fs-progress-wrap,
+    .fs-controls {
+      width: min(20vw, 34vh) !important;
+    }
+    .fs-right {
+      width: auto;
+      max-width: 860px;
+      margin-inline: auto;
+    }
+    .fs-bottom-bar,
+    .fs-top-left,
+    .fs-track-actions,
+    .ip-record,
+    .fs-ctrl-btn:not(.skip-btn) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  :root[data-theme="industrial-press"]:not(#_) .fs-right {
+    margin: 0;
+    min-height: 70vh;
+  }
+}
+
+/* Разметка Braccato: шрифт листа и плотные чернила у соседних строк */
+:root[data-theme="industrial-press"]:not(#_) {
+  .fs-top-right {
+    margin-left: auto;
+  }
+  braccato-lyrics,
+  .blyrics-container,
+  .blyrics-container * {
+    font-family: var(--ip-serif) !important;
+  }
+  .blyrics-container > div:not(.blyrics--active) {
+    opacity: 1;
+  }
+}

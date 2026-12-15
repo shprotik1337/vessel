@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store";
 import { useCustomization } from "../customization";
 import { ConfirmModal, PathModal } from "../components/Modal";
+import { getHotkeyState, resetHotkeys } from "../hotkeys/store";
 import * as api from "../api/commands";
 import { resolveFontFamily } from "../lib/utils";
 
 import {
+  LAST_SETTINGS_TAB_KEY,
   SETTINGS_NAV_ITEMS,
   type SettingsTab,
   type ConfirmTarget,
@@ -17,6 +19,7 @@ import {
   TasteSection,
   StatsSection,
   PlaybackSection,
+  HotkeysSection,
   AppearanceSection,
   StorageSection,
   PlayerSection,
@@ -25,8 +28,6 @@ import {
   DiscordSection,
   AboutSection,
 } from "./settings/sections";
-
-const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
 
 export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const { state, lang, refresh, showToast } = useApp();
@@ -80,7 +81,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !getHotkeyState().recording) {
         triggerClose();
       }
     };
@@ -189,6 +190,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
     if (confirm === "settings") {
       await api.resetSettings();
       resetToDefaults();
+      resetHotkeys();
       localStorage.setItem("vessel_auto_fallback", "true");
       localStorage.setItem("vessel_auto_cache", "true");
       localStorage.removeItem("vessel_scale");
@@ -207,6 +209,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
     } else {
       await api.resetData();
       resetToDefaults();
+      resetHotkeys();
       localStorage.setItem("vessel_auto_fallback", "true");
       localStorage.setItem("vessel_auto_cache", "true");
       localStorage.removeItem("vessel_scale");
@@ -261,6 +264,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
           <div className="sett-modal-body">
             <div key={activeTab} className="sett-tab-page">
               {activeTab === "playback" && <PlaybackSection />}
+              {activeTab === "hotkeys" && <HotkeysSection />}
               {activeTab === "appearance" && (
                 <AppearanceSection
                   scale={scale}

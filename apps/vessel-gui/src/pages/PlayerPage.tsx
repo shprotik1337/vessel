@@ -183,6 +183,7 @@ export function PlayerPage() {
         fav={fav}
         muted={muted}
         smartShuffle={smartShuffle}
+        queuePosition={state?.queue_index ?? null}
         fullscreenOpen={fullscreenOpen}
         guestLocked={guestLocked}
         lang={lang}

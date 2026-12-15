@@ -1,0 +1,28 @@
+/*
+ * The Daily Edition. Все правила лежат под :root[data-theme="industrial-press"],
+ * поэтому другие темы этот файл не затрагивает. Добавка :not(#_) ничего не
+ * отбирает, а только поднимает вес: правила темы важнее базовой таблицы при
+ * любом числе классов в её селекторах.
+ */
+@import "./tokens.css";
+@import "./base.css";
+@import "./paper.css";
+@import "./ornaments.css";
+@import "./chrome.css";
+@import "./home.css";
+@import "./charts.css";
+@import "./tracks.css";
+@import "./search.css";
+@import "./library.css";
+@import "./editions.css";
+@import "./artist.css";
+@import "./player.css";
+@import "./desk.css";
+@import "./listening.css";
+@import "./menus.css";
+@import "./laboratory.css";
+@import "./rooms.css";
+@import "./records.css";
+@import "./deco.css";
+@import "./club.css";
+@import "./hotkeys.css";

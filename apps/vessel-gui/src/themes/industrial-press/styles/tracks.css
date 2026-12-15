@@ -1,0 +1,161 @@
+/*
+ * Строки списков. Шаг остаётся 62px: на него рассчитан VirtualTrackList, поэтому
+ * прежний отступ между строками стал высотой, а по нижнему краю идёт линейка.
+ */
+:root[data-theme="industrial-press"]:not(#_) {
+  .tracklist {
+    gap: 0;
+  }
+
+  .trow {
+    position: relative;
+    height: 62px !important;
+    min-height: 62px !important;
+    margin-bottom: 0 !important;
+    padding: 0 14px 0 6px !important;
+    border: none !important;
+    border-bottom: 1px solid var(--ip-rule) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .trow:hover {
+    background: rgba(196, 198, 199, 0.07) !important;
+    border-color: var(--ip-rule) !important;
+  }
+
+  .c-idx {
+    width: 40px !important;
+    min-width: 40px !important;
+    color: var(--ip-gray-2) !important;
+    font-family: var(--ip-display);
+    font-size: 22px !important;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    text-align: center;
+  }
+
+  .trow:hover .c-idx {
+    color: var(--ip-silver-light) !important;
+  }
+
+  .t-art-wrap,
+  .t-art {
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 0 !important;
+  }
+
+  .t-art {
+    outline: 1px solid rgba(227, 227, 226, 0.16);
+    outline-offset: -1px;
+  }
+
+  .ttl {
+    font-family: var(--ip-serif);
+    font-size: 15.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.25;
+  }
+
+  .sub {
+    color: var(--ip-gray) !important;
+    font-size: 12.5px !important;
+  }
+
+  .sub > span > span:hover {
+    color: var(--ip-silver-light);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .c-time,
+  .c-added {
+    color: var(--ip-gray) !important;
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 14px !important;
+    letter-spacing: 0.03em;
+  }
+
+  .c-added {
+    width: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+    font-size: 13px !important;
+  }
+
+  .row-act-btn:hover,
+  .row-actions .heart:hover,
+  .row-actions .plus-btn:hover {
+    color: var(--ip-silver-light) !important;
+    transform: none;
+  }
+
+  /* Играющая запись отмечена серебряной чертой и светлым тоном */
+  .trow.now {
+    z-index: 1;
+    background: rgba(185, 188, 188, 0.1) !important;
+    border: none !important;
+    border-radius: 3px !important;
+    box-shadow: inset 2px 0 0 var(--ip-silver) !important;
+  }
+
+  .trow.now :is(.c-idx, .t-num) {
+    color: var(--ip-burgundy) !important;
+  }
+
+  .trow.now :is(.sub, .c-time, .c-added) {
+    color: var(--ip-ink-2) !important;
+  }
+
+  .trow.now .sub > span > span:hover,
+  .trow.now .row-act-btn:hover,
+  .trow.now .row-actions .plus-btn:hover {
+    color: var(--ip-burgundy) !important;
+  }
+
+  .skel {
+    border-radius: 0;
+    background: linear-gradient(
+      90deg,
+      rgba(196, 198, 199, 0.06) 25%,
+      rgba(196, 198, 199, 0.13) 50%,
+      rgba(196, 198, 199, 0.06) 75%
+    );
+    background-size: 200% 100%;
+  }
+
+  .tracklist > .skel {
+    height: 61px;
+    margin-bottom: 1px;
+  }
+
+  .group-title {
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Выбор плейлиста */
+  .playlist-picker-card {
+    border: 1px solid var(--ip-silver-dark);
+    border-radius: 2px;
+    background: var(--ip-graphite);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    backdrop-filter: none;
+  }
+
+  .playlist-picker-item {
+    border-radius: 0;
+    border-bottom: 1px solid var(--ip-rule);
+    font-family: var(--ip-serif);
+  }
+
+  .playlist-picker-item:hover {
+    background: rgba(196, 198, 199, 0.1);
+  }
+}

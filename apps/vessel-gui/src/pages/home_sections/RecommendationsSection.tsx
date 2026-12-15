@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useApp, semanticTrackKey } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
+import { ThemeSlot } from "../../themes/ThemeSlot";
 import {
   trackKey,
   filterValidArtists,
@@ -434,6 +435,7 @@ export function RecommendationsBlockContent({
                         </button>
                       </div>
                     </div>
+                    <ThemeSlot name="home.recommendation" track={track} index={i} tracks={recTracks} />
                     <div className="home-rec-title">{track.title}</div>
                     <div className="home-rec-artist">
                       {filterValidArtists(track.artists).map((artist, aIdx, arr) => (

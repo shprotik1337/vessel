@@ -1,0 +1,195 @@
+/* Страница плеера: экран WMP с северным сиянием и стеклянная очередь. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .player-main-card {
+    padding: 26px 30px !important;
+    border: none !important;
+    border-radius: 16px !important;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0.06) 49%, transparent 49.5%) 0 0 / 100% 60px no-repeat,
+      linear-gradient(90deg, rgba(0, 40, 82, 0.35), rgba(0, 40, 82, 0.72)),
+      url("../assets/aurora.webp") 50% 38% / cover !important;
+    box-shadow:
+      inset 0 0 0 1px rgba(196, 240, 255, 0.65),
+      0 0 0 1px #07314f,
+      0 14px 34px rgba(0, 44, 78, 0.5) !important;
+  }
+
+  .np-art {
+    width: clamp(200px, 25vw, 320px) !important;
+    height: clamp(200px, 25vw, 320px) !important;
+    overflow: visible !important;
+    border-radius: 12px !important;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 0 0 5px rgba(0, 28, 56, 0.8), 0 0 30px rgba(120, 232, 255, 0.55) !important;
+    transform: none !important;
+    -webkit-box-reflect: below 8px linear-gradient(transparent 80%, rgba(0, 0, 0, 0.35));
+  }
+
+  .np-art > * {
+    border-radius: 12px !important;
+  }
+
+  .np-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    background: linear-gradient(168deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08) 42%, transparent 42.4%);
+    pointer-events: none;
+  }
+
+  .np-info > .fa-signal {
+    width: 38px;
+    height: 30px;
+    gap: 3px;
+    margin-bottom: 12px;
+  }
+
+  .np-info > .fa-signal i {
+    width: 5px;
+  }
+
+  .np-title {
+    color: #fff !important;
+    font-size: clamp(28px, 3.4vw, 46px) !important;
+    font-weight: 300 !important;
+    text-shadow: 0 2px 4px rgba(0, 24, 50, 0.9), 0 0 22px rgba(0, 40, 80, 0.8);
+  }
+
+  .np-artists {
+    color: #c5f6ff !important;
+    text-shadow: 0 1px 3px rgba(0, 24, 50, 0.95);
+  }
+
+  .np-seek-bar {
+    height: 9px !important;
+  }
+
+  .np-times {
+    color: #fff !important;
+    text-shadow: 0 1px 2px rgba(0, 24, 50, 0.95);
+  }
+
+  .np-controls {
+    flex-wrap: wrap;
+    gap: 14px 18px;
+  }
+
+  .np-transport {
+    gap: 12px !important;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid #07314f;
+    border-radius: 23px;
+    background: linear-gradient(#fff, #e4eff5 46%, #bdd1dc 50%, #e3f0f6);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 3px 10px rgba(0, 24, 46, 0.6);
+  }
+
+  .np-transport :is(.np-icon-btn, .np-skip-btn) {
+    color: #0d4a78 !important;
+    filter: drop-shadow(0 1px 0 #fff);
+  }
+
+  .np-transport .np-icon-btn:not(.is-active) {
+    color: #54788f !important;
+  }
+
+  .np-transport :is(.np-icon-btn, .np-skip-btn):hover {
+    color: #0b74c4 !important;
+  }
+
+  .np-play-btn {
+    width: 58px !important;
+    height: 58px !important;
+  }
+
+  .np-tools .np-icon-btn {
+    color: #fff !important;
+    filter: drop-shadow(0 1px 2px rgba(0, 24, 50, 0.95));
+  }
+
+  .np-tools .np-icon-btn:hover {
+    color: #a6f6ff !important;
+  }
+
+  .np-tools .np-heart.is-active {
+    color: var(--fa-heart) !important;
+  }
+
+  .np-volume-bar {
+    height: 8px !important;
+  }
+
+  /* Очередь */
+  .player-queue-title {
+    color: var(--text) !important;
+    font-size: 23px !important;
+    font-weight: 400 !important;
+  }
+
+  .player-queue-count {
+    color: var(--text2) !important;
+  }
+
+  /* Строки очереди светлые и в комнате, где вокруг них тёмное стекло */
+  .player-qrow {
+    --text: var(--fa-navy) !important;
+    --text2: var(--fa-navy-2) !important;
+    --text3: var(--fa-navy-3) !important;
+    --accent: #0b74c4 !important;
+    --hover: rgba(30, 150, 232, 0.14) !important;
+    --elev: rgba(30, 150, 232, 0.14) !important;
+
+    color: var(--fa-navy);
+    border: 1px solid rgba(60, 140, 186, 0.35) !important;
+    border-radius: 8px !important;
+    background: rgba(250, 254, 255, 0.86) !important;
+    box-shadow: var(--fa-edge);
+  }
+
+  .player-qrow.is-current {
+    border-color: #58b4e0 !important;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
+  }
+
+  .player-qrow-title,
+  .qrow .ttl {
+    font-weight: 600 !important;
+  }
+
+  .queue-drawer-tabs-pill {
+    border: 1px solid #58b4e0;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
+  }
+
+  .queue-drawer .blyrics-container > div:not(.blyrics--active) {
+    opacity: 0.8;
+  }
+
+  .queue-drawer-header {
+    background: none;
+  }
+
+  .queue-drawer {
+    border: 1px solid #07314f !important;
+    border-radius: 14px !important;
+    background:
+      linear-gradient(rgba(122, 182, 212, 0.9) 0, rgba(44, 111, 149, 0.9) 24px, rgba(12, 66, 104, 0) 25px) 0 0 / 100% 52px no-repeat,
+      linear-gradient(#0d466d 0 52px, rgba(250, 254, 255, 0.97) 52px) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 16px 44px rgba(0, 40, 72, 0.55) !important;
+    backdrop-filter: none !important;
+  }
+
+  .queue-track-item {
+    border-radius: 7px !important;
+  }
+
+  .queue-track-item:hover {
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff) !important;
+  }
+
+  .queue-track-item.current-track {
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
+    box-shadow: inset 0 0 0 1px #58b4e0 !important;
+  }
+}

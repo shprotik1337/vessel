@@ -1,0 +1,216 @@
+/* Поиск: строка Web 2.0, рубрики-вкладки и стеклянные результаты. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .search-pill {
+    height: 54px;
+    border: 1px solid #3f86ad;
+    border-radius: 27px;
+    background: linear-gradient(#dcecf4, #fff 34%);
+    box-shadow:
+      inset 0 2px 5px rgba(0, 56, 98, 0.32),
+      0 0 0 4px rgba(255, 255, 255, 0.75),
+      0 0 0 5px rgba(24, 108, 160, 0.5),
+      var(--fa-shadow);
+    backdrop-filter: none;
+    transition: box-shadow 0.2s ease;
+  }
+
+  .search-pill:focus-within {
+    border-color: #0b74c4;
+    box-shadow:
+      inset 0 2px 5px rgba(0, 56, 98, 0.28),
+      0 0 0 4px #fff,
+      0 0 0 5px #1b96e8,
+      0 0 24px rgba(60, 196, 250, 0.95);
+  }
+
+  /* Фокус показывает вся строка, отдельная рамка внутри неё не нужна */
+  .search-pill .search-pill-input:is(input):focus-visible {
+    outline: none !important;
+  }
+
+  .search-pill-input {
+    color: var(--fa-navy);
+    font-size: 17px;
+  }
+
+  .search-pill-input::placeholder {
+    color: #4f7389;
+    opacity: 1;
+  }
+
+  /* Лупа — объёмная синяя кнопка */
+  .search-pill-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin: 0 4px 0 -10px;
+    border: 1px solid #073e6c;
+    border-radius: 50%;
+    background: var(--fa-gel-blue);
+    box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.8), 0 1px 3px rgba(0, 40, 72, 0.5);
+    color: #fff;
+  }
+
+  .search-pill-icon svg {
+    color: #fff;
+    filter: drop-shadow(0 1px 1px rgba(0, 30, 60, 0.8));
+  }
+
+  .search-cat-pill {
+    border: 1px solid #7fa9c0;
+    border-radius: 9px;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge), 0 1px 3px rgba(0, 56, 98, 0.3);
+    color: var(--fa-navy);
+    font-weight: 600;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .search-cat-pill:hover {
+    border-color: #2f8fcb;
+    background: var(--fa-gel-silver-hover);
+    box-shadow: var(--fa-edge), 0 0 11px rgba(55, 180, 242, 0.75);
+    color: var(--fa-navy);
+  }
+
+  .search-cat-pill.active {
+    border-color: #0a4f8c !important;
+    background: var(--fa-gel-blue) !important;
+    box-shadow: var(--fa-gel-edge), 0 0 10px rgba(55, 180, 242, 0.7) !important;
+    color: #fff !important;
+    text-shadow: 0 1px 1px rgba(0, 40, 80, 0.8);
+  }
+
+  .search-cat-pill.active svg {
+    color: #fff;
+  }
+
+  .search-cat-pill.active .fa-badge {
+    background: rgba(0, 32, 62, 0.45);
+  }
+
+  .search-provider-flyout {
+    border: 1px solid #4f93b8;
+    border-radius: 10px;
+    background: rgba(250, 254, 255, 0.97);
+    box-shadow: var(--fa-edge), 0 12px 30px rgba(0, 48, 84, 0.4);
+    backdrop-filter: none;
+  }
+
+  .search-hero-rec-card {
+    flex-basis: 156px;
+    width: 156px;
+    padding: 8px 8px 10px;
+    border: 1px solid rgba(60, 140, 186, 0.55);
+    border-radius: 10px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+    transition: background 0.2s ease, box-shadow 0.2s ease, translate 0.25s var(--fa-ease);
+  }
+
+  .search-hero-rec-card:hover,
+  .search-collection-card:hover {
+    border-color: #2f9cdc;
+    background: linear-gradient(#fff, #e8f8ff 42%, #bfeaff 46%, #e2f8ff);
+    box-shadow: var(--fa-edge), 0 0 18px rgba(60, 196, 250, 0.8);
+    transform: none;
+    translate: 0 -3px;
+  }
+
+  .search-hero-rec-title {
+    font-weight: 600;
+  }
+
+  .search-hero-rec-art-wrap,
+  .search-collection-art-wrap {
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.5), 0 3px 8px rgba(0, 56, 98, 0.35);
+  }
+
+  .search-collection-art-wrap {
+    position: relative;
+  }
+
+  .search-collection-card {
+    border: 1px solid rgba(60, 140, 186, 0.55);
+    border-radius: 10px;
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+    transition: background 0.2s ease, box-shadow 0.2s ease, translate 0.25s var(--fa-ease);
+  }
+
+  .search-all-head {
+    padding-bottom: 8px;
+    background: var(--fa-groove) 0 100% / 100% 1px no-repeat;
+  }
+
+  .search-all-title {
+    color: var(--fa-navy);
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-shadow: 0 0 14px #fff;
+  }
+
+  .search-all-more-link {
+    color: #075a9c;
+    font-weight: 600;
+    text-shadow: 0 0 8px #fff;
+  }
+
+  .search-artist-name {
+    font-weight: 600;
+    text-shadow: 0 0 8px #fff, 0 0 3px #fff;
+  }
+
+  /* Недавние исполнители — капсулы-пузыри */
+  .fa-recent {
+    width: 100%;
+    max-width: 860px;
+    margin: 26px auto 0;
+    text-align: center;
+  }
+
+  .fa-recent h2 {
+    margin: 0 0 12px;
+    color: var(--fa-navy);
+    font-size: 18px;
+    font-weight: 400;
+    text-shadow: 0 0 14px #fff;
+  }
+
+  .fa-recent > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 9px;
+  }
+
+  .fa-bubble-chip {
+    position: relative;
+    height: 36px;
+    padding: 0 18px;
+    border: 1px solid rgba(24, 108, 160, 0.65);
+    border-radius: 18px;
+    background:
+      radial-gradient(60% 50% at 50% 112%, rgba(120, 232, 255, 0.9), transparent),
+      linear-gradient(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.5) 46%, rgba(160, 218, 246, 0.6) 50%, rgba(226, 248, 255, 0.85));
+    box-shadow: var(--fa-edge), 0 3px 9px rgba(0, 72, 120, 0.28);
+    color: var(--fa-navy);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease, translate 0.2s var(--fa-ease);
+  }
+
+  .fa-bubble-chip:hover {
+    box-shadow: var(--fa-edge), 0 0 16px rgba(60, 196, 250, 0.95);
+    translate: 0 -2px;
+  }
+
+  .fa-bubble-chip:active {
+    box-shadow: inset 0 2px 5px rgba(0, 56, 98, 0.5);
+    translate: 0 1px;
+  }
+}

@@ -1,0 +1,145 @@
+/* Рамка окна: кнопки заголовка и навигация. */
+:root[data-theme="industrial-press"]:not(#_) {
+  .titlebar-btn {
+    color: var(--ip-gray);
+  }
+
+  .titlebar-btn:hover {
+    background: rgba(196, 198, 199, 0.12);
+    color: var(--ip-bone);
+  }
+
+  .titlebar-update-btn {
+    border-radius: 4px;
+    background: var(--ip-silver-plate);
+    color: var(--ip-ink);
+    box-shadow: var(--ip-silver-shadow);
+    font-family: var(--ip-label);
+    font-stretch: 75%;
+    letter-spacing: 0.03em;
+  }
+
+  /* Панель навигации: фон окна и одна тонкая линия */
+  .sidebar:not(.island-dock),
+  .island-dock-wrap .sidebar.island-dock {
+    background: var(--ip-grain-light), var(--ip-coal) !important;
+    backdrop-filter: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* Выбранные пользователем «круглая» и «остров» остаются собой, но с углами темы */
+  .sidebar.style-round,
+  .island-dock-wrap .sidebar.island-dock {
+    border-radius: 5px !important;
+  }
+
+  .sidebar.rail-sidebar::before,
+  .sidebar.dock-top::before,
+  .sidebar.dock-bottom::before {
+    content: "";
+    position: absolute;
+    background: var(--ip-rule);
+    pointer-events: none;
+  }
+
+  .sidebar.rail-sidebar.dock-left::before {
+    inset: 0 0 0 auto;
+    width: 1px;
+  }
+
+  .sidebar.rail-sidebar.dock-right::before {
+    inset: 0 auto 0 0;
+    width: 1px;
+  }
+
+  .sidebar.dock-top::before,
+  .sidebar.dock-bottom::before {
+    inset: auto 0 0 0;
+    height: 1px;
+  }
+
+  .sidebar.dock-bottom::before {
+    inset: 0 0 auto 0;
+  }
+
+  /* Активный пункт отмечен серебром, а не плашкой */
+  .nav-item.icon-only,
+  .nav-item.top-nav-item,
+  .island-nav-item {
+    border-radius: 4px !important;
+    color: var(--ip-gray) !important;
+    transition: background 0.16s ease, color 0.16s ease !important;
+  }
+
+  .nav-item.top-nav-item {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .nav-item.icon-only:hover,
+  .nav-item.top-nav-item:hover,
+  .island-nav-item:hover {
+    background: rgba(196, 198, 199, 0.11) !important;
+    color: var(--ip-bone) !important;
+    transform: none;
+  }
+
+  .nav-item.icon-only:hover .nav-item-icon,
+  .nav-item.top-nav-item:hover .nav-item-icon {
+    color: inherit !important;
+  }
+
+  .nav-item.icon-only.active,
+  .nav-item.top-nav-item.active,
+  .island-nav-item.active {
+    background: var(--ip-graphite-2) !important;
+    color: var(--ip-silver-light) !important;
+    box-shadow: none !important;
+  }
+
+  .nav-item.icon-only.active .nav-item-icon,
+  .nav-item.top-nav-item .nav-item-icon {
+    color: inherit !important;
+  }
+
+  /* Баннер «нет связи» — срочное сообщение на бумажной полоске */
+  .server-offline-banner {
+    border-radius: 0;
+    border: none;
+    background: var(--ip-paper-sheet);
+    color: var(--ip-ink);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    backdrop-filter: none;
+  }
+
+  .server-offline-banner-title {
+    color: var(--ip-ink);
+    font-family: var(--ip-serif);
+    font-weight: 700;
+  }
+
+  .server-offline-banner-sub {
+    color: var(--ip-ink-2);
+  }
+
+  .server-offline-banner-icon {
+    color: var(--ip-burgundy);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .server-offline-banner-btn {
+    border-radius: 4px;
+    border: 1px solid var(--ip-ink-rule-2);
+    background: transparent;
+    color: var(--ip-ink);
+  }
+
+  .server-offline-banner-btn:hover {
+    background: var(--ip-ink);
+    color: var(--ip-paper-light);
+  }
+}
