@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "lint:css": "node tools/check-css.mjs",
+    "check:themes": "node tools/check-theme-contracts.mjs",
     "check:contracts": "node tools/check-contracts.mjs",
     "test": "node --test tests/*.test.ts"
   },

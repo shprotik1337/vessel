@@ -4,8 +4,11 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
-import App from "./App";
+import "@braccato/core/styles/variables.css";
+import "@braccato/core/styles/lyrics.css";
+import "@braccato/core/styles/instrumental.css";
 import "./styles.css";
+import App from "./App";
 import "./themes/styles.css";
 import "./customization/customAssets.css";
 

@@ -11,7 +11,7 @@
     box-shadow: none;
   }
 
-  .vessel-charts-section :is(.section-title, .vessel-charts-title) {
+  .vessel-charts-section .vessel-charts-title {
     padding-left: 66px;
     background: url("../assets/neon-heart.svg") 8px 50% / auto 40px no-repeat;
     font-size: clamp(27px, 2.8vw, 38px);

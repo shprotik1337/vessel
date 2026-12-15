@@ -8,10 +8,10 @@ import type {
   ThemeColors,
   ThemePreset,
 } from "./types";
-import { DEFAULT_CUSTOMIZATION } from "./defaults";
-import { sanitizeHexColor } from "./colorUtils";
-import { resolveArtworkUrl } from "../lib/utils";
-import { isThemeSkinId } from "../themes/ids";
+import { DEFAULT_CUSTOMIZATION } from "./defaults.ts";
+import { sanitizeHexColor } from "./colorUtils.ts";
+import { resolveArtworkUrl } from "../lib/utils.ts";
+import { isThemeSkinId } from "../themes/ids.ts";
 
 function isForbiddenProtoKey(key: string): boolean {
   return key === "__proto__" || key === "constructor" || key === "prototype";

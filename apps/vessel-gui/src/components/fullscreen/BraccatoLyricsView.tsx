@@ -7,10 +7,9 @@ import type {
   LyricsTextStyle,
 } from "./lyricsTypography";
 
+// CSS Braccato (@braccato/core/styles/*) импортируется в main.tsx строго ДО styles.css,
+// чтобы переопределения Braccato в styles.css и темах сохраняли каскадный приоритет.
 import "@braccato/core/element";
-import "@braccato/core/styles/variables.css";
-import "@braccato/core/styles/lyrics.css";
-import "@braccato/core/styles/instrumental.css";
 
 const BRACCATO_TAG = "braccato-lyrics";
 

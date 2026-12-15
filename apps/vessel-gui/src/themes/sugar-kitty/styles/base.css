@@ -38,7 +38,6 @@
 
   /* Название раздела: вывеска из неоновой трубки */
   .home-section-title,
-  .vessel-charts-section .section-title,
   .vessel-charts-section .vessel-charts-title,
   .search-all-title,
   .library-section-heading,
@@ -91,7 +90,6 @@
   .ov-title,
   .vessel-dialog-title,
   .create-import-playlist-card h3,
-  .modal-title-row,
   .group-title {
     color: var(--sk-milk);
     font-family: var(--sk-display);

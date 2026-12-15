@@ -12,7 +12,6 @@
     box-shadow: none;
   }
 
-  .vessel-charts-section .section-title,
   .vessel-charts-section .vessel-charts-title {
     font-size: clamp(42px, 4.8vw, 66px);
     text-align: center;

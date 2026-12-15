@@ -76,6 +76,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Frontend build завершился с ошибкой." }
         & $npmBin run lint:css
         if ($LASTEXITCODE -ne 0) { throw "Frontend CSS quarantine check завершился с ошибкой." }
+        & $npmBin run check:themes
+        if ($LASTEXITCODE -ne 0) { throw "Frontend theme DOM contracts check завершился с ошибкой." }
         & $npmBin run check:contracts
         if ($LASTEXITCODE -ne 0) { throw "Frontend DTO contracts check завершился с ошибкой." }
         & $npmBin run test
