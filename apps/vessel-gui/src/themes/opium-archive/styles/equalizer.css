@@ -1,0 +1,338 @@
+/* Эквалайзер: два затмения, между ними выключатель; под ними клавиши и график. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .equalizer-popover {
+    padding: 18px 20px 20px !important;
+    border: none !important;
+    border-radius: 40px !important;
+    background: #080808 !important;
+    box-shadow: 0 0 80px 14px #000, 0 0 60px rgba(255, 255, 255, 0.12) !important;
+    backdrop-filter: none !important;
+  }
+
+  .oa-eq-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 36px;
+    color: var(--oa-bone);
+    font-family: var(--oa-serif);
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .oa-eq-head strong {
+    overflow: clip;
+    overflow-clip-margin: 24px;
+    padding-bottom: 0.14em;
+    color: var(--oa-white);
+    font-family: var(--oa-display);
+    font-size: 32px;
+    font-weight: 400;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+  }
+
+  .oa-eq-head[data-live] strong {
+    text-shadow: 0 0 18px rgba(255, 255, 255, 0.6);
+  }
+
+  /* Закрыть */
+  .eq-speed > div:first-child button {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 30px;
+    height: 30px;
+    border: none !important;
+    border-radius: 50% !important;
+    color: var(--oa-white) !important;
+  }
+
+  .eq-speed > div:first-child button:hover {
+    background: rgba(255, 255, 255, 0.16) !important;
+  }
+
+  .oa-eq-panel {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    justify-items: center;
+  }
+
+  .oa-dial {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 124px;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .oa-dial:active {
+    cursor: grabbing;
+  }
+
+  .oa-dial svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .oa-dial circle {
+    fill: none;
+    stroke-linecap: round;
+  }
+
+  .oa-dial .oa-dial-ring {
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 2;
+  }
+
+  .oa-dial .oa-dial-lit {
+    stroke: var(--oa-white);
+    stroke-width: 3;
+    filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.9));
+  }
+
+  .oa-dial .oa-dial-point {
+    fill: #fff;
+    filter: drop-shadow(0 0 6px #fff);
+  }
+
+  .oa-dial output {
+    position: absolute;
+    top: 46px;
+    font-family: var(--oa-serif);
+    font-size: 27px;
+    font-variant-numeric: lining-nums;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .oa-dial > span {
+    margin-top: -20px;
+    color: var(--oa-bone);
+    font-size: 12px;
+  }
+
+  /* Выключатель: тёмная луна или полная */
+  .oa-switch {
+    width: 54px;
+    height: 54px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--oa-moon);
+    box-shadow: inset 30px 8px 18px -2px #000, 0 0 0 1px rgba(255, 255, 255, 0.26);
+    cursor: pointer;
+    transition: box-shadow 0.6s ease;
+  }
+
+  .oa-switch:hover {
+    box-shadow: inset 22px 6px 18px -2px #000, 0 0 18px rgba(255, 255, 255, 0.3);
+  }
+
+  .oa-switch[aria-checked="true"] {
+    box-shadow: inset 0 0 0 0 #000, 0 0 34px rgba(255, 255, 255, 0.6);
+  }
+
+  /* Клавиши */
+  .eq-chip,
+  .eq-bar button {
+    border: none !important;
+    border-radius: 99px !important;
+    background: #191919 !important;
+    box-shadow: none !important;
+    color: var(--oa-pale) !important;
+    font-size: 11.5px !important;
+  }
+
+  .eq-chip:not(.is-active):hover,
+  .eq-bar button:not(:disabled):hover {
+    background: #2c2c2c !important;
+    color: #fff !important;
+  }
+
+  .eq-chip.is-active {
+    background: var(--oa-white) !important;
+    box-shadow: 0 0 18px rgba(255, 255, 255, 0.3) !important;
+    color: var(--oa-black) !important;
+  }
+
+  /* Ползунки приложения: серая заливка под белыми подписями */
+  .eq-track {
+    border-radius: 99px !important;
+    background: #191919 !important;
+  }
+
+  .eq-track > div:first-child {
+    border-radius: 99px !important;
+    background: #5c5c5c !important;
+    opacity: 1 !important;
+  }
+
+  /* У усиления подпись над заливкой чёрная, поэтому сама заливка белая */
+  .eq-gain > div:first-child {
+    background: var(--oa-white) !important;
+  }
+
+  .eq-track > span {
+    color: var(--oa-white) !important;
+  }
+
+  .eq-bar label > span {
+    border: none !important;
+    background: #2c2c2c !important;
+  }
+
+  .eq-bar label > span > span {
+    background: var(--oa-bone) !important;
+    box-shadow: none !important;
+  }
+
+  .eq-bar label > input:checked + span {
+    background: var(--oa-white) !important;
+  }
+
+  .eq-bar label > input:checked + span > span {
+    background: var(--oa-black) !important;
+  }
+
+  .eq-bar label:focus-within > span {
+    outline: 2px solid var(--oa-white);
+    outline-offset: 2px;
+  }
+
+  .eq-tabs {
+    padding: 0 !important;
+    border-radius: 99px !important;
+    background: none !important;
+  }
+
+  .eq-tab {
+    border-radius: 99px !important;
+    color: var(--oa-bone) !important;
+  }
+
+  .eq-tab:hover {
+    color: var(--oa-white) !important;
+  }
+
+  .eq-tab.is-active {
+    background: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: none !important;
+    color: #fff !important;
+  }
+
+  /* График: кривая светится в темноте */
+  .eq-graph {
+    border-radius: 26px;
+    background: radial-gradient(70% 60% at 50% 50%, #151515, transparent);
+  }
+
+  .oa-eq-scale {
+    position: absolute;
+    inset: 4px 0 auto;
+    display: grid;
+    grid-template-columns: 37fr 39.5fr 23.5fr;
+    color: var(--text3);
+    font-family: var(--oa-serif);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .eq-graph-grid {
+    stroke: rgba(255, 255, 255, 0.07);
+  }
+
+  .eq-graph-zero {
+    stroke: rgba(255, 255, 255, 0.3);
+  }
+
+  .eq-graph-label {
+    fill: var(--oa-bone);
+  }
+
+  .eq-graph-curve {
+    stroke: var(--oa-white);
+    stroke-width: 2;
+    filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.8));
+  }
+
+  .eq-graph-area {
+    fill: rgba(255, 255, 255, 0.1);
+  }
+
+  .eq-graph-band {
+    stroke: rgba(255, 255, 255, 0.3);
+  }
+
+  .eq-graph-dot {
+    fill: var(--oa-black);
+    stroke: var(--oa-white);
+    stroke-width: 2;
+  }
+
+  .eq-graph-dot-idle {
+    fill: var(--oa-black);
+    stroke: var(--oa-bone);
+  }
+
+  .eq-graph-halo {
+    fill: rgba(255, 255, 255, 0.28);
+  }
+
+  .eq-graph-tip {
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-white);
+    box-shadow: none;
+    backdrop-filter: none;
+    color: #3d3d3d;
+  }
+
+  .eq-graph-tip b {
+    color: var(--oa-black);
+  }
+}
+
+@media (max-height: 760px) {
+  :root[data-theme="opium-archive"]:not(#_) {
+    .equalizer-popover {
+      gap: 9px !important;
+      padding: 12px 16px 14px !important;
+    }
+
+    .oa-eq-head strong {
+      font-size: 27px;
+    }
+
+    .oa-dial {
+      width: 100px;
+    }
+
+    .oa-dial output {
+      top: 37px;
+      font-size: 22px;
+    }
+  }
+}
+
+/* В самом низком окне график поднимается к кольцам, остальное прокручивается под ним */
+@media (max-height: 640px) {
+  :root[data-theme="opium-archive"]:not(#_) {
+    .equalizer-popover > :not(.oa-eq-head, .oa-eq-panel, .eq-graph) {
+      order: 2;
+    }
+
+    .equalizer-popover > .eq-graph {
+      order: 1;
+    }
+  }
+}

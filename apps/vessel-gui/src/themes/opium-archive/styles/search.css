@@ -1,0 +1,389 @@
+/* Поиск: из темноты смотрит глаз, под ним строка. Результаты — круги и окна. */
+:root[data-theme="opium-archive"]:not(#_) {
+  /* Глаз: кадр в дымной маске. Когда ищут, веко опускается */
+  .oa-watch {
+    display: block;
+    width: min(460px, 70%);
+    height: clamp(90px, 20vh, 176px);
+    margin: 0 auto 4px;
+    background: url("../assets/plate-eye.webp") 50% 56% / cover;
+    -webkit-mask: radial-gradient(50% 50% at 50% 50%, #000 34%, transparent);
+    mask: radial-gradient(50% 50% at 50% 50%, #000 34%, transparent);
+    pointer-events: none;
+    transition: height 0.5s var(--oa-ease), opacity 0.4s ease;
+  }
+
+  .oa-watch[data-closed] {
+    height: 0;
+    opacity: 0;
+  }
+
+  .search-page.mode-hero .search-interactive-group,
+  .search-interactive-group {
+    max-width: 680px;
+    margin: 0 auto;
+  }
+
+  .search-pill-container {
+    margin: 0;
+  }
+
+  .search-pill {
+    position: relative;
+    max-width: none;
+    height: 60px;
+    padding: 0 9px 0 24px;
+    border: none;
+    border-radius: 99px;
+    background: #101010;
+    box-shadow: 0 0 30px rgba(255, 255, 255, 0.07);
+    color: var(--oa-white);
+    backdrop-filter: none;
+    transition: box-shadow 0.5s ease;
+  }
+
+  .search-pill:focus-within {
+    border: none;
+    background: #141414;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 0 56px rgba(255, 255, 255, 0.22);
+    color: var(--oa-white);
+  }
+
+  .search-pill-icon {
+    color: currentColor;
+  }
+
+  .search-pill-input {
+    color: currentColor;
+    caret-color: currentColor;
+    font-family: var(--oa-serif);
+    font-size: 24px;
+    font-variant-numeric: lining-nums;
+    font-weight: 600;
+  }
+
+  .search-pill-input:focus-visible {
+    outline: none !important;
+  }
+
+  .search-pill-input::placeholder {
+    color: var(--text3);
+    opacity: 1;
+  }
+
+  .search-pill-clear-btn {
+    border-radius: 50%;
+    background: none;
+    color: currentColor;
+  }
+
+  .search-pill-clear-btn:hover {
+    background: var(--oa-iron);
+  }
+
+  .search-pill-provider-btn,
+  .search-flyout-item {
+    width: 42px;
+    height: 42px;
+    border: none;
+    border-radius: 50%;
+    background: var(--oa-iron);
+    filter: grayscale(1);
+    transform: none;
+  }
+
+  .search-flyout-item {
+    background: none;
+  }
+
+  .search-pill-provider-btn:hover,
+  .search-flyout-item:is(:hover, .selected) {
+    background: #363636;
+    filter: grayscale(1);
+    transform: none;
+  }
+
+  .search-flyout-item.selected {
+    box-shadow: var(--oa-glow);
+  }
+
+  .search-provider-flyout {
+    right: 3px;
+    width: 54px;
+    padding: 6px;
+    gap: 3px;
+    border: none;
+    border-radius: 99px;
+    background: #141414;
+    box-shadow: 0 0 40px #000;
+    backdrop-filter: none;
+  }
+
+  /* Разделы под строкой */
+  .search-page .search-cat-pills-zone,
+  .search-page.mode-hero .search-cat-pills-zone,
+  .search-page.mode-hero .search-interactive-group:is(:hover, :focus-within) .search-cat-pills-zone {
+    justify-content: center;
+    max-height: none;
+    margin: 0 !important;
+    overflow: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .search-cat-pills,
+  .search-page.mode-hero .search-cat-pills {
+    justify-content: center;
+    gap: 2px;
+    margin: 14px 0 0 !important;
+  }
+
+  .search-cat-pill {
+    height: 34px;
+    padding: 0 16px;
+    border: none !important;
+    border-radius: 99px;
+    background: none;
+    box-shadow: none;
+    color: var(--oa-bone);
+    font-size: 13px;
+    font-weight: 600;
+    transition: color 0.3s ease;
+  }
+
+  .search-cat-pill:hover {
+    background: none;
+    color: var(--oa-white);
+    transform: none;
+  }
+
+  .search-cat-pill.active {
+    background: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 0 22px rgba(255, 255, 255, 0.14) !important;
+    color: #fff !important;
+    font-weight: 600 !important;
+  }
+
+  .search-cat-icon {
+    display: none;
+  }
+
+  .oa-count {
+    margin-left: 3px;
+    color: var(--text3);
+    font-size: 11px;
+    font-weight: 400;
+  }
+
+  /* Без запроса */
+  .search-hero-recs-wrap {
+    width: min(100%, 1080px);
+    margin: 34px auto 0;
+  }
+
+  .search-hero-recs-row {
+    gap: 24px;
+    padding: 12px 14px 16px;
+  }
+
+  .search-hero-rec-card {
+    flex-basis: 126px;
+    width: 126px;
+    padding: 0;
+    text-align: center;
+  }
+
+  .search-hero-rec-card:hover {
+    transform: none;
+  }
+
+  .search-hero-rec-art-wrap,
+  .search-hero-rec-skel-art {
+    width: 126px;
+    height: 126px;
+    background: var(--oa-coal);
+    box-shadow: var(--oa-halo);
+  }
+
+  .search-hero-rec-art {
+    border-radius: 0 !important;
+  }
+
+  .search-hero-rec-title {
+    font-family: var(--oa-serif);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .search-hero-rec-artist {
+    color: var(--oa-bone);
+    text-align: center;
+  }
+
+  .oa-recent {
+    width: min(100%, 860px);
+    margin: 14px auto 0;
+    text-align: center;
+  }
+
+  .oa-recent h2 {
+    margin: 0 0 8px;
+    font-family: var(--oa-display);
+    font-size: 30px;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+
+  .oa-recent > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 8px;
+  }
+
+  .oa-recent button {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    max-width: 100%;
+    padding: 6px 14px;
+    border: none;
+    border-radius: 99px;
+    background: none;
+    color: var(--oa-white);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  .oa-recent button > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .oa-recent button strong {
+    font-family: var(--oa-serif);
+    font-size: 18px;
+    line-height: 1.15;
+  }
+
+  .oa-recent button em {
+    color: var(--oa-bone);
+    font-style: normal;
+  }
+
+  .oa-recent button:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* Результаты */
+  .search-page.mode-top .page-panel-body {
+    padding-top: 22px;
+  }
+
+  .search-all-section {
+    margin-bottom: 34px;
+  }
+
+  .search-all-head {
+    align-items: baseline;
+    margin-bottom: 8px;
+  }
+
+  .search-all-title {
+    flex: 1;
+    font-size: 42px;
+  }
+
+  .search-all-more-link {
+    color: var(--oa-bone);
+    font-size: 13px;
+  }
+
+  .search-all-more-link:hover {
+    color: var(--oa-white);
+  }
+
+  .search-artists-grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 22px 18px;
+  }
+
+  .search-artist-card,
+  .search-collection-card {
+    text-align: center;
+  }
+
+  .search-artist-card:hover,
+  .search-collection-card:hover {
+    transform: none;
+  }
+
+  .search-artist-avatar-wrap {
+    background: none;
+  }
+
+  .search-artist-avatar-img {
+    border-radius: 0 !important;
+  }
+
+  .search-artist-name,
+  .search-collection-title {
+    font-family: var(--oa-serif);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .search-collections-grid {
+    grid-template-columns: repeat(auto-fill, 160px);
+    gap: 24px 20px;
+  }
+
+  .search-collection-card {
+    width: 160px;
+    min-width: 160px;
+    padding: 0 !important;
+    border-radius: 0;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .search-collection-sub {
+    color: var(--oa-bone);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  /* Ничего не нашлось: из дыма проступает череп */
+  .search-page .empty {
+    min-height: 380px;
+    background:
+      radial-gradient(60% 46% at 50% 82%, #000 40%, transparent),
+      url("../assets/skull.webp") 50% 0 / auto 92% no-repeat !important;
+  }
+
+  .search-page .empty > * {
+    top: 108px;
+  }
+}
+
+/* В низком окне остаётся главное: строка, разделы и рекомендации */
+@media (max-height: 720px) {
+  :root[data-theme="opium-archive"]:not(#_) {
+    .oa-recent {
+      display: none;
+    }
+
+    .search-hero-recs-wrap {
+      margin-top: 18px;
+    }
+  }
+}

@@ -1,0 +1,70 @@
+/* Карточка темы в разделе Themes. Видна во всех темах, поэтому цвета здесь свои. */
+.oa-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  color: #dedede;
+}
+
+.oa-preview > i {
+  position: absolute;
+  background: center / contain no-repeat;
+}
+
+.oa-preview > .oa-preview-fog {
+  inset: 0;
+  background: url("./assets/fog.webp") 50% 40% / cover;
+  opacity: 0.5;
+}
+
+.oa-preview-moon {
+  top: -10%;
+  left: 50%;
+  height: 104%;
+  aspect-ratio: 1;
+  background-image: url("./assets/moon.webp") !important;
+  filter: brightness(0.7);
+  translate: -50%;
+}
+
+.oa-preview-dom {
+  top: 2%;
+  left: 50%;
+  height: 190%;
+  aspect-ratio: 620 / 988;
+  background-image: url("./assets/dom.webp") !important;
+  translate: -50%;
+}
+
+.oa-preview-monk {
+  top: 22%;
+  left: 5%;
+  height: 160%;
+  aspect-ratio: 620 / 1420;
+  background-image: url("./assets/monk.webp") !important;
+}
+
+.oa-preview-monk-right {
+  right: 5%;
+  left: auto;
+  scale: -1 1;
+}
+
+.oa-preview-crow {
+  top: 8%;
+  right: 20%;
+  width: 17%;
+  aspect-ratio: 560 / 500;
+  background-image: url("./assets/crow-2.webp") !important;
+}
+
+.oa-preview span {
+  position: absolute;
+  right: 0;
+  bottom: 12%;
+  left: 0;
+  font: 700 34px/1 "UnifrakturCook", "Old English Text MT", serif;
+  text-align: center;
+  text-shadow: 0 0 8px #000, 0 0 22px rgba(255, 255, 255, 0.5);
+}

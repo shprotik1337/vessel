@@ -1,0 +1,197 @@
+/* Настройки, горячие клавиши и раздел «Темы»: мягкие тёмные пятна без рамок. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .sett-page-title {
+    margin-bottom: 10px !important;
+    font-size: 44px !important;
+  }
+
+  .sett-section-title,
+  .sett-section-label,
+  .sett-sidebar-group-title {
+    color: var(--oa-bone) !important;
+  }
+
+  .sett-group-card,
+  .sett-profile-preview-card,
+  .sett-discord-preview-card {
+    border: none !important;
+    border-radius: 30px !important;
+    box-shadow: none !important;
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item) {
+    border-radius: 99px !important;
+  }
+
+  /* Логотипы сервисов печатаются без цвета */
+  :is(.sett-nav-item, .sett-sidebar-item, .sett-platform-circle) svg {
+    filter: grayscale(1) contrast(1.2);
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item):hover {
+    background: rgba(255, 255, 255, 0.07) !important;
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item).active {
+    background: rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.1) !important;
+    color: #fff !important;
+  }
+
+  .settings-modal-window :is(button, input:not([type="range"]), select, [class*="sett-dropdown-btn"]):not([class*="card"]) {
+    border-radius: 99px !important;
+  }
+
+  .sett-nav-search-input {
+    border: none;
+    background: #161616;
+  }
+
+  .sett-slider,
+  .sett-slider::before {
+    box-shadow: none !important;
+  }
+
+  .sett-pill-switch {
+    border: none;
+    border-radius: 99px;
+    background: #161616;
+  }
+
+  .sett-pill-opt.active {
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
+  }
+
+  .sett-btn-primary,
+  .sett-btn-secondary,
+  .sett-icon-btn,
+  .sett-btn-danger {
+    border: none;
+    background: #232323;
+    box-shadow: none;
+    color: var(--oa-white);
+  }
+
+  :is(.sett-btn-secondary, .sett-icon-btn, .sett-btn-danger):hover {
+    background: #3a3a3a;
+    color: #fff;
+  }
+
+  .sett-btn-primary,
+  .sett-btn-primary:hover {
+    background: var(--oa-white);
+    color: var(--oa-black);
+  }
+
+  .sett-btn-primary:hover {
+    box-shadow: var(--oa-glow);
+  }
+
+  .settings-modal-window input[type="range"] {
+    accent-color: var(--oa-white);
+  }
+
+  /* Горячие клавиши */
+  .hotkey-card {
+    border: none;
+    border-radius: 99px !important;
+    background: #0d0d0d;
+    box-shadow: none;
+  }
+
+  .hotkey-card:hover {
+    background: #181818;
+  }
+
+  /* Ждёт клавишу: карточка светится */
+  .hotkey-card[data-state="recording"] {
+    background: #1c1c1c;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 0 40px rgba(255, 255, 255, 0.28);
+  }
+
+  .hotkey-card[data-state="error"] {
+    box-shadow: 0 0 0 1px var(--oa-white);
+  }
+
+  .hotkey-caption {
+    color: var(--oa-bone);
+  }
+
+  .hotkey-card:is([data-state="error"], [data-state="busy"]) .hotkey-caption {
+    color: var(--oa-white);
+  }
+
+  .hotkey-icon {
+    border-radius: 50%;
+    background: #232323;
+    box-shadow: none;
+    color: var(--oa-white);
+  }
+
+  .hotkey-cap {
+    min-width: 28px;
+    height: 26px;
+    padding-inline: 8px;
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-pale);
+    box-shadow: none;
+    color: var(--oa-black);
+    font-size: 11.5px;
+  }
+
+  .sett-pill-opt.active .hotkeys-count {
+    background: var(--oa-black);
+    color: var(--oa-white);
+  }
+
+  .hotkey-clear {
+    border-radius: 50% !important;
+    background: #232323;
+    box-shadow: none;
+    color: var(--oa-white);
+  }
+
+  .hotkey-clear:hover {
+    background: #3a3a3a;
+  }
+
+  /* Темы. Образцы других тем остаются в своих цветах */
+  .theme-card img {
+    filter: none;
+  }
+
+  .theme-card {
+    border: none !important;
+    border-radius: 36px;
+    background: #0a0a0a !important;
+    box-shadow: none;
+    transition: box-shadow 0.4s ease;
+  }
+
+  .theme-card > span:first-child {
+    border-radius: 28px;
+  }
+
+  .theme-card:hover {
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.14);
+  }
+
+  .theme-card[aria-pressed="true"] {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 0 50px rgba(255, 255, 255, 0.24);
+  }
+
+  .theme-card > span:last-child > span:last-child {
+    border: none;
+    border-radius: 99px;
+    background: #232323;
+    color: var(--oa-white);
+  }
+
+  .theme-card[aria-pressed="true"] > span:last-child > span:last-child {
+    background: var(--oa-white);
+    color: var(--oa-black);
+  }
+}

@@ -1,3 +1,4 @@
 /* Оформление тем со своими экранами. Подключается после styles.css. */
 @import "./industrial-press/styles/index.css";
 @import "./frutiger-aero/styles/index.css";
+@import "./opium-archive/styles/index.css";

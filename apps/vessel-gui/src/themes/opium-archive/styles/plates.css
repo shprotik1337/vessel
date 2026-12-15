@@ -1,0 +1,43 @@
+/* Восемь листов коллажей. Кто какой получит, решает data-plate из archive.ts. */
+:root[data-theme="opium-archive"]:not(#_) {
+  --oa-plate-monk: url("../assets/plate-monk.webp");
+  --oa-plate-vampire: url("../assets/plate-vampire.webp");
+  --oa-plate-skull: url("../assets/plate-skull.webp");
+  --oa-plate-crows: url("../assets/plate-crows.webp");
+  --oa-plate-eye: url("../assets/plate-eye.webp");
+  --oa-plate-dom: url("../assets/plate-dom.webp");
+  --oa-plate-bones: url("../assets/plate-bones.webp");
+  --oa-plate-graves: url("../assets/plate-graves.webp");
+
+  [data-plate="monk"] {
+    --oa-plate: var(--oa-plate-monk);
+  }
+
+  [data-plate="vampire"] {
+    --oa-plate: var(--oa-plate-vampire);
+  }
+
+  [data-plate="skull"] {
+    --oa-plate: var(--oa-plate-skull);
+  }
+
+  [data-plate="crows"] {
+    --oa-plate: var(--oa-plate-crows);
+  }
+
+  [data-plate="eye"] {
+    --oa-plate: var(--oa-plate-eye);
+  }
+
+  [data-plate="dom"] {
+    --oa-plate: var(--oa-plate-dom);
+  }
+
+  [data-plate="bones"] {
+    --oa-plate: var(--oa-plate-bones);
+  }
+
+  [data-plate="graves"] {
+    --oa-plate: var(--oa-plate-graves);
+  }
+}

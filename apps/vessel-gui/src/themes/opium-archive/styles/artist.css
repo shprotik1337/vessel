@@ -1,0 +1,233 @@
+/*
+ * Исполнитель: портрет выступает из дыма, имя перед ним. Исходная шапка свёрстана
+ * инлайном, отсюда !important.
+ */
+:root[data-theme="opium-archive"]:not(#_) {
+  .artist-hero-top {
+    padding: 20px 30px 0 !important;
+  }
+
+  .artist-header-row {
+    position: relative;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0 !important;
+    padding: 0 30px 34px !important;
+    text-align: center;
+  }
+
+  .artist-hero-main,
+  .artist-hero-details,
+  .artist-hero-title {
+    display: contents !important;
+  }
+
+  .artist-round-avatar {
+    position: relative !important;
+    width: 280px !important;
+    height: 350px !important;
+    margin-top: -24px;
+    border: none !important;
+    background: none !important;
+  }
+
+  .artist-round-avatar img {
+    transition: filter 0.6s ease;
+  }
+
+  .artist-round-avatar:hover img {
+    filter: none;
+  }
+
+  .artist-round-avatar > div {
+    color: var(--oa-white) !important;
+    font-family: var(--oa-display);
+    font-size: 190px !important;
+  }
+
+  .artist-hero-name {
+    position: relative;
+    margin-top: -88px;
+    font-size: clamp(58px, 8vw, 118px) !important;
+    line-height: 0.96 !important;
+    overflow-wrap: anywhere;
+    text-shadow: 0 0 12px #000, 0 0 30px #000, 0 0 46px rgba(255, 255, 255, 0.4);
+    text-wrap: balance;
+  }
+
+  .artist-hero-verified {
+    display: none !important;
+  }
+
+  .artist-hero-listeners {
+    position: relative;
+    margin-top: 6px !important;
+    color: var(--oa-pale) !important;
+    font-family: var(--oa-serif);
+    font-size: 19px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 600 !important;
+  }
+
+  .artist-hero-actions {
+    justify-content: center;
+    gap: 10px !important;
+    margin-top: 14px !important;
+    padding-bottom: 22px;
+  }
+
+  .artist-hero-btn {
+    border: none !important;
+    border-radius: 50% !important;
+    background: #1a1a1a !important;
+    color: var(--oa-white) !important;
+    backdrop-filter: none !important;
+  }
+
+  .artist-hero-btn:hover {
+    background: #333 !important;
+  }
+
+  .artist-hero-btn.is-active {
+    background: #333 !important;
+    box-shadow: var(--oa-glow) !important;
+  }
+
+  .artist-hero-btn.is-excluded {
+    background: var(--oa-white) !important;
+    color: var(--oa-black) !important;
+  }
+
+  .artist-bio-card {
+    order: 1;
+    width: auto !important;
+    max-width: 680px !important;
+    padding: 0 !important;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .artist-bio-head {
+    justify-content: center !important;
+    gap: 16px;
+  }
+
+  .artist-bio-head button {
+    color: var(--oa-white) !important;
+  }
+
+  .artist-bio-text {
+    color: var(--oa-pale) !important;
+    font-size: 13.5px !important;
+    line-height: 1.6 !important;
+    -webkit-line-clamp: 3 !important;
+  }
+
+  .oa-artist-stats {
+    order: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 2px 26px;
+    margin-top: 16px;
+  }
+
+  .oa-artist-stats > div {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+
+  .oa-artist-stats strong {
+    font-family: var(--oa-serif);
+    font-size: 30px;
+    font-variant-numeric: lining-nums;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .oa-artist-stats :is(span, small) {
+    color: var(--oa-bone);
+    font-size: 12.5px;
+  }
+
+  .artist-content {
+    padding: 0 30px !important;
+  }
+
+  .artist-view .section {
+    margin-bottom: 40px !important;
+  }
+
+  .sec-head {
+    align-items: baseline !important;
+    margin-bottom: 6px !important;
+  }
+
+  .sec-title {
+    font-size: 44px;
+  }
+
+  .sec-link {
+    color: var(--oa-bone) !important;
+    font-size: 13px !important;
+  }
+
+  .sec-link:hover {
+    color: var(--oa-white) !important;
+  }
+
+  .artist-release-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+    gap: 26px 20px !important;
+    margin-top: 16px;
+  }
+
+  .artist-release-item {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 210px;
+    gap: 3px !important;
+    text-align: center;
+  }
+
+  .artist-release-art {
+    margin-bottom: 8px;
+  }
+
+  .artist-release-title {
+    font-family: var(--oa-serif);
+    font-size: 19px !important;
+    font-weight: 700 !important;
+    line-height: 1.1;
+  }
+
+  .artist-release-sub {
+    justify-content: center;
+    width: 100%;
+    color: var(--oa-bone) !important;
+    font-size: 12px !important;
+  }
+
+  .artist-view .big-title {
+    flex-wrap: wrap;
+    font-size: clamp(46px, 6vw, 82px) !important;
+  }
+
+  .artist-view .big-title span + span {
+    color: var(--oa-bone) !important;
+    font-size: 0.45em !important;
+    font-weight: 400 !important;
+  }
+}
+
+@media (max-height: 640px) {
+  :root[data-theme="opium-archive"]:not(#_) .artist-round-avatar {
+    width: 200px !important;
+    height: 250px !important;
+  }
+}

@@ -1,0 +1,184 @@
+/* Страница плеера: в темноте нефа светится обложка; ниже очередь. */
+:root[data-theme="opium-archive"]:not(#_) {
+  .player-main-card {
+    position: relative;
+    padding: 34px 44px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    isolation: isolate;
+  }
+
+  .player-main-card::before {
+    content: "";
+    position: absolute;
+    inset: -8% -3%;
+    z-index: -1;
+    background:
+      linear-gradient(90deg, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.74) 46%, rgba(0, 0, 0, 0.5)),
+      url("../assets/nave.webp") 50% 44% / cover;
+    -webkit-mask: var(--oa-veil-wide);
+    mask: var(--oa-veil-wide);
+    pointer-events: none;
+  }
+
+  .np-art {
+    width: clamp(200px, 27vw, 330px) !important;
+    height: clamp(200px, 27vw, 330px) !important;
+    border: none !important;
+    border-radius: 50% !important;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6), 0 0 70px 6px rgba(255, 255, 255, 0.3) !important;
+    transform: none !important;
+  }
+
+  .np-art > * {
+    border-radius: 50% !important;
+  }
+
+  .np-title {
+    color: var(--oa-white) !important;
+    font-family: var(--oa-display);
+    font-size: clamp(38px, 4.6vw, 66px) !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.05 !important;
+    text-shadow: 0 0 10px #000, 0 0 30px rgba(255, 255, 255, 0.4);
+    text-wrap: balance;
+    overflow: clip !important;
+    overflow-clip-margin: 34px;
+  }
+
+  .np-artists {
+    margin-top: 6px;
+    color: var(--oa-pale) !important;
+  }
+
+  .np-seek-bar,
+  .np-volume-bar {
+    height: 3px !important;
+    border-radius: 9px !important;
+    background: rgba(255, 255, 255, 0.24) !important;
+  }
+
+  .np-seek-fill,
+  .np-volume-fill {
+    border-radius: 9px !important;
+    background: var(--oa-white) !important;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+  }
+
+  .np-times {
+    color: var(--oa-pale) !important;
+    font-size: 11.5px !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .np-controls {
+    flex-wrap: wrap;
+    gap: 14px 18px;
+  }
+
+  .np-icon-btn {
+    color: var(--oa-bone) !important;
+  }
+
+  .np-icon-btn:is(.is-active, :hover),
+  .np-skip-btn {
+    color: var(--oa-white) !important;
+  }
+
+  .np-icon-btn.is-active {
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.75));
+  }
+
+  .np-icon-btn span {
+    color: var(--oa-white) !important;
+  }
+
+  /* Очередь */
+  .player-queue-title {
+    margin-bottom: 8px !important;
+    font-size: 40px !important;
+  }
+
+  .player-queue-count,
+  .player-qrow-time {
+    color: var(--oa-bone) !important;
+    font-size: 12px !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .player-qrow,
+  .queue-track-item {
+    border: none !important;
+    border-radius: 99px !important;
+    background: transparent !important;
+  }
+
+  .player-qrow:is(:hover, .is-current),
+  .queue-track-item:is(:hover, .current-track) {
+    background: var(--oa-breath) !important;
+    box-shadow: none !important;
+  }
+
+  .player-qrow img,
+  .player-qrow :has(> img),
+  .queue-art-container,
+  .queue-art-container *,
+  .queue-track-art,
+  .queue-track-art > div {
+    border-radius: 50% !important;
+  }
+
+  .player-qrow-num {
+    color: var(--text3) !important;
+    font-family: var(--oa-serif);
+    font-size: 21px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 600;
+  }
+
+  .player-qrow-title,
+  .queue-track-title {
+    font-family: var(--oa-serif);
+    font-size: 19px !important;
+    font-variant-numeric: lining-nums;
+    font-weight: 700 !important;
+  }
+
+  .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
+  .queue-track-item.current-track .queue-track-title {
+    color: #fff !important;
+    overflow: clip;
+    overflow-clip-margin: 18px;
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.65);
+  }
+
+  /* Выдвижная очередь */
+  .queue-drawer {
+    border: none !important;
+    border-radius: 44px !important;
+    background: radial-gradient(90% 40% at 50% 0, #1d1d1d, transparent), #060606 !important;
+    box-shadow: 0 0 70px 10px #000, 0 0 50px rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: none !important;
+  }
+
+  .queue-drawer-header {
+    background: none;
+  }
+
+  .queue-drawer :is(.queue-drawer-tabs, .queue-drawer-tabs-pill, .queue-drawer-tab) {
+    border-radius: 99px !important;
+  }
+
+  .queue-drawer-tabs-pill {
+    background: #303030;
+    box-shadow: none;
+  }
+
+  .queue-origin-icon {
+    color: currentColor !important;
+    filter: grayscale(1);
+  }
+}

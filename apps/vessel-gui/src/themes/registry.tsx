@@ -5,6 +5,8 @@ import { INDUSTRIAL_PRESS_SLOTS } from "./industrial-press";
 import { IndustrialPressPreview } from "./industrial-press/Preview";
 import { FRUTIGER_AERO_SLOTS } from "./frutiger-aero";
 import { FrutigerAeroPreview } from "./frutiger-aero/Preview";
+import { OPIUM_ARCHIVE_SLOTS } from "./opium-archive";
+import { OpiumArchivePreview } from "./opium-archive/Preview";
 
 /**
  * Библиотека тем в порядке показа. Новая тема добавляется так: идентификатор в
@@ -57,9 +59,19 @@ export const THEME_LIBRARY: ThemeDefinition[] = [
     },
     Preview: FrutigerAeroPreview,
   },
+  {
+    id: "opium-archive",
+    name: "Opium Archive",
+    description: {
+      ru: "Мрачный архив: туман, вороны, черепа, дым и шпили чёрного собора.",
+      en: "A grim archive: fog, ravens, skulls, smoke and the spires of a black cathedral.",
+    },
+    Preview: OpiumArchivePreview,
+  },
 ];
 
 export const SKIN_SLOTS: Record<ThemeSkinId, ThemeSlots> = {
   "industrial-press": INDUSTRIAL_PRESS_SLOTS,
   "frutiger-aero": FRUTIGER_AERO_SLOTS,
+  "opium-archive": OPIUM_ARCHIVE_SLOTS,
 };

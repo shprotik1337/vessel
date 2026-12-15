@@ -1,0 +1,201 @@
+/*
+ * Страницы списков. Из дыма проступает лист, перед ним обложка. Какой лист, решает
+ * идентификатор записи, поэтому у каждого плейлиста своё видение.
+ */
+:root[data-theme="opium-archive"]:not(#_) {
+  .page-panel-header:has(.hero-ref) {
+    padding: 0 0 18px !important;
+  }
+
+  .hero-ref {
+    position: relative;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 14px 24px 8px;
+    text-align: center;
+    isolation: isolate;
+  }
+
+  .hero-ref-info {
+    position: static;
+    align-items: center !important;
+    width: 100%;
+    gap: 0 !important;
+  }
+
+  .oa-edition {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 14px;
+    color: var(--oa-bone);
+    font-family: var(--oa-serif);
+    font-size: 17px;
+    font-weight: 600;
+    font-variant-numeric: lining-nums;
+    order: -1;
+    text-shadow: 0 0 8px #000;
+  }
+
+  .oa-edition-plate {
+    position: absolute;
+    inset: -34px 4% -6px;
+    z-index: -1;
+    background: var(--oa-plate) 50% 34% / cover;
+    filter: brightness(0.5);
+    -webkit-mask: var(--oa-veil-wide);
+    mask: var(--oa-veil-wide);
+    animation: oa-develop 1.2s ease both;
+  }
+
+  /* Дымная обложка плейлиста слилась бы с листом: под ней лист гаснет */
+  .oa-edition:not([data-kind="album"], [data-kind="mix"]) .oa-edition-plate::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(230px 220px at 50% 154px, #000 52%, transparent);
+  }
+
+  .hero-ref-title {
+    max-width: 900px !important;
+    margin: 0 0 10px;
+    font-size: clamp(46px, 6vw, 82px) !important;
+    line-height: 1 !important;
+    overflow-wrap: anywhere;
+    text-shadow: 0 0 10px #000, 0 0 26px #000, 0 0 40px rgba(255, 255, 255, 0.35);
+    text-wrap: balance;
+    word-break: normal !important;
+  }
+
+  .oa-edition[data-long] ~ .hero-ref-title {
+    font-size: clamp(34px, 4vw, 54px) !important;
+  }
+
+  .hero-ref-subtitle {
+    color: var(--oa-pale) !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    text-shadow: 0 0 8px #000;
+  }
+
+  .hero-ref-meta {
+    justify-content: center;
+    color: var(--oa-bone);
+    font-size: 12.5px;
+    text-shadow: 0 0 8px #000;
+  }
+
+  .hero-ref-meta > button {
+    border: none !important;
+    border-radius: 99px !important;
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: var(--oa-white) !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+  }
+
+  .hero-ref-meta > button:hover {
+    background: rgba(255, 255, 255, 0.22) !important;
+  }
+
+  .hero-ref-actions {
+    justify-content: center;
+    margin-top: 0 !important;
+    padding-top: 16px;
+  }
+
+  .hero-ref-actions .btn-pill:not(.btn-pill-primary) {
+    background: rgba(26, 26, 26, 0.9);
+  }
+
+  .hero-ref-actions .btn-pill:not(.btn-pill-primary):hover {
+    background: #333;
+  }
+
+  /* Обложка. Дым съедает край, поэтому у плейлиста она крупнее */
+  .hero-ref-cover,
+  .fav-cover-large {
+    flex: none;
+    width: 250px;
+    min-width: 204px;
+    height: 240px !important;
+    min-height: 0;
+    background: none;
+  }
+
+  .hero-ref-cover {
+    overflow: hidden;
+  }
+
+  .hero-ref-cover > div,
+  .hero-ref-cover img {
+    width: 100% !important;
+    max-width: 100%;
+    height: 100% !important;
+  }
+
+  .hero-ref:has(:is([data-kind="album"], [data-kind="mix"])) .hero-ref-cover {
+    width: 204px;
+    height: 214px !important;
+  }
+
+  .fav-cover-large {
+    position: relative;
+    background: var(--oa-plate) 50% 50% / cover;
+  }
+
+  .fav-cover-large svg {
+    display: none;
+  }
+
+  .hero-ref:has([data-kind="favorites"]) .fav-cover-large {
+    --oa-plate: var(--oa-plate-eye);
+  }
+
+  .hero-ref:has([data-kind="downloads"]) .fav-cover-large {
+    --oa-plate: var(--oa-plate-dom);
+  }
+
+  .hero-ref:has([data-kind="local"]) .fav-cover-large {
+    --oa-plate: var(--oa-plate-graves);
+  }
+
+  .oa-edition[data-kind="favorites"] {
+    --oa-plate: var(--oa-plate-crows);
+  }
+
+  .oa-edition[data-kind="downloads"] {
+    --oa-plate: url("../assets/graves.webp");
+  }
+
+  .oa-edition[data-kind="local"] {
+    --oa-plate: var(--oa-plate-skull);
+  }
+
+  .local-empty-state .t2 {
+    color: var(--oa-bone);
+  }
+}
+
+/* Видение набирает плотность */
+@keyframes oa-develop {
+  from {
+    opacity: 0;
+    scale: 1.06;
+  }
+}
+
+@media (max-height: 640px) {
+  :root[data-theme="opium-archive"]:not(#_) :is(.hero-ref-cover, .fav-cover-large) {
+    zoom: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="opium-archive"]:not(#_) .oa-edition-plate {
+    animation: none;
+  }
+}
