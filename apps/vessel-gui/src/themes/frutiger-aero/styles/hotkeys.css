@@ -1,0 +1,91 @@
+/* Горячие клавиши: светлые карточки и глянцевые клавиши, как на клавиатуре начала двухтысячных. */
+:root[data-theme="frutiger-aero"]:not(#_) {
+  .hotkey-card {
+    border: 1px solid #a9cddf;
+    background: linear-gradient(#fff, #f1f9fd);
+    box-shadow: 0 1px 3px rgba(0, 56, 98, 0.14);
+  }
+
+  .hotkey-card:hover {
+    border-color: #58b4e0;
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff);
+    box-shadow: 0 0 12px rgba(60, 196, 250, 0.55);
+  }
+
+  .hotkey-card[data-state="recording"] {
+    border-color: #0b74c4;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
+    box-shadow: 0 0 0 2px #2fa4ea, 0 0 18px rgba(60, 196, 250, 0.9);
+  }
+
+  .hotkey-card[data-state="error"] {
+    border-color: #b3122e;
+    box-shadow: 0 0 0 1px #b3122e;
+  }
+
+  .hotkey-caption {
+    color: var(--fa-navy-2);
+  }
+
+  .hotkey-card[data-state="recording"] .hotkey-caption {
+    color: var(--fa-navy);
+  }
+
+  .hotkey-card:is([data-state="error"], [data-state="busy"]) .hotkey-caption {
+    color: #b3122e;
+  }
+
+  .hotkey-icon,
+  .hotkey-card[data-state="recording"] .hotkey-icon {
+    border-radius: 50%;
+    background: var(--fa-gel-blue);
+    box-shadow: var(--fa-gel-edge), 0 0 0 1px #073e6c, 0 2px 4px rgba(0, 56, 98, 0.35);
+    color: #fff;
+  }
+
+  .hotkey-card[data-state="recording"] .hotkey-icon {
+    background: var(--fa-gel-green);
+    box-shadow: var(--fa-gel-edge), 0 0 0 1px #2b6a0b, 0 2px 4px rgba(0, 56, 98, 0.35);
+  }
+
+  .hotkey-cap {
+    min-width: 28px;
+    height: 28px;
+    border: 1px solid #7fa9c0;
+    border-radius: 7px;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge), 0 2px 0 #8fb0c2, 0 3px 4px rgba(0, 56, 98, 0.35);
+    color: var(--fa-navy);
+    translate: 0 -1px;
+  }
+
+  .hotkey-card:hover .hotkey-cap {
+    background: var(--fa-gel-silver-hover);
+  }
+
+  .hotkey-card[data-state="recording"] .hotkey-cap {
+    background: var(--fa-gel-blue);
+    border-color: #073e6c;
+    box-shadow: var(--fa-gel-edge), inset 0 2px 4px rgba(0, 30, 56, 0.5);
+    color: #fff;
+    translate: 0 1px;
+  }
+
+  .sett-pill-opt.active .hotkeys-count {
+    background: rgba(255, 255, 255, 0.92);
+    color: #073e6c;
+    text-shadow: none;
+  }
+
+  .hotkey-clear {
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge), 0 0 0 1px #7fa9c0;
+    color: var(--fa-navy);
+  }
+
+  .hotkey-clear:hover {
+    background: linear-gradient(#f3a08f, #d8402b 48%, #b3122e 52%, #e8604a);
+    box-shadow: 0 0 0 1px #7c0c1f;
+    color: #fff;
+  }
+}

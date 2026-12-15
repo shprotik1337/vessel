@@ -4,6 +4,7 @@ export type SettingsGroup = "account" | "player" | "interface" | "integrations" 
 
 export type SettingsTab =
   | "playback"
+  | "hotkeys"
   | "appearance"
   | "player"
   | "tabs"
@@ -137,6 +138,16 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
       "похожие", "similar", "agc", "нормализация", "громкость", "кроссфейд", "crossfade",
       "кэширование", "платформы", "волна", "рекомендации", "автозапуск", "трей", "tray",
       "восстанавливать очередь", "вывод звука", "аудио", "audio",
+    ],
+  },
+  {
+    id: "hotkeys",
+    group: "player",
+    labelRu: "Горячие клавиши",
+    labelEn: "Hotkeys",
+    keywords: [
+      "горячие клавиши", "клавиши", "клавиатура", "бинды", "сочетания", "пробел",
+      "hotkeys", "shortcuts", "keyboard", "keybinds", "bindings", "space",
     ],
   },
   {

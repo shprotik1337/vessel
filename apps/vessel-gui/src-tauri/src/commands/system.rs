@@ -766,3 +766,14 @@ pub async fn save_customization(
     core.app.config_dirty = true;
     Ok(())
 }
+
+/// Заменяет глобальные горячие клавиши. Возвращает id сочетаний, занятых другой программой.
+#[tauri::command]
+pub async fn set_global_hotkeys(
+    app: AppHandle,
+    hotkeys: Vec<crate::global_hotkeys::GlobalHotkey>,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::global_hotkeys::replace(&app, hotkeys))
+        .await
+        .map_err(|error| error.to_string())?
+}
