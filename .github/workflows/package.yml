@@ -172,14 +172,14 @@ jobs:
 
       - name: Сборка vessel-server
         if: steps.check.outputs.present == 'true'
-        run: cargo build -p vessel-server --release --locked -j 2
+        run: cargo build --manifest-path apps/vessel-server/Cargo.toml --release --locked -j 2
 
       - name: Загрузка артефакта vessel-server
         if: steps.check.outputs.present == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-server-binary
-          path: target/release/vessel-server
+          path: apps/vessel-server/target/release/vessel-server
           if-no-files-found: error
           retention-days: 1
 

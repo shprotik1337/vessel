@@ -1,6 +1,11 @@
 import { useRef, useState } from "react";
 
-import { useApp, usePlaybackProgress } from "../store";
+import {
+  useNavigation,
+  usePlaybackProgress,
+  usePlayerCore,
+  useToastActions,
+} from "../store";
 import { useCustomization, useQueueDrawer, resolveEffectiveTrackArt } from "../customization";
 import { formatTime, isFavorite, filterValidArtists } from "../lib/utils";
 import { t } from "../i18n";
@@ -220,18 +225,16 @@ function BottomPlayerSeekBar({
 export function BottomPlayer() {
   const {
     state,
-    showToast,
     refresh,
-    navigateTo,
     setExternalPlaylist,
     lang,
-    fullscreenOpen,
-    setFullscreenOpen,
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
     activeRoom,
-  } = useApp();
+  } = usePlayerCore();
+  const { navigateTo, fullscreenOpen, setFullscreenOpen } = useNavigation();
+  const { showToast } = useToastActions();
   const { config } = useCustomization();
   const { isQueueOpen, toggleQueue } = useQueueDrawer();
   const volBarRef = useRef<HTMLDivElement>(null);

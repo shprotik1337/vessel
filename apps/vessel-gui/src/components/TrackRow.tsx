@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, memo } from "react";
 import { createPortal } from "react-dom";
 
-import { useApp } from "../store";
+import { usePlayerCore, useToastActions } from "../store";
 import {
   formatDuration,
   artistLabel,
@@ -42,7 +42,8 @@ function TrackRowComponent({
   showAdded,
   addedLabel,
 }: TrackRowProps) {
-  const { state, favoriteKeysSet, showToast, refresh, lang } = useApp();
+  const { state, favoriteKeysSet, refresh, lang } = usePlayerCore();
+  const { showToast } = useToastActions();
   const key = trackKey(track);
   const isCurrent = nowKey != null && nowKey === key;
   const isLive =

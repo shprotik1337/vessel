@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp, usePlaybackProgress } from "../store";
+import { usePlaybackProgress, usePlayerCore, useToastActions } from "../store";
 import { useCustomization, useQueueDrawer } from "../customization";
 import { Artwork } from "./Artwork";
 import { IconSparkle, IconInfinity, IconWaveStream } from "./Icons";
@@ -309,7 +309,8 @@ function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: CompactLyr
 }
 
 export function QueueDrawer() {
-  const { state, refresh, showToast, lang, smartShuffle, cycleShuffleMode, smartTrackKeys, activeRoom } = useApp();
+  const { state, refresh, lang, smartShuffle, cycleShuffleMode, smartTrackKeys, activeRoom } = usePlayerCore();
+  const { showToast } = useToastActions();
   const { config } = useCustomization();
   const myUserId =
     state?.account_state?.kind === "authenticated" ? state.account_state.user_id : null;

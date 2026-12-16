@@ -305,3 +305,36 @@ pub async fn validate_public_url(
     let (parsed, _) = validate_public_url_resolved(raw_url, require_https, allow_loopback).await?;
     Ok(parsed)
 }
+
+/// Единая строгая проверка магических байтов растровых изображений (общая для клиента и сервера).
+/// Категорически отклоняет `text/html`, `image/svg+xml`, `application/xhtml+xml` и любые не-растровые форматы.
+pub fn detect_safe_raster_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() < 4 {
+        return None;
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.starts_with(b"BM") && bytes.len() >= 14 {
+        return Some("image/bmp");
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        return Some("image/x-icon");
+    }
+    if bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && (&bytes[8..12] == b"avif" || &bytes[8..12] == b"avis" || &bytes[8..12] == b"mif1")
+    {
+        return Some("image/avif");
+    }
+    None
+}

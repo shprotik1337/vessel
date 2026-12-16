@@ -24,8 +24,9 @@ const BROWSER_UA: &str =
 
 /// Общий долгоживущий keep-alive HTTP-клиент для аудиопотоков с защитой от DNS-rebinding
 /// (`PublicOnlyDnsResolver`) на уровне каждого нового TCP-соединения.
-/// Использует `read_timeout` (idle на чтение), а не общий `.timeout()`, чтобы длинные
-/// потоки не обрывались принудительно через 30 секунд.
+/// Не использует глобальный `.timeout()`, чтобы длинные non-range потоки не обрывались
+/// принудительно (range-чанки защищены per-request `.timeout(25s)`, а half-open обрывы
+/// детектируются через `tcp_keepalive(30s)`).
 fn shared_audio_http_client() -> Result<Client> {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     if let Some(existing) = CLIENT.get() {
@@ -36,7 +37,7 @@ fn shared_audio_http_client() -> Result<Client> {
         .connect_timeout(Duration::from_secs(10))
         .pool_max_idle_per_host(16)
         .pool_idle_timeout(Duration::from_secs(90))
-        .tcp_keepalive(Duration::from_secs(60))
+        .tcp_keepalive(Duration::from_secs(30))
         .dns_resolver(Arc::new(crate::config::PublicOnlyDnsResolver::new(cfg!(
             any(test, debug_assertions)
         ))))

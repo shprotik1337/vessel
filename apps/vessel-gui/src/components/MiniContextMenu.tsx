@@ -2,7 +2,7 @@ import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TrackRef } from "../api/types";
 import { t, type Lang } from "../i18n";
-import { useApp } from "../store";
+import { usePlayerCore, useToastActions, useWave } from "../store";
 import { resolveArtworkUrl, trackKey } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
@@ -34,15 +34,9 @@ export function MiniContextMenu({
   onStation,
   lang,
 }: MiniContextMenuProps) {
-  const {
-    state,
-    activeRoom,
-    favoriteKeysSet,
-    showToast,
-    refresh,
-    startTrackStation,
-    excludeTrackFromTaste,
-  } = useApp();
+  const { state, activeRoom, favoriteKeysSet, refresh } = usePlayerCore();
+  const { startTrackStation, excludeTrackFromTaste } = useWave();
+  const { showToast } = useToastActions();
   const menuRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pickerTrack, setPickerTrack] = useState<TrackRef | null>(null);
