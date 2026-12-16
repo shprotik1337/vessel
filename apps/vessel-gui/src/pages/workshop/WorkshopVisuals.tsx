@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { sanitizeHexColor } from "../../customization/colorUtils";
 import type { WorkshopItem } from "../../api/commands/workshop";
 import { workshopMediaUrl } from "../../api/commands/workshop";
 import {
@@ -201,10 +202,10 @@ export function WorkshopMediaPreview({
   const renderPresetFallback = () => {
     const cust = (item.payload?.customization ?? item.payload) as Record<string, unknown> | undefined;
     const theme = (cust?.theme ?? {}) as Record<string, unknown>;
-    const bg = typeof theme.appBgColor === "string" ? theme.appBgColor : "#121216";
-    const card = typeof theme.cardBgColor === "string" ? theme.cardBgColor : "#1e1e26";
-    const accent = typeof theme.accentColor === "string" ? theme.accentColor : "#7c5cff";
-    const text = typeof theme.textColor === "string" ? theme.textColor : "#ffffff";
+    const bg = sanitizeHexColor(theme.appBgColor, "#121216");
+    const card = sanitizeHexColor(theme.cardBgColor, "#1e1e26");
+    const accent = sanitizeHexColor(theme.accentColor, "#7c5cff");
+    const text = sanitizeHexColor(theme.textColor, "#ffffff");
 
     return (
       <div

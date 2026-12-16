@@ -182,13 +182,22 @@ function BottomPlayerSeekBar({
       ev.preventDefault();
       void seekFromEvent(ev.clientX, false);
     };
-    const up = async (ev: PointerEvent) => {
-      await seekFromEvent(ev.clientX, true);
+    const cleanup = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    const cancel = () => {
+      cleanup();
+      setDragPercent(null);
+    };
+    const up = async (ev: PointerEvent) => {
+      cleanup();
+      await seekFromEvent(ev.clientX, true);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   return (
@@ -267,7 +276,17 @@ export function BottomPlayer() {
       ev.preventDefault();
       setDragPercent(calcRatio(ev.clientX) * 100);
     };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    const cancel = () => {
+      cleanup();
+      setDragPercent(null);
+    };
     const up = async (ev: PointerEvent) => {
+      cleanup();
       const finalRatio = calcRatio(ev.clientX);
       if (durationMs > 0) {
         const ms = Math.round(finalRatio * durationMs);
@@ -279,11 +298,10 @@ export function BottomPlayer() {
         }
       }
       setDragPercent(null);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   const volFromEvent = (clientX: number) => {

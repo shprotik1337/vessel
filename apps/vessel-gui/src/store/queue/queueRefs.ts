@@ -19,7 +19,7 @@ export interface WaveRuntimeRefs {
 }
 
 export interface QueueRuntimeRefs {
-  expanding: boolean;
+  expandingGen: number | null;
   generation: number;
   lastExpandedIndex: number | null;
   lastExpandedTime: number;
@@ -71,7 +71,7 @@ export function createWaveRuntimeRefs(initial: {
 
 export function createQueueRuntimeRefs(initialRepeatMode: string): QueueRuntimeRefs {
   return {
-    expanding: false,
+    expandingGen: null,
     generation: 0,
     lastExpandedIndex: null,
     lastExpandedTime: 0,

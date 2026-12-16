@@ -282,6 +282,7 @@ export function useAutoplayAndQueue({
         wr.regenTimer = null;
       }
       qr.generation += 1;
+      qr.expandingGen = null;
       wr.lifecycle = cancelWaveOnAccountChange(wr.lifecycle);
       wr.building = false;
       wr.initialized = false;

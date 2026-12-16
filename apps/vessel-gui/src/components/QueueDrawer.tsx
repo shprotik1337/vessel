@@ -654,6 +654,7 @@ export function QueueDrawer() {
                           return;
                         }
                         if (isCurrent) {
+                          if (guardGuestLocked()) return;
                           void api.togglePlayback();
                         } else {
                           void handlePlayFromQueue(absoluteIndex);
@@ -679,6 +680,7 @@ export function QueueDrawer() {
                         className="queue-track-art"
                         onPlayClick={async () => {
                           if (isCurrent && isLive) {
+                            if (guardGuestLocked()) return;
                             try { void api.togglePlayback(); } catch {}
                           } else {
                             void handlePlayFromQueue(absoluteIndex);

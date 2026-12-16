@@ -104,10 +104,10 @@ export function useQueueExpansion({
       const qr = queueRefs.current;
       const wr = waveRefs.current;
       if (qr.repeatMode !== "off") return [];
-      if (qr.expanding) return [];
-      if (!force && Date.now() - qr.lastExpandedTime < 3000) return [];
       const startGeneration = qr.generation;
-      qr.expanding = true;
+      if (qr.expandingGen === startGeneration) return [];
+      if (!force && Date.now() - qr.lastExpandedTime < 3000) return [];
+      qr.expandingGen = startGeneration;
       qr.lastExpandedTime = Date.now();
       try {
         const rawProviders = await api
@@ -254,8 +254,8 @@ export function useQueueExpansion({
         console.warn("expandQueueTracks error:", e);
         return [];
       } finally {
-        if (qr.generation === startGeneration) {
-          qr.expanding = false;
+        if (qr.expandingGen === startGeneration) {
+          qr.expandingGen = null;
         }
       }
     },
@@ -333,7 +333,7 @@ export function useQueueExpansion({
     if (
       isPlayingOrBuffering &&
       isNearEnd &&
-      !qr.expanding &&
+      qr.expandingGen !== qr.generation &&
       qr.lastExpandedIndex !== state.queue_index
     ) {
       qr.lastExpandedIndex = state.queue_index;
@@ -354,7 +354,7 @@ export function useQueueExpansion({
       remaining === 0 &&
       qr.lastTrackKey &&
       qr.lastEndedHandledKey !== qr.lastTrackKey &&
-      !qr.expanding
+      qr.expandingGen !== qr.generation
     ) {
       qr.lastEndedHandledKey = qr.lastTrackKey;
       void (async () => {

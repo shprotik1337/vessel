@@ -215,6 +215,7 @@ export function Queue() {
 
   const handlePlayNext = async (targetTrack: TrackRef) => {
     setMenu(null);
+    if (guardGuestLocked()) return;
     try {
       await api.playNext(targetTrack);
       showToast(`${t(lang, "trackrow.playNextToast")} ${targetTrack.title}`);
@@ -228,7 +229,7 @@ export function Queue() {
     <div
       key={trackKey(track) + realIndex}
       data-qi={realIndex}
-      draggable={true}
+      draggable={!guestLocked}
       onDragStart={(e) => handleDragStart(e, realIndex)}
       onDragOver={(e) => handleDragOver(e, realIndex)}
       onDrop={(e) => handleDrop(e, realIndex)}
@@ -254,6 +255,7 @@ export function Queue() {
           className="t-art"
           onPlayClick={async () => {
             if (realIndex === currentIndex && isLive) {
+              if (guardGuestLocked()) return;
               try { void api.togglePlayback(); } catch {}
             } else {
               playOne(track);
@@ -329,6 +331,7 @@ export function Queue() {
                   seed={currentIndex ?? 0}
                   className="t-art"
                   onPlayClick={async () => {
+                    if (guardGuestLocked()) return;
                     try { void api.togglePlayback(); } catch {}
                   }}
                   isPlaying={isLive}
