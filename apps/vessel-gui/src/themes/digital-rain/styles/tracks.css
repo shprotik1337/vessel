@@ -55,10 +55,6 @@
     box-shadow: 0 0 0 1px var(--dr-line);
   }
 
-  .trow:hover .t-art img {
-    filter: none;
-  }
-
   /* Кнопка поверх обложки: в исходнике белый круг */
   .t-art > div:last-child > div {
     border-radius: 0 !important;

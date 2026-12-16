@@ -1,7 +1,7 @@
 /*
- * Главная. Проводник вырезан по контуру и стоит посреди дождя, за ним название во весь
- * экран, между ладонями главная обложка «Моей волны», остальные облетают его по дуге.
- * Слои внутри .view: название 1, дальние обложки 2, фигура 3, ближние обложки от 11, кнопки 30.
+ * Главная. Проводник вырезан по контуру и стоит посреди дождя, между ладонями главная
+ * обложка «Моей волны», остальные облетают его по дуге, над ним название из живого кода.
+ * Слои внутри .view: дальние обложки 2, название и фигура 3, ближние обложки от 11, кнопки 30.
  */
 :root[data-theme="digital-rain"]:not(#_) {
   --dr-stage: clamp(410px, min(84vh, 58vw), 900px);
@@ -14,11 +14,42 @@
     pointer-events: none;
   }
 
-  .dr-guide {
+  /* Вокруг букв общий дождь гаснет, иначе название тонет в коде */
+  .dr-title {
     position: absolute;
     top: 2%;
     left: 50%;
-    height: 98%;
+    width: min(94%, calc(var(--dr-stage) * 0.36 * var(--dr-letters-ratio)));
+    aspect-ratio: var(--dr-letters-ratio);
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9) 60%, transparent) 50% 0 / 100% 72% no-repeat;
+    isolation: isolate;
+    translate: -50%;
+  }
+
+  /* Ровная заливка букв; поверх неё идёт дождь, обрезанный по тем же буквам */
+  .dr-title::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--dr-letters-lit) center / 100% 100% no-repeat;
+    filter: drop-shadow(0 0 14px rgba(37, 242, 109, 0.45));
+  }
+
+  .dr-title-code {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    -webkit-mask: var(--dr-letters) center / 100% 100% no-repeat;
+    mask: var(--dr-letters) center / 100% 100% no-repeat;
+    mix-blend-mode: screen;
+  }
+
+  .dr-guide {
+    position: absolute;
+    top: 19%;
+    left: 50%;
+    height: 81%;
     aspect-ratio: 392 / 470;
     translate: -50%;
   }
@@ -61,6 +92,7 @@
     left: 20.4%;
     z-index: 2;
     display: grid;
+    grid-template-columns: 100%;
     justify-items: center;
     width: 26%;
     padding: 0;
@@ -160,27 +192,15 @@
     pointer-events: none;
   }
 
-  /* Название за спиной. Промежуток между словами стоит ровно под фигурой: в «Моя волна»
-     и My Wave второе слово длиннее на два знака, поэтому строка сдвинута на один */
+  /* Видимое название рисует сцена, это остаётся для программ чтения с экрана */
   .wave-launch-title {
     position: absolute;
-    top: 5%;
-    right: 0;
-    left: 0;
-    z-index: 1;
+    width: 1px;
+    height: 1px;
     margin: 0;
-    color: var(--dr-code);
-    font-family: var(--dr-mono);
-    font-size: min(12.4vw, calc(var(--dr-stage) * 0.27));
-    font-weight: 700;
-    letter-spacing: 0;
-    line-height: 1;
-    text-align: center;
-    text-shadow: 0 0 34px rgba(37, 242, 109, 0.6);
-    text-transform: uppercase;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
-    word-spacing: 0.75em;
-    translate: 1ch;
   }
 
   .wave-launch-title::after {
@@ -189,7 +209,7 @@
 
   .wave-launch-desc {
     position: absolute;
-    bottom: 13.5%;
+    bottom: 10%;
     left: 50%;
     z-index: 30;
     max-width: min(460px, 60%);
@@ -204,7 +224,7 @@
 
   .wave-btn-row {
     position: absolute;
-    bottom: 3%;
+    bottom: 2%;
     left: 50%;
     z-index: 30;
     margin: 0;
@@ -212,19 +232,26 @@
     translate: -50%;
   }
 
+  /* В низком или узком окне подписи таблеток занимают место описания */
+  @media (max-height: 800px), (max-width: 1180px) {
+    .wave-launch-desc {
+      display: none;
+    }
+  }
+
   /*
    * Облёт. Место обложки приложение задаёт инлайном, поэтому !important; дальность
    * узнаём по z-index, сторону — по знаку сдвига. Всё в долях главной обложки.
    */
   .wave-cover-item {
-    --dr-cover: calc(var(--dr-stage) * 0.3);
+    --dr-cover: calc(var(--dr-stage) * 0.26);
     --dr-side: 1;
     --dr-x: 0;
     --dr-y: 0%;
     --dr-turn: 0deg;
     --dr-scale: 1;
 
-    top: 59%;
+    top: 64%;
     width: var(--dr-cover);
     height: var(--dr-cover);
     margin: calc(var(--dr-cover) / -2) 0 0 calc(var(--dr-cover) / -2);
@@ -239,6 +266,14 @@
       rotateY(calc(var(--dr-turn) * var(--dr-side) * -1))
       scale(var(--dr-scale)) !important;
     transition: transform 0.7s var(--dr-ease), opacity 0.5s, filter 0.3s;
+  }
+
+  @media (max-height: 620px) {
+    .wave-cover-item {
+      --dr-cover: calc(var(--dr-stage) * 0.22);
+
+      top: 62%;
+    }
   }
 
   .wave-cover-item[style*="translate3d(-"] {
@@ -289,7 +324,6 @@
 
   .wave-cover-item img {
     border-radius: 0;
-    filter: var(--dr-print);
   }
 
   .wave-cover-fallback {

@@ -12,6 +12,8 @@ const HEAD = COLORS.green.length;
 /** Буква-пятно: размытая и яркая, такие мерцают внутри струй. */
 const HOT = HEAD + 1;
 const TICK_MS = 50;
+/** За столько шагов круг света проходит весь холст: 0,6 секунды. */
+const RIPPLE_TICKS = 12;
 
 export interface RainOptions {
   /** Сторона клетки в пикселях CSS. */
@@ -128,6 +130,8 @@ export function createRain(canvas: HTMLCanvasElement, { cell, density: initial, 
     heads.fill(0);
     for (let i = 0; i < light.length; i++) {
       if (light[i] > floor) light[i] = Math.max(floor, light[i] - fade[i] * speed);
+      // Погасшая клетка снова зелёная, иначе цвет таблетки остался бы на ней
+      else tints[i] = 0;
     }
     const wanted = Math.round(columns * density);
     for (const drop of drops) {
@@ -147,14 +151,14 @@ export function createRain(canvas: HTMLCanvasElement, { cell, density: initial, 
     const far = Math.hypot(columns, rowCount);
     rings = rings.filter((ring) => ring.reach < far);
     for (const ring of rings) {
-      ring.reach += 1.9;
+      ring.reach += far / RIPPLE_TICKS;
       for (let row = 0; row < rowCount; row++) {
         for (let column = 0; column < columns; column++) {
           const gap = ring.reach - Math.hypot(column - ring.x, row - ring.y);
-          if (gap < 0 || gap > 2.4) continue;
+          if (gap < 0 || gap > far / RIPPLE_TICKS) continue;
           const i = row * columns + column;
           light[i] = 1;
-          fade[i] = ring.tint ? 0.03 : 0.07;
+          fade[i] = 0.14 / speed;
           tints[i] = ring.tint;
           hot[i] = 0;
           if (Math.random() < 0.5) glyph[i] = anyGlyph();

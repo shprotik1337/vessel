@@ -1,6 +1,7 @@
 import type { CSSProperties, MouseEvent } from "react";
 import { useApp } from "../../../store";
 import { resolveArtworkUrl, safeCssUrl } from "../../../lib/utils";
+import { CodeTitle } from "../components/CodeTitle";
 import { takePill, usePill } from "../pill";
 import { sendRipple } from "../ripple";
 
@@ -33,6 +34,7 @@ export function Scene() {
 
   return (
     <div className="dr-scene">
+      <CodeTitle text={ru ? "Моя волна" : "My Wave"} speed={0.7} />
       <div className="dr-guide" style={{ "--dr-seen": cover ? safeCssUrl(cover) : "none" } as CSSProperties}>
         <i className="dr-lens" aria-hidden="true" />
         <i className="dr-lens dr-lens-right" aria-hidden="true" />

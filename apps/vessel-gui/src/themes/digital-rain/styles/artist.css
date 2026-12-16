@@ -67,10 +67,6 @@
     box-shadow: 0 0 0 1px var(--dr-code), 0 0 0 5px #000, 0 0 40px rgba(37, 242, 109, 0.35) !important;
   }
 
-  .artist-round-avatar:hover img {
-    filter: none;
-  }
-
   .artist-round-avatar > div {
     color: var(--dr-mint) !important;
     font-size: 96px !important;

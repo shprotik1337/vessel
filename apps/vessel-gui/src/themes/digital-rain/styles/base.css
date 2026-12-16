@@ -1,4 +1,4 @@
-/* Основа: дождь под окном, моноширинный текст, печать обложек, заголовки, кнопки. */
+/* Основа: дождь под окном, моноширинный текст, заголовки, кнопки. */
 :root[data-theme="digital-rain"]:not(#_) {
   & ::selection {
     background: var(--dr-code);
@@ -125,36 +125,6 @@
 
   .page-ambient-grain {
     display: none;
-  }
-
-  /* Красная таблетка переводит обложки в код, под указателем видно оригинал */
-  & img {
-    filter: var(--dr-print);
-  }
-
-  .app-shell.view-workshop img,
-  [data-workshop-portal] img,
-  .theme-card img {
-    filter: none;
-  }
-
-  :is(
-      .home-rec-card,
-      .home-mix-card,
-      .home-explore-card,
-      .home-artist-card,
-      .library-grid-card,
-      .library-artist-card,
-      .search-artist-card,
-      .search-collection-card,
-      .search-hero-rec-card,
-      .artist-release-item,
-      .hero-ref-cover,
-      .np-art,
-      .fs-artwork-wrap,
-      .wave-cover-item.active
-    ):hover img {
-    filter: none;
   }
 
   /* Заголовки: строка терминала с курсором */

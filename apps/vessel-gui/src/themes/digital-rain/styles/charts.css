@@ -172,10 +172,6 @@
     object-fit: cover;
   }
 
-  .vessel-chart-row:first-child:hover .vessel-chart-art img {
-    filter: none;
-  }
-
   .vessel-chart-row:first-child .vessel-chart-artist-initial {
     font-size: 72px;
   }

@@ -26,9 +26,6 @@
   --dr-text-glow: 0 0 10px rgba(37, 242, 109, 0.55);
   --dr-code-tile: url("../assets/code.webp");
 
-  /* Как красная таблетка печатает обложки. Без выбора и с синей — в своих цветах */
-  --dr-print: none;
-
   /* Общие переменные Vessel */
   --accent: var(--dr-code);
   --accent-hover: var(--dr-mint);
@@ -88,8 +85,4 @@
   --sett-switch-off: var(--dr-fern);
   --sett-switch-thumb-off: var(--dr-dim);
   --sett-switch-thumb-on: var(--dr-black);
-}
-
-:root[data-theme="digital-rain"][data-dr-pill="red"] {
-  --dr-print: grayscale(1) contrast(1.25) brightness(0.86) sepia(1) hue-rotate(72deg) saturate(3.4);
 }
