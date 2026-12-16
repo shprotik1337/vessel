@@ -1,0 +1,316 @@
+/* Страница плеера: экран с записью, под ним экран очереди; выдвижная очередь. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .player-main-card {
+    gap: clamp(24px, 3.4vw, 52px) !important;
+    margin-bottom: 18px !important;
+    padding: clamp(18px, 2.4vw, 34px) !important;
+    border: 1px solid var(--dr-line) !important;
+    background: rgba(1, 10, 4, 0.72) !important;
+  }
+
+  .np-art {
+    width: clamp(220px, 28vw, 380px) !important;
+    height: clamp(220px, 28vw, 380px) !important;
+    border: 1px solid var(--dr-line-2) !important;
+    border-radius: 0 !important;
+    background: var(--dr-black);
+    box-shadow: 0 0 36px rgba(37, 242, 109, 0.22) !important;
+    transform: none !important;
+  }
+
+  .np-art * {
+    border-radius: 0 !important;
+  }
+
+  .np-title {
+    color: var(--dr-white) !important;
+    font-size: clamp(28px, 3.5vw, 50px) !important;
+    font-weight: 400 !important;
+    letter-spacing: -0.04em !important;
+    line-height: 1.2 !important;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .np-artists {
+    margin-bottom: 24px !important;
+    color: var(--dr-mint) !important;
+    font-size: 16px !important;
+  }
+
+  .np-seek-bar,
+  .np-volume-bar {
+    border-radius: 0 !important;
+    background: var(--track3) !important;
+  }
+
+  .np-seek-bar {
+    height: 8px !important;
+  }
+
+  .np-seek-fill,
+  .np-volume-fill {
+    border-radius: 0 !important;
+    background: var(--dr-code) !important;
+  }
+
+  .np-seek-fill {
+    border-right: 3px solid var(--dr-white);
+    box-shadow: 0 0 12px rgba(37, 242, 109, 0.5);
+  }
+
+  .np-times {
+    color: var(--text2) !important;
+  }
+
+  .np-controls {
+    flex-wrap: wrap;
+    gap: 14px 18px;
+  }
+
+  .np-icon-btn {
+    border-radius: 0;
+    color: var(--dr-dim) !important;
+  }
+
+  .np-skip-btn {
+    color: var(--dr-mint) !important;
+    opacity: 1;
+    filter: none;
+  }
+
+  .np-icon-btn.is-active {
+    color: var(--dr-code) !important;
+    filter: drop-shadow(0 0 5px rgba(37, 242, 109, 0.8));
+  }
+
+  :is(.np-icon-btn, .np-skip-btn):not(.np-heart.is-active):hover {
+    background: var(--dr-fern) !important;
+    color: var(--dr-white) !important;
+  }
+
+  .np-icon-btn span {
+    color: var(--dr-code) !important;
+  }
+
+  /* Очередь */
+  .player-queue-card {
+    padding: 16px 18px !important;
+    border: 1px solid var(--dr-line) !important;
+    background: var(--dr-screen) !important;
+  }
+
+  .player-queue-title {
+    font-size: 25px !important;
+  }
+
+  .player-queue-count,
+  .player-qrow-time,
+  .queue-track-duration {
+    color: var(--text2) !important;
+    font-size: 12px !important;
+  }
+
+  .player-queue-clear {
+    border-radius: 0 !important;
+  }
+
+  .player-queue-clear:hover {
+    color: var(--dr-red) !important;
+  }
+
+  .player-qrow,
+  .queue-track-item {
+    position: relative;
+    border-radius: 0 !important;
+    background: transparent !important;
+    isolation: isolate;
+  }
+
+  .player-qrow:not(.is-current):hover,
+  .queue-track-item:not(.current-track):hover {
+    background: var(--dr-moss) !important;
+  }
+
+  /* Играет: под строкой код */
+  .player-qrow.is-current,
+  .queue-track-item.current-track {
+    border-color: var(--dr-line-2) !important;
+    border-radius: 0 !important;
+  }
+
+  .player-qrow.is-current::before,
+  .queue-track-item.current-track::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(rgba(0, 14, 5, 0.8) 0 0), var(--dr-code-tile);
+  }
+
+  .queue-art-container,
+  .queue-art-container *,
+  .queue-track-art,
+  .queue-track-art * {
+    border-radius: 0 !important;
+  }
+
+  .player-qrow-num {
+    color: var(--dr-dim) !important;
+    font-size: 13px !important;
+  }
+
+  .player-qrow-title,
+  .queue-track-title {
+    color: var(--dr-mint) !important;
+    font-size: 14.5px !important;
+    font-weight: 400 !important;
+    letter-spacing: -0.02em;
+  }
+
+  .player-qrow-sub,
+  .queue-track-artist {
+    color: var(--text2) !important;
+    font-size: 12.5px !important;
+  }
+
+  .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
+  .queue-track-item.current-track .queue-track-title {
+    color: #fff !important;
+    text-shadow: 0 0 4px #000, var(--dr-text-glow);
+  }
+
+  .player-qrow.is-current :is(.player-qrow-sub, .player-qrow-time),
+  .queue-track-item.current-track :is(.queue-track-artist, .queue-track-duration) {
+    color: var(--dr-text) !important;
+    text-shadow: 0 0 4px #000, 0 0 8px #000;
+  }
+
+  /* Выдвижная очередь */
+  .queue-drawer {
+    border: 1px solid var(--dr-line-2) !important;
+    border-radius: 0 !important;
+    background: var(--dr-void) !important;
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7) !important;
+    backdrop-filter: none !important;
+  }
+
+  .queue-drawer-header {
+    border-color: var(--dr-line);
+    background: var(--dr-black);
+  }
+
+  .queue-drawer :is(.queue-drawer-tabs, .queue-drawer-tabs-pill, .queue-drawer-tab, .ctrl-btn) {
+    border-radius: 0 !important;
+  }
+
+  .queue-drawer .ctrl-btn.muted {
+    color: var(--dr-dim) !important;
+  }
+
+  .queue-drawer .ctrl-btn.active {
+    color: var(--dr-code) !important;
+  }
+
+  .queue-drawer-tabs {
+    box-shadow: inset 0 0 0 1px var(--dr-line);
+  }
+
+  .queue-drawer-tabs-pill {
+    background: var(--dr-code);
+    box-shadow: none;
+  }
+
+  .queue-drawer-tab {
+    color: var(--text2);
+    font-weight: 400;
+  }
+
+  .queue-drawer-tab:hover {
+    color: var(--dr-white);
+  }
+
+  .queue-drawer-tab.active {
+    color: var(--dr-black);
+    font-weight: 700;
+  }
+
+  .queue-drawer-count {
+    border-radius: 0;
+    background: var(--dr-fern);
+    color: var(--dr-mint);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .queue-drawer-tab.active .queue-drawer-count {
+    background: var(--dr-black);
+    color: var(--dr-code);
+  }
+
+  :is(.queue-drawer-clear-btn, .queue-drawer-close-btn, .queue-track-more-btn, .queue-track-remove-btn) {
+    border-radius: 0;
+    color: var(--text2);
+  }
+
+  :is(.queue-drawer-clear-btn, .queue-drawer-close-btn, .queue-track-more-btn):hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .queue-track-remove-btn:hover {
+    background: none;
+    color: var(--dr-red);
+  }
+
+  .queue-origin-icon {
+    color: var(--dr-code) !important;
+  }
+
+  .queue-empty-icon {
+    color: var(--dr-code);
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .queue-empty-text {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .queue-empty-sub {
+    color: var(--text2);
+  }
+
+  .queue-drawer-lyric-line {
+    --text: #fff;
+    --text3: var(--dr-mint);
+
+    border-radius: 0;
+    color: var(--dr-code);
+    font-weight: 400;
+    opacity: 0.7;
+  }
+
+  .queue-drawer-lyric-line.past {
+    color: var(--dr-code);
+    opacity: 0.55;
+  }
+
+  .queue-drawer-lyric-line.active {
+    color: #fff;
+    font-weight: 400;
+    opacity: 1;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .queue-lyrics-resume-pill {
+    border-radius: 0;
+    background: var(--dr-code);
+    box-shadow: 0 0 0 4px var(--dr-void);
+    color: var(--dr-black);
+  }
+
+  .queue-lyrics-spinner {
+    border-color: var(--dr-fern);
+    border-top-color: var(--dr-code);
+  }
+}

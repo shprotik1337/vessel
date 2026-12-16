@@ -76,6 +76,15 @@ export function loadSkin(skin: ThemeSkinId | null | undefined): Promise<void> {
         emitChange();
       });
       break;
+    case "digital-rain":
+      loader = Promise.all([
+        import("./digital-rain/styles/index.css"),
+        import("./digital-rain"),
+      ]).then(([, mod]) => {
+        loadedSlots["digital-rain"] = mod.DIGITAL_RAIN_SLOTS;
+        emitChange();
+      });
+      break;
   }
 
   inflightLoads.set(skin, loader);

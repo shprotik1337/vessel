@@ -22,6 +22,7 @@ import {
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
 import { onAppEvent } from "./lib/appEvents";
+import { ThemeSlot } from "./themes/ThemeSlot";
 
 const Search = lazy(() => import("./pages/Search").then((m) => ({ default: m.Search })));
 const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.Library })));
@@ -432,6 +433,7 @@ function AppContent() {
       )}
       {/* Root Ambient Glow Layer: Portaled from active page */}
       <div id="vessel-glow-root" className="vessel-glow-root" />
+      <ThemeSlot name="app.backdrop" />
       {/* Seamless Ambient Backdrop (fullscreen player only, disabled when custom wallpaper is set) */}
       {!hasWallpaper && config.theme?.ambientMode !== "off" && isPlayerPage && (
         config.theme?.ambientMode === "theme" ? (

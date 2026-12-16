@@ -1,0 +1,319 @@
+/*
+ * Исполнитель: слева фото и имя, справа герой уходит от пуль. Исходная шапка
+ * свёрстана инлайном, отсюда !important.
+ */
+:root[data-theme="digital-rain"]:not(#_) {
+  .artist-hero-top,
+  .artist-header-row {
+    padding-inline: 32px !important;
+  }
+
+  .artist-header-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px !important;
+    align-content: center;
+    min-height: clamp(380px, 29vw, 480px);
+    margin-top: -64px;
+    padding-top: 64px !important;
+    padding-bottom: 24px !important;
+    isolation: isolate;
+  }
+
+  .artist-hero-top {
+    z-index: 3 !important;
+  }
+
+  /* Под шапкой чёрное: дождь не спорит с именем */
+  .artist-header-row::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: #000;
+    -webkit-mask: linear-gradient(#000 88%, transparent);
+    mask: linear-gradient(#000 88%, transparent);
+  }
+
+  .artist-header-row::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: -1;
+    width: min(54%, 860px);
+    background: url("../assets/dodge.webp") 50% 38% / cover;
+    -webkit-mask:
+      linear-gradient(90deg, transparent, #000 34% 90%, transparent),
+      linear-gradient(transparent, #000 10% 70%, transparent);
+    -webkit-mask-composite: source-in;
+    mask:
+      linear-gradient(90deg, transparent, #000 34% 90%, transparent) intersect,
+      linear-gradient(transparent, #000 10% 70%, transparent);
+    pointer-events: none;
+  }
+
+  .artist-hero-main {
+    gap: 24px !important;
+    max-width: 760px;
+  }
+
+  .artist-round-avatar {
+    width: 200px !important;
+    height: 200px !important;
+    border-radius: 0 !important;
+    background: var(--dr-code-tile) #000 !important;
+    box-shadow: 0 0 0 1px var(--dr-code), 0 0 0 5px #000, 0 0 40px rgba(37, 242, 109, 0.35) !important;
+  }
+
+  .artist-round-avatar:hover img {
+    filter: none;
+  }
+
+  .artist-round-avatar > div {
+    color: var(--dr-mint) !important;
+    font-size: 96px !important;
+    font-weight: 400 !important;
+    text-shadow: 0 0 10px #000, 0 0 10px #000, var(--dr-text-glow);
+  }
+
+  .artist-hero-name {
+    color: var(--dr-white) !important;
+    font-size: clamp(32px, 4.1vw, 58px) !important;
+    line-height: 1.04 !important;
+    overflow-wrap: anywhere;
+    text-shadow: 0 0 6px #000, 0 0 16px #000, 0 0 22px rgba(37, 242, 109, 0.8);
+  }
+
+  .artist-hero-verified svg {
+    fill: var(--dr-code);
+  }
+
+  .artist-hero-verified path {
+    stroke: #000;
+  }
+
+  .artist-hero-listeners {
+    color: var(--dr-text) !important;
+    font-weight: 400 !important;
+    text-shadow: 0 0 6px #000, 0 0 6px #000;
+  }
+
+  /* Слот стоит в начале блока, а читать его надо после имени */
+  .dr-trace {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    max-width: 300px;
+    order: 1;
+    color: var(--text2);
+    font-size: 12.5px;
+    text-shadow: 0 0 6px #000, 0 0 6px #000;
+  }
+
+  .dr-trace span {
+    white-space: nowrap;
+  }
+
+  .dr-trace b {
+    color: var(--dr-code);
+    font-weight: 400;
+  }
+
+  .artist-hero-actions {
+    order: 2;
+  }
+
+  .artist-hero-btn {
+    border: 1px solid var(--dr-line-2) !important;
+    border-radius: 0 !important;
+    background: #000 !important;
+    color: var(--dr-mint) !important;
+    backdrop-filter: none !important;
+  }
+
+  .artist-hero-btn:hover {
+    border-color: var(--dr-code) !important;
+    background: var(--dr-fern) !important;
+    color: var(--dr-white) !important;
+  }
+
+  .artist-hero-btn.is-active {
+    background: var(--dr-code) !important;
+    color: var(--dr-black) !important;
+  }
+
+  .artist-hero-btn.is-excluded {
+    border-color: var(--dr-red) !important;
+    color: var(--dr-red) !important;
+  }
+
+  .artist-bio-card {
+    width: 100% !important;
+    max-width: 640px !important;
+    padding: 10px 14px 12px !important;
+    border: 1px solid var(--dr-line) !important;
+    border-radius: 0 !important;
+    background: rgba(0, 0, 0, 0.86) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .artist-bio-head span {
+    color: var(--dr-mint) !important;
+    font-size: 13px !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+  }
+
+  .artist-bio-head button {
+    color: var(--dr-code) !important;
+    font-weight: 400 !important;
+  }
+
+  .artist-bio-head button:hover {
+    text-decoration: underline;
+  }
+
+  .artist-bio-text {
+    color: var(--dr-text) !important;
+    line-height: 1.5 !important;
+  }
+
+  /* Разделы: такие же экраны, как на главной; у списка внутри своей рамки нет */
+  .artist-content {
+    padding-inline: 32px !important;
+  }
+
+  .artist-content .section {
+    margin-bottom: 22px !important;
+    padding: 16px 18px 18px;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .artist-content .tracklist {
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .sec-head {
+    align-items: baseline !important;
+    margin-bottom: 12px !important;
+  }
+
+  .sec-title {
+    color: var(--dr-mint) !important;
+    font-size: 25px;
+  }
+
+  .sec-link {
+    color: var(--dr-code) !important;
+    font-size: 13px !important;
+  }
+
+  .sec-link:hover {
+    color: var(--dr-white) !important;
+    text-decoration: underline;
+  }
+
+  .artist-release-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
+    gap: 16px !important;
+  }
+
+  .artist-release-item {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 220px;
+    gap: 0 !important;
+    padding-bottom: 9px !important;
+    border: 1px solid var(--dr-line) !important;
+    background: var(--dr-black) !important;
+  }
+
+  .artist-release-item:hover {
+    border-color: var(--dr-code) !important;
+    box-shadow: var(--dr-glow) !important;
+  }
+
+  .artist-release-art,
+  .artist-release-art * {
+    border-radius: 0 !important;
+  }
+
+  .artist-release-art {
+    margin-bottom: 8px;
+    background: var(--dr-code-tile) #000;
+  }
+
+  .artist-release-art > div {
+    background: none !important;
+  }
+
+  .artist-release-art span {
+    color: var(--dr-mint) !important;
+    font-weight: 400 !important;
+    text-shadow: 0 0 10px #000, 0 0 10px #000;
+  }
+
+  .artist-release-title {
+    padding: 0 10px;
+    color: var(--dr-mint) !important;
+    font-weight: 400 !important;
+    letter-spacing: -0.02em;
+  }
+
+  .artist-release-item:hover .artist-release-title {
+    color: var(--dr-white) !important;
+  }
+
+  .artist-release-sub {
+    padding: 2px 10px 0;
+    color: var(--text2) !important;
+    font-weight: 400 !important;
+  }
+
+  .artist-release-sub span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .artist-view .big-title {
+    flex-wrap: wrap;
+    font-size: clamp(32px, 4vw, 52px) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .artist-view .big-title span + span {
+    color: var(--text2) !important;
+    font-size: 0.5em !important;
+  }
+
+  /* Загрузка: те же прямые экраны вместо круга и стекла */
+  .artist-skeleton-view :is(.skel, .artist-skeleton-row > div, .tracklist > div) {
+    border-radius: 0 !important;
+  }
+
+  .artist-skeleton-view .artist-skeleton-row > div:last-child {
+    border-color: var(--dr-line) !important;
+    background: var(--dr-screen) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .artist-skeleton-view h1 {
+    color: var(--dr-mint) !important;
+    font-weight: 400 !important;
+    text-shadow: var(--dr-text-glow);
+  }
+}
+
+@media (max-width: 960px) {
+  :root[data-theme="digital-rain"]:not(#_) .artist-round-avatar {
+    width: 150px !important;
+    height: 150px !important;
+  }
+}

@@ -1,0 +1,253 @@
+/* Чарты: четыре монитора в ряд. Первое место занимает весь экран, остальные идут строками. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .vessel-charts-section {
+    position: relative;
+    gap: 12px;
+  }
+
+  .vessel-charts-section :not(svg, svg *) {
+    border-radius: 0 !important;
+  }
+
+  .vessel-charts-section .vessel-charts-title {
+    font-size: 25px;
+  }
+
+  .dr-charts-time {
+    position: absolute;
+    top: 8px;
+    right: 0;
+    color: var(--text2);
+    font-size: 12.5px;
+  }
+
+  .vessel-charts-grid {
+    column-gap: 12px;
+    row-gap: 12px;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .vessel-charts-col {
+    gap: 0;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .vessel-charts-col-title {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--dr-line);
+    color: var(--dr-mint);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .vessel-charts-col-empty {
+    padding: 14px 12px;
+    color: var(--text2);
+    font-size: 12.5px;
+  }
+
+  .vessel-charts-list {
+    gap: 0;
+    padding-bottom: 6px;
+  }
+
+  .vessel-chart-row {
+    gap: 8px;
+    min-height: 50px;
+    padding: 5px 10px 5px 8px;
+    transition: none;
+  }
+
+  .vessel-chart-row:hover {
+    background: var(--dr-fern);
+  }
+
+  .vessel-chart-rank-num,
+  .vessel-chart-rank-num.top {
+    color: var(--dr-dim);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .vessel-chart-art {
+    background: var(--dr-black);
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  .vessel-chart-art-fallback,
+  .vessel-chart-artist-initial {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .vessel-chart-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 1px 6px;
+  }
+
+  .vessel-chart-primary {
+    grid-column: 1 / -1;
+    color: var(--dr-text);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  .vessel-chart-secondary {
+    grid-column: 1;
+    font-size: 12px;
+  }
+
+  .vessel-chart-artist-link:hover {
+    color: var(--dr-white);
+  }
+
+  .dr-entry {
+    grid-column: 2;
+    color: var(--text3);
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .dr-entry [data-up] {
+    color: var(--dr-code);
+  }
+
+  /* Играющая строка: под ней код */
+  .vessel-chart-row:is(.active, .playing) {
+    background: linear-gradient(rgba(0, 20, 8, 0.8) 0 0), var(--dr-code-tile);
+    box-shadow: inset 0 0 0 1px var(--dr-line-2);
+  }
+
+  .vessel-chart-row:is(.active, .playing) :is(.vessel-chart-primary, .vessel-chart-rank-num) {
+    color: var(--dr-white);
+  }
+
+  .vessel-chart-row:is(.active, .playing) .vessel-chart-secondary {
+    color: var(--dr-mint);
+  }
+
+  /* Кнопка ложится поверх строки и не отнимает место у имени */
+  .vessel-chart-more-btn {
+    position: absolute;
+    right: 6px;
+    background: var(--dr-black);
+    color: var(--dr-mint);
+  }
+
+  .vessel-chart-more-btn:hover {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  /* Первое место */
+  .vessel-chart-row:first-child {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    margin-bottom: 6px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--dr-line);
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-rank-cell {
+    display: none;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-art {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    box-shadow: none;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .vessel-chart-row:first-child:hover .vessel-chart-art img {
+    filter: none;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-artist-initial {
+    font-size: 72px;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-meta {
+    position: relative;
+    display: block;
+    padding: 18px 12px 0;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-primary {
+    color: var(--dr-mint);
+    font-size: 17px;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .vessel-chart-row:first-child .dr-entry {
+    position: absolute;
+    top: -13px;
+    left: 0;
+    display: flex;
+    font-size: 14px;
+    line-height: 26px;
+  }
+
+  .vessel-chart-row:first-child .dr-entry > * {
+    padding: 0 10px;
+    background: var(--dr-black);
+  }
+
+  .vessel-chart-row:first-child .dr-entry > b {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 400;
+  }
+
+  .vessel-chart-row:first-child .vessel-chart-more-btn {
+    top: 8px;
+    right: 8px;
+  }
+
+  .vessel-charts-col-title-skel,
+  .vessel-chart-row-skel {
+    margin: 10px 12px;
+    background: var(--dr-fern);
+  }
+
+  .vessel-chart-row-skel {
+    height: 34px;
+  }
+
+  .vessel-offline-banner {
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-screen);
+    backdrop-filter: none;
+  }
+
+  .vessel-offline-banner-title {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .vessel-offline-btn {
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .vessel-offline-btn:hover {
+    background: var(--dr-fern);
+  }
+}

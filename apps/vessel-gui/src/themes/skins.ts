@@ -4,6 +4,7 @@ import { INDUSTRIAL_PRESS_PALETTE } from "./industrial-press/palette";
 import { FRUTIGER_AERO_PALETTE } from "./frutiger-aero/palette";
 import { OPIUM_ARCHIVE_PALETTE } from "./opium-archive/palette";
 import { SUGAR_KITTY_PALETTE } from "./sugar-kitty/palette";
+import { DIGITAL_RAIN_PALETTE } from "./digital-rain/palette";
 
 /**
  * Базовая палитра скина. Нужна коду, который читает цвета темы из конфига
@@ -26,6 +27,7 @@ export const SKIN_PALETTES: Record<ThemeSkinId, SkinPalette> = {
   "frutiger-aero": FRUTIGER_AERO_PALETTE,
   "opium-archive": OPIUM_ARCHIVE_PALETTE,
   "sugar-kitty": SUGAR_KITTY_PALETTE,
+  "digital-rain": DIGITAL_RAIN_PALETTE,
 };
 
 /**

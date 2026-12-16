@@ -4,6 +4,7 @@ import { IndustrialPressPreview } from "./industrial-press/Preview";
 import { FrutigerAeroPreview } from "./frutiger-aero/Preview";
 import { OpiumArchivePreview } from "./opium-archive/Preview";
 import { SugarKittyPreview } from "./sugar-kitty/Preview";
+import { DigitalRainPreview } from "./digital-rain/Preview";
 
 /**
  * Библиотека тем в порядке показа. Новая тема добавляется так: идентификатор в
@@ -88,6 +89,18 @@ export const THEME_LIBRARY: ThemeDefinition[] = [
       en: "A candy shop at night: icing, bows, sweets and pink neon.",
     },
     Preview: SugarKittyPreview,
+  },
+  {
+    id: "digital-rain",
+    name: "Digital Rain",
+    tier: "premium",
+    entitlementKey: "theme.digital_rain",
+    freeDuringBeta: true,
+    description: {
+      ru: "Мир из кода: живой зелёный дождь, выбор таблетки, стражи и застывшие пули.",
+      en: "A world made of code: living green rain, a choice of pills, sentinels and frozen bullets.",
+    },
+    Preview: DigitalRainPreview,
   },
 ];
 

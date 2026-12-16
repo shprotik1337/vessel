@@ -19,6 +19,8 @@ export interface EditionInfo {
  * слот ничего не рисует.
  */
 export interface ThemeSlotProps {
+  /** Всё окно: живой фон под экранами и полноэкранным плеером. */
+  "app.backdrop": object;
   /** Главная: шапка над блоками. */
   "home.masthead": object;
   /** Главная: рубрика над названием рекомендованного трека. */

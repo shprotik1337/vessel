@@ -7,6 +7,7 @@ export const THEME_SKIN_IDS = [
   "frutiger-aero",
   "opium-archive",
   "sugar-kitty",
+  "digital-rain",
 ] as const;
 
 export type ThemeSkinId = (typeof THEME_SKIN_IDS)[number];

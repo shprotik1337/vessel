@@ -1,0 +1,58 @@
+/* Карточка темы. Видна во всех темах, поэтому цвета здесь свои. */
+.dr-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.dr-preview > i {
+  position: absolute;
+}
+
+.dr-preview-rain {
+  inset: -560px 0 0;
+  background: url("./assets/code.webp");
+  opacity: 0.55;
+  animation: dr-preview-fall 26s linear infinite;
+}
+
+.dr-preview-rain-near {
+  background-position: 84px 60px;
+  opacity: 0.8;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 56px);
+  mask: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 56px);
+  animation-duration: 13s;
+}
+
+.dr-preview-guide {
+  top: 2%;
+  left: 50%;
+  height: 150%;
+  aspect-ratio: 392 / 470;
+  background: url("./assets/guide.webp") center / 100% 100% no-repeat;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 10% 90%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 10% 90%, transparent);
+  translate: -50%;
+}
+
+.dr-preview span {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  color: #b9ffcf;
+  font: 700 12px/1 "Cascadia Mono", Consolas, monospace;
+  text-shadow: 0 0 8px #25f26d;
+}
+
+@keyframes dr-preview-fall {
+  to {
+    transform: translateY(560px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-preview-rain {
+    animation: none;
+  }
+}

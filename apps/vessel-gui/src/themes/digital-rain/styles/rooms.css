@@ -1,0 +1,604 @@
+/* Сообщество, комнаты, профиль и статистика. Комнаты — туннель, по которому идут стражи. */
+:root[data-theme="digital-rain"]:not(#_) {
+  :is(.comm-page, .room-fs-page, .user-prof-page, .room-page-empty) :not(svg, svg *),
+  .comm-friends-popover,
+  .comm-friends-popover :not(svg, svg *) {
+    border-radius: 0 !important;
+  }
+
+  /* Экраны */
+  .comm-section,
+  .user-prof-section,
+  .user-prof-stat-tile {
+    padding: 16px 18px;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .comm-page {
+    gap: 18px;
+  }
+
+  .comm-section-title,
+  .comm-section-title-btn {
+    font-size: 25px;
+  }
+
+  .comm-auth-banner {
+    padding: 20px 22px;
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-screen);
+  }
+
+  .comm-auth-banner-title {
+    font-size: 20px;
+  }
+
+  .comm-auth-banner-sub {
+    color: var(--dr-text);
+  }
+
+  .stats-card-title,
+  .user-prof-sec-title,
+  .comm-empty-title {
+    font-size: 19px;
+  }
+
+  .comm-empty-sub,
+  .comm-rooms-empty-plain,
+  .comm-my-room-caption,
+  .comm-listeners-col-title,
+  .comm-listeners-empty {
+    color: var(--text2);
+    font-weight: 400;
+  }
+
+  /* Друзья и слушатели */
+  .comm-listeners-card {
+    padding: 0;
+    background: none;
+  }
+
+  .comm-friend-card,
+  .comm-incoming-pill {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+    transition: none;
+  }
+
+  .comm-friend-card:hover {
+    border-color: var(--dr-code);
+    background: var(--dr-moss);
+    transform: none;
+  }
+
+  .comm-friend-name,
+  .comm-incoming-name,
+  .comm-listener-name,
+  .comm-modal-user-name,
+  .room-member-name,
+  .room-sugg-title,
+  .stats-track-title,
+  .stats-artist-name {
+    color: var(--dr-text);
+    font-weight: 400;
+  }
+
+  .comm-listener-sub,
+  .comm-modal-user-sub,
+  .comm-incoming-hint,
+  .room-member-role,
+  .room-members-hint,
+  .user-prof-recent-time,
+  .stats-play-count,
+  .stats-recent-age,
+  .stats-card-sub {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .comm-listener-row,
+  .user-prof-track-row,
+  .stats-track-row,
+  .room-queue-row,
+  .room-sugg-row,
+  .room-member-row {
+    transition: none;
+  }
+
+  :is(.comm-listener-row, .user-prof-track-row, .stats-track-row, .room-queue-row, .room-sugg-row, .room-member-row):hover {
+    background: var(--dr-fern);
+  }
+
+  .comm-listener-row.pinned-self {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--dr-line-2);
+  }
+
+  .comm-listener-rank,
+  .stats-rank,
+  .stats-artist-rank {
+    color: var(--dr-dim);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .comm-you-badge,
+  .comm-req-badge {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .comm-listener-hours {
+    padding: 0;
+    background: none;
+    color: var(--dr-mint);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .comm-avatar-wrap {
+    background: var(--dr-moss);
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  .comm-avatar-fallback {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .comm-online-dot {
+    right: -2px;
+    bottom: -2px;
+    background: var(--dr-code);
+    box-shadow: 0 0 0 2px #000;
+  }
+
+  /* Кнопки и поля */
+  .comm-primary-btn,
+  .comm-mini-btn.accept,
+  .comm-create-confirm-btn {
+    border: none;
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 700;
+  }
+
+  :is(.comm-primary-btn, .comm-mini-btn.accept, .comm-create-confirm-btn):hover:not(:disabled) {
+    background: var(--dr-mint);
+    box-shadow: var(--dr-glow);
+    color: var(--dr-black);
+    opacity: 1;
+  }
+
+  .comm-ghost-btn,
+  .comm-mini-btn:not(.accept),
+  .comm-icon-action,
+  .comm-stepper-btn,
+  .comm-card-mini-act {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-size: 12px;
+    font-weight: 400;
+    transition: none;
+  }
+
+  :is(.comm-ghost-btn, .comm-mini-btn:not(.accept), .comm-icon-action, .comm-stepper-btn, .comm-card-mini-act):hover:not(:disabled),
+  .comm-icon-action.active {
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  :is(.comm-mini-btn.decline, .comm-card-mini-act.danger):hover {
+    border-color: var(--dr-red);
+    background: var(--dr-red);
+    color: var(--dr-black);
+  }
+
+  .comm-friends-popover,
+  .comm-create-popover {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    box-shadow: 0 0 0 4px #000;
+    backdrop-filter: none;
+  }
+
+  .comm-popover-head {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .comm-code-join-wrap.open,
+  .comm-create-title-row,
+  .comm-modal-search {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+  }
+
+  .comm-modal-user-row {
+    background: var(--dr-deep);
+  }
+
+  .comm-create-label,
+  .comm-stepper-val {
+    color: var(--dr-text);
+    font-weight: 400;
+  }
+
+  .comm-switch {
+    border-radius: 0;
+    background: var(--dr-fern);
+  }
+
+  .comm-switch.on {
+    background: var(--dr-code);
+  }
+
+  .comm-switch-thumb {
+    border-radius: 0;
+    background: var(--dr-dim);
+  }
+
+  .comm-switch.on .comm-switch-thumb {
+    background: var(--dr-black);
+  }
+
+  /* Карточка комнаты: свой участок туннеля, внизу — что играет */
+  .comm-rooms-strip {
+    gap: 14px;
+    padding: 2px 1px 12px;
+  }
+
+  .comm-room-card {
+    display: flex;
+    flex-direction: column;
+    width: 300px;
+    height: 206px;
+    padding: 12px 0 0;
+    border: 1px solid var(--dr-line-2);
+    background: linear-gradient(rgba(0, 0, 0, 0.1) 25%, rgba(0, 0, 0, 0.88) 68%), url("../assets/sentinels.webp") -10px -212px / 640px auto #000;
+    transition: none;
+  }
+
+  .comm-room-card:nth-child(3n + 2) {
+    background-position: 0 0, -340px -100px;
+  }
+
+  .comm-room-card:nth-child(3n) {
+    background-position: 0 0, 100px -24px;
+  }
+
+  .comm-room-card:is(:hover, .current) {
+    border-color: var(--dr-code);
+    box-shadow: var(--dr-glow);
+    transform: none;
+  }
+
+  .comm-room-card-glow {
+    display: none;
+  }
+
+  .comm-room-card-inner {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    padding: 0 14px 10px;
+  }
+
+  .comm-room-card-top {
+    flex: 1;
+    align-items: flex-start;
+  }
+
+  .comm-room-avatars .comm-avatar-wrap:not(:first-child) {
+    margin-left: 3px;
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  .comm-room-card-title {
+    color: var(--dr-white);
+    font-size: 19px;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    text-shadow: 0 0 6px #000;
+  }
+
+  .comm-room-card-footer {
+    margin-top: 2px;
+    color: var(--dr-text);
+    font-size: 12px;
+  }
+
+  .comm-room-cap {
+    color: var(--text2);
+  }
+
+  .dr-ticket {
+    order: 2;
+    overflow: hidden;
+    padding: 7px 14px 8px;
+    border-top: 1px solid var(--dr-line);
+    background: var(--dr-black);
+    color: var(--text2);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dr-ticket strong {
+    color: var(--dr-code);
+    font-weight: 400;
+  }
+
+  /* Внутри комнаты */
+  /* Туннель за комнатой рисует общий фон темы */
+  .room-fs-backdrop {
+    display: none;
+  }
+
+  .room-fs-title {
+    color: var(--dr-white);
+    font-size: clamp(26px, 3vw, 40px);
+    text-shadow: 0 0 8px #000, var(--dr-text-glow);
+  }
+
+  .room-fs-pill-btn,
+  .comm-room-tag,
+  .room-sync-pill {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-size: 12px;
+    font-weight: 400;
+    backdrop-filter: none;
+  }
+
+  .comm-room-tag.host {
+    border-color: var(--dr-code);
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  .room-fs-pill-btn:hover {
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .room-fs-pill-btn.danger {
+    border-color: rgba(255, 59, 43, 0.6);
+    color: #ff8a7e;
+  }
+
+  .room-fs-pill-btn.danger:hover {
+    border-color: var(--dr-red);
+    background: var(--dr-red);
+    color: var(--dr-black);
+  }
+
+  .room-sync-dot.live {
+    background: var(--dr-code);
+    box-shadow: 0 0 8px var(--dr-code);
+  }
+
+  .room-fs-player,
+  .room-fs-block,
+  .room-fs-members-col,
+  .room-no-track {
+    padding: 18px 20px;
+    border: 1px solid var(--dr-line);
+    background: rgba(0, 4, 2, 0.86);
+    backdrop-filter: none;
+  }
+
+  .room-fs-art {
+    border: 1px solid var(--dr-line-2);
+  }
+
+  .room-fs-track-title {
+    color: var(--dr-mint);
+    font-size: clamp(26px, 3vw, 40px);
+    font-weight: 400;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .room-fs-track-artist {
+    color: var(--dr-text);
+  }
+
+  .room-progress-bar {
+    background: var(--dr-fern);
+  }
+
+  .room-fs-subhead,
+  .room-fs-subhead.muted {
+    color: var(--dr-mint);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .room-sugg-empty {
+    color: var(--text2);
+  }
+
+  .room-sugg-status {
+    border: 1px solid var(--dr-line);
+    background: none;
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .room-sugg-status.approved {
+    border-color: var(--dr-code);
+    color: var(--dr-code);
+  }
+
+  .room-sugg-status.rejected {
+    border-color: var(--dr-red);
+    color: #ff8a7e;
+  }
+
+  .room-progress-fill {
+    background: var(--dr-code) !important;
+  }
+
+  .room-fs-block input,
+  .room-suggest-search {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+  }
+
+  .dr-bill {
+    display: grid;
+    gap: 3px;
+    margin: -18px -20px 6px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--dr-line);
+    color: var(--text2);
+    font-size: 12.5px;
+  }
+
+  .dr-bill strong {
+    overflow: hidden;
+    color: var(--dr-white);
+    font-size: 20px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Профиль */
+  .user-prof-hero {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-screen);
+  }
+
+  .user-prof-hero.has-banner {
+    background: var(--dr-black);
+  }
+
+  .user-prof-banner-bg,
+  .user-prof-hero-scrim {
+    display: none;
+  }
+
+  .user-prof-hero.has-banner .user-prof-avatar-wrap {
+    box-shadow: 0 0 0 4px #000;
+  }
+
+  .user-prof-name {
+    color: var(--dr-mint);
+    font-size: clamp(28px, 3.4vw, 44px);
+    font-weight: 400;
+    letter-spacing: -0.04em;
+    text-shadow: 0 0 8px #000, var(--dr-text-glow);
+  }
+
+  .user-prof-handle,
+  .user-prof-meta-line {
+    color: var(--text2);
+  }
+
+  .user-prof-bio {
+    color: var(--dr-text);
+  }
+
+  .user-prof-status-pill,
+  .user-prof-friend-badge,
+  .user-prof-now-listening,
+  .user-prof-period-btn {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  :is(.user-prof-now-listening, .user-prof-period-btn):hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .user-prof-period-btn.active {
+    border-color: var(--dr-code);
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  .user-prof-stat-label,
+  .user-prof-stat-sub {
+    color: var(--text2);
+    font-weight: 400;
+  }
+
+  .user-prof-stat-val {
+    color: var(--dr-mint);
+    font-size: 34px;
+    font-weight: 400;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  /* Статистика и вкус в настройках */
+  .stats-duration-badge,
+  .taste-shade-pct {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .taste-shade-artists,
+  .taste-summary-names,
+  .taste-empty-title,
+  .taste-shades-heading {
+    font-weight: 400;
+  }
+
+  .stats-period-pills {
+    padding: 0;
+    gap: 0;
+    border: 1px solid var(--dr-line-2);
+    background: none;
+  }
+
+  .stats-period-btn,
+  .taste-pref-btn {
+    font-weight: 400;
+  }
+
+  .taste-pref-btn {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+  }
+
+  :is(.stats-period-btn, .taste-pref-btn):hover:not(:disabled) {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  :is(.stats-period-btn, .taste-pref-btn).active,
+  :is(.stats-period-btn, .taste-pref-btn).active:hover {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  .stats-artist-pill {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+    transition: none;
+  }
+
+  .stats-artist-avatar {
+    flex-shrink: 0;
+  }
+
+  .stats-artist-pill:hover {
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    transform: none;
+  }
+}

@@ -1,0 +1,22 @@
+/*
+ * Digital Rain. Все правила лежат под :root[data-theme="digital-rain"], поэтому
+ * другие темы этот файл не затрагивает. Добавка :not(#_) ничего не отбирает, а
+ * только поднимает вес над базовой таблицей.
+ */
+@import "./tokens.css";
+@import "./base.css";
+@import "./chrome.css";
+@import "./home.css";
+@import "./charts.css";
+@import "./search.css";
+@import "./library.css";
+@import "./tracks.css";
+@import "./editions.css";
+@import "./artist.css";
+@import "./player.css";
+@import "./desk.css";
+@import "./listening.css";
+@import "./equalizer.css";
+@import "./rooms.css";
+@import "./menus.css";
+@import "./settings.css";

@@ -1,0 +1,462 @@
+/* Настройки, горячие клавиши, темы и мастерская: те же экраны в одну линию. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .settings-modal-window {
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    backdrop-filter: none;
+  }
+
+  /* Образцы других тем и кружки цвета сохраняют свою форму */
+  .settings-modal-window :not(svg, svg *, .sett-theme-preview *, .theme-card *, .sett-color-dot, .sett-custom-chip-swatch),
+  .workshop-page :not(svg, svg *, .theme-card *),
+  [data-workshop-portal] :not(svg, svg *, .theme-card *) {
+    border-radius: 0 !important;
+  }
+
+  .sett-sidebar {
+    border-right: 1px solid var(--dr-line);
+  }
+
+  .sett-page-title {
+    font-size: 24px;
+  }
+
+  .sett-page-sub,
+  .sett-row-desc,
+  .sett-card-desc,
+  .sett-style-option-desc,
+  .sett-storage-item-sub,
+  .sett-field-counter,
+  .sett-gauge-sub {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .sett-section-title,
+  .sett-section-label,
+  .sett-sidebar-group-title {
+    color: var(--dr-mint);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .sett-sidebar-group-title {
+    color: var(--text3);
+    font-size: 12px;
+  }
+
+  .sett-row-title,
+  .sett-style-option-title,
+  .sett-storage-item-title,
+  .sett-slider-value,
+  .sett-sub-slider-val,
+  .sett-profile-preview-display {
+    color: var(--dr-text);
+    font-weight: 400;
+  }
+
+  .sett-group-card,
+  .sett-integration-banner,
+  .sett-profile-preview-card,
+  .sett-discord-preview-card,
+  .sett-custom-editor {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+  }
+
+  .sett-group-card > :is(.sett-row, .sett-row-col) + :is(.sett-row, .sett-row-col) {
+    border-top: 1px solid rgba(37, 242, 109, 0.1);
+  }
+
+  /* Оглавление. Логотипы сервисов в своих цветах, поэтому выбранное не заливается */
+  .sett-nav-item,
+  .sett-sidebar-item {
+    color: var(--text2);
+    font-size: 13px;
+    font-weight: 400;
+    transition: none;
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item):hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  :is(.sett-nav-item, .sett-sidebar-item).active {
+    background: linear-gradient(rgba(0, 20, 8, 0.74) 0 0), var(--dr-code-tile);
+    box-shadow: inset 0 0 0 1px var(--dr-line-2);
+    color: var(--dr-white);
+    font-weight: 400;
+    text-shadow: 0 0 5px #000, 0 0 5px #000;
+  }
+
+  .sett-sidebar-search,
+  .sett-nav-search-input,
+  .sett-input,
+  .sett-textarea,
+  .sett-dropdown-trigger {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-text);
+    font-weight: 400;
+  }
+
+  .sett-sidebar-search:focus-within,
+  .sett-nav-search-input:focus,
+  .sett-input:focus,
+  .sett-textarea:focus,
+  .sett-dropdown-trigger:hover {
+    border-color: var(--dr-code);
+    background: var(--dr-deep);
+  }
+
+  .sett-sidebar-search-input:focus-visible {
+    outline: none !important;
+  }
+
+  .sett-dropdown-menu {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    box-shadow: 0 0 0 4px #000;
+    backdrop-filter: none;
+  }
+
+  .sett-dropdown-option:hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .sett-dropdown-option.active {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 400;
+  }
+
+  /* Переключатели */
+  .sett-slider {
+    background: var(--dr-fern);
+  }
+
+  .sett-switch input:checked + .sett-slider {
+    background: var(--dr-code);
+  }
+
+  .sett-slider::before {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .sett-pill-switch {
+    padding: 0;
+    gap: 0;
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+  }
+
+  .sett-pill-opt,
+  .sett-scale-chip,
+  .sett-font-chip,
+  .sett-style-option,
+  .sett-custom-chip,
+  .sett-icon-pill-btn {
+    font-weight: 400;
+    transition: none;
+  }
+
+  .sett-scale-chip,
+  .sett-font-chip,
+  .sett-style-option,
+  .sett-custom-chip,
+  .sett-icon-pill-btn,
+  .sett-color-item,
+  .sett-platform-circle,
+  .sett-platform-all-btn,
+  .sett-storage-item {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+  }
+
+  :is(.sett-pill-opt, .sett-scale-chip, .sett-font-chip, .sett-style-option, .sett-custom-chip, .sett-icon-pill-btn, .sett-platform-circle, .sett-platform-all-btn):hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  :is(.sett-pill-opt, .sett-scale-chip, .sett-font-chip, .sett-icon-pill-btn, .sett-platform-all-btn).active,
+  :is(.sett-pill-opt, .sett-scale-chip, .sett-font-chip, .sett-icon-pill-btn, .sett-platform-all-btn).active:hover {
+    background: var(--dr-code);
+    box-shadow: none;
+    color: var(--dr-black);
+    font-weight: 400;
+  }
+
+  :is(.sett-style-option, .sett-custom-chip, .sett-platform-circle).active {
+    border-color: var(--dr-code);
+    background: var(--dr-moss);
+  }
+
+  .sett-font-sample {
+    font-weight: 400;
+  }
+
+  .sett-font-name {
+    font-size: 12px;
+  }
+
+  .sett-style-option-icon,
+  .sett-integration-icon-box {
+    background: var(--dr-deep);
+  }
+
+  .sett-style-option.active .sett-style-option-icon {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  .stats-card,
+  .taste-summary-card,
+  .taste-shade-card {
+    padding: 14px 16px;
+  }
+
+  :is(.stats-header-row, .taste-page-header) .sett-section-title {
+    font-size: 24px;
+    letter-spacing: -0.02em;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .taste-empty-card,
+  .taste-loading-state {
+    padding: 28px 24px;
+  }
+
+  .settings-modal-window input[type="range"] {
+    accent-color: var(--dr-code);
+  }
+
+  .sett-theme-preview {
+    border-radius: 0;
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  .sett-theme-card-btn.active .sett-theme-preview {
+    box-shadow: 0 0 0 2px var(--dr-code);
+  }
+
+  .sett-theme-label,
+  .sett-theme-card-btn.active .sett-theme-label {
+    font-weight: 400;
+  }
+
+  /* Кнопки */
+  .sett-btn-primary {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 700;
+  }
+
+  .sett-btn-primary:hover:not(:disabled) {
+    background: var(--dr-mint);
+    box-shadow: var(--dr-glow);
+    opacity: 1;
+  }
+
+  .sett-btn-secondary,
+  .sett-icon-btn,
+  .taste-refresh-btn {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-weight: 400;
+    transition: none;
+  }
+
+  :is(.sett-btn-secondary, .sett-icon-btn, .taste-refresh-btn):hover {
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .sett-btn-danger {
+    border: 1px solid var(--dr-red);
+    background: var(--dr-black);
+    color: #ff6a5c;
+    font-weight: 400;
+  }
+
+  .sett-btn-danger:hover {
+    background: var(--dr-red);
+    color: var(--dr-black);
+  }
+
+  .settings-modal-close:hover {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  .sett-gauge-percent {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .sett-update-status-pill {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    font-weight: 400;
+  }
+
+  .preview-floating-bar {
+    border: 1px solid var(--dr-code);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: 0 0 0 4px #000;
+    backdrop-filter: none;
+  }
+
+  /* Горячие клавиши */
+  .hotkey-card {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+    box-shadow: none;
+    transition: none;
+  }
+
+  .hotkey-card:hover {
+    border-color: var(--dr-line-2);
+    background: var(--dr-moss);
+  }
+
+  /* Ждёт клавишу: под карточкой код */
+  .hotkey-card[data-state="recording"] {
+    border-color: var(--dr-code);
+    background: linear-gradient(rgba(0, 20, 8, 0.82) 0 0), var(--dr-code-tile);
+    box-shadow: var(--dr-glow);
+  }
+
+  .hotkey-card[data-state="error"] {
+    border-color: var(--dr-red);
+    box-shadow: none;
+  }
+
+  .hotkey-caption {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .hotkey-card[data-state="recording"] .hotkey-caption {
+    color: var(--dr-white);
+  }
+
+  .hotkey-card:is([data-state="error"], [data-state="busy"]) .hotkey-caption {
+    color: #ff8a7e;
+  }
+
+  .hotkey-icon {
+    background: var(--dr-deep);
+    color: var(--dr-mint);
+  }
+
+  .hotkey-cap {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    box-shadow: none;
+    color: var(--dr-code);
+    font-weight: 400;
+  }
+
+  .sett-pill-opt.active .hotkeys-count {
+    background: var(--dr-black);
+    color: var(--dr-code);
+  }
+
+  .hotkey-clear {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-mint);
+  }
+
+  .hotkey-clear:hover {
+    border-color: var(--dr-red);
+    background: var(--dr-red);
+    color: var(--dr-black);
+  }
+
+  /* Мастерская */
+  .workshop-page > header h1 {
+    color: var(--dr-mint);
+    font-size: clamp(34px, 4vw, 52px);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    text-shadow: 0 0 8px #000, var(--dr-text-glow);
+  }
+
+  .workshop-page > section {
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .workshop-page > header input {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+  }
+
+  .workshop-page > header button {
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .workshop-page > header button:hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .workshop-page > section button {
+    font-weight: 400;
+  }
+
+  /* Темы */
+  .theme-card {
+    border: 1px solid var(--dr-line);
+    border-radius: 0;
+    background: var(--dr-black);
+    transition: none;
+  }
+
+  .theme-card > span:first-child {
+    border-radius: 0;
+  }
+
+  .theme-card:hover {
+    border-color: var(--dr-line-2);
+    background: var(--dr-deep);
+  }
+
+  .theme-card[aria-pressed="true"] {
+    border-color: var(--dr-code);
+    box-shadow: var(--dr-glow);
+  }
+
+  .theme-card > span:last-child > span:first-child > span:first-child {
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .theme-card > span:last-child > span:last-child {
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-weight: 400;
+  }
+
+  .theme-card:hover > span:last-child > span:last-child {
+    background: var(--dr-fern);
+  }
+
+  .theme-card[aria-pressed="true"] > span:last-child > span:last-child {
+    border-color: var(--dr-code);
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+}

@@ -1,0 +1,114 @@
+/* Рамка окна: кнопки заголовка и навигация. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .titlebar-btn {
+    color: var(--dr-dim);
+  }
+
+  .titlebar-btn:hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .titlebar-btn.close:hover {
+    background: var(--dr-red) !important;
+    color: var(--dr-black) !important;
+  }
+
+  .titlebar-update-btn {
+    border-radius: 0;
+    background: var(--dr-code);
+    box-shadow: none;
+    color: var(--dr-black);
+  }
+
+  .sidebar:not(.island-dock),
+  .island-dock-wrap .sidebar.island-dock {
+    border-color: var(--dr-line) !important;
+    background: rgba(0, 0, 0, 0.78) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .sidebar.style-round,
+  .island-dock-wrap .sidebar.island-dock {
+    border: 1px solid var(--dr-line) !important;
+    border-radius: 0 !important;
+    background: var(--dr-void) !important;
+  }
+
+  .nav-item.icon-only,
+  .nav-item.top-nav-item,
+  .island-nav-item {
+    border-radius: 0 !important;
+    color: var(--dr-dim) !important;
+  }
+
+  .nav-item.top-nav-item {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover {
+    background: var(--dr-moss) !important;
+    color: var(--dr-mint) !important;
+    transform: none;
+  }
+
+  .nav-item.icon-only .nav-item-icon,
+  .nav-item.top-nav-item .nav-item-icon {
+    color: inherit !important;
+  }
+
+  /* Открытый раздел: на кнопке код */
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
+    position: relative;
+    background: none !important;
+    box-shadow: inset 0 0 0 1px var(--dr-line-2), var(--dr-glow) !important;
+    color: var(--dr-white) !important;
+    isolation: isolate;
+  }
+
+  :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: linear-gradient(rgba(0, 20, 8, 0.62) 0 0), var(--dr-code-tile);
+  }
+
+  .server-offline-banner {
+    border: 1px solid var(--dr-red);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: none;
+    color: var(--dr-text);
+    backdrop-filter: none;
+  }
+
+  .server-offline-banner-title {
+    color: var(--dr-white);
+  }
+
+  .server-offline-banner-sub {
+    color: var(--text2);
+  }
+
+  .server-offline-banner-icon {
+    border-color: transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--dr-red);
+  }
+
+  .server-offline-banner-btn {
+    border: none;
+    border-radius: 0;
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+}

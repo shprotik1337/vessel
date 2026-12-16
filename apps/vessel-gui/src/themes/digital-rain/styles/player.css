@@ -1,0 +1,169 @@
+/* Нижний плеер: чёрный экран с рамкой, прослушанная часть заполнена кодом. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .player.bg-theme {
+    border: 1px solid var(--dr-line-2) !important;
+    border-radius: 0 !important;
+    background: var(--dr-black) !important;
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7) !important;
+    backdrop-filter: none !important;
+  }
+
+  .player.bg-theme.playback-error {
+    border-color: var(--dr-red) !important;
+  }
+
+  .player.style-progress-fill .pl-progress-fill-bg {
+    border-right: 2px solid var(--dr-code);
+    border-radius: 0;
+    background: linear-gradient(rgba(0, 14, 5, 0.74) 0 0), var(--dr-code-tile);
+    box-shadow: 0 0 14px rgba(37, 242, 109, 0.6);
+    opacity: 1;
+  }
+
+  .player .pl-art {
+    border-radius: 0 !important;
+    box-shadow: 0 0 0 1px var(--dr-line-2) !important;
+  }
+
+  .player .pl-art * {
+    border-radius: 0 !important;
+  }
+
+  .player.bg-theme .ttl {
+    color: var(--dr-white) !important;
+    font-size: 15px !important;
+    font-weight: 400 !important;
+    letter-spacing: -0.02em;
+    text-shadow: 0 0 4px #000, 0 0 8px #000;
+  }
+
+  .player.bg-theme .pl-sub {
+    color: var(--dr-mint) !important;
+    font-size: 12px;
+    text-shadow: 0 0 4px #000, 0 0 8px #000;
+  }
+
+  .player :is(.pl-title-link, .pl-artist-link):hover {
+    color: var(--dr-code) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn) {
+    border-radius: 0;
+    background: transparent;
+    color: var(--dr-mint) !important;
+    opacity: 1;
+    filter: none;
+    transform: none;
+    transition: background 0.12s, color 0.12s;
+  }
+
+  .player.bg-theme .ctrl-btn.muted {
+    color: var(--dr-dim) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):hover {
+    background: var(--dr-fern);
+    color: var(--dr-white) !important;
+  }
+
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn):disabled {
+    opacity: 0.4;
+  }
+
+  /* Включённый режим */
+  .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
+    color: var(--dr-code) !important;
+    filter: drop-shadow(0 0 5px rgba(37, 242, 109, 0.8));
+  }
+
+  .ctrl-btn.active::after {
+    border-radius: 0;
+    background: var(--dr-code);
+  }
+
+  .ctrl-btn .rep-one {
+    border-radius: 0;
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  .smart-sparkle-badge {
+    color: currentColor !important;
+  }
+
+  .player .p-play,
+  .np-play-btn,
+  .fs-play-btn {
+    border-radius: 0 !important;
+    background: var(--dr-code) !important;
+    box-shadow: none !important;
+    color: var(--dr-black) !important;
+    opacity: 1;
+    filter: none;
+    transform: none !important;
+    transition: background 0.12s, box-shadow 0.12s !important;
+  }
+
+  :is(.player .p-play, .np-play-btn, .fs-play-btn) svg {
+    color: var(--dr-black) !important;
+    fill: var(--dr-black) !important;
+  }
+
+  :is(.player .p-play, .np-play-btn, .fs-play-btn):hover {
+    background: var(--dr-mint) !important;
+    box-shadow: var(--dr-glow) !important;
+  }
+
+  .player .pl-left .heart {
+    color: var(--dr-dim);
+    opacity: 1;
+  }
+
+  .player .pl-left .heart:hover {
+    color: var(--dr-white);
+    transform: none;
+  }
+
+  :is(.heart, .fs-heart-btn).active svg,
+  .np-heart.is-active svg {
+    fill: var(--dr-red) !important;
+    stroke: var(--dr-red) !important;
+  }
+
+  .player .vol-bar,
+  .pl-bar {
+    border-radius: 0;
+    background: var(--track3);
+  }
+
+  .player :is(.vol-bar, .pl-bar) .fill {
+    height: 100%;
+    border-radius: 0;
+    background: var(--dr-code);
+  }
+
+  .player :is(.vol-bar, .pl-bar) .knob {
+    width: 6px;
+    height: 14px;
+    border-radius: 0;
+    background: var(--dr-white);
+    box-shadow: var(--dr-glow);
+  }
+
+  .pl-time {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .player .err-banner {
+    border: none;
+    border-radius: 0;
+    background: var(--dr-red);
+    color: var(--dr-black);
+    font-size: 12px;
+  }
+
+  .player .err-banner span:first-child {
+    color: var(--dr-black) !important;
+  }
+}

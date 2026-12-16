@@ -1,0 +1,359 @@
+/* Медиатека: каждая запись — отдельный монитор, системные подборки показывают кадры. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .library-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 16px 24px;
+    padding: 16px 0 0;
+  }
+
+  .library-page-title {
+    margin: 0;
+  }
+
+  .dr-summary {
+    display: flex;
+    margin: 0;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .dr-summary > div {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 7px 14px 8px;
+  }
+
+  .dr-summary > div + div {
+    border-left: 1px solid var(--dr-line);
+  }
+
+  .dr-summary dt {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .dr-summary dd {
+    margin: 0;
+    color: var(--dr-code);
+    font-size: 22px;
+    line-height: 1.15;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .library-toolbar {
+    grid-column: 1 / -1;
+    gap: 10px 16px;
+  }
+
+  .library-tabs-track {
+    gap: 0;
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-screen);
+  }
+
+  .library-tab-btn {
+    border-radius: 0;
+    background: none;
+    color: var(--text2);
+    font-weight: 400;
+  }
+
+  .library-tab-btn + .library-tab-btn {
+    border-left: 1px solid var(--dr-line);
+  }
+
+  .library-tab-btn:hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .library-tab-btn.active {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 700;
+  }
+
+  .library-view-switch {
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: 0 0 0 1px var(--dr-line-2);
+  }
+
+  .library-view-switch-thumb {
+    border-radius: 0;
+    background: var(--dr-code);
+    transition-timing-function: steps(4);
+  }
+
+  .library-view-toggle-btn {
+    border-radius: 0;
+    color: var(--dr-dim);
+  }
+
+  .library-view-toggle-btn:hover {
+    color: var(--dr-mint);
+  }
+
+  .library-view-toggle-btn.active {
+    color: var(--dr-black);
+  }
+
+  .library-create-btn {
+    height: 36px;
+    border-radius: 0;
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 700;
+  }
+
+  .library-create-btn:hover {
+    background: var(--dr-mint);
+    box-shadow: var(--dr-glow);
+    opacity: 1;
+  }
+
+  /* Разделы стоят на таких же экранах, что и на главной */
+  .library-all-sections {
+    gap: 22px;
+  }
+
+  .library-section,
+  .library-animated-view:not(.is-all-tab) {
+    padding: 16px 18px 20px;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .library-section-heading {
+    gap: 8px;
+    font-size: 25px;
+  }
+
+  .library-section-heading:hover {
+    color: var(--dr-code);
+  }
+
+  /* Сетка */
+  .library-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    gap: 18px;
+  }
+
+  .library-grid-card,
+  .library-artist-card {
+    position: relative;
+    gap: 0;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
+    text-align: left;
+    transition: none;
+  }
+
+  .library-grid-card:hover,
+  .library-artist-card:hover {
+    border-color: var(--dr-code);
+    box-shadow: var(--dr-glow);
+    transform: none;
+  }
+
+  .library-card-cover-wrap,
+  .library-artist-avatar {
+    margin: 0;
+    border-radius: 0;
+    background: var(--dr-code-tile) #000;
+    box-shadow: none;
+  }
+
+  .library-card-cover-wrap * {
+    border-radius: 0 !important;
+  }
+
+  :is(.library-card-cover-wrap, .library-list-thumb) > div,
+  :is(.library-card-cover-wrap, .library-list-thumb) > div > div {
+    background: none !important;
+  }
+
+  .library-card-meta {
+    padding: 9px 10px 10px;
+    border-top: 1px solid var(--dr-line);
+  }
+
+  .library-system-cover,
+  .library-grid-card:hover .library-system-cover {
+    border-radius: 0;
+    background: #000 var(--dr-shot) 50% 50% / cover;
+    box-shadow: none;
+  }
+
+  /* На кадре уже всё сказано: иконки приложения поверх не нужны */
+  .library-system-cover svg,
+  .library-list-system-thumb svg {
+    display: none;
+  }
+
+  [data-collection="favorites"] {
+    --dr-shot: url("../assets/hand-red.webp");
+  }
+
+  [data-collection="downloads"] {
+    --dr-shot: url("../assets/hand-blue.webp");
+  }
+
+  [data-collection="local"] {
+    --dr-shot: url("../assets/bullets.webp");
+  }
+
+  .dr-fresh {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 3px 8px;
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .library-card-title,
+  .library-artist-name,
+  .library-list-title {
+    color: var(--dr-mint);
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  :is(.library-grid-card, .library-artist-card, .library-list-row):hover
+    :is(.library-card-title, .library-artist-name, .library-list-title) {
+    color: var(--dr-white);
+  }
+
+  .library-card-sub,
+  .library-card-count,
+  .library-list-sub {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .library-card-more-btn,
+  .library-artist-unfollow-btn {
+    top: 0;
+    right: 0;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: none;
+    color: var(--dr-code);
+    backdrop-filter: none;
+    transform: none;
+  }
+
+  .library-card-more-btn:hover,
+  .library-artist-unfollow-btn:hover {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    transform: none;
+  }
+
+  /* Исполнители */
+  .library-artist-card {
+    align-items: stretch;
+  }
+
+  .library-artist-name {
+    padding: 9px 10px 0;
+    border-top: 1px solid var(--dr-line);
+  }
+
+  .library-artist-card .library-card-sub {
+    padding: 2px 10px 10px;
+  }
+
+  :is(.library-artist-avatar, .library-list-avatar) svg {
+    box-sizing: content-box;
+    padding: 8px;
+    background: #000;
+    stroke: var(--dr-mint);
+  }
+
+  /* Список */
+  .library-list-stack {
+    gap: 0;
+  }
+
+  .library-list-row {
+    gap: 14px;
+    min-height: 62px;
+    margin: 0;
+    padding: 5px 10px 5px 6px;
+    border-radius: 0;
+    box-shadow: inset 0 -1px rgba(37, 242, 109, 0.09);
+    transition: none;
+  }
+
+  .library-list-row:hover {
+    background: var(--dr-moss);
+    box-shadow: inset 3px 0 var(--dr-code);
+  }
+
+  .library-list-system-thumb,
+  .library-list-thumb,
+  .library-list-avatar {
+    border-radius: 0;
+    background: var(--dr-code-tile) #000;
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  .library-list-system-thumb {
+    background: #000 var(--dr-shot) 50% 50% / cover;
+  }
+
+  .library-list-thumb * {
+    border-radius: 0 !important;
+  }
+
+  .library-list-avatar svg {
+    padding: 4px;
+  }
+
+  .dr-record {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: 92px 168px;
+    color: var(--text2);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .library-row-delete-btn {
+    border-radius: 0;
+    color: var(--dr-dim);
+  }
+
+  .library-row-delete-btn:hover {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+}
+
+@media (max-width: 960px) {
+  :root[data-theme="digital-rain"]:not(#_) .library-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-theme="digital-rain"]:not(#_) .dr-summary {
+    justify-self: start;
+  }
+
+  :root[data-theme="digital-rain"]:not(#_) .dr-record {
+    grid-template-columns: 92px;
+  }
+
+  :root[data-theme="digital-rain"]:not(#_) .dr-record span + span {
+    display: none;
+  }
+}

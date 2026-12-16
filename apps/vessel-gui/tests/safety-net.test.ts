@@ -31,6 +31,9 @@ test("configSanitizer: strips prototype pollution keys and invalid skin/wallpape
   const opiumSkin = sanitizeConfig({ theme: { skin: "opium-archive" } });
   assert.equal(opiumSkin.theme.skin, "opium-archive");
 
+  const rainSkin = sanitizeConfig({ theme: { skin: "digital-rain" } });
+  assert.equal(rainSkin.theme.skin, "digital-rain");
+
   const svgCursor = sanitizeConfig({
     theme: { customCursor: "data:image/svg+xml;base64,PHN2Zy8+" },
   });

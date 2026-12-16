@@ -1,0 +1,95 @@
+/* Digital Rain: палитра, шрифт и общие приёмы. */
+:root[data-theme="digital-rain"] {
+  --dr-black: #000;
+  --dr-void: #010a04;
+  --dr-deep: #03140a;
+  --dr-moss: #06210f;
+  --dr-fern: #0b3a1b;
+  --dr-dim: #4fae6e;
+  --dr-code: #25f26d;
+  --dr-mint: #8dffb0;
+  --dr-white: #e2ffe9;
+  --dr-text: #c9f7d6;
+  --dr-red: #ff3b2b;
+  --dr-blue: #3d8dff;
+
+  --dr-line: rgba(37, 242, 109, 0.2);
+  --dr-line-2: rgba(37, 242, 109, 0.45);
+
+  --dr-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+
+  --dr-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Экран монитора: почти чёрный, дождь под ним еле виден */
+  --dr-screen: rgba(1, 10, 4, 0.88);
+  --dr-glow: 0 0 18px rgba(37, 242, 109, 0.45);
+  --dr-text-glow: 0 0 10px rgba(37, 242, 109, 0.55);
+  --dr-code-tile: url("../assets/code.webp");
+
+  /* Как красная таблетка печатает обложки. Без выбора и с синей — в своих цветах */
+  --dr-print: none;
+
+  /* Общие переменные Vessel */
+  --accent: var(--dr-code);
+  --accent-hover: var(--dr-mint);
+  --accent-glow: transparent;
+  --accent-contrast-text: var(--dr-black);
+  --text: var(--dr-text);
+  --text2: #86cf9d;
+  --text3: #5cae78;
+  --disabled: #2d6b41;
+  --red: var(--dr-red);
+  --redborder: var(--dr-red);
+
+  --bg: var(--dr-black);
+  --app-bg: var(--dr-black);
+  --panel: var(--dr-void);
+  --panel2: var(--dr-deep);
+  --sidebar-bg: var(--dr-black);
+  --sidebar-icon: var(--dr-dim);
+  --sidebar-icon-active: var(--dr-code);
+  --player-bg: var(--dr-void);
+  --player-blur-bg: var(--dr-void);
+  --player-bg-glass: var(--dr-void);
+  --panel-bg-glass: var(--dr-void);
+  --player-contrast-text: var(--dr-text);
+  --card-bg: var(--dr-deep);
+  --card-bg-glass: var(--dr-deep);
+  --elev: var(--dr-moss);
+  --elev2: #08290f;
+  --hover: var(--dr-moss);
+  --track: rgba(37, 242, 109, 0.16);
+  --track2: rgba(37, 242, 109, 0.22);
+  --track3: rgba(37, 242, 109, 0.32);
+  --border: var(--dr-line);
+  --border2: var(--dr-line-2);
+  --border3: var(--dr-line);
+  --glass-border: var(--dr-line);
+
+  --radius-card: 0px;
+  --radius-panel: 0px;
+  --radius-btn: 0px;
+  --radius-player: 0px;
+
+  --trow-bg: transparent;
+  --trow-border: none;
+  --trow-filter: none;
+  --trow-now-bg: transparent;
+  --trow-now-border: transparent;
+
+  --sett-modal-sidebar: var(--dr-black);
+  --sett-modal-content: var(--dr-void);
+  --sett-card-bg: #021007;
+  --sett-surface: var(--dr-deep);
+  --sett-surface-hover: var(--dr-moss);
+  --sett-active-pill: var(--dr-fern);
+  --sett-backdrop: rgba(0, 0, 0, 0.8);
+  --sett-shadow: 0 0 80px rgba(37, 242, 109, 0.14);
+  --sett-switch-off: var(--dr-fern);
+  --sett-switch-thumb-off: var(--dr-dim);
+  --sett-switch-thumb-on: var(--dr-black);
+}
+
+:root[data-theme="digital-rain"][data-dr-pill="red"] {
+  --dr-print: grayscale(1) contrast(1.25) brightness(0.86) sepia(1) hue-rotate(72deg) saturate(3.4);
+}

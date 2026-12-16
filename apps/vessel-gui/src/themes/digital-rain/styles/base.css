@@ -1,0 +1,334 @@
+/* Основа: дождь под окном, моноширинный текст, печать обложек, заголовки, кнопки. */
+:root[data-theme="digital-rain"]:not(#_) {
+  & ::selection {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  & ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 0;
+    background: var(--dr-fern) content-box;
+  }
+
+  & ::-webkit-scrollbar-thumb:hover {
+    background: var(--dr-code) content-box;
+  }
+
+  & :is(button, a, input, select, textarea, [tabindex], [role="button"], [role="slider"]):focus-visible {
+    outline: 2px solid var(--dr-white) !important;
+    outline-offset: 2px;
+  }
+
+  & body,
+  & :is(button, input, select, textarea) {
+    font-family: var(--dr-mono);
+  }
+
+  .app-shell {
+    background: var(--dr-black) !important;
+  }
+
+  /* Фон: кадр раздела и дождь поверх. Сложение светом не даёт дождю затемнить кадр */
+  .dr-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background: #000;
+    isolation: isolate;
+    pointer-events: none;
+  }
+
+  .dr-shot {
+    position: absolute;
+    inset: 0;
+    background: center / cover no-repeat;
+    opacity: 0.62;
+    animation: dr-appear 0.5s ease both;
+  }
+
+  .dr-shot[data-shot="screens"] {
+    background-image: url("../assets/screens.webp");
+    background-position: 50% 42%;
+  }
+
+  .dr-shot[data-shot="city"] {
+    background-image: url("../assets/city.webp");
+    background-position: 50% 34%;
+  }
+
+  .dr-shot[data-shot="corridor"] {
+    background-image: url("../assets/corridor.webp");
+    background-position: 50% 48%;
+  }
+
+  .dr-shot[data-shot="bullets"] {
+    background-image: url("../assets/bullets.webp");
+    background-position: 50% 24%;
+  }
+
+  .dr-shot[data-shot="operator"] {
+    background-image: url("../assets/operator.webp");
+    opacity: 0.8;
+  }
+
+  .dr-shot[data-shot="sentinels"] {
+    background-image: url("../assets/sentinels.webp");
+    opacity: 0.8;
+  }
+
+  .dr-rain {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0.45;
+    transition: opacity 0.8s ease;
+  }
+
+  .dr-shot ~ .dr-rain {
+    mix-blend-mode: screen;
+    opacity: 0.3;
+  }
+
+  /* В коридоре и на мониторах код уже есть на самом кадре */
+  .dr-shot:is([data-shot="corridor"], [data-shot="operator"]) ~ .dr-rain {
+    opacity: 0.18;
+  }
+
+  .app-shell.view-home .dr-rain:first-child {
+    opacity: 0.8;
+  }
+
+  &[data-dr-pill="blue"] .dr-rain {
+    opacity: 0.16;
+  }
+
+  &[data-dr-pill="blue"] .app-shell.view-home .dr-rain:first-child {
+    opacity: 0.5;
+  }
+
+  /* Полный экран прозрачен: под ним тот же дождь, а само приложение спрятано */
+  .app-shell:has(.fs-overlay:not(.is-closing)) > :is(.app, .titlebar) {
+    visibility: hidden;
+  }
+
+  .page-ambient-layer-img,
+  .page-ambient-layer-palette,
+  .page-ambient-layer-theme,
+  .app-ambient-backdrop,
+  .app-ambient-backdrop-theme,
+  .app-ambient-backdrop-fallback {
+    opacity: 0 !important;
+  }
+
+  .page-ambient-grain {
+    display: none;
+  }
+
+  /* Красная таблетка переводит обложки в код, под указателем видно оригинал */
+  & img {
+    filter: var(--dr-print);
+  }
+
+  .app-shell.view-workshop img,
+  [data-workshop-portal] img,
+  .theme-card img {
+    filter: none;
+  }
+
+  :is(
+      .home-rec-card,
+      .home-mix-card,
+      .home-explore-card,
+      .home-artist-card,
+      .library-grid-card,
+      .library-artist-card,
+      .search-artist-card,
+      .search-collection-card,
+      .search-hero-rec-card,
+      .artist-release-item,
+      .hero-ref-cover,
+      .np-art,
+      .fs-artwork-wrap,
+      .wave-cover-item.active
+    ):hover img {
+    filter: none;
+  }
+
+  /* Заголовки: строка терминала с курсором */
+  .view-title,
+  .library-page-title,
+  .themes-page h1,
+  .sett-page-title,
+  .home-section-title,
+  .vessel-charts-section .vessel-charts-title,
+  .search-all-title,
+  .library-section-heading,
+  .hero-ref-title,
+  .artist-hero-name,
+  .sec-title,
+  .artist-view .big-title,
+  .player-queue-title,
+  .comm-section-title,
+  .comm-section-title-btn,
+  .comm-auth-banner-title,
+  .comm-empty-title,
+  .stats-card-title,
+  .user-prof-sec-title,
+  .room-fs-title,
+  .form-title,
+  .ov-title,
+  .vessel-dialog-title,
+  .create-import-playlist-card h3 {
+    color: var(--dr-mint);
+    font-family: var(--dr-mono);
+    font-weight: 400 !important;
+    letter-spacing: -0.02em !important;
+    line-height: 1.15 !important;
+    text-shadow: var(--dr-text-glow);
+    text-transform: none;
+  }
+
+  .view-title,
+  .library-page-title,
+  .themes-page h1 {
+    font-size: clamp(34px, 4vw, 52px);
+  }
+
+  :is(.view-title, .library-page-title, .hero-ref-title, .artist-hero-name, .wave-launch-title)::after {
+    content: "";
+    display: inline-block;
+    width: 0.5em;
+    height: 0.86em;
+    margin-left: 0.16em;
+    background: var(--dr-code);
+    box-shadow: var(--dr-glow);
+    vertical-align: -0.08em;
+  }
+
+  /* Пусто: мимо проплывает страж */
+  .empty,
+  .library-empty-box,
+  .comm-empty-state,
+  .local-empty-state {
+    position: relative;
+    min-height: 400px;
+    padding-top: 262px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: none !important;
+  }
+
+  :is(.empty, .library-empty-box, .comm-empty-state, .local-empty-state)::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: min(100%, 400px);
+    height: 256px;
+    background: url("../assets/sentinel.webp") center / cover;
+    -webkit-mask: radial-gradient(50% 50% at 50% 50%, #000 55%, transparent);
+    mask: radial-gradient(50% 50% at 50% 50%, #000 55%, transparent);
+    translate: -50%;
+  }
+
+  :is(.empty, .library-empty-box, .local-empty-state) .t1 {
+    color: var(--dr-mint);
+    font-size: 20px;
+    font-weight: 400;
+  }
+
+  .btn-back-pill,
+  .artist-back-btn {
+    border: 1px solid var(--dr-line) !important;
+    border-radius: 0 !important;
+    background: var(--dr-screen) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    color: var(--dr-mint) !important;
+    font-weight: 400;
+  }
+
+  .btn-back-pill:hover,
+  .artist-back-btn:hover {
+    border-color: var(--dr-code) !important;
+    background: var(--dr-moss) !important;
+  }
+
+  /* Кнопки: главная залита зелёным, остальные — рамка */
+  .btn-pill {
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-screen);
+    color: var(--dr-mint);
+    transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+  }
+
+  .btn-pill:hover {
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    color: var(--dr-white);
+    transform: none;
+  }
+
+  .btn-pill:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .btn-pill.btn-pill-primary,
+  .artist-hero-play {
+    border: none !important;
+    border-radius: 0 !important;
+    background: var(--dr-code) !important;
+    box-shadow: none !important;
+    color: var(--dr-black) !important;
+    font-weight: 700;
+  }
+
+  .btn-pill.btn-pill-primary:hover,
+  .artist-hero-play:hover {
+    background: var(--dr-mint) !important;
+    box-shadow: var(--dr-glow) !important;
+    transform: none !important;
+  }
+
+  .btn-pill.btn-pill-active {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .btn-pill.btn-pill-icon {
+    width: 36px;
+    padding: 0;
+  }
+
+  /* «Любимое» — красная таблетка: других красных кнопок в теме нет */
+  :is(.heart, .fs-heart-btn).active,
+  .np-heart.is-active {
+    color: var(--dr-red) !important;
+    filter: drop-shadow(0 0 6px rgba(255, 59, 43, 0.7));
+  }
+
+  .skel {
+    border-radius: 0;
+    background: var(--dr-code-tile);
+    opacity: 0.5;
+  }
+}
+
+@keyframes dr-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="digital-rain"]:not(#_) .dr-shot {
+    animation: none;
+  }
+}

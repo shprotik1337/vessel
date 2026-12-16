@@ -1,0 +1,421 @@
+/* Поиск: одна крупная строка терминала, под ней разделы и записи списком. */
+:root[data-theme="digital-rain"]:not(#_) {
+  .search-page :not(svg, svg *) {
+    border-radius: 0 !important;
+  }
+
+  .dr-ask {
+    width: fit-content;
+    margin: 0 auto 0 max(0px, (100% - 860px) / 2);
+    padding: 6px 14px 8px;
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    font-size: clamp(26px, 3.2vw, 38px);
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    text-shadow: 0 0 8px #000, var(--dr-text-glow);
+  }
+
+  .search-interactive-group,
+  .search-page.mode-hero .search-interactive-group {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  .search-pill-container {
+    margin: 0;
+  }
+
+  .search-pill {
+    max-width: none;
+    height: 72px;
+    padding: 0 14px 0 20px;
+    gap: 14px;
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    transition: none;
+  }
+
+  .search-pill:focus-within {
+    border-color: var(--dr-code);
+    background: var(--dr-black);
+    box-shadow: 0 0 34px rgba(37, 242, 109, 0.28);
+  }
+
+  .search-page.mode-top .search-pill {
+    height: 60px;
+  }
+
+  .search-pill-icon {
+    display: none;
+  }
+
+  /* Курсор терминала: у пустой строки широкий, при наборе — тонкая черта */
+  .search-pill::before {
+    content: "";
+    flex: none;
+    width: 15px;
+    height: 32px;
+    background: var(--dr-code);
+    box-shadow: var(--dr-glow);
+  }
+
+  .search-pill:has(.search-pill-input:not(:placeholder-shown))::before {
+    width: 5px;
+  }
+
+  .search-pill-input {
+    color: var(--dr-white);
+    caret-color: var(--dr-code);
+    font-size: 28px;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+  }
+
+  .search-pill-input:placeholder-shown {
+    caret-color: transparent;
+  }
+
+  .search-pill-input:focus-visible {
+    outline: none !important;
+  }
+
+  .search-pill-input::placeholder {
+    color: var(--text3);
+    opacity: 1;
+  }
+
+  .search-pill-clear-btn {
+    width: 34px;
+    height: 34px;
+    background: none;
+    color: var(--dr-dim);
+  }
+
+  .search-pill-clear-btn:hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  .search-pill-provider-btn,
+  .search-flyout-item {
+    width: 44px;
+    height: 44px;
+    border: 1px solid transparent;
+    background: none;
+    transform: none;
+    filter: none;
+  }
+
+  .search-pill-provider-btn {
+    border-color: var(--dr-line);
+  }
+
+  :is(.search-pill-provider-btn, .search-flyout-item):hover,
+  .search-pill-provider-btn[aria-expanded="true"] {
+    border-color: var(--dr-line-2);
+    background: var(--dr-fern);
+    filter: none;
+    transform: none;
+  }
+
+  .search-flyout-item.selected {
+    border-color: var(--dr-code);
+    background: var(--dr-moss);
+    box-shadow: none;
+  }
+
+  .search-provider-flyout {
+    top: calc(100% + 15px);
+    right: -5px;
+    width: 54px;
+    padding: 4px;
+    gap: 2px;
+    border: 1px solid var(--dr-line-2);
+    background: var(--dr-black);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  /* Разделы: строка закладок, открытая залита зелёным */
+  .search-page .search-cat-pills-zone,
+  .search-page.mode-hero .search-cat-pills-zone,
+  .search-page.mode-hero .search-interactive-group:is(:hover, :focus-within) .search-cat-pills-zone {
+    justify-content: flex-start;
+    max-height: none;
+    margin: 0 !important;
+    overflow: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .search-cat-pills,
+  .search-page.mode-hero .search-cat-pills {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0;
+    margin: 0 !important;
+    border: 1px solid var(--dr-line);
+    border-top: none;
+    background: var(--dr-screen);
+  }
+
+  .search-cat-pill {
+    height: 36px;
+    padding: 0 16px;
+    border: none !important;
+    background: none;
+    color: var(--text2);
+    font-size: 13px;
+    font-weight: 400;
+    transition: none;
+  }
+
+  .search-cat-pill:hover {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+    transform: none;
+  }
+
+  .search-cat-pill.active {
+    background: var(--dr-code) !important;
+    box-shadow: none !important;
+    color: var(--dr-black) !important;
+    font-weight: 400 !important;
+  }
+
+  .search-cat-icon {
+    display: none;
+  }
+
+  .dr-count {
+    opacity: 0.75;
+    font-size: 12px;
+  }
+
+  /* Без запроса: обложки и недавние записи */
+  .search-hero-recs-wrap {
+    width: min(100%, 860px);
+    margin: 22px auto 0;
+  }
+
+  .search-hero-recs-row {
+    gap: 14px;
+    padding: 2px 1px 12px;
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+
+  .search-hero-rec-card {
+    flex-basis: 130px;
+    width: 130px;
+    transition: none;
+  }
+
+  .search-hero-rec-card:hover {
+    transform: none;
+  }
+
+  .search-hero-rec-art-wrap,
+  .search-hero-rec-skel-art {
+    width: 130px;
+    height: 130px;
+    background: var(--dr-black);
+    box-shadow: inset 0 0 0 1px var(--dr-line);
+  }
+
+  .search-hero-rec-title,
+  .search-hero-rec-artist {
+    margin: 0;
+    padding: 0 4px;
+    background: var(--dr-black);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .search-hero-rec-title {
+    padding-top: 6px;
+    color: var(--dr-mint);
+    font-size: 13px;
+  }
+
+  .search-hero-rec-artist {
+    padding-bottom: 4px;
+    color: var(--text2);
+  }
+
+  .search-hero-rec-card:hover .search-hero-rec-title {
+    color: var(--dr-white);
+  }
+
+  .dr-recent {
+    width: min(100%, 860px);
+    margin: 12px auto 0;
+    padding: 10px 0 0;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .dr-recent h2 {
+    margin: 0 14px 8px;
+    color: var(--dr-mint);
+    font-size: 16px;
+    font-weight: 400;
+  }
+
+  .dr-recent > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dr-recent button {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    height: 32px;
+    padding: 0 14px;
+    border: none;
+    background: none;
+    color: var(--text2);
+    font-size: 12px;
+    line-height: 32px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .dr-recent button > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dr-recent strong {
+    flex: 1 1 auto;
+    color: var(--dr-text);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .dr-recent button span {
+    flex: 0 1 auto;
+    max-width: 50%;
+  }
+
+  .dr-recent button:hover,
+  .dr-recent button:hover strong {
+    background: var(--dr-code);
+    color: var(--dr-black);
+  }
+
+  /* Результаты */
+  .search-page.mode-top .page-panel-body {
+    padding-top: 18px;
+  }
+
+  .search-all-section {
+    margin-bottom: 18px;
+    padding: 14px 16px 18px;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .search-all-head {
+    margin-bottom: 12px;
+  }
+
+  .search-all-title {
+    font-size: 24px;
+  }
+
+  .search-all-more-link {
+    color: var(--text2);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .search-all-more-link:hover {
+    color: var(--dr-code);
+  }
+
+  .search-artists-grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 18px 14px;
+    margin-top: 0;
+  }
+
+  .search-collections-grid {
+    grid-template-columns: repeat(auto-fill, 150px);
+    gap: 18px 14px;
+    margin-top: 0;
+  }
+
+  .search-collection-card {
+    width: 150px;
+    min-width: 0;
+  }
+
+  .search-artist-card:hover,
+  .search-collection-card:hover {
+    transform: none;
+  }
+
+  .search-artist-avatar-wrap,
+  .search-collection-art-wrap {
+    background: var(--dr-black);
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  .search-artist-card:hover .search-artist-avatar-wrap,
+  .search-collection-card:hover .search-collection-art-wrap {
+    box-shadow: 0 0 0 1px var(--dr-code), var(--dr-glow);
+  }
+
+  .search-artist-name,
+  .search-collection-title {
+    color: var(--dr-mint);
+    font-size: 13.5px;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .search-collection-sub {
+    color: var(--text2);
+    font-weight: 400;
+  }
+
+  /* Ничего не нашлось: вместо стража лицо из символов */
+  .search-page .empty {
+    min-height: 420px;
+    padding-top: 316px !important;
+    background: var(--dr-black) !important;
+  }
+
+  .search-page .empty::before {
+    top: 10px;
+    width: min(100%, 500px);
+    height: 302px;
+    background: url("../assets/ascii.webp") center / 103% 100%;
+    -webkit-mask: none;
+    mask: none;
+  }
+}
+
+/* В низком окне остаются строка, разделы и обложки в один ряд с недавними */
+@media (max-height: 720px) {
+  :root[data-theme="digital-rain"]:not(#_) {
+    .dr-ask {
+      font-size: 26px;
+    }
+
+    .search-page.mode-hero .search-pill {
+      height: 62px;
+    }
+
+    .search-hero-recs-wrap {
+      margin-top: 14px;
+    }
+  }
+}

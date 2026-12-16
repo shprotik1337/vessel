@@ -14,7 +14,7 @@ const srcDir = path.join(guiRoot, "src");
 const themesDir = path.join(srcDir, "themes");
 
 // Префиксы приватных классов самих скинов (живут внутри ThemeSlot / Preview конкретного скина)
-const PRIVATE_THEME_PREFIXES = ["ip-", "fa-", "oa-", "sk-"];
+const PRIVATE_THEME_PREFIXES = ["ip-", "fa-", "oa-", "sk-", "dr-"];
 
 // Динамически собираемые классы в TSX (например `dock-${pos}`, `style-${style}`, `view-${view}`)
 const DYNAMIC_CLASS_PREFIXES = [

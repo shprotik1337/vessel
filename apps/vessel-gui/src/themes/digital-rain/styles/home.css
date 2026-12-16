@@ -1,0 +1,483 @@
+/*
+ * Главная. Проводник вырезан по контуру и стоит посреди дождя, за ним название во весь
+ * экран, между ладонями главная обложка «Моей волны», остальные облетают его по дуге.
+ * Слои внутри .view: название 1, дальние обложки 2, фигура 3, ближние обложки от 11, кнопки 30.
+ */
+:root[data-theme="digital-rain"]:not(#_) {
+  --dr-stage: clamp(410px, min(84vh, 58vw), 900px);
+
+  .dr-scene {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 3;
+    height: var(--dr-stage);
+    pointer-events: none;
+  }
+
+  .dr-guide {
+    position: absolute;
+    top: 2%;
+    left: 50%;
+    height: 98%;
+    aspect-ratio: 392 / 470;
+    translate: -50%;
+  }
+
+  .dr-guide::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../assets/guide.webp") center / 100% 100% no-repeat;
+    -webkit-mask: linear-gradient(#000 72%, transparent 97%);
+    mask: linear-gradient(#000 72%, transparent 97%);
+  }
+
+  /* В очках отражается обложка того, что играет */
+  .dr-lens {
+    position: absolute;
+    top: 12.1%;
+    left: 43.2%;
+    z-index: 1;
+    width: 6.2%;
+    height: 3.5%;
+    border-radius: 45% 45% 50% 50%;
+    background: var(--dr-seen) center / cover;
+    mix-blend-mode: screen;
+    filter: brightness(0.55) contrast(1.2);
+    opacity: 0.8;
+    scale: -1 1;
+  }
+
+  .dr-lens-right {
+    left: 50.8%;
+  }
+
+  /* Кнопка накрывает ладонь с таблеткой; под ладонью сказано, что таблетка делает */
+  .dr-pill {
+    --dr-tint: 255, 59, 43;
+
+    position: absolute;
+    top: 47%;
+    left: 20.4%;
+    z-index: 2;
+    display: grid;
+    justify-items: center;
+    width: 26%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--dr-text);
+    font-size: 12px;
+    line-height: 1.35;
+    cursor: pointer;
+    pointer-events: auto;
+    translate: -50%;
+  }
+
+  .dr-pill[data-pill="blue"] {
+    --dr-tint: 61, 141, 255;
+
+    left: 79.3%;
+  }
+
+  .dr-pill i {
+    width: 100%;
+    aspect-ratio: 1;
+    background: radial-gradient(closest-side, rgba(var(--dr-tint), 0.85), rgba(var(--dr-tint), 0.25) 45%, transparent);
+    mix-blend-mode: screen;
+    opacity: 0.3;
+    transition: opacity 0.2s;
+  }
+
+  .dr-pill:is(:hover, [aria-checked="true"]) i {
+    opacity: 1;
+  }
+
+  .dr-pill strong,
+  .dr-pill span {
+    padding: 1px 7px;
+    background: #000;
+    white-space: nowrap;
+  }
+
+  .dr-pill strong {
+    color: #ff8a7e;
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .dr-pill[data-pill="blue"] strong {
+    color: #8fbeff;
+  }
+
+  .dr-pill[aria-checked="true"] strong {
+    background: rgb(var(--dr-tint));
+    color: #000;
+  }
+
+  /* «Моя волна». Свои слои у обёрток убраны, иначе фигура не встанет между обложками */
+  .home-row-line:has([data-block-id="wave"]) {
+    position: static;
+    z-index: auto;
+  }
+
+  .wave-stream-widget {
+    position: static;
+    z-index: auto;
+    min-height: var(--dr-stage);
+    margin-bottom: 0;
+    padding: 0;
+    overflow: visible;
+    isolation: auto;
+  }
+
+  .wave-stream-canvas,
+  .wave-stream-vignette {
+    display: none;
+  }
+
+  .wave-stream-inner {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: auto;
+    display: block;
+    height: var(--dr-stage);
+    padding: 0;
+  }
+
+  .wave-arc-stage {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .wave-stream-launch {
+    position: static;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    pointer-events: none;
+  }
+
+  /* Название за спиной. Промежуток между словами стоит ровно под фигурой: в «Моя волна»
+     и My Wave второе слово длиннее на два знака, поэтому строка сдвинута на один */
+  .wave-launch-title {
+    position: absolute;
+    top: 5%;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    margin: 0;
+    color: var(--dr-code);
+    font-family: var(--dr-mono);
+    font-size: min(12.4vw, calc(var(--dr-stage) * 0.27));
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
+    text-align: center;
+    text-shadow: 0 0 34px rgba(37, 242, 109, 0.6);
+    text-transform: uppercase;
+    white-space: nowrap;
+    word-spacing: 0.75em;
+    translate: 1ch;
+  }
+
+  .wave-launch-title::after {
+    content: none;
+  }
+
+  .wave-launch-desc {
+    position: absolute;
+    bottom: 13.5%;
+    left: 50%;
+    z-index: 30;
+    max-width: min(460px, 60%);
+    margin: 0;
+    padding: 3px 10px;
+    background: rgba(0, 0, 0, 0.86);
+    color: var(--dr-text);
+    font-size: 13px;
+    text-align: center;
+    translate: -50%;
+  }
+
+  .wave-btn-row {
+    position: absolute;
+    bottom: 3%;
+    left: 50%;
+    z-index: 30;
+    margin: 0;
+    pointer-events: auto;
+    translate: -50%;
+  }
+
+  /*
+   * Облёт. Место обложки приложение задаёт инлайном, поэтому !important; дальность
+   * узнаём по z-index, сторону — по знаку сдвига. Всё в долях главной обложки.
+   */
+  .wave-cover-item {
+    --dr-cover: calc(var(--dr-stage) * 0.3);
+    --dr-side: 1;
+    --dr-x: 0;
+    --dr-y: 0%;
+    --dr-turn: 0deg;
+    --dr-scale: 1;
+
+    top: 59%;
+    width: var(--dr-cover);
+    height: var(--dr-cover);
+    margin: calc(var(--dr-cover) / -2) 0 0 calc(var(--dr-cover) / -2);
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background: #000;
+    box-shadow: 0 0 0 1px var(--dr-line-2), 0 0 26px rgba(0, 0, 0, 0.9);
+    transform:
+      translate(calc(var(--dr-x) * var(--dr-side) * 1%), var(--dr-y))
+      perspective(700px)
+      rotateY(calc(var(--dr-turn) * var(--dr-side) * -1))
+      scale(var(--dr-scale)) !important;
+    transition: transform 0.7s var(--dr-ease), opacity 0.5s, filter 0.3s;
+  }
+
+  .wave-cover-item[style*="translate3d(-"] {
+    --dr-side: -1;
+  }
+
+  .wave-cover-item[style*="z-index: 17"] {
+    --dr-x: 216;
+    --dr-y: -30%;
+    --dr-turn: 34deg;
+    --dr-scale: 0.66;
+
+    opacity: 1 !important;
+  }
+
+  .wave-cover-item[style*="z-index: 14"] {
+    --dr-x: 262;
+    --dr-y: -92%;
+    --dr-turn: 48deg;
+    --dr-scale: 0.44;
+
+    opacity: 0.9 !important;
+  }
+
+  /* Дальняя точка облёта: за плечами */
+  .wave-cover-item[style*="z-index: 11"] {
+    --dr-x: 152;
+    --dr-y: -88%;
+    --dr-turn: 20deg;
+    --dr-scale: 0.36;
+
+    z-index: 2 !important;
+    opacity: 0.75 !important;
+  }
+
+  .wave-arc-stage.dragging .wave-cover-item {
+    transition-duration: 0.25s;
+  }
+
+  .wave-cover-item.active {
+    box-shadow: 0 0 0 2px var(--dr-code), 0 0 60px rgba(37, 242, 109, 0.65);
+  }
+
+  .wave-cover-item:not(.active):hover {
+    box-shadow: 0 0 0 2px var(--dr-code), var(--dr-glow);
+    filter: brightness(1.3) !important;
+  }
+
+  .wave-cover-item img {
+    border-radius: 0;
+    filter: var(--dr-print);
+  }
+
+  .wave-cover-fallback {
+    background: var(--dr-deep);
+    color: var(--dr-mint);
+    font-weight: 400;
+    text-shadow: var(--dr-text-glow);
+  }
+
+  .wave-cover-loader {
+    background: rgba(0, 0, 0, 0.66);
+    backdrop-filter: none;
+  }
+
+  .wave-listen-pill {
+    height: 44px;
+    min-width: 170px;
+    border-radius: 0;
+    background: var(--dr-code);
+    box-shadow: 0 0 26px rgba(37, 242, 109, 0.4);
+    color: var(--dr-black);
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .wave-listen-pill:hover {
+    background: var(--dr-mint);
+    box-shadow: 0 0 40px rgba(37, 242, 109, 0.7);
+    filter: none;
+    transform: none;
+  }
+
+  .wave-tune-btn {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    color: var(--dr-mint);
+    backdrop-filter: none;
+  }
+
+  .wave-tune-btn:is(:hover, .active) {
+    background: var(--dr-fern);
+    color: var(--dr-white);
+  }
+
+  /* Разделы */
+  .home-block-wrapper:not([data-block-id="wave"]) {
+    padding: 16px 18px 10px;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-screen);
+  }
+
+  .home-section-head {
+    margin-bottom: 12px;
+  }
+
+  .home-section-title {
+    font-size: 25px;
+  }
+
+  .home-section-sub {
+    color: var(--text2);
+    font-size: 12.5px;
+  }
+
+  .home-cards-scroll-row {
+    gap: 18px;
+    padding: 4px 2px 14px;
+  }
+
+  .home-rec-card,
+  .home-mix-card,
+  .home-explore-card,
+  .home-artist-card {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    transition: none;
+  }
+
+  :is(.home-rec-card, .home-mix-card, .home-explore-card, .home-artist-card):hover {
+    transform: none;
+  }
+
+  .home-rec-cover-wrap,
+  .home-mix-cover-wrap,
+  .home-explore-card-cover,
+  .home-artist-avatar-wrap {
+    border-radius: 0 !important;
+    background: var(--dr-code-tile), var(--dr-black);
+    box-shadow: 0 0 0 1px var(--dr-line);
+  }
+
+  :is(.home-rec-cover-wrap, .home-mix-cover-wrap, .home-explore-card-cover, .home-artist-avatar-wrap) * {
+    border-radius: 0 !important;
+  }
+
+  .home-rec-card:hover .home-rec-cover-wrap,
+  .home-mix-card:hover .home-mix-cover-wrap,
+  .home-explore-card:hover .home-explore-card-cover,
+  .home-artist-card:hover .home-artist-avatar-wrap {
+    box-shadow: 0 0 0 1px var(--dr-code), var(--dr-glow);
+  }
+
+  .home-artist-card:hover .home-artist-avatar-img,
+  .home-mix-card:hover .home-mix-cover-img {
+    transform: none;
+  }
+
+  .home-rec-title,
+  .home-artist-name,
+  .home-explore-card-title {
+    color: var(--dr-mint);
+    font-size: 13.5px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  .home-rec-artist {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .home-rec-play-overlay {
+    background: rgba(0, 12, 4, 0.5);
+  }
+
+  .home-rec-play-btn,
+  .home-rec-play-btn:hover {
+    background: var(--dr-code) !important;
+    box-shadow: none;
+    color: var(--dr-black) !important;
+    transform: none;
+  }
+
+  .home-rec-play-btn svg {
+    color: var(--dr-black) !important;
+    fill: var(--dr-black) !important;
+  }
+
+  .home-rec-empty {
+    border: none;
+    background: none;
+  }
+
+  .home-mix-pill {
+    background: var(--dr-black) !important;
+    box-shadow: none;
+    color: var(--dr-code) !important;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    text-transform: none;
+  }
+
+  .home-mix-artists {
+    color: var(--text2);
+    font-size: 12px;
+  }
+
+  .home-side-arrow,
+  .home-explore-quadrant .home-side-arrow {
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: none;
+    color: var(--dr-code);
+    backdrop-filter: none;
+  }
+
+  .home-side-arrow:hover {
+    background: var(--dr-code);
+    color: var(--dr-black);
+    transform: translateY(-50%);
+  }
+
+  .home-explore-qtitle {
+    color: var(--dr-mint);
+    font-size: 16px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  .home-skeleton-cover,
+  .home-mix-skeleton-cover,
+  .home-explore-skeleton-cover {
+    border-radius: 0;
+  }
+}
