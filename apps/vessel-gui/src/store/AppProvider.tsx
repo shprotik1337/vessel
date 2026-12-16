@@ -77,6 +77,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const lastNoticeRef = useRef<string | null>(null);
   const cloudSettingsVersionRef = useRef<number>(0);
   const cloudSaveTimerRef = useRef<number | null>(null);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const isAuthenticatedRef = useRef<boolean>(false);
   isAuthenticatedRef.current = state?.account_state?.kind === "authenticated";
   const isServerOfflineRef = useRef<boolean>(false);
@@ -253,29 +254,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [buildLocalSettingsSnapshot]);
 
   const refresh = useCallback(async () => {
-    try {
-      const fresh = await api.getState();
-      setActiveImageProxy(fresh.image_proxy);
-      setState(fresh);
-      if (
-        fresh.player?.status === "playing" ||
-        fresh.player?.status === "buffering"
-      ) {
-        setHasEverPlayed(true);
-      }
-      if (!hasCheckedAuthOnStartupRef.current) {
-        hasCheckedAuthOnStartupRef.current = true;
-        if (!fresh.account_state || fresh.account_state.kind === "signed_out") {
-          setView("auth");
-        } else {
-          triggerAutoplayLast(fresh);
-          void syncCloudSettings();
-        }
-      }
-    } catch (error) {
-      console.error("get_state failed", error);
-      showToast("Не удалось получить состояние", true);
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
     }
+    const run = (async () => {
+      try {
+        const fresh = await api.getState();
+        setActiveImageProxy(fresh.image_proxy);
+        setState(fresh);
+        if (
+          fresh.player?.status === "playing" ||
+          fresh.player?.status === "buffering"
+        ) {
+          setHasEverPlayed(true);
+        }
+        if (!hasCheckedAuthOnStartupRef.current) {
+          hasCheckedAuthOnStartupRef.current = true;
+          if (!fresh.account_state || fresh.account_state.kind === "signed_out") {
+            setView("auth");
+          } else {
+            triggerAutoplayLast(fresh);
+            void syncCloudSettings();
+          }
+        }
+      } catch (error) {
+        console.error("get_state failed", error);
+        showToast("Не удалось получить состояние", true);
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+    refreshInFlightRef.current = run;
+    return run;
   }, [showToast, triggerAutoplayLast, setView, syncCloudSettings]);
 
   const {

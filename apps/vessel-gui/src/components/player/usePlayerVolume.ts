@@ -17,19 +17,19 @@ export function usePlayerVolume({ volumePercent, refresh }: UsePlayerVolumeOptio
     if (!bar) return;
     bar.setPointerCapture(e.pointerId);
 
-    const updateVol = async (clientX: number) => {
+    let lastSentPct = -1;
+    const updateVol = (clientX: number) => {
       const rect = bar.getBoundingClientRect();
       const pct = Math.min(100, Math.max(0, Math.round(((clientX - rect.left) / rect.width) * 100)));
-      try {
-        await api.setVolume(pct);
-        await refresh();
-      } catch {}
+      if (pct === lastSentPct) return;
+      lastSentPct = pct;
+      void api.setVolume(pct).catch(() => {});
     };
 
-    void updateVol(e.clientX);
+    updateVol(e.clientX);
 
     const onPointerMove = (ev: PointerEvent) => {
-      void updateVol(ev.clientX);
+      updateVol(ev.clientX);
     };
 
     const onPointerUp = (ev: PointerEvent) => {
@@ -38,6 +38,7 @@ export function usePlayerVolume({ volumePercent, refresh }: UsePlayerVolumeOptio
       } catch {}
       bar.removeEventListener("pointermove", onPointerMove);
       bar.removeEventListener("pointerup", onPointerUp);
+      void refresh();
     };
 
     bar.addEventListener("pointermove", onPointerMove);

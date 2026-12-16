@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invokeCommand } from "../invoke";
 import type {
   AccountEntitlements,
   AccountState,
@@ -24,56 +24,56 @@ import type {
 export type { CloudSyncResult, DiscordRpcSettings, DownloadBatchResult, SyncedUserSettings, UserSettingsResponse, SaveUserSettingsRequest, SaveUserSettingsResponse };
 
 export async function getState(): Promise<FullState> {
-  return invoke<FullState>("get_state");
+  return invokeCommand<FullState>("get_state");
 }
 
 export async function resetSettings(): Promise<void> {
-  return invoke("reset_settings");
+  return invokeCommand("reset_settings");
 }
 
 export async function resetData(): Promise<void> {
-  return invoke("reset_data");
+  return invokeCommand("reset_data");
 }
 
 export async function getLanguage(): Promise<string> {
-  return invoke<string>("get_language");
+  return invokeCommand<string>("get_language");
 }
 
 export async function setLanguage(language: string): Promise<void> {
-  return invoke("set_language", { language });
+  return invokeCommand("set_language", { language });
 }
 
 export async function getDiscordRpc(): Promise<boolean> {
-  return invoke<boolean>("get_discord_rpc");
+  return invokeCommand<boolean>("get_discord_rpc");
 }
 
 export async function setDiscordRpc(enabled: boolean): Promise<void> {
-  return invoke("set_discord_rpc", { enabled });
+  return invokeCommand("set_discord_rpc", { enabled });
 }
 
 export async function getDiscordRpcSettings(): Promise<DiscordRpcSettings> {
-  return invoke<DiscordRpcSettings>("get_discord_rpc_settings");
+  return invokeCommand<DiscordRpcSettings>("get_discord_rpc_settings");
 }
 
 export async function setDiscordRpcSettings(
   settings: DiscordRpcSettings,
 ): Promise<DiscordRpcSettings> {
-  return invoke<DiscordRpcSettings>("set_discord_rpc_settings", { settings });
+  return invokeCommand<DiscordRpcSettings>("set_discord_rpc_settings", { settings });
 }
 
 export async function pickFolder(): Promise<string | null> {
-  return invoke<string | null>("pick_folder");
+  return invokeCommand<string | null>("pick_folder");
 }
 
 export async function pickFile(extensions?: string[]): Promise<string | null> {
-  return invoke<string | null>("pick_file", { extensions: extensions ?? null });
+  return invokeCommand<string | null>("pick_file", { extensions: extensions ?? null });
 }
 
 export async function saveFileAs(
   defaultName?: string,
   extensions?: string[],
 ): Promise<string | null> {
-  return invoke<string | null>("save_file_as", {
+  return invokeCommand<string | null>("save_file_as", {
     defaultName: defaultName ?? null,
     extensions: extensions ?? null,
   });
@@ -82,19 +82,19 @@ export async function saveFileAs(
 export type AppFolderKind = "downloads" | "cache" | "data";
 
 export async function openAppFolder(folder: AppFolderKind): Promise<void> {
-  return invoke("open_app_folder", { folder });
+  return invokeCommand("open_app_folder", { folder });
 }
 
 export async function openUrl(url: string): Promise<void> {
-  return invoke("open_url", { url });
+  return invokeCommand("open_url", { url });
 }
 
 export async function getDataDir(): Promise<string> {
-  return invoke<string>("get_data_dir");
+  return invokeCommand<string>("get_data_dir");
 }
 
 export async function getDatabasePath(): Promise<string> {
-  return invoke<string>("get_database_path");
+  return invokeCommand<string>("get_database_path");
 }
 
 export interface VerifiedUpdateInfoDto {
@@ -113,7 +113,7 @@ export interface VerifiedUpdateInfoDto {
 }
 
 export async function checkAppUpdate(): Promise<VerifiedUpdateInfoDto | null> {
-  return invoke<VerifiedUpdateInfoDto | null>("check_app_update");
+  return invokeCommand<VerifiedUpdateInfoDto | null>("check_app_update");
 }
 
 export async function installVerifiedUpdateCmd(
@@ -121,7 +121,7 @@ export async function installVerifiedUpdateCmd(
   installerName: string,
   expectedSha256: string,
 ): Promise<void> {
-  return invoke("install_verified_update", {
+  return invokeCommand("install_verified_update", {
     downloadUrl,
     installerName,
     expectedSha256,
@@ -129,203 +129,203 @@ export async function installVerifiedUpdateCmd(
 }
 
 export async function windowMinimize(): Promise<void> {
-  return invoke("window_minimize");
+  return invokeCommand("window_minimize");
 }
 
 export async function windowToggleMaximize(): Promise<void> {
-  return invoke("window_toggle_maximize");
+  return invokeCommand("window_toggle_maximize");
 }
 
 export async function windowIsMaximized(): Promise<boolean> {
-  return invoke<boolean>("window_is_maximized");
+  return invokeCommand<boolean>("window_is_maximized");
 }
 
 export async function windowClose(): Promise<void> {
-  return invoke("window_close");
+  return invokeCommand("window_close");
 }
 
 export async function windowStartDragging(): Promise<void> {
-  return invoke("window_start_dragging");
+  return invokeCommand("window_start_dragging");
 }
 
 export async function windowSetZoom(scale: number): Promise<void> {
-  return invoke("window_set_zoom", { scale });
+  return invokeCommand("window_set_zoom", { scale });
 }
 
 export async function loadImageAsDataUrl(path: string): Promise<string> {
-  return invoke<string>("load_image_as_data_url", { path });
+  return invokeCommand<string>("load_image_as_data_url", { path });
 }
 
 export async function saveCustomWallpaper(sourcePath: string): Promise<string> {
-  return invoke<string>("save_custom_wallpaper", { sourcePath });
+  return invokeCommand<string>("save_custom_wallpaper", { sourcePath });
 }
 
 export async function getCustomization(): Promise<any | null> {
-  return invoke<any | null>("get_customization");
+  return invokeCommand<any | null>("get_customization");
 }
 
 export async function getUserPresets(): Promise<any[] | null> {
-  return invoke<any[] | null>("get_user_presets");
+  return invokeCommand<any[] | null>("get_user_presets");
 }
 
 export async function saveCustomization(customization: any, userPresets?: any): Promise<void> {
-  return invoke("save_customization", {
+  return invokeCommand("save_customization", {
     customization,
     userPresets: userPresets ?? null,
   });
 }
 
 export async function downloadTrack(track: TrackRef): Promise<string> {
-  return invoke<string>("download_track", { track });
+  return invokeCommand<string>("download_track", { track });
 }
 
 export async function downloadTrackToCache(track: TrackRef): Promise<string> {
-  return invoke<string>("download_track_to_cache", { track });
+  return invokeCommand<string>("download_track_to_cache", { track });
 }
 
 export async function downloadAllToCache(
   tracks: TrackRef[],
 ): Promise<DownloadBatchResult> {
-  return invoke<DownloadBatchResult>("download_all_to_cache", { tracks });
+  return invokeCommand<DownloadBatchResult>("download_all_to_cache", { tracks });
 }
 
 export async function getDownloadDir(): Promise<string> {
-  return invoke<string>("get_download_dir");
+  return invokeCommand<string>("get_download_dir");
 }
 
 export async function setDownloadDir(path: string | null): Promise<void> {
-  return invoke("set_download_dir", { path });
+  return invokeCommand("set_download_dir", { path });
 }
 
 export async function getCacheDir(): Promise<string> {
-  return invoke<string>("get_cache_dir");
+  return invokeCommand<string>("get_cache_dir");
 }
 
 export async function setCacheDir(path: string | null): Promise<void> {
-  return invoke("set_cache_dir", { path });
+  return invokeCommand("set_cache_dir", { path });
 }
 
 export async function authGetCaptcha(): Promise<CaptchaChallenge> {
-  return invoke<CaptchaChallenge>("auth_get_captcha");
+  return invokeCommand<CaptchaChallenge>("auth_get_captcha");
 }
 
 export async function authRegister(req: RegisterRequest): Promise<AuthResult> {
-  return invoke<AuthResult>("auth_register", { req });
+  return invokeCommand<AuthResult>("auth_register", { req });
 }
 
 export async function authLogin(req: LoginRequest): Promise<AuthResult> {
-  return invoke<AuthResult>("auth_login", { req });
+  return invokeCommand<AuthResult>("auth_login", { req });
 }
 
 export async function authLogout(): Promise<void> {
-  return invoke("auth_logout");
+  return invokeCommand("auth_logout");
 }
 
 export async function authLogoutAll(): Promise<void> {
-  return invoke("auth_logout_all");
+  return invokeCommand("auth_logout_all");
 }
 
 export async function authListSessions(): Promise<ActiveSessionInfo[]> {
-  return invoke<ActiveSessionInfo[]>("auth_list_sessions");
+  return invokeCommand<ActiveSessionInfo[]>("auth_list_sessions");
 }
 
 export async function authRevokeSession(sessionId: string): Promise<boolean> {
-  return invoke<boolean>("auth_revoke_session", { sessionId });
+  return invokeCommand<boolean>("auth_revoke_session", { sessionId });
 }
 
 export async function verifyReleaseSignature(
   manifestText: string,
   signatureHex: string,
 ): Promise<boolean> {
-  return invoke<boolean>("verify_release_signature", { manifestText, signatureHex });
+  return invokeCommand<boolean>("verify_release_signature", { manifestText, signatureHex });
 }
 
 export async function authMigrateData(): Promise<void> {
-  return invoke("auth_migrate_data");
+  return invokeCommand("auth_migrate_data");
 }
 
 export async function authSkipMigration(): Promise<void> {
-  return invoke("auth_skip_migration");
+  return invokeCommand("auth_skip_migration");
 }
 
 export async function authDownloadCloudData(): Promise<CloudSyncResult> {
-  return invoke<CloudSyncResult>("auth_download_cloud_data");
+  return invokeCommand<CloudSyncResult>("auth_download_cloud_data");
 }
 
 export async function authGetAccountState(): Promise<AccountState> {
-  return invoke<AccountState>("auth_get_account_state");
+  return invokeCommand<AccountState>("auth_get_account_state");
 }
 
 export async function authGetProfile(): Promise<UserInfo> {
-  return invoke<UserInfo>("auth_get_profile");
+  return invokeCommand<UserInfo>("auth_get_profile");
 }
 
 export async function getAccountEntitlements(): Promise<AccountEntitlements> {
-  return invoke<AccountEntitlements>("get_account_entitlements");
+  return invokeCommand<AccountEntitlements>("get_account_entitlements");
 }
 
 export async function authUpdateProfile(req: UpdateProfileRequest): Promise<UserInfo> {
-  return invoke<UserInfo>("auth_update_profile", { req });
+  return invokeCommand<UserInfo>("auth_update_profile", { req });
 }
 
 export async function getAutoCache(): Promise<boolean> {
-  return invoke<boolean>("get_auto_cache");
+  return invokeCommand<boolean>("get_auto_cache");
 }
 
 export async function setAutoCache(enabled: boolean): Promise<void> {
-  return invoke("set_auto_cache", { enabled });
+  return invokeCommand("set_auto_cache", { enabled });
 }
 
 export async function getAutoFallback(): Promise<boolean> {
-  return invoke<boolean>("get_auto_fallback");
+  return invokeCommand<boolean>("get_auto_fallback");
 }
 
 export async function setAutoFallback(enabled: boolean): Promise<void> {
-  return invoke("set_auto_fallback", { enabled });
+  return invokeCommand("set_auto_fallback", { enabled });
 }
 
 export async function getStorageStats(): Promise<StorageStats> {
-  return invoke<StorageStats>("get_storage_stats");
+  return invokeCommand<StorageStats>("get_storage_stats");
 }
 
 export async function clearStorageCache(target?: "all" | "tracks" | "covers"): Promise<StorageStats> {
-  return invoke<StorageStats>("clear_storage_cache", { target: target ?? null });
+  return invokeCommand<StorageStats>("clear_storage_cache", { target: target ?? null });
 }
 
 export async function authGetUserSettings(): Promise<UserSettingsResponse> {
-  return invoke<UserSettingsResponse>("auth_get_user_settings");
+  return invokeCommand<UserSettingsResponse>("auth_get_user_settings");
 }
 
 export async function authSaveUserSettings(req: SaveUserSettingsRequest): Promise<SaveUserSettingsResponse> {
-  return invoke<SaveUserSettingsResponse>("auth_save_user_settings", { req });
+  return invokeCommand<SaveUserSettingsResponse>("auth_save_user_settings", { req });
 }
 
 export async function authSyncSettings(localSettings?: SyncedUserSettings | null): Promise<UserSettingsResponse> {
-  return invoke<UserSettingsResponse>("auth_sync_settings", { localSettings: localSettings ?? null });
+  return invokeCommand<UserSettingsResponse>("auth_sync_settings", { localSettings: localSettings ?? null });
 }
 
 export async function getDownloadedTracks(): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_downloaded_tracks");
+  return invokeCommand<TrackRef[]>("get_downloaded_tracks");
 }
 
 export async function removeDownloadedTrack(track: TrackRef): Promise<void> {
-  return invoke("remove_downloaded_track", { track });
+  return invokeCommand("remove_downloaded_track", { track });
 }
 
 export async function getLocalTracks(): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_local_tracks");
+  return invokeCommand<TrackRef[]>("get_local_tracks");
 }
 
 export async function pickAndAddLocalTracks(): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("pick_and_add_local_tracks");
+  return invokeCommand<TrackRef[]>("pick_and_add_local_tracks");
 }
 
 export async function addLocalTrackPaths(paths: string[]): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("add_local_track_paths", { paths });
+  return invokeCommand<TrackRef[]>("add_local_track_paths", { paths });
 }
 
 export async function removeLocalTrack(id: string): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("remove_local_track", { id });
+  return invokeCommand<TrackRef[]>("remove_local_track", { id });
 }
 
 export interface GlobalHotkeyBinding {
@@ -341,5 +341,5 @@ export interface GlobalHotkeyBinding {
 
 /** Заменяет глобальные сочетания; возвращает id тех, что заняты другой программой. */
 export async function setGlobalHotkeys(hotkeys: GlobalHotkeyBinding[]): Promise<string[]> {
-  return invoke<string[]>("set_global_hotkeys", { hotkeys });
+  return invokeCommand<string[]>("set_global_hotkeys", { hotkeys });
 }

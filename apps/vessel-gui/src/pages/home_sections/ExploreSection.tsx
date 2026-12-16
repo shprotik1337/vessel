@@ -1,20 +1,43 @@
 import { useState, useEffect, useRef } from "react";
-import { useApp } from "../../store";
+import { useApp, type NavigationStore } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
 import { isCacheableExploreResult } from "../../lib/homeCacheGuard";
 import * as api from "../../api/commands";
+import type { CollectionItem, Playlist, TrackRef } from "../../api/types";
+import type { Lang } from "../../i18n";
 import { ScrollableCardRow, globalArtistAvatars } from "./HomeHelpers";
+
+interface ExploreAlbumItem extends Partial<CollectionItem> {
+  title: string;
+  cover_url?: string | null;
+  coverUrl?: string | null;
+  artist?: string | null;
+  artist_name?: string | null;
+  author?: string | null;
+  tracks?: TrackRef[];
+  track?: TrackRef;
+}
+
+interface ExploreArtistItem {
+  name: string;
+  provider?: string;
+  avatarUrl?: string | null;
+  weight?: number;
+}
 
 const EXPLORE_STORAGE_KEY = "vessel_home_explore_v1";
 const EXPLORE_TTL_MS = 4 * 60 * 60 * 1000;
 
-let cachedExploreAlbums: any[] | null = null;
-let cachedExploreArtists: any[] | null = null;
+let cachedExploreAlbums: ExploreAlbumItem[] | null = null;
+let cachedExploreArtists: ExploreArtistItem[] | null = null;
 let cachedExploreProvidersKey: string | null = null;
 let cachedExploreAccountKey: string | null = null;
 
-function readPersistedExplore(accountKey: string, providersKey: string): { albums: any[]; artists: any[] } | null {
+function readPersistedExplore(
+  accountKey: string,
+  providersKey: string,
+): { albums: ExploreAlbumItem[]; artists: ExploreArtistItem[] } | null {
   try {
     const raw = localStorage.getItem(EXPLORE_STORAGE_KEY);
     if (!raw) return null;
@@ -37,7 +60,12 @@ function readPersistedExplore(accountKey: string, providersKey: string): { album
   }
 }
 
-function writePersistedExplore(accountKey: string, providersKey: string, albums: any[], artists: any[]) {
+function writePersistedExplore(
+  accountKey: string,
+  providersKey: string,
+  albums: ExploreAlbumItem[],
+  artists: ExploreArtistItem[],
+) {
   try {
     localStorage.setItem(
       EXPLORE_STORAGE_KEY,
@@ -64,13 +92,13 @@ export function ExploreBlockContent({
 }: {
   nowKey: string | null;
   isLive: boolean;
-  navigateTo: (view: any, params?: any) => void;
-  lang: any;
+  navigateTo: NavigationStore["navigateTo"];
+  lang: Lang;
 }) {
   const { state, playTracks, showToast, setExternalPlaylist } = useApp();
   const isOffline = Boolean(state?.server_offline);
-  const [realAlbums, setRealAlbums] = useState<any[]>(() => cachedExploreAlbums || []);
-  const [artistsQuadrant, setArtistsQuadrant] = useState<any[]>(() => cachedExploreArtists || []);
+  const [realAlbums, setRealAlbums] = useState<ExploreAlbumItem[]>(() => cachedExploreAlbums || []);
+  const [artistsQuadrant, setArtistsQuadrant] = useState<ExploreArtistItem[]>(() => cachedExploreArtists || []);
   const [artistAvatars] = useState<Record<string, string>>(() => ({ ...globalArtistAvatars }));
   const [loadingExplore, setLoadingExplore] = useState(() => !cachedExploreAlbums && !cachedExploreArtists);
   const [providers, setProviders] = useState<string | null>(() => cachedExploreProvidersKey);
@@ -92,12 +120,13 @@ export function ExploreBlockContent({
         if (!cancelled) setProviders("all");
       });
 
-    const onProvidersChanged = (e: any) => {
+    const onProvidersChanged = (e: Event) => {
+      const detail = (e as CustomEvent<string | undefined>).detail;
       clearExploreCache();
       setRealAlbums([]);
       setArtistsQuadrant([]);
       setLoadingExplore(true);
-      setProviders(e.detail || "all");
+      setProviders(detail || "all");
     };
     const onAccountChanged = () => {
       clearExploreCache();
@@ -204,7 +233,7 @@ export function ExploreBlockContent({
     };
   }, [providers, accountKey, isOffline, reloadTick]);
 
-  const handlePlayRealAlbum = async (alb: any) => {
+  const handlePlayRealAlbum = async (alb: ExploreAlbumItem) => {
     try {
       const albumCover = alb.cover_url || alb.artwork_url || alb.coverUrl || null;
       const albumAuthor = alb.artist || alb.artist_name || null;
@@ -269,10 +298,15 @@ export function ExploreBlockContent({
     }
   };
 
-  const makeExternalAlbumPlaylist = (alb: any, tracks: any[], coverUrl: string | null, sourceUrl: string | null) => {
+  const makeExternalAlbumPlaylist = (
+    alb: ExploreAlbumItem,
+    tracks: TrackRef[],
+    coverUrl: string | null,
+    sourceUrl: string | null,
+  ): Playlist => {
     const now = Date.now();
     const isUuid = typeof alb.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(alb.id);
-    const id = isUuid
+    const id = isUuid && alb.id
       ? alb.id
       : (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
@@ -291,10 +325,10 @@ export function ExploreBlockContent({
     };
   };
 
-  const handleOpenRealAlbum = async (alb: any) => {
+  const handleOpenRealAlbum = async (alb: ExploreAlbumItem) => {
     try {
       if (alb.tracks && alb.tracks.length > 0) {
-        const pl: any = makeExternalAlbumPlaylist(
+        const pl = makeExternalAlbumPlaylist(
           alb,
           alb.tracks,
           alb.cover_url || alb.artwork_url || alb.coverUrl || null,
@@ -328,11 +362,11 @@ export function ExploreBlockContent({
       // Dynamic fallback for album tracks
       try {
         const searchRes = await api.search(`${alb.title}`, undefined);
-        const tracks = (searchRes?.tracks || []).filter((t: any) =>
+        const tracks = (searchRes?.tracks || []).filter((t: TrackRef) =>
           alb.provider ? t.provider === alb.provider : true
         );
         if (tracks.length > 0) {
-          const pl: any = makeExternalAlbumPlaylist(
+          const pl = makeExternalAlbumPlaylist(
             alb,
             tracks.slice(0, 30),
             alb.cover_url || alb.artwork_url || alb.coverUrl || tracks[0]?.artwork_url || null,
@@ -345,7 +379,7 @@ export function ExploreBlockContent({
       } catch {}
 
       if (alb.track) {
-        const pl: any = makeExternalAlbumPlaylist(
+        const pl = makeExternalAlbumPlaylist(
           alb,
           [alb.track],
           alb.cover_url || alb.artwork_url || alb.coverUrl || null,

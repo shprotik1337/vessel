@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invokeCommand } from "../invoke";
 
 export type WorkshopKind = "preset" | "wallpaper" | "equalizer";
 export type WorkshopSort = "popular" | "newest" | "downloads";
@@ -58,7 +58,7 @@ export const workshopList = (params: {
   limit?: number;
   offset?: number;
 } = {}) =>
-  invoke<WorkshopListResponse>("workshop_list", {
+  invokeCommand<WorkshopListResponse>("workshop_list", {
     kind: params.kind && params.kind !== "all" ? params.kind : null,
     sort: params.sort ?? "popular",
     q: params.q?.trim() ? params.q.trim() : null,
@@ -68,28 +68,28 @@ export const workshopList = (params: {
   });
 
 export const workshopPublish = (req: WorkshopPublishRequest) =>
-  invoke<WorkshopItem>("workshop_publish", { req });
+  invokeCommand<WorkshopItem>("workshop_publish", { req });
 
 export const workshopInstall = (itemId: string) =>
-  invoke<WorkshopInstallResponse>("workshop_install", { itemId });
+  invokeCommand<WorkshopInstallResponse>("workshop_install", { itemId });
 
 export const workshopUninstall = (itemId: string) =>
-  invoke<WorkshopInstallResponse>("workshop_uninstall", { itemId });
+  invokeCommand<WorkshopInstallResponse>("workshop_uninstall", { itemId });
 
 export const workshopDelete = (itemId: string) =>
-  invoke<void>("workshop_delete", { itemId });
+  invokeCommand<void>("workshop_delete", { itemId });
 
 export const workshopReport = (itemId: string, reason: string) =>
-  invoke<void>("workshop_report", { itemId, reason });
+  invokeCommand<void>("workshop_report", { itemId, reason });
 
 export const workshopDownloadWallpaper = (mediaId: string) =>
-  invoke<string>("workshop_download_wallpaper", { mediaId });
+  invokeCommand<string>("workshop_download_wallpaper", { mediaId });
 
 export const workshopRemoveLocalWallpaper = (mediaId: string) =>
-  invoke<void>("workshop_remove_local_wallpaper", { mediaId });
+  invokeCommand<void>("workshop_remove_local_wallpaper", { mediaId });
 
 export const workshopReadWallpaperDataUrl = (wallpaperUrl: string) =>
-  invoke<string | null>("workshop_read_wallpaper_data_url", { wallpaperUrl });
+  invokeCommand<string | null>("workshop_read_wallpaper_data_url", { wallpaperUrl });
 
 export interface SavedCustomFileInfo {
   url: string;
@@ -98,4 +98,4 @@ export interface SavedCustomFileInfo {
 }
 
 export const saveCustomWallpaperFromUrl = (url: string) =>
-  invoke<SavedCustomFileInfo>("save_custom_wallpaper_from_url", { url });
+  invokeCommand<SavedCustomFileInfo>("save_custom_wallpaper_from_url", { url });

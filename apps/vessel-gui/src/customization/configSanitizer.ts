@@ -13,66 +13,88 @@ import { sanitizeHexColor } from "./colorUtils.ts";
 import { resolveArtworkUrl } from "../lib/utils.ts";
 import { isThemeSkinId } from "../themes/ids.ts";
 
+type RawRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): RawRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as RawRecord)
+    : null;
+}
+
 function isForbiddenProtoKey(key: string): boolean {
   return key === "__proto__" || key === "constructor" || key === "prototype";
 }
 
-export function hasLegacyCustomizationFields(raw: any): boolean {
-  if (!raw || typeof raw !== "object") return false;
-  return (
-    raw.player?.miniPlayerShape === "capsule" ||
-    (raw.player?.miniPlayerPreset && raw.player.miniPlayerPreset !== "default") ||
-    raw.player?.hideDetails === true ||
-    (typeof raw.player?.widthPercent === "number" && raw.player.widthPercent !== 100) ||
-    (raw.player?.queuePosition && raw.player.queuePosition !== "right") ||
-    raw.player?.fullscreenFollowTrack === false ||
-    (raw.player?.fullscreenLyricsPosition && raw.player.fullscreenLyricsPosition !== "right") ||
-    raw.sidebar?.style === "floating" ||
-    (raw.sidebar?.variant && raw.sidebar.variant !== "compact") ||
-    (raw.borderRadius && raw.borderRadius !== "medium")
+export function hasLegacyCustomizationFields(raw: unknown): boolean {
+  const obj = asRecord(raw);
+  if (!obj) return false;
+  const player = asRecord(obj.player);
+  const sidebar = asRecord(obj.sidebar);
+  return Boolean(
+    player?.miniPlayerShape === "capsule" ||
+    (player?.miniPlayerPreset && player.miniPlayerPreset !== "default") ||
+    player?.hideDetails === true ||
+    (typeof player?.widthPercent === "number" && player.widthPercent !== 100) ||
+    (player?.queuePosition && player.queuePosition !== "right") ||
+    player?.fullscreenFollowTrack === false ||
+    (player?.fullscreenLyricsPosition && player.fullscreenLyricsPosition !== "right") ||
+    sidebar?.style === "floating" ||
+    (sidebar?.variant && sidebar.variant !== "compact") ||
+    (obj.borderRadius && obj.borderRadius !== "medium")
   );
 }
 
-export function sanitizeConfig(raw: any): CustomizationConfig {
-  if (!raw || typeof raw !== "object") {
+export function sanitizeConfig(raw: unknown): CustomizationConfig {
+  const obj = asRecord(raw);
+  if (!obj) {
     return JSON.parse(JSON.stringify(DEFAULT_CUSTOMIZATION));
   }
+  const rawSidebar = asRecord(obj.sidebar);
+  const rawPlayer = asRecord(obj.player);
+  const rawHome = asRecord(obj.home);
+  const rawTheme = asRecord(obj.theme);
 
   // Удалённые опции кастомизации принудительно мигрируем к актуальным дефолтам,
   // чтобы старые конфиги не ломали UI (в т.ч. бывший плеер-пилюля miniPlayerShape: "capsule").
   const borderRadius: BorderRadiusPreset = "medium";
 
   const validPositions = ["left", "right", "top", "bottom"] as const;
-  const sidebarPos = validPositions.includes(raw.sidebar?.position)
-    ? raw.sidebar.position
-    : "left";
-  const rawSidebarStyle = raw.sidebar?.style === "floating" ? "island" : raw.sidebar?.style;
+  const sidebarPos =
+    typeof rawSidebar?.position === "string" &&
+    (validPositions as readonly string[]).includes(rawSidebar.position)
+      ? (rawSidebar.position as (typeof validPositions)[number])
+      : "left";
+  const rawSidebarStyle = rawSidebar?.style === "floating" ? "island" : rawSidebar?.style;
   const validSidebarStyles: ComponentStyle[] = ["dock", "compact", "round", "island"];
-  const sidebarStyle: ComponentStyle = validSidebarStyles.includes(rawSidebarStyle)
-    ? rawSidebarStyle
-    : "dock";
-  const sidebarAutoHide = Boolean(raw.sidebar?.autoHide);
+  const sidebarStyle: ComponentStyle =
+    typeof rawSidebarStyle === "string" && validSidebarStyles.includes(rawSidebarStyle as ComponentStyle)
+      ? (rawSidebarStyle as ComponentStyle)
+      : "dock";
+  const sidebarAutoHide = Boolean(rawSidebar?.autoHide);
   const sidebarWidth =
-    typeof raw.sidebar?.width === "number" && !isNaN(raw.sidebar.width)
-      ? Math.max(58, Math.min(360, raw.sidebar.width))
+    typeof rawSidebar?.width === "number" && !isNaN(rawSidebar.width)
+      ? Math.max(58, Math.min(360, rawSidebar.width))
       : 68;
   const sidebarHeight = 58;
   const sidebarCollapsed = false;
-  const horizontalNavButtons = Array.isArray(raw.sidebar?.horizontalNavButtons)
-    ? raw.sidebar.horizontalNavButtons.filter((b: any) => typeof b === "string")
+  const horizontalNavButtons = Array.isArray(rawSidebar?.horizontalNavButtons)
+    ? rawSidebar.horizontalNavButtons.filter((b): b is string => typeof b === "string")
     : ["player", "home", "wave", "search", "favorites", "playlists", "recent", "queue"];
 
   const validPlayerPositions = ["bottom", "top"] as const;
-  const playerPos = validPlayerPositions.includes(raw.player?.position)
-    ? raw.player.position
-    : "bottom";
+  const playerPos =
+    typeof rawPlayer?.position === "string" &&
+    (validPlayerPositions as readonly string[]).includes(rawPlayer.position)
+      ? (rawPlayer.position as (typeof validPlayerPositions)[number])
+      : "bottom";
   const validPlayerStyles: ComponentStyle[] = ["dock", "floating", "progress_fill"];
-  const playerStyle: ComponentStyle = validPlayerStyles.includes(raw.player?.style)
-    ? raw.player.style
-    : "progress_fill";
+  const playerStyle: ComponentStyle =
+    typeof rawPlayer?.style === "string" && validPlayerStyles.includes(rawPlayer.style as ComponentStyle)
+      ? (rawPlayer.style as ComponentStyle)
+      : "progress_fill";
   const playerHeight =
-    typeof raw.player?.height === "number" && !isNaN(raw.player.height) && raw.player.height >= 58 && raw.player.height <= 120
-      ? raw.player.height
+    typeof rawPlayer?.height === "number" && !isNaN(rawPlayer.height) && rawPlayer.height >= 58 && rawPlayer.height <= 120
+      ? rawPlayer.height
       : 68;
   const playerWidthPercent = 100;
   const playerLargeIcons = false;
@@ -88,14 +110,14 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
 
   const defaultOrder = ["wave", "recommendations", "mixes", "explore", "library"];
   let blockOrder: string[] = [];
-  if (Array.isArray(raw.home?.blockOrder)) {
-    blockOrder = raw.home.blockOrder.filter((b: any) => typeof b === "string");
+  if (Array.isArray(rawHome?.blockOrder)) {
+    blockOrder = rawHome.blockOrder.filter((b): b is string => typeof b === "string");
   } else {
     blockOrder = [...defaultOrder];
   }
 
-  const hiddenBlocks = Array.isArray(raw.home?.hiddenBlocks)
-    ? raw.home.hiddenBlocks.filter((b: any) => typeof b === "string")
+  const hiddenBlocks = Array.isArray(rawHome?.hiddenBlocks)
+    ? rawHome.hiddenBlocks.filter((b): b is string => typeof b === "string")
     : [];
 
   const validWidths: BlockWidth[] = ["third", "half", "two-thirds", "full"];
@@ -109,8 +131,9 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
     recent: "full",
     playlists: "full",
   };
-  if (typeof raw.home?.blockWidths === "object" && raw.home.blockWidths !== null) {
-    for (const [k, v] of Object.entries(raw.home.blockWidths)) {
+  const rawBlockWidths = asRecord(rawHome?.blockWidths);
+  if (rawBlockWidths) {
+    for (const [k, v] of Object.entries(rawBlockWidths)) {
       if (!isForbiddenProtoKey(k) && typeof v === "string" && validWidths.includes(v as BlockWidth)) {
         blockWidths[k] = v as BlockWidth;
       }
@@ -125,10 +148,11 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
     recent: 4,
     playlists: 3,
   };
-  if (typeof raw.home?.gridColumns === "object" && raw.home?.gridColumns !== null) {
-    if (typeof raw.home.gridColumns.recent === "number") gridColumns.recent = raw.home.gridColumns.recent;
-    if (typeof raw.home.gridColumns.playlists === "number") gridColumns.playlists = raw.home.gridColumns.playlists;
-    if (typeof raw.home.gridColumns.library === "number") gridColumns.library = raw.home.gridColumns.library;
+  const rawGridColumns = asRecord(rawHome?.gridColumns);
+  if (rawGridColumns) {
+    if (typeof rawGridColumns.recent === "number") gridColumns.recent = rawGridColumns.recent;
+    if (typeof rawGridColumns.playlists === "number") gridColumns.playlists = rawGridColumns.playlists;
+    if (typeof rawGridColumns.library === "number") gridColumns.library = rawGridColumns.library;
   }
 
   const sidebarTopVariant = "compact" as const;
@@ -143,16 +167,22 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
   };
 
   const canvasPositions: Record<string, BlockCanvasPos> = { ...defaultCanvasPositions };
-  if (typeof raw.home?.canvasPositions === "object" && raw.home?.canvasPositions !== null) {
-    for (const [k, v] of Object.entries(raw.home.canvasPositions)) {
-      if (!isForbiddenProtoKey(k) && typeof v === "object" && v !== null) {
-        const item = v as any;
+  const rawCanvasPositions = asRecord(rawHome?.canvasPositions);
+  if (rawCanvasPositions) {
+    for (const [k, v] of Object.entries(rawCanvasPositions)) {
+      const item = asRecord(v);
+      if (!isForbiddenProtoKey(k) && item) {
+        const wp = item.widthPreset;
+        const widthPreset =
+          typeof wp === "string" && validWidths.includes(wp as BlockWidth)
+            ? (wp as BlockWidth)
+            : undefined;
         canvasPositions[k] = {
           x: typeof item.x === "number" ? item.x : 0,
           y: typeof item.y === "number" ? item.y : 0,
           w: typeof item.w === "number" || typeof item.w === "string" ? item.w : "100%",
           h: typeof item.h === "number" || typeof item.h === "string" ? item.h : undefined,
-          widthPreset: item.widthPreset,
+          widthPreset,
           offsetX: typeof item.offsetX === "number" ? item.offsetX : 0,
         };
       }
@@ -160,66 +190,69 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
   }
 
   let freeLayoutSections: number[] = [];
-  if (Array.isArray(raw.home?.freeLayoutSections)) {
-    freeLayoutSections = raw.home.freeLayoutSections.filter((i: any) => typeof i === "number");
+  if (Array.isArray(rawHome?.freeLayoutSections)) {
+    freeLayoutSections = rawHome.freeLayoutSections.filter((i): i is number => typeof i === "number");
   }
 
   const validThemeModes = ["system", "light", "dark", "custom"] as const;
-  const themeMode = validThemeModes.includes(raw.theme?.themeMode)
-    ? raw.theme.themeMode
-    : (raw.theme?.appBgColor && raw.theme.appBgColor.toLowerCase() !== "#000000" ? "custom" : "dark");
+  const rawAppBg = typeof rawTheme?.appBgColor === "string" ? rawTheme.appBgColor : undefined;
+  const themeMode =
+    typeof rawTheme?.themeMode === "string" &&
+    (validThemeModes as readonly string[]).includes(rawTheme.themeMode)
+      ? (rawTheme.themeMode as (typeof validThemeModes)[number])
+      : (rawAppBg && rawAppBg.toLowerCase() !== "#000000" ? "custom" : "dark");
 
   const theme: ThemeColors = {
     themeMode,
-    skin: isThemeSkinId(raw.theme?.skin) ? raw.theme.skin : null,
-    accentColor: sanitizeHexColor(raw.theme?.accentColor, "#ffffff"),
-    appBgColor: sanitizeHexColor(raw.theme?.appBgColor, "#000000"),
-    sidebarBgColor: sanitizeHexColor(raw.theme?.sidebarBgColor, "#000000"),
-    playerBgColor: sanitizeHexColor(raw.theme?.playerBgColor, "#000000"),
-    cardBgColor: sanitizeHexColor(raw.theme?.cardBgColor, "#000000"),
-    textColor: sanitizeHexColor(raw.theme?.textColor, "#ffffff"),
+    skin: isThemeSkinId(rawTheme?.skin) ? rawTheme.skin : null,
+    accentColor: sanitizeHexColor(rawTheme?.accentColor, "#ffffff"),
+    appBgColor: sanitizeHexColor(rawTheme?.appBgColor, "#000000"),
+    sidebarBgColor: sanitizeHexColor(rawTheme?.sidebarBgColor, "#000000"),
+    playerBgColor: sanitizeHexColor(rawTheme?.playerBgColor, "#000000"),
+    cardBgColor: sanitizeHexColor(rawTheme?.cardBgColor, "#000000"),
+    textColor: sanitizeHexColor(rawTheme?.textColor, "#ffffff"),
     wallpaperData:
-      typeof raw.theme?.wallpaperData === "string"
-        ? (resolveArtworkUrl(raw.theme.wallpaperData) ?? null)
+      typeof rawTheme?.wallpaperData === "string"
+        ? (resolveArtworkUrl(rawTheme.wallpaperData) ?? null)
         : null,
-    wallpaperBlur: typeof raw.theme?.wallpaperBlur === "number" && Number.isFinite(raw.theme.wallpaperBlur)
-      ? Math.max(0, Math.min(40, raw.theme.wallpaperBlur))
+    wallpaperBlur: typeof rawTheme?.wallpaperBlur === "number" && Number.isFinite(rawTheme.wallpaperBlur)
+      ? Math.max(0, Math.min(40, rawTheme.wallpaperBlur))
       : 0,
-    wallpaperDim: typeof raw.theme?.wallpaperDim === "number" && Number.isFinite(raw.theme.wallpaperDim)
-      ? Math.max(0, Math.min(90, raw.theme.wallpaperDim))
+    wallpaperDim: typeof rawTheme?.wallpaperDim === "number" && Number.isFinite(rawTheme.wallpaperDim)
+      ? Math.max(0, Math.min(90, rawTheme.wallpaperDim))
       : 0,
-    glassMode: raw.theme?.glassMode !== undefined ? Boolean(raw.theme.glassMode) : true,
-    glassOpacity: typeof raw.theme?.glassOpacity === "number" && Number.isFinite(raw.theme.glassOpacity)
-      ? Math.max(0.1, Math.min(0.95, raw.theme.glassOpacity))
+    glassMode: rawTheme?.glassMode !== undefined ? Boolean(rawTheme.glassMode) : true,
+    glassOpacity: typeof rawTheme?.glassOpacity === "number" && Number.isFinite(rawTheme.glassOpacity)
+      ? Math.max(0.1, Math.min(0.95, rawTheme.glassOpacity))
       : 0.35,
-    trackRowOpacity: typeof raw.theme?.trackRowOpacity === "number" ? Math.max(0, Math.min(1, raw.theme.trackRowOpacity)) : 0,
-    trackRowStyle: raw.theme?.trackRowStyle === "glass" ? "glass" : "none",
-    trackRowActiveOpacity: typeof raw.theme?.trackRowActiveOpacity === "number" ? Math.max(0, Math.min(1, raw.theme.trackRowActiveOpacity)) : 0.08,
-    trackRowActiveStyle: (raw.theme?.trackRowActiveStyle === "accent" || raw.theme?.trackRowActiveStyle === "dark")
-      ? raw.theme.trackRowActiveStyle
+    trackRowOpacity: typeof rawTheme?.trackRowOpacity === "number" ? Math.max(0, Math.min(1, rawTheme.trackRowOpacity)) : 0,
+    trackRowStyle: rawTheme?.trackRowStyle === "glass" ? "glass" : "none",
+    trackRowActiveOpacity: typeof rawTheme?.trackRowActiveOpacity === "number" ? Math.max(0, Math.min(1, rawTheme.trackRowActiveOpacity)) : 0.08,
+    trackRowActiveStyle: (rawTheme?.trackRowActiveStyle === "accent" || rawTheme?.trackRowActiveStyle === "dark")
+      ? rawTheme.trackRowActiveStyle
       : "glass",
     ambientMode: "dynamic",
-    windowOpacity: typeof raw.theme?.windowOpacity === "number" ? Math.max(0, Math.min(100, raw.theme.windowOpacity)) : 35,
-    glassForce: typeof raw.theme?.glassForce === "number" ? Math.max(0, Math.min(100, raw.theme.glassForce)) : 55,
-    backdropBlur: typeof raw.theme?.backdropBlur === "number" ? Math.max(0, Math.min(40, raw.theme.backdropBlur)) : 10,
+    windowOpacity: typeof rawTheme?.windowOpacity === "number" ? Math.max(0, Math.min(100, rawTheme.windowOpacity)) : 35,
+    glassForce: typeof rawTheme?.glassForce === "number" ? Math.max(0, Math.min(100, rawTheme.glassForce)) : 55,
+    backdropBlur: typeof rawTheme?.backdropBlur === "number" ? Math.max(0, Math.min(40, rawTheme.backdropBlur)) : 10,
     customTrackArt:
-      typeof raw.theme?.customTrackArt === "string"
-        ? (resolveArtworkUrl(raw.theme.customTrackArt) ?? null)
+      typeof rawTheme?.customTrackArt === "string"
+        ? (resolveArtworkUrl(rawTheme.customTrackArt) ?? null)
         : null,
     customTrackArtMode:
-      raw.theme?.customTrackArtMode === "missing_only" ? "missing_only" : "always",
+      rawTheme?.customTrackArtMode === "missing_only" ? "missing_only" : "always",
     customCursor:
-      typeof raw.theme?.customCursor === "string" &&
-      (raw.theme.customCursor.startsWith("data:image/") || Boolean(resolveArtworkUrl(raw.theme.customCursor)))
-        ? raw.theme.customCursor
+      typeof rawTheme?.customCursor === "string" &&
+      (rawTheme.customCursor.startsWith("data:image/") || Boolean(resolveArtworkUrl(rawTheme.customCursor)))
+        ? rawTheme.customCursor
         : null,
     customCursorSourceUrl:
-      typeof raw.theme?.customCursorSourceUrl === "string"
-        ? (resolveArtworkUrl(raw.theme.customCursorSourceUrl) ?? null)
+      typeof rawTheme?.customCursorSourceUrl === "string"
+        ? (resolveArtworkUrl(rawTheme.customCursorSourceUrl) ?? null)
         : null,
     customThumb:
-      typeof raw.theme?.customThumb === "string"
-        ? (resolveArtworkUrl(raw.theme.customThumb) ?? null)
+      typeof rawTheme?.customThumb === "string"
+        ? (resolveArtworkUrl(rawTheme.customThumb) ?? null)
         : null,
   };
 
@@ -231,8 +264,9 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
     recent: "left",
     library: "left",
   };
-  if (typeof raw.home?.blockAligns === "object" && raw.home.blockAligns !== null) {
-    for (const [k, v] of Object.entries(raw.home.blockAligns)) {
+  const rawBlockAligns = asRecord(rawHome?.blockAligns);
+  if (rawBlockAligns) {
+    for (const [k, v] of Object.entries(rawBlockAligns)) {
       if (!isForbiddenProtoKey(k) && typeof v === "string" && validAligns.includes(v as BlockAlign)) {
         blockAligns[k] = v as BlockAlign;
       }
@@ -241,9 +275,9 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
 
   // Row lines (sections): string[][]
   let rows: string[][] = [];
-  if (Array.isArray(raw.home?.rows) && raw.home.rows.length > 0) {
-    rows = raw.home.rows.map((r: any) =>
-      Array.isArray(r) ? r.filter((b: any) => typeof b === "string") : []
+  if (Array.isArray(rawHome?.rows) && rawHome.rows.length > 0) {
+    rows = rawHome.rows.map((r: unknown) =>
+      Array.isArray(r) ? r.filter((b): b is string => typeof b === "string") : []
     );
   }
   if (rows.length === 0) {
@@ -267,6 +301,19 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
       existingInRows.add(b);
     }
   }
+
+  const imageLibrary = Array.isArray(obj.imageLibrary)
+    ? obj.imageLibrary
+        .map((entry: unknown) => asRecord(entry))
+        .filter((item): item is RawRecord => Boolean(item && typeof item.id === "string" && typeof item.url === "string"))
+        .map((item) => ({
+          id: item.id as string,
+          url: resolveArtworkUrl(item.url as string) ?? "",
+          name: typeof item.name === "string" ? item.name : "Изображение",
+          kind: item.kind === "gif" ? ("gif" as const) : ("image" as const),
+        }))
+        .filter((item) => Boolean(item.url))
+    : [];
 
   return {
     borderRadius,
@@ -308,41 +355,41 @@ export function sanitizeConfig(raw: any): CustomizationConfig {
       freeLayoutSections,
     },
     theme,
-    imageLibrary: Array.isArray(raw.imageLibrary)
-      ? raw.imageLibrary
-          .filter((item: any) => item && typeof item.id === "string" && typeof item.url === "string")
-          .map((item: any) => ({
-            id: item.id,
-            url: resolveArtworkUrl(item.url) ?? "",
-            name: typeof item.name === "string" ? item.name : "Изображение",
-            kind: item.kind === "gif" ? ("gif" as const) : ("image" as const),
-          }))
-          .filter((item: any) => Boolean(item.url))
-      : [],
+    imageLibrary,
   };
 }
 
-export function sanitizeThemePreset(raw: any): ThemePreset | null {
-  if (!raw || typeof raw !== "object") return null;
+export function sanitizeThemePreset(raw: unknown): ThemePreset | null {
+  const obj = asRecord(raw);
+  if (!obj) return null;
 
   const validThemeModes = ["system", "light", "dark", "custom"] as const;
-  const themeMode = validThemeModes.includes(raw.themeMode) ? raw.themeMode : undefined;
+  const themeMode =
+    typeof obj.themeMode === "string" && (validThemeModes as readonly string[]).includes(obj.themeMode)
+      ? (obj.themeMode as (typeof validThemeModes)[number])
+      : undefined;
   const validRadii: BorderRadiusPreset[] = ["sharp", "small", "medium", "round"];
-  const borderRadius = validRadii.includes(raw.borderRadius) ? raw.borderRadius : "medium";
+  const borderRadius: BorderRadiusPreset =
+    typeof obj.borderRadius === "string" && validRadii.includes(obj.borderRadius as BorderRadiusPreset)
+      ? (obj.borderRadius as BorderRadiusPreset)
+      : "medium";
   const validAmbient = ["off", "dynamic", "theme"] as const;
-  const ambientMode = validAmbient.includes(raw.ambientMode) ? raw.ambientMode : undefined;
+  const ambientMode =
+    typeof obj.ambientMode === "string" && (validAmbient as readonly string[]).includes(obj.ambientMode)
+      ? (obj.ambientMode as (typeof validAmbient)[number])
+      : undefined;
 
   const safeId =
-    typeof raw.id === "string" && raw.id.trim()
-      ? raw.id.trim().slice(0, 64)
+    typeof obj.id === "string" && obj.id.trim()
+      ? obj.id.trim().slice(0, 64)
       : "user_slot";
   const safeName =
-    typeof raw.name === "string" && raw.name.trim()
-      ? raw.name.trim().slice(0, 64)
+    typeof obj.name === "string" && obj.name.trim()
+      ? obj.name.trim().slice(0, 64)
       : "Пользовательский пресет";
   const safeDesc =
-    typeof raw.desc === "string"
-      ? raw.desc.trim().slice(0, 120)
+    typeof obj.desc === "string"
+      ? obj.desc.trim().slice(0, 120)
       : "";
 
   return {
@@ -350,49 +397,49 @@ export function sanitizeThemePreset(raw: any): ThemePreset | null {
     name: safeName,
     desc: safeDesc,
     ...(themeMode ? { themeMode } : {}),
-    accentColor: sanitizeHexColor(raw.accentColor, "#ffffff"),
-    ...(typeof raw.secondaryColor === "string"
-      ? { secondaryColor: sanitizeHexColor(raw.secondaryColor, "#888888") }
+    accentColor: sanitizeHexColor(obj.accentColor, "#ffffff"),
+    ...(typeof obj.secondaryColor === "string"
+      ? { secondaryColor: sanitizeHexColor(obj.secondaryColor, "#888888") }
       : {}),
-    appBgColor: sanitizeHexColor(raw.appBgColor, "#000000"),
-    sidebarBgColor: sanitizeHexColor(raw.sidebarBgColor, "#000000"),
-    playerBgColor: sanitizeHexColor(raw.playerBgColor, "#000000"),
-    cardBgColor: sanitizeHexColor(raw.cardBgColor, "#000000"),
-    textColor: sanitizeHexColor(raw.textColor, "#ffffff"),
-    glassMode: raw.glassMode !== undefined ? Boolean(raw.glassMode) : true,
+    appBgColor: sanitizeHexColor(obj.appBgColor, "#000000"),
+    sidebarBgColor: sanitizeHexColor(obj.sidebarBgColor, "#000000"),
+    playerBgColor: sanitizeHexColor(obj.playerBgColor, "#000000"),
+    cardBgColor: sanitizeHexColor(obj.cardBgColor, "#000000"),
+    textColor: sanitizeHexColor(obj.textColor, "#ffffff"),
+    glassMode: obj.glassMode !== undefined ? Boolean(obj.glassMode) : true,
     glassOpacity:
-      typeof raw.glassOpacity === "number" && Number.isFinite(raw.glassOpacity)
-        ? Math.max(0.1, Math.min(0.95, raw.glassOpacity))
+      typeof obj.glassOpacity === "number" && Number.isFinite(obj.glassOpacity)
+        ? Math.max(0.1, Math.min(0.95, obj.glassOpacity))
         : 0.35,
-    ...(typeof raw.windowOpacity === "number" && Number.isFinite(raw.windowOpacity)
-      ? { windowOpacity: Math.max(0, Math.min(100, raw.windowOpacity)) }
+    ...(typeof obj.windowOpacity === "number" && Number.isFinite(obj.windowOpacity)
+      ? { windowOpacity: Math.max(0, Math.min(100, obj.windowOpacity)) }
       : {}),
-    ...(typeof raw.glassForce === "number" && Number.isFinite(raw.glassForce)
-      ? { glassForce: Math.max(0, Math.min(100, raw.glassForce)) }
+    ...(typeof obj.glassForce === "number" && Number.isFinite(obj.glassForce)
+      ? { glassForce: Math.max(0, Math.min(100, obj.glassForce)) }
       : {}),
-    ...(typeof raw.backdropBlur === "number" && Number.isFinite(raw.backdropBlur)
-      ? { backdropBlur: Math.max(0, Math.min(40, raw.backdropBlur)) }
+    ...(typeof obj.backdropBlur === "number" && Number.isFinite(obj.backdropBlur)
+      ? { backdropBlur: Math.max(0, Math.min(40, obj.backdropBlur)) }
       : {}),
     wallpaperData:
-      typeof raw.wallpaperData === "string"
-        ? (resolveArtworkUrl(raw.wallpaperData) ?? null)
+      typeof obj.wallpaperData === "string"
+        ? (resolveArtworkUrl(obj.wallpaperData) ?? null)
         : null,
-    ...(typeof raw.wallpaperBlur === "number" && Number.isFinite(raw.wallpaperBlur)
-      ? { wallpaperBlur: Math.max(0, Math.min(40, raw.wallpaperBlur)) }
+    ...(typeof obj.wallpaperBlur === "number" && Number.isFinite(obj.wallpaperBlur)
+      ? { wallpaperBlur: Math.max(0, Math.min(40, obj.wallpaperBlur)) }
       : {}),
-    ...(typeof raw.wallpaperDim === "number" && Number.isFinite(raw.wallpaperDim)
-      ? { wallpaperDim: Math.max(0, Math.min(90, raw.wallpaperDim)) }
+    ...(typeof obj.wallpaperDim === "number" && Number.isFinite(obj.wallpaperDim)
+      ? { wallpaperDim: Math.max(0, Math.min(90, obj.wallpaperDim)) }
       : {}),
     borderRadius,
     ...(ambientMode ? { ambientMode } : {}),
     customTrackArt:
-      typeof raw.customTrackArt === "string"
-        ? (resolveArtworkUrl(raw.customTrackArt) ?? null)
+      typeof obj.customTrackArt === "string"
+        ? (resolveArtworkUrl(obj.customTrackArt) ?? null)
         : null,
   };
 }
 
-export function sanitizeUserPresets(raw: any): (ThemePreset | null)[] {
+export function sanitizeUserPresets(raw: unknown): (ThemePreset | null)[] {
   if (!Array.isArray(raw)) return [null, null, null];
   const slots: (ThemePreset | null)[] = [null, null, null];
   for (let i = 0; i < 3; i++) {

@@ -17,6 +17,7 @@ const rustProtocol = fs
   .join("\n");
 const rustModel = fs.readFileSync(path.join(repoRoot, "src", "model.rs"), "utf8");
 const tsTypes = fs.readFileSync(path.join(guiRoot, "src", "api", "types.ts"), "utf8");
+const tauriLibRs = fs.readFileSync(path.join(guiRoot, "src-tauri", "src", "lib.rs"), "utf8");
 
 function assertContains(haystack, needle, label) {
   if (!haystack.includes(needle)) {
@@ -70,11 +71,71 @@ for (const field of [
   assertContains(rustProtocol, `pub ${field}:`, "src/protocol/");
 }
 
-// 3. Ensure legacy `token` field was removed from ImageProxyConfig in types.ts
+// 3. Key core DTOs (TrackRef, Playlist, RoomDetail) parity
+for (const field of ["provider", "id", "title", "artists", "duration_ms", "artwork_url", "web_url"]) {
+  assertContains(tsTypes, field, "types.ts TrackRef");
+  assertContains(rustModel, `pub ${field}:`, "src/model.rs TrackRef");
+}
+for (const field of ["id", "title", "tracks", "cover_url", "is_album", "artist_name"]) {
+  assertContains(tsTypes, field, "types.ts Playlist");
+  assertContains(rustModel, `pub ${field}:`, "src/model.rs Playlist");
+}
+for (const field of ["summary", "members", "suggestions"]) {
+  assertContains(tsTypes, field, "types.ts RoomDetail");
+  assertContains(rustProtocol, `pub ${field}:`, "src/protocol/ RoomDetail");
+}
+
+// 4. Ensure legacy `token` field was removed from ImageProxyConfig in types.ts
 const imgProxyBlock = tsTypes.match(/export interface ImageProxyConfig\s*\{[\s\S]*?\}/);
 if (!imgProxyBlock || imgProxyBlock[0].includes("token")) {
   console.error("CONTRACT DRIFT: ImageProxyConfig in src/api/types.ts must not expose token");
   process.exit(1);
 }
 
-console.log("OK: Rust <-> TS DTO contracts match cleanly.");
+// 5. Verify every Tauri IPC command invoked in src/api/commands/*.ts exists in lib.rs generate_handler!
+const handlerMatch = tauriLibRs.match(/tauri::generate_handler!\[([\s\S]*?)\]/);
+if (!handlerMatch) {
+  console.error("CONTRACT DRIFT: could not locate tauri::generate_handler![...] in src-tauri/src/lib.rs");
+  process.exit(1);
+}
+const registeredCommands = new Set(
+  handlerMatch[1]
+    .replace(/\/\/[^\n]*/g, "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const parts = entry.split("::");
+      return parts[parts.length - 1];
+    }),
+);
+
+const commandsDir = path.join(guiRoot, "src", "api", "commands");
+const commandFiles = fs.readdirSync(commandsDir).filter((f) => f.endsWith(".ts") && f !== "index.ts");
+const invokedCommands = new Set();
+const missingCommands = [];
+
+for (const file of commandFiles) {
+  const src = fs.readFileSync(path.join(commandsDir, file), "utf8");
+  const re = /\binvoke(?:Command)?(?:<[^>]*>)?\s*\(\s*["']([a-z0-9_]+)["']/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const cmd = m[1];
+    invokedCommands.add(cmd);
+    if (!registeredCommands.has(cmd)) {
+      missingCommands.push(`${file}: ${cmd}`);
+    }
+  }
+}
+
+if (missingCommands.length > 0) {
+  console.error("CONTRACT DRIFT: frontend invokes unregistered Tauri command(s):");
+  for (const item of missingCommands) {
+    console.error(`  - ${item}`);
+  }
+  process.exit(1);
+}
+
+console.log(
+  `OK: Rust <-> TS DTO & IPC contracts match cleanly (${invokedCommands.size} invoked commands verified against ${registeredCommands.size} Rust handlers).`,
+);

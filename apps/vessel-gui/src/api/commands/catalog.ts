@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invokeCommand } from "../invoke";
 import type {
   ArtistProfile,
   CollectionItem,
@@ -20,7 +20,7 @@ import type {
 } from "../types";
 
 export async function search(query: string, provider?: string): Promise<SearchOutcome> {
-  return invoke<SearchOutcome>("search", { query, provider });
+  return invokeCommand<SearchOutcome>("search", { query, provider });
 }
 
 export async function searchCollections(
@@ -28,39 +28,39 @@ export async function searchCollections(
   kind: "playlists" | "albums" | "artists",
   provider?: string,
 ): Promise<CollectionItem[]> {
-  return invoke<CollectionItem[]>("search_collections", { query, kind, provider });
+  return invokeCommand<CollectionItem[]>("search_collections", { query, kind, provider });
 }
 
 export async function artistProfile(
   provider: string,
   artistId: string,
 ): Promise<ArtistProfile> {
-  return invoke<ArtistProfile>("artist_profile", { provider, artistId });
+  return invokeCommand<ArtistProfile>("artist_profile", { provider, artistId });
 }
 
 export async function artistAllTracks(
   provider: string,
   artistId: string,
 ): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("artist_all_tracks", { provider, artistId });
+  return invokeCommand<TrackRef[]>("artist_all_tracks", { provider, artistId });
 }
 
 export async function getArtistExtras(name: string): Promise<GeniusArtistInfo | null> {
-  return invoke<GeniusArtistInfo | null>("get_artist_extras", { name });
+  return invokeCommand<GeniusArtistInfo | null>("get_artist_extras", { name });
 }
 
 export async function fetchWikipediaArtistBio(
   lang: "ru" | "en",
   artistName: string,
 ): Promise<string | null> {
-  return invoke<string | null>("fetch_wikipedia_artist_bio", { lang, artistName });
+  return invokeCommand<string | null>("fetch_wikipedia_artist_bio", { lang, artistName });
 }
 
 export async function getRelated(
   track: TrackRef,
   limit?: number,
 ): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_related", { track, limit });
+  return invokeCommand<TrackRef[]>("get_related", { track, limit });
 }
 
 export async function getWaveRecommendations(
@@ -69,55 +69,55 @@ export async function getWaveRecommendations(
   playlistId?: string | null,
   providers?: string | null,
 ): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_wave_recommendations", { source, size, playlistId, providers });
+  return invokeCommand<TrackRef[]>("get_wave_recommendations", { source, size, playlistId, providers });
 }
 
 export async function getWaveSource(): Promise<string> {
-  return invoke<string>("get_wave_source");
+  return invokeCommand<string>("get_wave_source");
 }
 
 export async function setWaveSource(source: string): Promise<void> {
-  return invoke("set_wave_source", { source });
+  return invokeCommand("set_wave_source", { source });
 }
 
 export async function getWaveProviders(): Promise<string> {
-  return invoke<string>("get_wave_providers");
+  return invokeCommand<string>("get_wave_providers");
 }
 
 export async function setWaveProviders(providers: string): Promise<void> {
-  return invoke("set_wave_providers", { providers });
+  return invokeCommand("set_wave_providers", { providers });
 }
 
 export async function getRecommendationProviders(): Promise<string> {
-  return invoke<string>("get_recommendation_providers");
+  return invokeCommand<string>("get_recommendation_providers");
 }
 
 export async function setRecommendationProviders(providers: string): Promise<void> {
-  return invoke("set_recommendation_providers", { providers });
+  return invokeCommand("set_recommendation_providers", { providers });
 }
 
 export async function getIncludePlaylistsInRecommendations(): Promise<boolean> {
-  return invoke<boolean>("get_include_playlists_in_recommendations");
+  return invokeCommand<boolean>("get_include_playlists_in_recommendations");
 }
 
 export async function setIncludePlaylistsInRecommendations(enabled: boolean): Promise<void> {
-  return invoke("set_include_playlists_in_recommendations", { enabled });
+  return invokeCommand("set_include_playlists_in_recommendations", { enabled });
 }
 
 export async function getExcludedRecommendationPlaylists(): Promise<string[]> {
-  return invoke<string[]>("get_excluded_recommendation_playlists");
+  return invokeCommand<string[]>("get_excluded_recommendation_playlists");
 }
 
 export async function togglePlaylistTasteExclusion(playlistId: string): Promise<boolean> {
-  return invoke<boolean>("toggle_playlist_taste_exclusion", { playlistId });
+  return invokeCommand<boolean>("toggle_playlist_taste_exclusion", { playlistId });
 }
 
 export async function getPersonalMixes(forceRefresh?: boolean, providers?: string): Promise<MixItem[]> {
-  return invoke<MixItem[]>("get_personal_mixes", { forceRefresh, providers });
+  return invokeCommand<MixItem[]>("get_personal_mixes", { forceRefresh, providers });
 }
 
 export async function getExploreContent(forceRefresh?: boolean, providers?: string): Promise<ExploreContent> {
-  return invoke<ExploreContent>("get_explore_content", { forceRefresh, providers });
+  return invokeCommand<ExploreContent>("get_explore_content", { forceRefresh, providers });
 }
 
 export async function getHomeRecommendations(
@@ -125,7 +125,7 @@ export async function getHomeRecommendations(
   forceRefresh?: boolean,
   providers?: string,
 ): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_home_recommendations", { size, forceRefresh, providers });
+  return invokeCommand<TrackRef[]>("get_home_recommendations", { size, forceRefresh, providers });
 }
 
 export async function getNextAutoplayChunk(
@@ -133,7 +133,7 @@ export async function getNextAutoplayChunk(
   size?: number,
   providers?: string,
 ): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_next_autoplay_chunk", { context, size, providers });
+  return invokeCommand<TrackRef[]>("get_next_autoplay_chunk", { context, size, providers });
 }
 
 export async function applySmartShuffle(
@@ -141,15 +141,15 @@ export async function applySmartShuffle(
   currentIndex: number,
   providers?: string,
 ): Promise<SmartShuffleResult> {
-  return invoke<SmartShuffleResult>("apply_smart_shuffle", { currentQueue, currentIndex, providers });
+  return invokeCommand<SmartShuffleResult>("apply_smart_shuffle", { currentQueue, currentIndex, providers });
 }
 
 export async function reportNowPlaying(track: TrackRef): Promise<void> {
-  return invoke<void>("report_now_playing", { track });
+  return invokeCommand<void>("report_now_playing", { track });
 }
 
 export async function getPlatformNowPlaying(): Promise<TrackRef[]> {
-  return invoke<TrackRef[]>("get_platform_now_playing");
+  return invokeCommand<TrackRef[]>("get_platform_now_playing");
 }
 
 export async function startServerWave(params: {
@@ -161,7 +161,7 @@ export async function startServerWave(params: {
   providers?: string | null;
   excludeCanonicalKeys?: string[];
 }): Promise<ServerWaveChunkResponse> {
-  return invoke<ServerWaveChunkResponse>("start_server_wave", {
+  return invokeCommand<ServerWaveChunkResponse>("start_server_wave", {
     mood: params.mood ?? null,
     language: params.language ?? null,
     styleClusterId: params.styleClusterId ?? null,
@@ -177,7 +177,7 @@ export async function nextServerWave(params: {
   size?: number;
   excludeCanonicalKeys?: string[];
 }): Promise<ServerWaveChunkResponse> {
-  return invoke<ServerWaveChunkResponse>("next_server_wave", {
+  return invokeCommand<ServerWaveChunkResponse>("next_server_wave", {
     sessionId: params.sessionId,
     size: params.size ?? null,
     excludeCanonicalKeys: params.excludeCanonicalKeys ?? null,
@@ -185,7 +185,7 @@ export async function nextServerWave(params: {
 }
 
 export async function getUserTaste(): Promise<UserTasteResponse> {
-  return invoke<UserTasteResponse>("get_user_taste");
+  return invokeCommand<UserTasteResponse>("get_user_taste");
 }
 
 export async function setTastePreference(params: {
@@ -193,7 +193,7 @@ export async function setTastePreference(params: {
   preference: TastePreference;
   artistNorms?: string[];
 }): Promise<UserTasteResponse> {
-  return invoke<UserTasteResponse>("set_taste_preference", {
+  return invokeCommand<UserTasteResponse>("set_taste_preference", {
     clusterId: params.clusterId,
     preference: params.preference,
     artistNorms: params.artistNorms ?? null,
@@ -201,22 +201,22 @@ export async function setTastePreference(params: {
 }
 
 export async function getUserStats(period?: "week" | "month" | "all"): Promise<UserStatsResponse> {
-  return invoke<UserStatsResponse>("get_user_stats", { period: period ?? "month" });
+  return invokeCommand<UserStatsResponse>("get_user_stats", { period: period ?? "month" });
 }
 
 export async function excludeTrackFromTaste(track: TrackRef): Promise<ExcludeTrackResponse> {
-  return invoke<ExcludeTrackResponse>("exclude_track_from_taste", { track });
+  return invokeCommand<ExcludeTrackResponse>("exclude_track_from_taste", { track });
 }
 
 export async function unexcludeTrackFromTaste(track: TrackRef): Promise<void> {
-  return invoke<void>("unexclude_track_from_taste", { track });
+  return invokeCommand<void>("unexclude_track_from_taste", { track });
 }
 
 export async function excludeArtistFromTaste(
   artistName: string,
   excluded: boolean,
 ): Promise<ExcludeArtistResponse> {
-  return invoke<ExcludeArtistResponse>("exclude_artist_from_taste", {
+  return invokeCommand<ExcludeArtistResponse>("exclude_artist_from_taste", {
     artistName,
     excluded,
   });
@@ -228,7 +228,7 @@ export async function startTrackStation(params: {
   providers?: string | null;
   excludeCanonicalKeys?: string[];
 }): Promise<ServerWaveChunkResponse> {
-  return invoke<ServerWaveChunkResponse>("start_track_station", {
+  return invokeCommand<ServerWaveChunkResponse>("start_track_station", {
     seedTrack: params.seedTrack,
     size: params.size ?? null,
     providers: params.providers ?? null,
@@ -237,9 +237,9 @@ export async function startTrackStation(params: {
 }
 
 export async function getPlatformCharts(limit = 10): Promise<PlatformChartsResponse> {
-  return invoke<PlatformChartsResponse>("get_platform_charts", { limit });
+  return invokeCommand<PlatformChartsResponse>("get_platform_charts", { limit });
 }
 
 export async function getPublicPlaylist(id: string): Promise<PublicPlaylistResponse> {
-  return invoke<PublicPlaylistResponse>("get_public_playlist", { id });
+  return invokeCommand<PublicPlaylistResponse>("get_public_playlist", { id });
 }

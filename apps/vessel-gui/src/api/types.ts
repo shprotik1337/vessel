@@ -303,8 +303,8 @@ export interface GeniusArtistInfo {
   avatar_url?: string | null;
   avatarUrl?: string | null;
   biography?: string | null;
-  biography_dom?: any | null;
-  biographyDom?: any | null;
+  biography_dom?: Record<string, unknown> | unknown[] | null;
+  biographyDom?: Record<string, unknown> | unknown[] | null;
   social_links?: Array<{ name: string; url: string }>;
   socialLinks?: Array<{ name: string; url: string }>;
 }
@@ -368,8 +368,8 @@ export interface SyncedUserSettings {
   schema_version?: number;
   language?: string;
   theme?: string;
-  customization?: any;
-  user_presets?: any;
+  customization?: unknown;
+  user_presets?: unknown;
   font?: string;
   recommendation_providers?: string;
   include_playlists_in_recommendations?: boolean;
