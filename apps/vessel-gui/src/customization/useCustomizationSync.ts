@@ -133,7 +133,7 @@ export function useCustomizationSync({
   useEffect(() => {
     return onAppEvent("vessel:cloud-settings-synced", (remote) => {
       if (!remote) return;
-      loadGenRef.current += 1;
+      const gen = ++loadGenRef.current;
       let migratedRemote = false;
       const sanitizedPresets = Array.isArray(remote.user_presets)
         ? sanitizeUserPresets(remote.user_presets)
@@ -142,6 +142,7 @@ export function useCustomizationSync({
         migratedRemote = hasLegacyCustomizationFields(remote.customization);
         const sanitized = sanitizeConfig(remote.customization);
         void loadSkin(sanitized.theme.skin).finally(() => {
+          if (loadGenRef.current !== gen) return;
           setSavedConfig(sanitized);
         });
         try {

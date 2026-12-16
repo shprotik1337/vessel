@@ -30,6 +30,19 @@ test("configSanitizer: strips prototype pollution keys and invalid skin/wallpape
 
   const opiumSkin = sanitizeConfig({ theme: { skin: "opium-archive" } });
   assert.equal(opiumSkin.theme.skin, "opium-archive");
+
+  const svgCursor = sanitizeConfig({
+    theme: { customCursor: "data:image/svg+xml;base64,PHN2Zy8+" },
+  });
+  assert.equal(svgCursor.theme.customCursor, null);
+
+  const externalCursor = sanitizeConfig({
+    theme: { customCursor: "https://cdn.example.com/cursor.png" },
+  });
+  assert.equal(
+    externalCursor.theme.customCursor,
+    "http://vessel-img.localhost/?url=https%3A%2F%2Fcdn.example.com%2Fcursor.png",
+  );
 });
 
 test("artwork & CSS URL sanitization blocks XSS/SVG/file schemes and escapes CSS injection", () => {
@@ -54,6 +67,8 @@ test("artwork & CSS URL sanitization blocks XSS/SVG/file schemes and escapes CSS
   assert.ok(!escaped.includes('");'));
   assert.ok(escaped.includes("%29"));
   assert.ok(escaped.includes("%28"));
+  const slashEscaped = safeCssUrl("https://a.test/x\\");
+  assert.equal(slashEscaped, 'url("https://a.test/x\\\\")');
 });
 
 test("isPrivateExternalPlaylistUrl matches C-PRIV-01 rules", () => {

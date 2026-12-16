@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../../store";
 import { PlatformIcon } from "../../../components/PlatformIcon";
 import { resolveArtworkUrl } from "../../../lib/utils";
+import { isRoomGuestLocked } from "../../../lib/roomPermissions";
 import type { DiscordRpcSettings, DiscordStatusFormat } from "../../../api/types";
 import * as api from "../../../api/commands";
 
@@ -186,9 +187,7 @@ export function DiscordSection() {
   const isRu = lang === "ru";
   const myUserId =
     state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
-  const isGuestInRoom = Boolean(
-    activeRoom && myUserId && activeRoom.summary.owner.id !== myUserId,
-  );
+  const isGuestInRoom = isRoomGuestLocked(activeRoom, myUserId);
   const localStopped = !state?.now_playing || state?.player?.status === "stopped";
   const track =
     !localStopped

@@ -24,6 +24,7 @@ function FullscreenLyricsPane({
   refresh,
   showToast,
   lang,
+  guestLocked,
   onWordSyncChange,
 }: {
   track: TrackRef;
@@ -34,6 +35,7 @@ function FullscreenLyricsPane({
   refresh: () => Promise<void>;
   showToast: (msg: string, isError?: boolean) => void;
   lang: Lang;
+  guestLocked: boolean;
   onWordSyncChange: (hasWordSync: boolean) => void;
 }) {
   const progress = usePlaybackProgress();
@@ -49,6 +51,7 @@ function FullscreenLyricsPane({
     showToast,
     lang,
     defaultProvider: "Vessel",
+    guestLocked,
   });
 
   const hasWordSync = Boolean(lyrics.lyricsData?.hasWordSync);
@@ -225,6 +228,7 @@ function FullscreenPlayerInner({
       refresh={refresh}
       showToast={showToast}
       lang={lang}
+      guestLocked={guestLocked}
       onWordSyncChange={handleWordSyncChange}
     />
   );

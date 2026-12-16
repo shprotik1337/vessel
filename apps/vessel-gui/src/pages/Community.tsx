@@ -40,6 +40,8 @@ export function Community() {
       ? cachedCommunityOverview.data
       : null;
   const [overview, setOverview] = useState<CommunityOverviewResponse | null>(initialOverview);
+  const hasOverviewRef = useRef(Boolean(initialOverview));
+  hasOverviewRef.current = Boolean(overview);
   const [loading, setLoading] = useState(!initialOverview);
   const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
 
@@ -100,7 +102,7 @@ export function Community() {
 
   useEffect(() => {
     const offReconnected = onAppEvent("vessel:server-reconnected", () => {
-      void loadOverview(Boolean(overview));
+      void loadOverview(hasOverviewRef.current);
     });
 
     if (isOffline) {

@@ -48,6 +48,7 @@ export function WorkshopDetailModal({
   return createPortal(
     <div
       className={styles.modalBackdrop}
+      data-workshop-portal="true"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}

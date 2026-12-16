@@ -14,20 +14,24 @@ export interface VesselEventMap {
   "vessel:cloud-settings-synced": SyncedUserSettings;
   "vessel:account-changed": { reason?: AccountChangeReason };
   "vessel:server-reconnected": undefined;
-  "vessel:providers-changed": undefined;
-  "vessel:wave-providers-changed": undefined;
+  "vessel:providers-changed": string | undefined;
+  "vessel:wave-providers-changed": string | undefined;
   "vessel:taste-changed": undefined;
   "vessel:track-excluded": TrackExcludedEventDetail;
   "vessel:scroll-content-top": undefined;
   "vessel:eq-updated": undefined;
   "vessel:saved-presets-changed": undefined;
+  "vessel:profile-updated": undefined;
+  "vessel:home-recs-loaded": undefined;
 }
 
 export type VesselEventName = keyof VesselEventMap;
 
 export function emitAppEvent<K extends VesselEventName>(
   name: K,
-  ...args: VesselEventMap[K] extends undefined ? [] : [detail: VesselEventMap[K]]
+  ...args: undefined extends VesselEventMap[K]
+    ? [detail?: VesselEventMap[K]]
+    : [detail: VesselEventMap[K]]
 ): void {
   if (typeof window === "undefined") return;
   const detail = args[0];

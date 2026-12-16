@@ -363,7 +363,9 @@ export function useWaveControls({
     } catch {
       // ignore offline
     } finally {
-      wr.building = false;
+      if (isWaveRequestCurrent(wr.lifecycle, startRequestId)) {
+        wr.building = false;
+      }
     }
   }, [waveTracks, setWaveTracks, waveRefs]);
 

@@ -183,7 +183,7 @@ export function Room() {
     handleQueuePointerMove,
     handleQueuePointerUp,
   } = useQueueReorder({
-    queue: state?.queue || [],
+    queue: roomQueue,
     refresh,
     showToast,
   });

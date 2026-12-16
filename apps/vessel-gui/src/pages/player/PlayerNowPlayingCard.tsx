@@ -8,8 +8,7 @@ import { PlatformSwitchMenu } from "../../components/PlatformSwitchMenu";
 import { IconSparkle } from "../../components/Icons";
 import { MorphPlayIcon } from "../../components/MorphPlayIcon";
 import { EqualizerPopover } from "../../components/player/EqualizerPopover";
-import { loadStoredEqualizer, isAudioEffectsActive } from "../../components/player/equalizerData";
-import { usePlaybackRate } from "../../components/player/usePlaybackRate";
+import { useAudioEffectsActive, usePlaybackRate } from "../../components/player/usePlaybackRate";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { usePlayerProgress } from "../../components/player/usePlayerProgress";
 import {
@@ -168,7 +167,7 @@ export function PlayerNowPlayingCard({
 }: PlayerNowPlayingCardProps) {
   const [isEqOpen, setIsEqOpen] = useState(false);
   const eqBtnRef = useRef<HTMLButtonElement>(null);
-  const eqActive = isAudioEffectsActive(loadStoredEqualizer());
+  const eqActive = useAudioEffectsActive();
 
   return (
     <div

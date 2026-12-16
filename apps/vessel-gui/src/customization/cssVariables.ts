@@ -1,5 +1,6 @@
 import type { CustomizationConfig, BorderRadiusPreset } from "./types";
 import { hexToRgba, getContrastTextColor, isLightColor } from "./colorUtils";
+import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
 
 const THEME_VARS_STYLE_ID = "vessel-theme-vars";
 const LAYOUT_VARS_STYLE_ID = "vessel-layout-vars";
@@ -262,33 +263,21 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   setVar("--sett-switch-thumb-off", isLight ? theme.cardBgColor : theme.textColor);
   setVar("--sett-switch-thumb-on", getContrastTextColor(effectiveAccent));
 
-  // Кастомный курсор (32x32 PNG data URL) и кастомный бегунок ползунков
-  const safeCursor =
-    typeof theme.customCursor === "string" &&
-    theme.customCursor.trim().length > 0 &&
-    !theme.customCursor.includes('"') &&
-    !theme.customCursor.includes(")") &&
-    !theme.customCursor.includes("\n")
-      ? theme.customCursor.trim()
-      : null;
-  if (safeCursor) {
-    setVar("--custom-cursor-url", `url("${safeCursor}") 4 4, auto`);
-    setVar("--custom-cursor-pointer", `url("${safeCursor}") 4 4, pointer`);
+  // Кастомный курсор (32x32 растровый PNG/WebP data URL или проксированный URL) и кастомный бегунок ползунков
+  const resolvedCursor = resolveArtworkUrl(theme.customCursor);
+  const cursorCss = resolvedCursor ? safeCssUrl(resolvedCursor) : "none";
+  if (cursorCss !== "none") {
+    setVar("--custom-cursor-url", `${cursorCss} 4 4, auto`);
+    setVar("--custom-cursor-pointer", `${cursorCss} 4 4, pointer`);
     root.classList.add("vessel-custom-cursor");
   } else {
     root.classList.remove("vessel-custom-cursor");
   }
 
-  const safeThumb =
-    typeof theme.customThumb === "string" &&
-    theme.customThumb.trim().length > 0 &&
-    !theme.customThumb.includes('"') &&
-    !theme.customThumb.includes(")") &&
-    !theme.customThumb.includes("\n")
-      ? theme.customThumb.trim()
-      : null;
-  if (safeThumb) {
-    setVar("--custom-thumb-url", `url("${safeThumb}")`);
+  const resolvedThumb = resolveArtworkUrl(theme.customThumb);
+  const thumbCss = resolvedThumb ? safeCssUrl(resolvedThumb) : "none";
+  if (thumbCss !== "none") {
+    setVar("--custom-thumb-url", thumbCss);
     root.classList.add("vessel-custom-thumb");
   } else {
     root.classList.remove("vessel-custom-thumb");

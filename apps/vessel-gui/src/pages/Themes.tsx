@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useApp } from "../store";
 import { BUILTIN_THEMES, useCustomization } from "../customization";
 import { isThemeSkinId, type ThemeId } from "../themes/ids";
@@ -27,13 +28,17 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
   const customPalette: PreviewPalette =
     savedTheme.themeMode === "custom" ? savedTheme : userPresets[slotToApply] ?? SAMPLE_PALETTE;
 
+  const skinSwitchTokenRef = useRef(0);
+
   const togglePremiumTheme = async (id: ThemeId) => {
     if (!isThemeSkinId(id)) return;
+    const token = ++skinSwitchTokenRef.current;
     if (savedTheme.skin === id) {
       withThemeTransition(() => setThemeSkin(null));
       return;
     }
     await loadSkin(id);
+    if (skinSwitchTokenRef.current !== token) return;
     withThemeTransition(() => setThemeSkin(id));
   };
 
@@ -58,7 +63,10 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
           <button
             type="button"
             className={styles.resetBtn}
-            onClick={() => withThemeTransition(() => setThemeSkin(null))}
+            onClick={() => {
+              skinSwitchTokenRef.current += 1;
+              withThemeTransition(() => setThemeSkin(null));
+            }}
           >
             {ru ? `Отключить «${activeSkin.name}»` : `Disable ${activeSkin.name}`}
           </button>

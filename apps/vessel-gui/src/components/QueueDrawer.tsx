@@ -4,6 +4,7 @@ import { useCustomization, useQueueDrawer } from "../customization";
 import { Artwork } from "./Artwork";
 import { IconSparkle, IconInfinity, IconWaveStream } from "./Icons";
 import { formatDuration, filterValidArtists, trackKey } from "../lib/utils";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import type { TrackRef } from "../api/types";
 import { fetchLyricsMulti, parseCandidateToLyricsData, type LyricsData } from "../lib/lyrics";
 import * as api from "../api/commands";
@@ -19,6 +20,7 @@ interface CompactLyricsProps {
   track: TrackRef | null | undefined;
   isPlaying: boolean;
   lang: string;
+  guestLocked?: boolean;
 }
 
 interface CompactActiveWordLineProps {
@@ -85,7 +87,7 @@ function CompactActiveWordLine({ words, syncRef, offsetMs, isPlaying }: CompactA
   );
 }
 
-function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
+function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: CompactLyricsProps) {
   const progress = usePlaybackProgress();
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -215,6 +217,7 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
   };
 
   const seekToLine = async (timeSecs: number) => {
+    if (guestLocked) return;
     try {
       const ms = Math.round(Math.max(0, timeSecs - offsetMs / 1000) * 1000);
       await api.seek(ms);
@@ -306,8 +309,21 @@ function CompactDrawerLyrics({ track, isPlaying, lang }: CompactLyricsProps) {
 }
 
 export function QueueDrawer() {
-  const { state, refresh, showToast, lang, smartShuffle, cycleShuffleMode, smartTrackKeys } = useApp();
+  const { state, refresh, showToast, lang, smartShuffle, cycleShuffleMode, smartTrackKeys, activeRoom } = useApp();
   const { config } = useCustomization();
+  const myUserId =
+    state?.account_state?.kind === "authenticated" ? state.account_state.user_id : null;
+  const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
+  const guardGuestLocked = () => {
+    if (!guestLocked) return false;
+    showToast(
+      lang === "ru"
+        ? "Управлять очередью может только ведущий комнаты"
+        : "Only the room host can control the queue",
+      false,
+    );
+    return true;
+  };
   const { isQueueOpen, toggleQueue } = useQueueDrawer();
   const drawerRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<"queue" | "lyrics">("queue");
@@ -373,7 +389,7 @@ export function QueueDrawer() {
   const isLive = state?.player?.status === "playing" || state?.player?.status === "buffering";
 
   const handlePointerDown = (e: React.PointerEvent, absoluteIndex: number) => {
-    if (e.button !== 0) return;
+    if (guestLocked || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, a, .art, .queue-play-btn, .queue-track-remove-btn, .queue-track-more-btn, .qx, .queue-art-container")) {
       return;
@@ -432,6 +448,7 @@ export function QueueDrawer() {
   };
 
   const handlePlayFromQueue = async (index: number) => {
+    if (guardGuestLocked()) return;
     try {
       await api.playQueueIndex(index);
       await refresh();
@@ -442,6 +459,7 @@ export function QueueDrawer() {
 
   const handleRemove = async (e: React.MouseEvent, index: number) => {
     e.stopPropagation();
+    if (guardGuestLocked()) return;
     try {
       await api.removeFromQueue(index);
       await refresh();
@@ -451,6 +469,7 @@ export function QueueDrawer() {
   };
 
   const handleClearQueue = async () => {
+    if (guardGuestLocked()) return;
     try {
       await api.clearQueue();
       await refresh();
@@ -480,6 +499,7 @@ export function QueueDrawer() {
 
   const handlePlayNext = async (track: TrackRef) => {
     setMenu(null);
+    if (guardGuestLocked()) return;
     try {
       await api.playNext(track);
       await refresh();
@@ -491,6 +511,7 @@ export function QueueDrawer() {
 
   const handleRemoveTrack = async (index: number) => {
     setMenu(null);
+    if (guardGuestLocked()) return;
     try {
       await api.removeFromQueue(index);
       await refresh();
@@ -516,7 +537,11 @@ export function QueueDrawer() {
                   type="button"
                   className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : state?.player?.shuffle ? "active" : "muted"}`}
                   style={{ width: 28, height: 28, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", position: "relative", ...(smartShuffle ? { color: "#1db954" } : {}) }}
-                  onClick={() => void cycleShuffleMode()}
+                  onClick={() => {
+                    if (guardGuestLocked()) return;
+                    void cycleShuffleMode();
+                  }}
+                  disabled={guestLocked}
                   title={
                     smartShuffle
                       ? (lang === "ru" ? "Умное перемешивание (включено)" : "Smart Shuffle (On)")
@@ -586,6 +611,7 @@ export function QueueDrawer() {
             track={currentTrack}
             isPlaying={isLive}
             lang={lang}
+            guestLocked={guestLocked}
           />
         ) : (
           <div className="queue-drawer-content">

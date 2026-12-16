@@ -32,6 +32,7 @@ export interface UseFullscreenLyricsOptions {
   showToast: (msg: string, isError?: boolean) => void;
   lang?: Lang;
   defaultProvider?: string;
+  guestLocked?: boolean;
 }
 
 export function useFullscreenLyrics({
@@ -46,6 +47,7 @@ export function useFullscreenLyrics({
   showToast,
   lang = "ru",
   defaultProvider,
+  guestLocked = false,
 }: UseFullscreenLyricsOptions) {
   const [candidates, setCandidates] = useState<LyricsCandidateOption[]>([]);
   const [activeProvider, setActiveProvider] = useState<string>("");
@@ -294,6 +296,7 @@ export function useFullscreenLyrics({
   };
 
   const handleSeekToLyric = async (timeSecs: number) => {
+    if (guestLocked) return;
     try {
       const audioTargetSecs = Math.max(0, timeSecs - trackOffsetMs / 1000);
       const ms = Math.floor(audioTargetSecs * 1000);

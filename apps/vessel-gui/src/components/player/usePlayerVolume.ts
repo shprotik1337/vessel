@@ -32,17 +32,19 @@ export function usePlayerVolume({ volumePercent, refresh }: UsePlayerVolumeOptio
       updateVol(ev.clientX);
     };
 
-    const onPointerUp = (ev: PointerEvent) => {
+    const finish = (ev: PointerEvent) => {
       try {
         bar.releasePointerCapture(ev.pointerId);
       } catch {}
       bar.removeEventListener("pointermove", onPointerMove);
-      bar.removeEventListener("pointerup", onPointerUp);
+      bar.removeEventListener("pointerup", finish);
+      bar.removeEventListener("pointercancel", finish);
       void refresh();
     };
 
     bar.addEventListener("pointermove", onPointerMove);
-    bar.addEventListener("pointerup", onPointerUp);
+    bar.addEventListener("pointerup", finish);
+    bar.addEventListener("pointercancel", finish);
   };
 
   const handleMute = async () => {

@@ -254,7 +254,9 @@ export function useQueueExpansion({
         console.warn("expandQueueTracks error:", e);
         return [];
       } finally {
-        qr.expanding = false;
+        if (qr.generation === startGeneration) {
+          qr.expanding = false;
+        }
       }
     },
     [activeMixContext, isWaveActive, state, refresh, queueRefs, waveRefs, setWaveOffline, setWaveTracks],

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useApp, type NavigationStore } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
+import { onAppEvent } from "../../lib/appEvents";
 import { isCacheableExploreResult } from "../../lib/homeCacheGuard";
 import * as api from "../../api/commands";
 import type { CollectionItem, Playlist, TrackRef } from "../../api/types";
@@ -120,36 +121,32 @@ export function ExploreBlockContent({
         if (!cancelled) setProviders("all");
       });
 
-    const onProvidersChanged = (e: Event) => {
-      const detail = (e as CustomEvent<string | undefined>).detail;
+    const offProviders = onAppEvent("vessel:providers-changed", (detail) => {
       clearExploreCache();
       setRealAlbums([]);
       setArtistsQuadrant([]);
       setLoadingExplore(true);
       setProviders(detail || "all");
-    };
-    const onAccountChanged = () => {
+    });
+    const offAccount = onAppEvent("vessel:account-changed", () => {
       clearExploreCache();
       setRealAlbums([]);
       setArtistsQuadrant([]);
       setLoadingExplore(false);
-    };
-    const onServerReconnected = () => {
+    });
+    const offReconnected = onAppEvent("vessel:server-reconnected", () => {
       clearExploreCache();
       setRealAlbums([]);
       setArtistsQuadrant([]);
       setLoadingExplore(true);
       setReloadTick((t) => t + 1);
-    };
-    window.addEventListener("vessel:providers-changed", onProvidersChanged);
-    window.addEventListener("vessel:account-changed", onAccountChanged);
-    window.addEventListener("vessel:server-reconnected", onServerReconnected);
+    });
 
     return () => {
       cancelled = true;
-      window.removeEventListener("vessel:providers-changed", onProvidersChanged);
-      window.removeEventListener("vessel:account-changed", onAccountChanged);
-      window.removeEventListener("vessel:server-reconnected", onServerReconnected);
+      offProviders();
+      offAccount();
+      offReconnected();
     };
   }, []);
 

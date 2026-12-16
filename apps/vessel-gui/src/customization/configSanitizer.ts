@@ -242,9 +242,8 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
     customTrackArtMode:
       rawTheme?.customTrackArtMode === "missing_only" ? "missing_only" : "always",
     customCursor:
-      typeof rawTheme?.customCursor === "string" &&
-      (rawTheme.customCursor.startsWith("data:image/") || Boolean(resolveArtworkUrl(rawTheme.customCursor)))
-        ? rawTheme.customCursor
+      typeof rawTheme?.customCursor === "string"
+        ? (resolveArtworkUrl(rawTheme.customCursor) ?? null)
         : null,
     customCursorSourceUrl:
       typeof rawTheme?.customCursorSourceUrl === "string"

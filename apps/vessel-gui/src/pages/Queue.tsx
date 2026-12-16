@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 
 import { useApp } from "../store";
 import { artistLabel, formatTime, trackKey } from "../lib/utils";
+import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { t } from "../i18n";
 import { Artwork } from "../components/Artwork";
 import { VirtualTrackList } from "../components/VirtualTrackList";
@@ -11,11 +12,24 @@ import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 
 export function Queue() {
-  const { state, showToast, refresh, lang, smartTrackKeys } = useApp();
+  const { state, showToast, refresh, lang, smartTrackKeys, activeRoom } = useApp();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const dragStartRef = useRef<{ index: number; startY: number; isDragging: boolean } | null>(null);
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
+  const myUserId =
+    state?.account_state?.kind === "authenticated" ? state.account_state.user_id : null;
+  const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
+  const guardGuestLocked = () => {
+    if (!guestLocked) return false;
+    showToast(
+      lang === "ru"
+        ? "Управлять очередью может только ведущий комнаты"
+        : "Only the room host can control the queue",
+      false,
+    );
+    return true;
+  };
 
   const renderOriginBadge = (t: TrackRef) => {
     const isSmart = t.origin === "smart_shuffle" || smartTrackKeys?.has(trackKey(t));
@@ -58,12 +72,14 @@ export function Queue() {
     state.player.status === "playing" || state.player.status === "buffering";
 
   const playOne = (track: TrackRef) => {
+    if (guardGuestLocked()) return;
     const idx = state.queue.findIndex((t) => trackKey(t) === trackKey(track));
     const targetIdx = idx < 0 ? 0 : idx;
     void api.playQueueIndex(targetIdx).then(refresh).catch((error) => showToast(String(error), true));
   };
 
   const removeAt = async (index: number) => {
+    if (guardGuestLocked()) return;
     try {
       await api.removeFromQueue(index);
       await refresh();
@@ -73,6 +89,7 @@ export function Queue() {
   };
 
   const clearAll = async () => {
+    if (guardGuestLocked()) return;
     try {
       await api.clearQueue();
       await refresh();
@@ -85,6 +102,7 @@ export function Queue() {
   // Отправляем ПОЛНЫЙ новый порядок очереди, как его видит фронт.
   // Так бэкенд воспроизводит ровно тот порядок, который показан в UI.
   const applyOrder = async (ordered: TrackRef[]) => {
+    if (guardGuestLocked()) return;
     try {
       await api.reorderQueue(ordered);
       await refresh();
@@ -94,7 +112,7 @@ export function Queue() {
   };
 
   const handlePointerDown = (e: React.PointerEvent, index: number) => {
-    if (e.button !== 0) return;
+    if (guestLocked || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, a, .art, .queue-play-btn, .qx")) {
       return;

@@ -12,6 +12,7 @@ import {
 } from "../../lib/utils";
 import type { TrackRef } from "../../api/types";
 import { isCacheableHomeRecs } from "../../lib/homeCacheGuard";
+import { onAppEvent } from "../../lib/appEvents";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
@@ -128,28 +129,19 @@ export function RecommendationsBlockContent({
       })
       .catch(() => {});
 
-    const onProvidersChanged = (e: any) => {
+    const offProviders = onAppEvent("vessel:providers-changed", (detail) => {
       clearHomeRecsCache();
       setRecTracks([]);
       setLoading(true);
-      setProviders(e.detail || "all");
-    };
-    const onAccountChanged = () => {
+      setProviders(detail || "all");
+    });
+    const offAccount = onAppEvent("vessel:account-changed", () => {
       clearHomeRecsCache();
       setRecTracks([]);
       setLoading(false);
       loadingRef.current = false;
-    };
-    window.addEventListener("vessel:providers-changed", onProvidersChanged);
-    window.addEventListener("vessel:account-changed", onAccountChanged);
-
-    const onExcluded = (e: Event) => {
-      const detail = (e as CustomEvent<{
-        key?: string;
-        semanticKey?: string;
-        artistNorm?: string;
-        artistAutoSuppressed?: boolean;
-      }>).detail;
+    });
+    const offExcluded = onAppEvent("vessel:track-excluded", (detail) => {
       if (!detail) return;
       setRecTracks((prev) => {
         const next = prev.filter((t) => {
@@ -165,14 +157,13 @@ export function RecommendationsBlockContent({
         if (providers) writePersistedHomeRecs(accountKey, providers, next);
         return next;
       });
-    };
-    window.addEventListener("vessel:track-excluded", onExcluded);
+    });
 
     return () => {
       cancelled = true;
-      window.removeEventListener("vessel:providers-changed", onProvidersChanged);
-      window.removeEventListener("vessel:account-changed", onAccountChanged);
-      window.removeEventListener("vessel:track-excluded", onExcluded);
+      offProviders();
+      offAccount();
+      offExcluded();
     };
   }, []);
 

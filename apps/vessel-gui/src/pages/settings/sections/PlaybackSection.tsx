@@ -5,6 +5,7 @@ import { clearExploreCache } from "../../home_sections/ExploreSection";
 import { clearPersonalMixesCache } from "../../home_sections/PersonalMixesSection";
 import { UNIFIED_PLATFORMS } from "../types";
 import * as api from "../../../api/commands";
+import { emitAppEvent } from "../../../lib/appEvents";
 
 export function PlaybackSection() {
   const { lang, showToast } = useApp();
@@ -125,8 +126,8 @@ export function PlaybackSection() {
       await Promise.all([api.setRecommendationProviders(val), api.setWaveProviders(val)]);
       clearExploreCache();
       clearPersonalMixesCache();
-      window.dispatchEvent(new CustomEvent("vessel:providers-changed", { detail: val }));
-      window.dispatchEvent(new CustomEvent("vessel:wave-providers-changed", { detail: val }));
+      emitAppEvent("vessel:providers-changed", val);
+      emitAppEvent("vessel:wave-providers-changed", val);
       showToast(lang === "ru" ? "Платформы обновлены" : "Platforms updated");
     } catch (e) {
       showToast(String(e), true);
@@ -158,8 +159,8 @@ export function PlaybackSection() {
       await Promise.all([api.setRecommendationProviders(val), api.setWaveProviders(val)]);
       clearExploreCache();
       clearPersonalMixesCache();
-      window.dispatchEvent(new CustomEvent("vessel:providers-changed", { detail: val }));
-      window.dispatchEvent(new CustomEvent("vessel:wave-providers-changed", { detail: val }));
+      emitAppEvent("vessel:providers-changed", val);
+      emitAppEvent("vessel:wave-providers-changed", val);
       showToast(lang === "ru" ? "Платформы обновлены" : "Platforms updated");
     } catch (e) {
       showToast(String(e), true);

@@ -30,7 +30,8 @@
     filter: var(--oa-print);
   }
 
-  .app-shell.view-workshop img {
+  .app-shell.view-workshop img,
+  [data-workshop-portal] img {
     filter: none;
   }
 

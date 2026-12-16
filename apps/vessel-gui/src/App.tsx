@@ -85,22 +85,22 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
           alignItems: "center",
           justifyContent: "center",
           height: "100vh",
-          backgroundColor: "#121214",
-          color: "#ffffff",
+          backgroundColor: "var(--app-bg, #121214)",
+          color: "var(--text, #ffffff)",
           padding: "24px",
-          fontFamily: "system-ui, -apple-system, sans-serif",
+          fontFamily: "var(--user-font, system-ui, -apple-system, sans-serif)",
           textAlign: "center"
         }}>
-          <h2 style={{ marginBottom: "12px", color: "#f87171" }}>Ошибка интерфейса Vessel</h2>
+          <h2 style={{ marginBottom: "12px", color: "var(--danger, #f87171)" }}>Ошибка интерфейса Vessel</h2>
           <pre style={{
-            background: "#1c1c20",
+            background: "var(--card-bg, #1c1c20)",
             padding: "16px",
             borderRadius: "8px",
             maxWidth: "600px",
             overflowX: "auto",
             marginBottom: "20px",
             fontSize: "13px",
-            color: "#e2e8f0"
+            color: "var(--text2, #e2e8f0)"
           }}>
             {this.state.error?.message || "Unknown error"}
           </pre>
@@ -113,8 +113,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
               }}
               style={{
                 padding: "8px 16px",
-                background: "#3b82f6",
-                color: "#fff",
+                background: "var(--accent, #3b82f6)",
+                color: "var(--accent-fg, #000000)",
                 border: "none",
                 borderRadius: "6px",
                 cursor: "pointer",
@@ -127,8 +127,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
               onClick={() => window.location.reload()}
               style={{
                 padding: "8px 16px",
-                background: "#27272a",
-                color: "#fff",
+                background: "var(--sett-surface, #27272a)",
+                color: "var(--text, #ffffff)",
                 border: "none",
                 borderRadius: "6px",
                 cursor: "pointer"
@@ -578,45 +578,55 @@ function AppContent() {
           </div>
         </div>
       )}
-      <Suspense fallback={null}>
-        <FullscreenPlayer />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={null}>
+          <FullscreenPlayer />
+        </Suspense>
+      </ErrorBoundary>
       <Hotkeys />
       {isSettingsOpen && (
-        <Suspense fallback={null}>
-          <Settings onClose={closeSettings} />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <Settings onClose={closeSettings} />
+          </Suspense>
+        </ErrorBoundary>
       )}
       <QueueDrawer />
       {state?.needs_user_selection && (
-        <Suspense fallback={null}>
-          <UserSelector />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <UserSelector />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {isMigrationModalOpen && (
-        <Suspense fallback={null}>
-          <MigrationModal
-            isOpen={isMigrationModalOpen}
-            onClose={() => {
-              setIsMigrationModalOpen(false);
-              void refresh();
-            }}
-            onSuccess={() => {
-              setIsMigrationModalOpen(false);
-              void refresh();
-              showToast("Данные успешно перенесены в облако");
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <MigrationModal
+              isOpen={isMigrationModalOpen}
+              onClose={() => {
+                setIsMigrationModalOpen(false);
+                void refresh();
+              }}
+              onSuccess={() => {
+                setIsMigrationModalOpen(false);
+                void refresh();
+                showToast("Данные успешно перенесены в облако");
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {isUpdateModalOpen && (
-        <Suspense fallback={null}>
-          <UpdateModal
-            isOpen={isUpdateModalOpen}
-            updateInfo={updateInfo}
-            onClose={() => setIsUpdateModalOpen(false)}
-          />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <UpdateModal
+              isOpen={isUpdateModalOpen}
+              updateInfo={updateInfo}
+              onClose={() => setIsUpdateModalOpen(false)}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
       <AppToasts showBottomPlayer={showBottomPlayer} />
     </div>

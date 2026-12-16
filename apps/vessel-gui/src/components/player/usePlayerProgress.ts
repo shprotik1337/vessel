@@ -50,14 +50,24 @@ export function usePlayerProgress({
       updateSeek(ev.clientX);
     };
 
-    const onPointerUp = async (ev: PointerEvent) => {
-      const finalPct = updateSeek(ev.clientX);
-      setDragPercent(null);
+    const cleanup = (pointerId: number) => {
       try {
-        bar.releasePointerCapture(ev.pointerId);
+        bar.releasePointerCapture(pointerId);
       } catch {}
       bar.removeEventListener("pointermove", onPointerMove);
       bar.removeEventListener("pointerup", onPointerUp);
+      bar.removeEventListener("pointercancel", onPointerCancel);
+    };
+
+    const onPointerCancel = (ev: PointerEvent) => {
+      setDragPercent(null);
+      cleanup(ev.pointerId);
+    };
+
+    const onPointerUp = async (ev: PointerEvent) => {
+      const finalPct = updateSeek(ev.clientX);
+      setDragPercent(null);
+      cleanup(ev.pointerId);
 
       const targetMs = Math.round((finalPct / 100) * durationMs);
       try {
@@ -71,6 +81,7 @@ export function usePlayerProgress({
 
     bar.addEventListener("pointermove", onPointerMove);
     bar.addEventListener("pointerup", onPointerUp);
+    bar.addEventListener("pointercancel", onPointerCancel);
   };
 
   return {

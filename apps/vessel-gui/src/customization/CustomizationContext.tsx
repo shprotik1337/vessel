@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,6 +30,7 @@ import { useChromeControls } from "./useChromeControls";
 import { useThemePresets } from "./useThemePresets";
 import type { ThemeId } from "../themes/ids";
 import { applySkinAttribute } from "../themes/skins";
+import { loadSkin } from "../themes/loader";
 
 // Re-export all types, utilities, constants, and themes for complete backward compatibility
 export * from "./types";
@@ -89,8 +91,17 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     applySkinAttribute(activeConfig.theme.skin);
   }, [activeConfig]);
 
+  // Гарантируем подгрузку CSS-чанка и слотов скина при любом способе его активации
+  // (replaceConfig, cancelPreview, импорт, восстановление бэкапа Мастерской)
+  useEffect(() => {
+    if (activeConfig.theme.skin) {
+      void loadSkin(activeConfig.theme.skin);
+    }
+  }, [activeConfig.theme.skin]);
+
   const persistConfig = useCallback(
     (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
+      loadGenRef.current += 1;
       const next = sanitizeConfig(updater(savedConfigRef.current));
       savedConfigRef.current = next;
       setSavedConfig(next);
@@ -104,6 +115,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   );
 
   const replaceConfig = useCallback((nextRaw: CustomizationConfig, persist = true) => {
+    loadGenRef.current += 1;
     const next = sanitizeConfig(nextRaw);
     savedConfigRef.current = next;
     setSavedConfig(next);
