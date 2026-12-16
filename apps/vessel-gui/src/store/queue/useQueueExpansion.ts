@@ -5,6 +5,7 @@ import { dedupe, trackKey } from "../../lib/utils";
 import * as api from "../../api/commands";
 import type { MixContext, ToastAction } from "../storeTypes";
 import { semanticTrackKey } from "../storeUtils";
+import type { QueueRuntimeRefs, WaveRuntimeRefs } from "./queueRefs";
 
 interface UseQueueExpansionProps {
   state: FullState | null;
@@ -16,25 +17,8 @@ interface UseQueueExpansionProps {
   smartShuffle: boolean;
   setWaveTracks: Dispatch<SetStateAction<TrackRef[]>>;
   setWaveOffline: Dispatch<SetStateAction<boolean>>;
-  waveSessionIdRef: MutableRefObject<string | null>;
-  stationSessionIdRef: MutableRefObject<string | null>;
-  waveMoodRef: MutableRefObject<string>;
-  waveLanguageRef: MutableRefObject<string>;
-  waveStyleRef: MutableRefObject<string | null>;
-  waveNoveltyRef: MutableRefObject<"familiar" | "balance" | "fresh">;
-  expandingQueueRef: MutableRefObject<boolean>;
-  queueGenerationRef: MutableRefObject<number>;
-  lastExpandedIndexRef: MutableRefObject<number | null>;
-  lastExpandedTimeRef: MutableRefObject<number>;
-  sessionPlayedKeysRef: MutableRefObject<Set<string>>;
-  sessionSkipsRef: MutableRefObject<Set<string>>;
-  sessionLikesRef: MutableRefObject<Set<string>>;
-  lastTrackStartTimeRef: MutableRefObject<number>;
-  lastTrackKeyRef: MutableRefObject<string | null>;
-  lastEndedHandledKeyRef: MutableRefObject<string | null>;
-  prevPlayerStatusRef: MutableRefObject<string | null>;
-  repeatModeRef: MutableRefObject<string>;
-  prevRepeatModeRef: MutableRefObject<string | null>;
+  waveRefs: MutableRefObject<WaveRuntimeRefs>;
+  queueRefs: MutableRefObject<QueueRuntimeRefs>;
 }
 
 export function useQueueExpansion({
@@ -47,45 +31,29 @@ export function useQueueExpansion({
   smartShuffle,
   setWaveTracks,
   setWaveOffline,
-  waveSessionIdRef,
-  stationSessionIdRef,
-  waveMoodRef,
-  waveLanguageRef,
-  waveStyleRef,
-  waveNoveltyRef,
-  expandingQueueRef,
-  queueGenerationRef,
-  lastExpandedIndexRef,
-  lastExpandedTimeRef,
-  sessionPlayedKeysRef,
-  sessionSkipsRef,
-  sessionLikesRef,
-  lastTrackStartTimeRef,
-  lastTrackKeyRef,
-  lastEndedHandledKeyRef,
-  prevPlayerStatusRef,
-  repeatModeRef,
-  prevRepeatModeRef,
+  waveRefs,
+  queueRefs,
 }: UseQueueExpansionProps) {
   useEffect(() => {
-    lastExpandedIndexRef.current = null;
-    lastEndedHandledKeyRef.current = null;
-  }, [activeMixContext, isWaveActive, lastEndedHandledKeyRef, lastExpandedIndexRef]);
+    queueRefs.current.lastExpandedIndex = null;
+    queueRefs.current.lastEndedHandledKey = null;
+  }, [activeMixContext, isWaveActive, queueRefs]);
 
   // При включении повтора ("all" / "one") отменяем летящие autoplay-запросы и
   // при необходимости убираем уже предзагруженный непроигранный хвост autoplay-треков.
   useEffect(() => {
     const curRepeat = state?.player?.repeat ?? null;
     if (!curRepeat) return;
-    const prevRepeat = prevRepeatModeRef.current;
-    prevRepeatModeRef.current = curRepeat;
+    const qr = queueRefs.current;
+    const prevRepeat = qr.prevRepeatMode;
+    qr.prevRepeatMode = curRepeat;
     if (prevRepeat === "off" && curRepeat !== "off") {
-      queueGenerationRef.current += 1;
-      lastExpandedIndexRef.current = null;
+      qr.generation += 1;
+      qr.lastExpandedIndex = null;
       if (
         !isWaveActive &&
         !activeMixContext &&
-        !stationSessionIdRef.current &&
+        !waveRefs.current.stationSessionId &&
         state &&
         state.queue_index !== null
       ) {
@@ -106,50 +74,53 @@ export function useQueueExpansion({
         }
       }
     }
-  }, [state?.player?.repeat, isWaveActive, activeMixContext, refresh]);
+  }, [state?.player?.repeat, isWaveActive, activeMixContext, refresh, queueRefs, waveRefs]);
 
   useEffect(() => {
     if (!state || state.queue_index === null) return;
     const curTrack = state.queue[state.queue_index];
     if (!curTrack) return;
     const curKey = semanticTrackKey(curTrack);
+    const qr = queueRefs.current;
 
-    if (lastTrackKeyRef.current !== curKey) {
-      if (lastTrackKeyRef.current) {
-        lastEndedHandledKeyRef.current = null;
-        const timeSpentMs = Date.now() - lastTrackStartTimeRef.current;
+    if (qr.lastTrackKey !== curKey) {
+      if (qr.lastTrackKey) {
+        qr.lastEndedHandledKey = null;
+        const timeSpentMs = Date.now() - qr.lastTrackStartTime;
         // Если предыдущий трек играл меньше 15 секунд при не остановленном плеере — это явный skip
         if (timeSpentMs < 15000 && state.player?.status !== "stopped") {
-          sessionSkipsRef.current.add(lastTrackKeyRef.current);
+          qr.sessionSkips.add(qr.lastTrackKey);
         } else {
-          sessionPlayedKeysRef.current.add(lastTrackKeyRef.current);
+          qr.sessionPlayedKeys.add(qr.lastTrackKey);
         }
       }
-      lastTrackKeyRef.current = curKey;
-      lastTrackStartTimeRef.current = Date.now();
+      qr.lastTrackKey = curKey;
+      qr.lastTrackStartTime = Date.now();
     }
-  }, [state?.queue_index, state?.player?.status]);
+  }, [state?.queue_index, state?.player?.status, queueRefs]);
 
   const expandQueueTracks = useCallback(
     async (count = 8, force = false): Promise<TrackRef[]> => {
-      if (repeatModeRef.current !== "off") return [];
-      if (expandingQueueRef.current) return [];
-      if (!force && Date.now() - lastExpandedTimeRef.current < 3000) return [];
-      const startGeneration = queueGenerationRef.current;
-      expandingQueueRef.current = true;
-      lastExpandedTimeRef.current = Date.now();
+      const qr = queueRefs.current;
+      const wr = waveRefs.current;
+      if (qr.repeatMode !== "off") return [];
+      if (qr.expanding) return [];
+      if (!force && Date.now() - qr.lastExpandedTime < 3000) return [];
+      const startGeneration = qr.generation;
+      qr.expanding = true;
+      qr.lastExpandedTime = Date.now();
       try {
         const rawProviders = await api
           .getRecommendationProviders()
           .catch(() => api.getWaveProviders().catch(() => "all"));
-        if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+        if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
           return [];
         }
 
         const fresh = await api.getState().catch(() => state);
         if (
-          queueGenerationRef.current !== startGeneration ||
-          (fresh?.player?.repeat ?? repeatModeRef.current) !== "off"
+          qr.generation !== startGeneration ||
+          (fresh?.player?.repeat ?? qr.repeatMode) !== "off"
         ) {
           return [];
         }
@@ -157,8 +128,8 @@ export function useQueueExpansion({
         const currentQueue = fresh?.queue ?? state?.queue ?? [];
         const currentIndex = fresh?.queue_index ?? state?.queue_index ?? 0;
 
-        if (isWaveActive || stationSessionIdRef.current) {
-          const activeSid = isWaveActive ? waveSessionIdRef.current : stationSessionIdRef.current;
+        if (isWaveActive || wr.stationSessionId) {
+          const activeSid = isWaveActive ? wr.waveSessionId : wr.stationSessionId;
           // Серверная «Моя волна» или Станция по треку
           const existingKeys = currentQueue.map(trackKey);
           const existingSemantics = new Set(currentQueue.map(semanticTrackKey));
@@ -171,30 +142,30 @@ export function useQueueExpansion({
                 size: Math.max(count * 2, 16),
                 excludeCanonicalKeys: existingKeys.slice(-80),
               });
-              if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+              if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
                 return [];
               }
               if (isWaveActive) {
-                waveSessionIdRef.current = resp.session_id;
+                wr.waveSessionId = resp.session_id;
               } else {
-                stationSessionIdRef.current = resp.session_id;
+                wr.stationSessionId = resp.session_id;
               }
               more = resp.tracks;
               setWaveOffline(false);
             } else {
               const resp = await api.startServerWave({
-                mood: waveMoodRef.current,
-                language: waveLanguageRef.current,
-                styleClusterId: waveStyleRef.current,
-                novelty: waveNoveltyRef.current,
+                mood: wr.mood,
+                language: wr.language,
+                styleClusterId: wr.styleClusterId,
+                novelty: wr.novelty,
                 size: 20,
                 providers: rawProviders,
                 excludeCanonicalKeys: existingKeys.slice(-80),
               });
-              if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+              if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
                 return [];
               }
-              waveSessionIdRef.current = resp.session_id;
+              wr.waveSessionId = resp.session_id;
               more = resp.tracks;
               setWaveOffline(false);
             }
@@ -202,28 +173,28 @@ export function useQueueExpansion({
             if (isWaveActive) {
               try {
                 const resp = await api.startServerWave({
-                  mood: waveMoodRef.current,
-                  language: waveLanguageRef.current,
-                  styleClusterId: waveStyleRef.current,
-                  novelty: waveNoveltyRef.current,
+                  mood: wr.mood,
+                  language: wr.language,
+                  styleClusterId: wr.styleClusterId,
+                  novelty: wr.novelty,
                   size: 20,
                   providers: rawProviders,
                   excludeCanonicalKeys: existingKeys.slice(-80),
                 });
-                if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+                if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
                   return [];
                 }
-                waveSessionIdRef.current = resp.session_id;
+                wr.waveSessionId = resp.session_id;
                 more = resp.tracks;
                 setWaveOffline(false);
               } catch {
-                if (queueGenerationRef.current !== startGeneration) return [];
+                if (qr.generation !== startGeneration) return [];
                 setWaveOffline(true);
                 more = [];
               }
             }
           }
-          if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+          if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
             return [];
           }
 
@@ -235,12 +206,12 @@ export function useQueueExpansion({
               setWaveTracks((prev) => dedupe([...prev, ...chunk]));
             }
             for (const t of chunk) {
-              if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+              if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
                 return [];
               }
               await api.addToQueue(t);
             }
-            if (queueGenerationRef.current !== startGeneration) return [];
+            if (qr.generation !== startGeneration) return [];
             await refresh();
           }
           return chunk;
@@ -255,27 +226,27 @@ export function useQueueExpansion({
           current_track: currentTrack,
           recent_played: recentPlayed,
           remaining_queue: remainingQueue,
-          session_played_keys: Array.from(sessionPlayedKeysRef.current),
-          feedback_skips: Array.from(sessionSkipsRef.current),
-          feedback_likes: Array.from(sessionLikesRef.current),
+          session_played_keys: Array.from(qr.sessionPlayedKeys),
+          feedback_skips: Array.from(qr.sessionSkips),
+          feedback_likes: Array.from(qr.sessionLikes),
         };
 
         const chunk = await api.getNextAutoplayChunk(context, count, rawProviders).catch((err) => {
           console.warn("Autoplay chunk error:", err);
           return [];
         });
-        if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+        if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
           return [];
         }
 
         if (chunk.length > 0) {
           for (const track of chunk) {
-            if (queueGenerationRef.current !== startGeneration || repeatModeRef.current !== "off") {
+            if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
               return [];
             }
             await api.addToQueue(track);
           }
-          if (queueGenerationRef.current !== startGeneration) return [];
+          if (qr.generation !== startGeneration) return [];
           await refresh();
         }
         return chunk;
@@ -283,10 +254,10 @@ export function useQueueExpansion({
         console.warn("expandQueueTracks error:", e);
         return [];
       } finally {
-        expandingQueueRef.current = false;
+        qr.expanding = false;
       }
     },
-    [activeMixContext, isWaveActive, state, refresh],
+    [activeMixContext, isWaveActive, state, refresh, queueRefs, waveRefs, setWaveOffline, setWaveTracks],
   );
 
   const playNextTrack = useCallback(async () => {
@@ -296,7 +267,7 @@ export function useQueueExpansion({
     const repeatMode = state.player?.repeat ?? "off";
 
     const isAutoSimilarEnabled = localStorage.getItem("vessel_auto_similar") !== "false";
-    const hasActiveStation = Boolean(stationSessionIdRef.current);
+    const hasActiveStation = Boolean(waveRefs.current.stationSessionId);
     const isInfiniteMode = isWaveActive || !!activeMixContext || hasActiveStation || isAutoSimilarEnabled;
 
     // При включённом повторе ("all" или "one") НЕ расширяем очередь —
@@ -329,12 +300,13 @@ export function useQueueExpansion({
     } catch (err) {
       showToast(String(err), true);
     }
-  }, [state, isWaveActive, activeMixContext, smartShuffle, expandQueueTracks, refresh, lang, showToast]);
+  }, [state, isWaveActive, activeMixContext, smartShuffle, expandQueueTracks, refresh, lang, showToast, waveRefs]);
 
   useEffect(() => {
+    const qr = queueRefs.current;
     const curStatus = state?.player?.status ?? null;
-    const prevStatus = prevPlayerStatusRef.current;
-    prevPlayerStatusRef.current = curStatus;
+    const prevStatus = qr.prevPlayerStatus;
+    qr.prevPlayerStatus = curStatus;
 
     if (!state || state.queue.length === 0 || state.queue_index === null) return;
     const repeatMode = state.player?.repeat ?? "off";
@@ -342,7 +314,7 @@ export function useQueueExpansion({
     if (repeatMode !== "off") return;
 
     const isAutoSimilarEnabled = localStorage.getItem("vessel_auto_similar") !== "false";
-    const hasActiveStation = Boolean(stationSessionIdRef.current);
+    const hasActiveStation = Boolean(waveRefs.current.stationSessionId);
     const shouldAutoplay = isWaveActive || !!activeMixContext || hasActiveStation || isAutoSimilarEnabled;
     if (!shouldAutoplay) return;
 
@@ -359,16 +331,13 @@ export function useQueueExpansion({
     if (
       isPlayingOrBuffering &&
       isNearEnd &&
-      !expandingQueueRef.current &&
-      lastExpandedIndexRef.current !== state.queue_index
+      !qr.expanding &&
+      qr.lastExpandedIndex !== state.queue_index
     ) {
-      lastExpandedIndexRef.current = state.queue_index;
+      qr.lastExpandedIndex = state.queue_index;
       void expandQueueTracks(isInfiniteStream ? 12 : 8).then((added) => {
-        // Если запрос не смог добавить треки (пустой ответ или сетевой сбой),
-        // сбрасываем блокировку, чтобы после throttling backoff (через 3 с)
-        // была возможность повторить попытку до того, как трек закончится
         if (!added || added.length === 0) {
-          lastExpandedIndexRef.current = null;
+          qr.lastExpandedIndex = null;
         }
       });
       return;
@@ -381,15 +350,15 @@ export function useQueueExpansion({
       curStatus === "stopped" &&
       transitionedFromPlaying &&
       remaining === 0 &&
-      lastTrackKeyRef.current &&
-      lastEndedHandledKeyRef.current !== lastTrackKeyRef.current &&
-      !expandingQueueRef.current
+      qr.lastTrackKey &&
+      qr.lastEndedHandledKey !== qr.lastTrackKey &&
+      !qr.expanding
     ) {
-      lastEndedHandledKeyRef.current = lastTrackKeyRef.current;
+      qr.lastEndedHandledKey = qr.lastTrackKey;
       void (async () => {
         try {
           const added = await expandQueueTracks(8, true);
-          if (added.length > 0 && repeatModeRef.current === "off") {
+          if (added.length > 0 && qr.repeatMode === "off") {
             await api.next();
             await refresh();
           }
@@ -407,6 +376,8 @@ export function useQueueExpansion({
     isWaveActive,
     expandQueueTracks,
     refresh,
+    queueRefs,
+    waveRefs,
   ]);
 
   return { expandQueueTracks, playNextTrack };

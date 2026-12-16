@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../store";
 import * as api from "../api/commands";
+import { onAppEvent } from "../lib/appEvents";
 import type {
   CommunityOverviewResponse,
   CommunityUser,
@@ -98,15 +99,14 @@ export function Community() {
   );
 
   useEffect(() => {
-    const onReconnected = () => {
+    const offReconnected = onAppEvent("vessel:server-reconnected", () => {
       void loadOverview(Boolean(overview));
-    };
-    window.addEventListener("vessel:server-reconnected", onReconnected);
+    });
 
     if (isOffline) {
       setLoading(false);
       return () => {
-        window.removeEventListener("vessel:server-reconnected", onReconnected);
+        offReconnected();
       };
     }
 
@@ -117,9 +117,21 @@ export function Community() {
     const hasFreshCache =
       cachedCommunityOverview !== null && cachedCommunityOverview.userId === myUserId;
     void loadOverview(hasFreshCache);
-    const timer = window.setInterval(() => {
-      void loadOverview(true);
-    }, 5000);
+
+    // Обновляем по push-событию от сервера (`vessel:community-updated`),
+    // при возврате окна в фокус и редким 60s safety-fallback только пока окно видимо
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadOverview(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const safetyTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadOverview(true);
+      }
+    }, 60_000);
+
     let debounceTimer: number | null = null;
     const unlisten = listen<string>("vessel:community-updated", () => {
       if (debounceTimer !== null) {
@@ -131,8 +143,9 @@ export function Community() {
       }, 220);
     });
     return () => {
-      window.removeEventListener("vessel:server-reconnected", onReconnected);
-      window.clearInterval(timer);
+      offReconnected();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.clearInterval(safetyTimer);
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }

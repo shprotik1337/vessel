@@ -17,11 +17,16 @@ import type {
 } from "../api/types";
 import { normalizeLang } from "../i18n";
 import { notifyAccountChanged, setActiveImageProxy, type AccountChangeReason } from "../lib/utils";
+import { emitAppEvent, emitServerReconnectedCoordinated, onAppEvent } from "../lib/appEvents";
 import * as api from "../api/commands";
 import type {
   AppStore,
   CacheCompletePayload,
   CacheProgressPayload,
+  NavigationStore,
+  PlayerCoreStore,
+  ToastStore,
+  WaveStore,
 } from "./storeTypes";
 import { useToastState } from "./useToastState";
 import { useNavigationState } from "./useNavigationState";
@@ -32,15 +37,27 @@ import { SearchProvider } from "./SearchContext";
 import { loadStoredEqualizer } from "../components/player/equalizerData";
 import { syncEqualizer } from "../components/player/equalizerSync";
 
-const AppContext = createContext<AppStore | null>(null);
+const EMPTY_PLAYLISTS: Playlist[] = [];
+
+interface ToastActions {
+  showToast: ToastStore["showToast"];
+  dismissToast: ToastStore["dismissToast"];
+}
+
+const ToastContext = createContext<ToastStore | null>(null);
+const ToastActionsContext = createContext<ToastActions | null>(null);
+const NavigationContext = createContext<NavigationStore | null>(null);
+const WaveContext = createContext<WaveStore | null>(null);
+const PlayerCoreContext = createContext<PlayerCoreStore | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FullState | null>(null);
   const [hasEverPlayed, setHasEverPlayed] = useState<boolean>(false);
   const [cacheProgress, setCacheProgress] = useState<CacheProgressPayload | null>(null);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
   const [activeRoom, setActiveRoom] = useState<RoomDetail | null>(null);
+
+  const playlists = useMemo(() => state?.playlists ?? EMPTY_PLAYLISTS, [state?.playlists]);
 
   const hasCheckedAuthOnStartupRef = useRef(false);
   const hasTriggeredAutoplayRef = useRef(false);
@@ -188,9 +205,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void pushCloudSettings();
       }, 1200);
     };
-    window.addEventListener("vessel:settings-dirty", onDirty);
+    const offDirty = onAppEvent("vessel:settings-dirty", onDirty);
     return () => {
-      window.removeEventListener("vessel:settings-dirty", onDirty);
+      offDirty();
       if (cloudSaveTimerRef.current !== null) {
         window.clearTimeout(cloudSaveTimerRef.current);
         cloudSaveTimerRef.current = null;
@@ -206,9 +223,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         cloudSettingsVersionRef.current = resp.version;
       }
       if (resp && resp.settings) {
-        window.dispatchEvent(
-          new CustomEvent("vessel:cloud-settings-synced", { detail: resp.settings })
-        );
+        emitAppEvent("vessel:cloud-settings-synced", resp.settings);
         if (typeof resp.settings.auto_similar === "boolean") {
           localStorage.setItem("vessel_auto_similar", String(resp.settings.auto_similar));
         }
@@ -242,7 +257,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const fresh = await api.getState();
       setActiveImageProxy(fresh.image_proxy);
       setState(fresh);
-      setPlaylists(fresh.playlists);
       if (
         fresh.player?.status === "playing" ||
         fresh.player?.status === "buffering"
@@ -304,7 +318,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
 
   const resetSessionCaches = useCallback((reason?: AccountChangeReason) => {
-    setPlaylists([]);
     setWaveTracks([]);
     setIsWaveActive(false);
     setActiveMixContext(null);
@@ -477,7 +490,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const unlistenState = registerUnlisten(
       listen<FullState>("state", (event) => {
         setState(event.payload);
-        setPlaylists(event.payload.playlists);
         if (event.payload.account_state?.kind === "signed_out") {
           setIsSettingsOpen(false);
           setView("auth");
@@ -494,7 +506,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       listen("server-reconnected", () => {
         void refresh();
         void syncCloudSettings();
-        window.dispatchEvent(new CustomEvent("vessel:server-reconnected"));
+        emitServerReconnectedCoordinated();
         showToast(
           langRef.current === "ru"
             ? "Подключение к серверу восстановлено"
@@ -649,22 +661,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const authenticatedUserId =
     state?.account_state?.kind === "authenticated" ? state.account_state.user_id : null;
 
-  const storeValue = useMemo<AppStore>(
+  const toastActionsValue = useMemo<ToastActions>(
+    () => ({ showToast, dismissToast }),
+    [showToast, dismissToast],
+  );
+
+  const toastValue = useMemo<ToastStore>(
     () => ({
-      state,
-      favoriteKeysSet,
-      cacheProgress,
       toast,
       toastError,
       toastAction,
+      showToast,
       dismissToast,
-      playlists,
+    }),
+    [toast, toastError, toastAction, showToast, dismissToast],
+  );
+
+  const navigationValue = useMemo<NavigationStore>(
+    () => ({
       view,
       playlistId,
       artist,
       artistProvider,
       artistId,
       targetUserId,
+      fullscreenOpen,
+      setFullscreenOpen,
       setView,
       navigateTo,
       canGoBack,
@@ -674,14 +696,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sidebarCollapsed,
       setSidebarCollapsed,
       toggleSidebarCollapsed,
-      showToast,
       isSettingsOpen,
       setIsSettingsOpen,
       openSettings,
       closeSettings,
-      playTracks,
-      refresh,
-      lang,
+    }),
+    [
+      view,
+      playlistId,
+      artist,
+      artistProvider,
+      artistId,
+      targetUserId,
+      fullscreenOpen,
+      setView,
+      navigateTo,
+      canGoBack,
+      goBack,
+      canGoForward,
+      goForward,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      toggleSidebarCollapsed,
+      isSettingsOpen,
+      setIsSettingsOpen,
+      openSettings,
+      closeSettings,
+    ],
+  );
+
+  const waveValue = useMemo<WaveStore>(
+    () => ({
       waveTracks,
       setWaveTracks,
       isWaveActive,
@@ -699,6 +744,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadMoreWaveArc,
       startTrackStation,
       excludeTrackFromTaste,
+    }),
+    [
+      waveTracks,
+      setWaveTracks,
+      isWaveActive,
+      setIsWaveActive,
+      waveLoading,
+      waveOffline,
+      waveMood,
+      setWaveMood,
+      waveLanguage,
+      setWaveLanguage,
+      waveStyleClusterId,
+      waveNovelty,
+      applyWaveTuning,
+      regenerateWave,
+      loadMoreWaveArc,
+      startTrackStation,
+      excludeTrackFromTaste,
+    ],
+  );
+
+  const playerCoreValue = useMemo<PlayerCoreStore>(
+    () => ({
+      state,
+      favoriteKeysSet,
+      cacheProgress,
+      playlists,
+      lang,
       activeMixContext,
       setActiveMixContext,
       externalPlaylist,
@@ -711,8 +785,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleShuffle,
       toggleSmartShuffle,
       cycleShuffleMode,
-      fullscreenOpen,
-      setFullscreenOpen,
+      playTracks,
+      refresh,
       hasEverPlayed,
       setHasEverPlayed,
       isAuthModalOpen,
@@ -731,51 +805,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       state,
       favoriteKeysSet,
       cacheProgress,
-      toast,
-      toastError,
-      toastAction,
-      dismissToast,
       playlists,
-      view,
-      playlistId,
-      artist,
-      artistProvider,
-      artistId,
-      targetUserId,
-      setView,
-      navigateTo,
-      canGoBack,
-      goBack,
-      canGoForward,
-      goForward,
-      sidebarCollapsed,
-      setSidebarCollapsed,
-      toggleSidebarCollapsed,
-      showToast,
-      isSettingsOpen,
-      setIsSettingsOpen,
-      openSettings,
-      closeSettings,
-      playTracks,
-      refresh,
       lang,
-      waveTracks,
-      setWaveTracks,
-      isWaveActive,
-      setIsWaveActive,
-      waveLoading,
-      waveOffline,
-      waveMood,
-      setWaveMood,
-      waveLanguage,
-      setWaveLanguage,
-      waveStyleClusterId,
-      waveNovelty,
-      applyWaveTuning,
-      regenerateWave,
-      loadMoreWaveArc,
-      startTrackStation,
-      excludeTrackFromTaste,
       activeMixContext,
       setActiveMixContext,
       externalPlaylist,
@@ -788,7 +819,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleShuffle,
       toggleSmartShuffle,
       cycleShuffleMode,
-      fullscreenOpen,
+      playTracks,
+      refresh,
       hasEverPlayed,
       isAuthModalOpen,
       setIsAuthModalOpen,
@@ -804,22 +836,75 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AppContext.Provider value={storeValue}>
-      <SearchProvider>
-        <AccountSubscriptionProvider
-          isAuthenticated={isAuthenticated}
-          serverOffline={isServerOffline}
-          userId={authenticatedUserId}
-        >
-          {children}
-        </AccountSubscriptionProvider>
-      </SearchProvider>
-    </AppContext.Provider>
+    <ToastActionsContext.Provider value={toastActionsValue}>
+      <ToastContext.Provider value={toastValue}>
+        <NavigationContext.Provider value={navigationValue}>
+          <WaveContext.Provider value={waveValue}>
+            <PlayerCoreContext.Provider value={playerCoreValue}>
+              <SearchProvider>
+                <AccountSubscriptionProvider
+                  isAuthenticated={isAuthenticated}
+                  serverOffline={isServerOffline}
+                  userId={authenticatedUserId}
+                >
+                  {children}
+                </AccountSubscriptionProvider>
+              </SearchProvider>
+            </PlayerCoreContext.Provider>
+          </WaveContext.Provider>
+        </NavigationContext.Provider>
+      </ToastContext.Provider>
+    </ToastActionsContext.Provider>
   );
 }
 
+export function useToast(): ToastStore {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error("useToast must be used within AppProvider");
+  return ctx;
+}
+
+export function useToastActions(): ToastActions {
+  const ctx = useContext(ToastActionsContext);
+  if (!ctx) throw new Error("useToastActions must be used within AppProvider");
+  return ctx;
+}
+
+export function useNavigation(): NavigationStore {
+  const ctx = useContext(NavigationContext);
+  if (!ctx) throw new Error("useNavigation must be used within AppProvider");
+  return ctx;
+}
+
+export function useWave(): WaveStore {
+  const ctx = useContext(WaveContext);
+  if (!ctx) throw new Error("useWave must be used within AppProvider");
+  return ctx;
+}
+
+export function usePlayerCore(): PlayerCoreStore {
+  const ctx = useContext(PlayerCoreContext);
+  if (!ctx) throw new Error("usePlayerCore must be used within AppProvider");
+  return ctx;
+}
+
+/**
+ * Backward-compatible facade combining all 4 narrow store slices.
+ * Prefer `useToast()`, `useNavigation()`, `useWave()`, or `usePlayerCore()`
+ * in components that only need a single slice.
+ */
 export function useApp(): AppStore {
-  const store = useContext(AppContext);
-  if (!store) throw new Error("useApp must be used within AppProvider");
-  return store;
+  const toast = useToast();
+  const navigation = useNavigation();
+  const wave = useWave();
+  const core = usePlayerCore();
+  return useMemo<AppStore>(
+    () => ({
+      ...toast,
+      ...navigation,
+      ...wave,
+      ...core,
+    }),
+    [toast, navigation, wave, core],
+  );
 }

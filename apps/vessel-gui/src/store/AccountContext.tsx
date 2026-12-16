@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { AccountEntitlements } from "../api/types";
 import * as api from "../api/commands";
+import { onAppEvent } from "../lib/appEvents";
 
 export interface AccountSubscriptionContextValue {
   entitlements: AccountEntitlements | null;
@@ -59,18 +60,16 @@ export function AccountSubscriptionProvider({
   }, [isAuthenticated, serverOffline, userId, refreshEntitlements]);
 
   useEffect(() => {
-    const onAccountChanged = () => {
+    const offAccount = onAppEvent("vessel:account-changed", () => {
       setEntitlements(null);
       setLoading(false);
-    };
-    const onReconnected = () => {
+    });
+    const offReconnected = onAppEvent("vessel:server-reconnected", () => {
       void refreshEntitlements();
-    };
-    window.addEventListener("vessel:account-changed", onAccountChanged);
-    window.addEventListener("vessel:server-reconnected", onReconnected);
+    });
     return () => {
-      window.removeEventListener("vessel:account-changed", onAccountChanged);
-      window.removeEventListener("vessel:server-reconnected", onReconnected);
+      offAccount();
+      offReconnected();
     };
   }, [refreshEntitlements]);
 

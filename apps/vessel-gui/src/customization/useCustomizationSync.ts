@@ -9,13 +9,12 @@ import {
 } from "./configSanitizer";
 import * as api from "../api/commands";
 import { applyUserFont } from "../lib/utils";
+import { emitAppEvent, onAppEvent } from "../lib/appEvents";
 import { withSkin } from "../themes/skins";
 import { loadSkin } from "../themes/loader";
 
 export function notifySettingsDirty() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
-  }
+  emitAppEvent("vessel:settings-dirty");
 }
 
 export function readInitialCustomization(): CustomizationConfig {
@@ -132,9 +131,7 @@ export function useCustomizationSync({
 
   // Synchronize remote customization when received from cloud
   useEffect(() => {
-    const handleRemoteSettings = (event: Event) => {
-      const customEvent = event as CustomEvent<any>;
-      const remote = customEvent.detail;
+    return onAppEvent("vessel:cloud-settings-synced", (remote) => {
       if (!remote) return;
       loadGenRef.current += 1;
       let migratedRemote = false;
@@ -167,16 +164,13 @@ export function useCustomizationSync({
         // (например, miniPlayerShape: "capsule") больше не возвращались после рестарта.
         notifySettingsDirty();
       }
-    };
-    window.addEventListener("vessel:cloud-settings-synced", handleRemoteSettings);
-    return () => window.removeEventListener("vessel:cloud-settings-synced", handleRemoteSettings);
+    });
   }, []);
 
   // Сбрасываем/перезагружаем in-memory кастомизацию и пресеты при смене аккаунта (logout/login/guest)
   useEffect(() => {
-    const handleAccountChanged = (event: Event) => {
-      const customEvent = event as CustomEvent<{ reason?: string }>;
-      const reason = customEvent.detail?.reason;
+    return onAppEvent("vessel:account-changed", (detail) => {
+      const reason = detail?.reason;
       const gen = ++loadGenRef.current;
       const def = sanitizeConfig(DEFAULT_CUSTOMIZATION);
 
@@ -220,10 +214,7 @@ export function useCustomizationSync({
           } catch {}
         }
       }).catch(() => {});
-    };
-
-    window.addEventListener("vessel:account-changed", handleAccountChanged);
-    return () => window.removeEventListener("vessel:account-changed", handleAccountChanged);
+    });
   }, []);
 
   return { systemPrefersDark };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import { useApp } from "../store";
+import { useNavigation, usePlayerCore, useToastActions } from "../store";
+import { emitAppEvent } from "../lib/appEvents";
 import { useCustomization } from "../customization";
 import { TextInputModal } from "./Modal";
 import { t } from "../i18n";
@@ -111,16 +112,9 @@ function IconSettings() {
 }
 
 export function Sidebar() {
-  const {
-    state,
-    view,
-    navigateTo,
-    showToast,
-    refresh,
-    lang,
-    isSettingsOpen,
-    openSettings,
-  } = useApp();
+  const { view, navigateTo, isSettingsOpen, openSettings } = useNavigation();
+  const { state, refresh, lang } = usePlayerCore();
+  const { showToast } = useToastActions();
   const {
     config,
   } = useCustomization();
@@ -277,7 +271,7 @@ export function Sidebar() {
       setCommunityMenuOpen(false);
     }
     if (view === v) {
-      window.dispatchEvent(new CustomEvent("vessel:scroll-content-top"));
+      emitAppEvent("vessel:scroll-content-top");
     }
     navigateTo(v);
   };

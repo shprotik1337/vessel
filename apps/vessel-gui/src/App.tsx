@@ -1,6 +1,13 @@
 import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Hotkeys } from "./hotkeys/Hotkeys";
-import { AppProvider, PlaybackProgressProvider, useApp } from "./store";
+import {
+  AppProvider,
+  PlaybackProgressProvider,
+  useNavigation,
+  usePlayerCore,
+  useToast,
+  useToastActions,
+} from "./store";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
 import { Sidebar } from "./components/Sidebar";
 import { BottomPlayer } from "./components/BottomPlayer";
@@ -14,6 +21,7 @@ import {
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
+import { onAppEvent } from "./lib/appEvents";
 
 const Search = lazy(() => import("./pages/Search").then((m) => ({ default: m.Search })));
 const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.Library })));
@@ -137,34 +145,84 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 }
 
 
+function AppToasts({ showBottomPlayer }: { showBottomPlayer: boolean }) {
+  const { toast, toastError, toastAction, dismissToast } = useToast();
+  const { cacheProgress, lang } = usePlayerCore();
+  return (
+    <>
+      {cacheProgress && (
+        <div
+          className="toast-wrap"
+          style={{
+            bottom: !showBottomPlayer ? (toast ? "74px" : "24px") : (toast ? "154px" : "104px"),
+            transition: "bottom 0.2s ease",
+          }}
+        >
+          <div className="toast cache-toast">
+            <span className="cache-spinner" />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {lang === "ru"
+                ? `[${cacheProgress.completed}/${cacheProgress.total}] ${cacheProgress.title} (скачано: ${cacheProgress.downloaded}, в кэше: ${cacheProgress.skipped}${cacheProgress.failed > 0 ? `, сбоев: ${cacheProgress.failed}` : ""})`
+                : `[${cacheProgress.completed}/${cacheProgress.total}] ${cacheProgress.title} (downloaded: ${cacheProgress.downloaded}, cached: ${cacheProgress.skipped}${cacheProgress.failed > 0 ? `, failed: ${cacheProgress.failed}` : ""})`}
+            </span>
+          </div>
+        </div>
+      )}
+      {toast && (
+        <div
+          className="toast-wrap"
+          style={{
+            bottom: !showBottomPlayer ? "24px" : undefined,
+            transition: "bottom 0.2s ease",
+          }}
+        >
+          <div className={`toast ${toastError ? "error" : ""}`}>
+            <span>{toast}</span>
+            {toastAction && (
+              <button
+                type="button"
+                className="toast-action-btn"
+                onClick={() => {
+                  const fn = toastAction.onClick;
+                  dismissToast();
+                  fn();
+                }}
+              >
+                {toastAction.label}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function AppContent() {
   const {
-    state,
     view,
     playlistId,
     artist,
     artistProvider,
     artistId,
     targetUserId,
-    toast,
-    toastError,
-    toastAction,
-    dismissToast,
-    cacheProgress,
-    lang,
     navigateTo,
     isSettingsOpen,
     closeSettings,
-    showToast,
+    goBack,
+    goForward,
+  } = useNavigation();
+  const {
+    state,
+    lang,
     isMigrationModalOpen,
     setIsMigrationModalOpen,
     refresh,
     resetSessionCaches,
     syncCloudSettings,
-    goBack,
-    goForward,
     activeRoom,
-  } = useApp();
+  } = usePlayerCore();
+  const { showToast } = useToastActions();
 
   useEffect(() => {
     const handleMouseUp = (e: MouseEvent) => {
@@ -203,14 +261,12 @@ function AppContent() {
   }, [view, playlistId, artist, artistId, targetUserId]);
 
   useEffect(() => {
-    const handleScrollTop = () => {
+    return onAppEvent("vessel:scroll-content-top", () => {
       const el = contentRef.current;
       if (el) {
         el.scrollTo({ top: 0, behavior: "smooth" });
       }
-    };
-    window.addEventListener("vessel:scroll-content-top", handleScrollTop);
-    return () => window.removeEventListener("vessel:scroll-content-top", handleScrollTop);
+    });
   }, []);
 
   useEffect(() => {
@@ -562,50 +618,7 @@ function AppContent() {
           />
         </Suspense>
       )}
-      {cacheProgress && (
-        <div
-          className="toast-wrap"
-          style={{
-            bottom: !showBottomPlayer ? (toast ? "74px" : "24px") : (toast ? "154px" : "104px"),
-            transition: "bottom 0.2s ease",
-          }}
-        >
-          <div className="toast cache-toast">
-            <span className="cache-spinner" />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {lang === "ru"
-                ? `[${cacheProgress.completed}/${cacheProgress.total}] ${cacheProgress.title} (скачано: ${cacheProgress.downloaded}, в кэше: ${cacheProgress.skipped}${cacheProgress.failed > 0 ? `, сбоев: ${cacheProgress.failed}` : ""})`
-                : `[${cacheProgress.completed}/${cacheProgress.total}] ${cacheProgress.title} (downloaded: ${cacheProgress.downloaded}, cached: ${cacheProgress.skipped}${cacheProgress.failed > 0 ? `, failed: ${cacheProgress.failed}` : ""})`}
-            </span>
-          </div>
-        </div>
-      )}
-      {toast && (
-        <div
-          className="toast-wrap"
-          style={{
-            bottom: !showBottomPlayer ? "24px" : undefined,
-            transition: "bottom 0.2s ease",
-          }}
-        >
-          <div className={`toast ${toastError ? "error" : ""}`}>
-            <span>{toast}</span>
-            {toastAction && (
-              <button
-                type="button"
-                className="toast-action-btn"
-                onClick={() => {
-                  const fn = toastAction.onClick;
-                  dismissToast();
-                  fn();
-                }}
-              >
-                {toastAction.label}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <AppToasts showBottomPlayer={showBottomPlayer} />
     </div>
   );
 }

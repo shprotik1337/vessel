@@ -81,13 +81,13 @@ export function applyUserFont(font: string | null | undefined): void {
   }
 }
 
-export type AccountChangeReason = "logout" | "login";
+import { emitAppEvent, type AccountChangeReason } from "./appEvents.ts";
+
+export type { AccountChangeReason };
 
 /**
  * Broadcasts account changes so mounted components and module-scoped caches drop stale data.
  */
 export function notifyAccountChanged(reason?: AccountChangeReason): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("vessel:account-changed", { detail: { reason } }));
-  }
+  emitAppEvent("vessel:account-changed", { reason });
 }

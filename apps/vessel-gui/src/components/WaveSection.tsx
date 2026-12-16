@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useApp } from "../store";
+import { usePlayerCore, useWave } from "../store";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { WaveTuneButton } from "./WaveTunePopover";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
@@ -23,10 +23,8 @@ export function WaveSection({
 }: {
   onAmbientChange?: (info: WaveAmbientInfo) => void;
 } = {}) {
+  const { state, lang, playTracks } = usePlayerCore();
   const {
-    state,
-    lang,
-    playTracks,
     waveTracks,
     isWaveActive,
     setIsWaveActive,
@@ -34,7 +32,7 @@ export function WaveSection({
     waveOffline,
     regenerateWave,
     loadMoreWaveArc,
-  } = useApp();
+  } = useWave();
   const { config } = useCustomization();
   const isLightTheme = isLightColor(config.theme?.appBgColor || "#000000");
   const isLightThemeRef = useRef(isLightTheme);

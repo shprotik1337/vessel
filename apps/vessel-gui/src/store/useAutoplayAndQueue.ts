@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FullState, Playlist, TrackRef } from "../api/types";
 import type { Lang } from "../i18n";
 import { trackKey } from "../lib/utils";
+import { onAppEvent } from "../lib/appEvents";
 import * as api from "../api/commands";
 import type { MixContext, PlayTracksOptions, ToastAction } from "./storeTypes";
-import {
-  cancelWaveOnAccountChange,
-  createWaveLifecycleState,
-  type WaveLifecycleState,
-} from "../lib/waveLifecycle";
+import { cancelWaveOnAccountChange } from "../lib/waveLifecycle";
 import {
   clearLegacyWaveStyle,
   readInitialSmartShuffle,
@@ -16,6 +13,13 @@ import {
   readInitialWaveNovelty,
   writeSmartShuffle,
 } from "./queue/waveStorage";
+import {
+  createQueueRuntimeRefs,
+  createWaveRuntimeRefs,
+  type QueueRuntimeRefs,
+  type WaveRuntimeRefs,
+  type WaveStateSetters,
+} from "./queue/queueRefs";
 import { useQueueExpansion } from "./queue/useQueueExpansion";
 import { useShuffleControls } from "./queue/useShuffleControls";
 import { useWaveControls } from "./queue/useWaveControls";
@@ -40,8 +44,6 @@ export function useAutoplayAndQueue({
     state?.account_state?.kind === "authenticated"
       ? state.account_state.user_id
       : state?.account_state?.kind || "signed_out";
-  const accountKeyRef = useRef<string>(accountKey);
-  accountKeyRef.current = accountKey;
 
   const [isWaveActive, setIsWaveActiveState] = useState<boolean>(false);
   const [waveLoading, setWaveLoading] = useState<boolean>(false);
@@ -51,22 +53,26 @@ export function useAutoplayAndQueue({
   const [waveStyleClusterId, setWaveStyleClusterIdState] = useState<string | null>(clearLegacyWaveStyle);
   const [waveNovelty, setWaveNoveltyState] = useState<"familiar" | "balance" | "fresh">(readInitialWaveNovelty);
 
-  const waveMoodRef = useRef<string>("ordinary");
-  const waveLanguageRef = useRef<string>(waveLanguage);
-  const waveStyleRef = useRef<string | null>(waveStyleClusterId);
-  const waveNoveltyRef = useRef<"familiar" | "balance" | "fresh">(waveNovelty);
-  const waveSessionIdRef = useRef<string | null>(null);
-  const stationSessionIdRef = useRef<string | null>(null);
-  const waveActivatedAtRef = useRef<number>(0);
-  const waveInitializedRef = useRef<boolean>(false);
-  const waveBuildingRef = useRef<boolean>(false);
-  const waveDirtyRef = useRef<boolean>(false);
-  const waveRegenTimerRef = useRef<number | null>(null);
-  const waveLifecycleRef = useRef<WaveLifecycleState>(createWaveLifecycleState());
+  const waveRefs = useRef<WaveRuntimeRefs | null>(null);
+  if (!waveRefs.current) {
+    waveRefs.current = createWaveRuntimeRefs({
+      accountKey,
+      language: waveLanguage,
+      styleClusterId: waveStyleClusterId,
+      novelty: waveNovelty,
+    });
+  }
+  waveRefs.current.accountKey = accountKey;
+
+  const queueRefs = useRef<QueueRuntimeRefs | null>(null);
+  if (!queueRefs.current) {
+    queueRefs.current = createQueueRuntimeRefs(state?.player?.repeat ?? "off");
+  }
+  queueRefs.current.repeatMode = state?.player?.repeat ?? "off";
 
   const setIsWaveActive = useCallback((active: boolean) => {
-    if (active) {
-      waveActivatedAtRef.current = Date.now();
+    if (active && waveRefs.current) {
+      waveRefs.current.activatedAt = Date.now();
     }
     setIsWaveActiveState(active);
   }, []);
@@ -81,20 +87,8 @@ export function useAutoplayAndQueue({
     writeSmartShuffle(val);
   }, []);
 
-  const expandingQueueRef = useRef(false);
-  const queueGenerationRef = useRef<number>(0);
-  const lastExpandedIndexRef = useRef<number | null>(null);
-  const lastExpandedTimeRef = useRef<number>(0);
-  const sessionPlayedKeysRef = useRef<Set<string>>(new Set());
-  const sessionSkipsRef = useRef<Set<string>>(new Set());
-  const sessionLikesRef = useRef<Set<string>>(new Set());
-  const lastTrackStartTimeRef = useRef<number>(Date.now());
-  const lastTrackKeyRef = useRef<string | null>(null);
-  const lastEndedHandledKeyRef = useRef<string | null>(null);
-  const prevPlayerStatusRef = useRef<string | null>(null);
-  const repeatModeRef = useRef<string>(state?.player?.repeat ?? "off");
-  const prevRepeatModeRef = useRef<string | null>(null);
-  repeatModeRef.current = state?.player?.repeat ?? "off";
+  const waveRefsNonNull = waveRefs as React.MutableRefObject<WaveRuntimeRefs>;
+  const queueRefsNonNull = queueRefs as React.MutableRefObject<QueueRuntimeRefs>;
 
   const { expandQueueTracks, playNextTrack } = useQueueExpansion({
     state,
@@ -106,25 +100,8 @@ export function useAutoplayAndQueue({
     smartShuffle,
     setWaveTracks,
     setWaveOffline,
-    waveSessionIdRef,
-    stationSessionIdRef,
-    waveMoodRef,
-    waveLanguageRef,
-    waveStyleRef,
-    waveNoveltyRef,
-    expandingQueueRef,
-    queueGenerationRef,
-    lastExpandedIndexRef,
-    lastExpandedTimeRef,
-    sessionPlayedKeysRef,
-    sessionSkipsRef,
-    sessionLikesRef,
-    lastTrackStartTimeRef,
-    lastTrackKeyRef,
-    lastEndedHandledKeyRef,
-    prevPlayerStatusRef,
-    repeatModeRef,
-    prevRepeatModeRef,
+    waveRefs: waveRefsNonNull,
+    queueRefs: queueRefsNonNull,
   });
 
   const { toggleShuffle, toggleSmartShuffle, cycleShuffleMode } = useShuffleControls({
@@ -145,6 +122,8 @@ export function useAutoplayAndQueue({
       forceNewQueue = false,
       opts?: PlayTracksOptions,
     ) => {
+      const wr = waveRefsNonNull.current;
+      const qr = queueRefsNonNull.current;
       setHasEverPlayed(true);
 
       const targetTrack = tracks[start];
@@ -165,7 +144,7 @@ export function useAutoplayAndQueue({
         if (existingIdx >= 0) {
           try {
             const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
-            const waveSid = opts?.preserveWave ? (waveSessionIdRef.current ?? undefined) : undefined;
+            const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
             await api.setPlaybackContext(playContext, waveSid, opts?.collection).catch(() => {});
             await api.playQueueIndex(existingIdx, playContext, waveSid);
             await refresh();
@@ -176,14 +155,14 @@ export function useAutoplayAndQueue({
         }
       }
 
-      const gen = ++queueGenerationRef.current;
-      lastExpandedIndexRef.current = null;
-      lastEndedHandledKeyRef.current = null;
+      const gen = ++qr.generation;
+      qr.lastExpandedIndex = null;
+      qr.lastEndedHandledKey = null;
       if (!opts?.preserveWave) {
         setIsWaveActiveState(false);
       }
       if (!opts?.preserveStation) {
-        stationSessionIdRef.current = null;
+        wr.stationSessionId = null;
       }
       if (!opts?.preserveMix) {
         setActiveMixContext(null);
@@ -192,22 +171,19 @@ export function useAutoplayAndQueue({
       if (smartShuffle && tracks.length > 0) {
         // Умное перемешивание остаётся включённым!
         try {
-          // 1. Формируем перемешанный базовый плейлист с выбранным стартовым треком на первой позиции
           const pool = [...tracks];
           const safeStart = Math.max(0, Math.min(start, pool.length - 1));
           const selected = pool.splice(safeStart, 1)[0];
           if (!selected) return;
-          // Честный Fisher-Yates shuffle для оставшихся треков
           for (let i = pool.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [pool[i], pool[j]] = [pool[j], pool[i]];
           }
           const baseShuffledQueue = [selected, ...pool];
 
-          // 2. ДО старта воспроизведения запрашиваем рекомендации и интерливим очередь
           const rawProviders = await api.getRecommendationProviders().catch(() => "all");
           const res = await api.applySmartShuffle(baseShuffledQueue, 0, rawProviders).catch(() => null);
-          if (queueGenerationRef.current !== gen) return;
+          if (qr.generation !== gen) return;
 
           const finalQueue = res && res.interleaved_queue && res.interleaved_queue.length > 0
             ? res.interleaved_queue
@@ -217,13 +193,12 @@ export function useAutoplayAndQueue({
             setSmartTrackKeys(new Set(res.injected_track_keys));
           }
 
-          // 3. Запускаем уже готовую собранную очередь сразу с рекомендациями
           if (state?.player?.shuffle) {
             await api.setShuffle(false);
           }
-          if (queueGenerationRef.current !== gen) return;
+          if (qr.generation !== gen) return;
           const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
-          const waveSid = opts?.preserveWave ? (waveSessionIdRef.current ?? undefined) : undefined;
+          const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
           await api.playTracks(finalQueue, 0, playContext, waveSid, opts?.collection);
           await refresh();
           return;
@@ -237,9 +212,9 @@ export function useAutoplayAndQueue({
         if (!opts?.preserveShuffle) {
           await api.setShuffle(false).catch(() => {});
         }
-        if (queueGenerationRef.current !== gen) return;
+        if (qr.generation !== gen) return;
         const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
-        const waveSid = opts?.preserveWave ? (waveSessionIdRef.current ?? undefined) : undefined;
+        const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
         await api.playTracks(tracks, start, playContext, waveSid, opts?.collection);
         await refresh();
       } catch (error) {
@@ -255,7 +230,24 @@ export function useAutoplayAndQueue({
       state?.player?.shuffle,
       state?.queue,
       setHasEverPlayed,
+      waveRefsNonNull,
+      queueRefsNonNull,
     ],
+  );
+
+  const waveSetters = useMemo<WaveStateSetters>(
+    () => ({
+      setWaveTracks,
+      setIsWaveActive,
+      setIsWaveActiveState,
+      setWaveOffline,
+      setWaveLoading,
+      setWaveMoodState,
+      setWaveLanguageState,
+      setWaveStyleClusterIdState,
+      setWaveNoveltyState,
+    }),
+    [setIsWaveActive],
   );
 
   const {
@@ -274,61 +266,38 @@ export function useAutoplayAndQueue({
     playTracks,
     playNextTrack,
     waveTracks,
-    setWaveTracks,
     isWaveActive,
-    setIsWaveActive,
-    setIsWaveActiveState,
     waveOffline,
-    setWaveOffline,
-    setWaveLoading,
-    setWaveMoodState,
-    setWaveLanguageState,
-    setWaveStyleClusterIdState,
-    setWaveNoveltyState,
-    accountKeyRef,
-    waveMoodRef,
-    waveLanguageRef,
-    waveStyleRef,
-    waveNoveltyRef,
-    waveSessionIdRef,
-    stationSessionIdRef,
-    waveActivatedAtRef,
-    waveInitializedRef,
-    waveBuildingRef,
-    waveDirtyRef,
-    waveRegenTimerRef,
-    waveLifecycleRef,
+    waveSetters,
+    waveRefs: waveRefsNonNull,
   });
 
   // При смене аккаунта сбрасываем флаг инициализации и отменяем летящие запросы волны/очереди (BUG-1)
   useEffect(() => {
-    const onAccountChanged = () => {
-      if (waveRegenTimerRef.current !== null) {
-        window.clearTimeout(waveRegenTimerRef.current);
-        waveRegenTimerRef.current = null;
+    return onAppEvent("vessel:account-changed", () => {
+      const wr = waveRefsNonNull.current;
+      const qr = queueRefsNonNull.current;
+      if (wr.regenTimer !== null) {
+        window.clearTimeout(wr.regenTimer);
+        wr.regenTimer = null;
       }
-      queueGenerationRef.current += 1;
-      waveLifecycleRef.current = cancelWaveOnAccountChange(waveLifecycleRef.current);
-      waveBuildingRef.current = false;
-      waveInitializedRef.current = false;
-      waveSessionIdRef.current = null;
-      stationSessionIdRef.current = null;
-      lastExpandedIndexRef.current = null;
-      lastEndedHandledKeyRef.current = null;
-      prevPlayerStatusRef.current = null;
-      sessionPlayedKeysRef.current.clear();
-      sessionSkipsRef.current.clear();
-      sessionLikesRef.current.clear();
+      qr.generation += 1;
+      wr.lifecycle = cancelWaveOnAccountChange(wr.lifecycle);
+      wr.building = false;
+      wr.initialized = false;
+      wr.waveSessionId = null;
+      wr.stationSessionId = null;
+      qr.lastExpandedIndex = null;
+      qr.lastEndedHandledKey = null;
+      qr.prevPlayerStatus = null;
+      qr.sessionPlayedKeys.clear();
+      qr.sessionSkips.clear();
+      qr.sessionLikes.clear();
       setWaveLoading(false);
-      setWaveOffline(false);
+      setWaveTracks([]);
       setIsWaveActiveState(false);
-      setActiveMixContext(null);
-      setSmartShuffle(false);
-      setSmartTrackKeys(new Set());
-    };
-    window.addEventListener("vessel:account-changed", onAccountChanged);
-    return () => window.removeEventListener("vessel:account-changed", onAccountChanged);
-  }, [setSmartShuffle]);
+    });
+  }, [waveRefsNonNull, queueRefsNonNull]);
 
   return {
     waveTracks,

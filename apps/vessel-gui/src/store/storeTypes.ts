@@ -60,22 +60,53 @@ export interface PlaybackProgress {
   duration_ms: number;
 }
 
-export interface AppStore {
-  state: FullState | null;
-  favoriteKeysSet: Set<string>;
-  cacheProgress: CacheProgressPayload | null;
+export interface ToastStore {
   toast: string | null;
   toastError: boolean;
   toastAction: ToastAction | null;
+  showToast: (
+    message: string,
+    error?: boolean,
+    durationMs?: number,
+    action?: ToastAction,
+  ) => void;
   dismissToast: () => void;
-  playlists: Playlist[];
+}
+
+export interface NavigationStore {
   view: string;
   playlistId: string | null;
   artist: string | null;
   artistProvider: string | null;
   artistId: string | null;
   targetUserId: string | null;
-  lang: Lang;
+  fullscreenOpen: boolean;
+  setFullscreenOpen: (open: boolean) => void;
+  setView: (view: string) => void;
+  navigateTo: (
+    view: string,
+    params?: {
+      playlistId?: string;
+      artist?: string;
+      provider?: string;
+      artistId?: string;
+      userId?: string;
+    },
+  ) => void;
+  canGoBack: boolean;
+  goBack: () => void;
+  canGoForward: boolean;
+  goForward: () => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
+  toggleSidebarCollapsed: () => void;
+  isSettingsOpen: boolean;
+  setIsSettingsOpen: (open: boolean) => void;
+  openSettings: () => void;
+  closeSettings: () => void;
+}
+
+export interface WaveStore {
   waveTracks: TrackRef[];
   setWaveTracks: (tracks: TrackRef[]) => void;
   isWaveActive: boolean;
@@ -98,6 +129,14 @@ export interface AppStore {
   loadMoreWaveArc: () => Promise<void>;
   startTrackStation: (track: TrackRef) => Promise<void>;
   excludeTrackFromTaste: (track: TrackRef) => Promise<void>;
+}
+
+export interface PlayerCoreStore {
+  state: FullState | null;
+  favoriteKeysSet: Set<string>;
+  cacheProgress: CacheProgressPayload | null;
+  playlists: Playlist[];
+  lang: Lang;
   activeMixContext: MixContext | null;
   setActiveMixContext: (ctx: MixContext | null) => void;
   externalPlaylist: Playlist | null;
@@ -110,36 +149,6 @@ export interface AppStore {
   toggleShuffle: () => Promise<void>;
   toggleSmartShuffle: () => Promise<void>;
   cycleShuffleMode: () => Promise<void>;
-  fullscreenOpen: boolean;
-  setFullscreenOpen: (open: boolean) => void;
-  setView: (view: string) => void;
-  navigateTo: (
-    view: string,
-    params?: {
-      playlistId?: string;
-      artist?: string;
-      provider?: string;
-      artistId?: string;
-      userId?: string;
-    },
-  ) => void;
-  canGoBack: boolean;
-  goBack: () => void;
-  canGoForward: boolean;
-  goForward: () => void;
-  sidebarCollapsed: boolean;
-  setSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
-  toggleSidebarCollapsed: () => void;
-  showToast: (
-    message: string,
-    error?: boolean,
-    durationMs?: number,
-    action?: ToastAction,
-  ) => void;
-  isSettingsOpen: boolean;
-  setIsSettingsOpen: (open: boolean) => void;
-  openSettings: () => void;
-  closeSettings: () => void;
   playTracks: (
     tracks: TrackRef[],
     start?: number,
@@ -161,3 +170,5 @@ export interface AppStore {
   activeRoom: RoomDetail | null;
   setActiveRoom: React.Dispatch<React.SetStateAction<RoomDetail | null>>;
 }
+
+export type AppStore = ToastStore & NavigationStore & WaveStore & PlayerCoreStore;
