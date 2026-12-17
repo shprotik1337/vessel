@@ -9,9 +9,13 @@ import { Masthead } from "./slots/Masthead";
 import { PlayerSignal } from "./slots/PlayerSignal";
 import { RecommendationKicker } from "./slots/RecommendationKicker";
 import { RoomBill, RoomTicket } from "./slots/Room";
+import { Cutout } from "./components/Cutout";
+import { Wall } from "./slots/Wall";
 import { RecentlyIndexed, SearchCount, SearchMasthead } from "./slots/Search";
 
 export const INDUSTRIAL_PRESS_SLOTS: ThemeSlots = {
+  "app.backdrop": Wall,
+  title: Cutout,
   "home.masthead": Masthead,
   "home.recommendation": RecommendationKicker,
   "charts.masthead": ChartsMasthead,

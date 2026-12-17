@@ -2,68 +2,66 @@
 .ip-preview {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template: auto 1fr auto / 1fr 34%;
-  gap: 6px;
-  padding: 9px 10px;
-  background: #262728;
-  color: #e3e3e2;
+  overflow: hidden;
+  background: url("./assets/dirt.webp") 0 0 / 420px, url("./assets/bridge-ink.webp") 60% 40% / cover, #c5282c;
+  color: #101011;
   text-align: left;
 }
 .ip-preview b {
-  grid-column: 1 / -1;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(203, 204, 203, 0.25);
-  font: 700 17px/1 "Times New Roman", serif;
-  letter-spacing: -0.03em;
-  text-align: left;
-}
-.ip-preview-lead {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(90deg, rgba(38, 39, 40, 0.8), transparent), url("./assets/bridge.webp") 50% 40% / cover;
-}
-.ip-preview-lead span {
   position: absolute;
-  top: 7px;
-  left: 7px;
-  color: #dcdddb;
-  font: 600 7px/1 Bahnschrift, sans-serif;
-  text-transform: uppercase;
-}
-.ip-preview-lead i {
-  position: absolute;
-  right: 14%;
-  bottom: 14%;
-  width: 34%;
-  aspect-ratio: 1;
-  border: 3px solid #cececd;
-  border-bottom-width: 8px;
-  rotate: 4deg;
-  background: radial-gradient(circle, #d7d7d6 14%, #8a3a3c 15% 45%, #353637 46%);
-}
-.ip-preview-chart {
+  top: 12px;
+  left: 12px;
   display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
-  padding: 2px 7px;
-  background: linear-gradient(176deg, #cececd, #b2b4b5);
+  font: 400 27px/1 Impact, sans-serif;
 }
-.ip-preview-chart em {
-  border-bottom: 1px solid rgba(23, 24, 26, 0.4);
-  color: #17181a;
-  font: 700 17px/1.2 "Times New Roman", serif;
+.ip-preview b span {
+  padding: 3px 5px 4px;
+  background: #f4f4f0;
 }
-.ip-preview-radio {
-  grid-column: 1 / -1;
-  padding: 4px 6px;
-  border: 1px solid rgba(196, 198, 199, 0.25);
-  background: #3a3c3d;
-  line-height: 1;
+.ip-preview b span:nth-child(2) {
+  background: #101011;
+  color: #f4f4f0;
+  font-family: "Times New Roman", serif;
+  font-weight: 700;
+  rotate: 5deg;
 }
-.ip-preview-radio span {
-  padding: 1px 4px;
-  color: #dcdddb;
-  font: 700 7px/1 Bahnschrift, sans-serif;
+.ip-preview b span:nth-child(3) {
+  background: #b9b9b5;
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  rotate: -6deg;
+}
+.ip-preview b span:nth-child(4) {
+  color: #b41d21;
+  font-family: Georgia, serif;
+  font-style: italic;
+  rotate: 3deg;
+}
+.ip-preview b span:nth-child(5) {
+  background: #101011;
+  color: #f4f4f0;
+  rotate: -3deg;
+}
+.ip-preview em {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  padding: 3px 7px 4px;
+  background: #101011;
+  color: #f4f4f0;
+  font: 900 11px/1 "Arial Black", sans-serif;
   text-transform: uppercase;
+  rotate: -2deg;
+}
+.ip-preview i {
+  position: absolute;
+  right: 12%;
+  bottom: 14%;
+  width: 27%;
+  aspect-ratio: 1;
+  border: 4px solid #f4f4f0;
+  border-bottom-width: 10px;
+  background: radial-gradient(circle, #f4f4f0 9%, #c5282c 10% 34%, #1b1b1d 35% 68%, #5c5c60 69%);
+  box-shadow: 4px 5px 0 #101011;
+  rotate: 4deg;
 }

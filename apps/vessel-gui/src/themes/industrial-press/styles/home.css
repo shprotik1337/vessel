@@ -1,9 +1,5 @@
 /* Главная — первая полоса «The Daily Edition». */
 :root[data-theme="industrial-press"]:not(#_) {
-  .home-view-container {
-    counter-reset: ip-section;
-  }
-
   /* Шапка издания: имя газеты слева, выпуск и дата справа, одна линейка */
   .ip-masthead {
     display: flex;
@@ -16,44 +12,41 @@
   .ip-masthead-name {
     color: var(--ip-bone);
     font-family: var(--ip-display);
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: 34px;
+    font-weight: 400;
+    letter-spacing: 0.005em;
     line-height: 1;
+    text-transform: uppercase;
     white-space: nowrap;
+    filter: url("#ip-fine");
   }
 
   .ip-masthead-issue {
     overflow: hidden;
     color: var(--ip-gray);
-    font-family: var(--ip-label);
-    font-size: 13px;
-    font-stretch: 75%;
-    letter-spacing: 0.05em;
+    font-family: var(--ip-mono);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  /* Главный материал: фотография города, заголовок и кнопка */
+  /* Афиша: мост в растре на красной краске, оборванный по краю лист */
   .wave-stream-widget {
-    min-height: 396px;
-    margin: 0;
-    padding: 0 40px;
+    min-height: 420px;
+    margin: 0 -6px;
+    padding: 0 46px;
     overflow: hidden;
     border: none;
-    border-radius: 4px;
-    background: var(--ip-soot);
+    border-radius: 0;
+    background: var(--ip-red);
+    -webkit-mask-box-image: var(--ip-torn-edge) 22 fill / 18px / 0 stretch;
   }
 
-  /* Прежняя волна остаётся дымкой над рекой */
   .wave-stream-canvas {
-    inset: 0;
-    z-index: 2;
-    height: 100%;
-    filter: blur(34px) grayscale(1) brightness(1.1);
-    opacity: 0.22;
-    mix-blend-mode: screen;
+    display: none;
   }
 
   .wave-stream-vignette {
@@ -63,67 +56,64 @@
     z-index: 1;
     pointer-events: none;
     background:
-      linear-gradient(90deg, rgba(38, 39, 40, 0.94) 0%, rgba(38, 39, 40, 0.72) 32%, rgba(38, 39, 40, 0.12) 66%, rgba(38, 39, 40, 0.3) 100%),
-      linear-gradient(0deg, rgba(38, 39, 40, 0.85) 0%, transparent 46%),
-      url("../assets/bridge.webp") 50% 34% / cover no-repeat;
+    url("../assets/dirt.webp") 120px 40px / 900px,
+    url("../assets/bridge-ink.webp") 50% 44% / cover no-repeat;
   }
 
   .wave-stream-launch {
-    width: 40%;
-    max-width: 480px;
+    width: 42%;
+    max-width: 560px;
   }
 
-  .wave-stream-launch::before {
-    content: "Today\2019s frequency";
-    margin-bottom: 12px;
-    color: var(--ip-silver-light);
-    font-family: var(--ip-label);
-    font-size: 13px;
-    font-stretch: 75%;
-    font-weight: 600;
-    letter-spacing: 0.09em;
-    line-height: 1;
-    text-transform: uppercase;
-  }
 
   .wave-launch-title {
-    color: var(--ip-bone);
+    color: var(--ip-ink);
     font-family: var(--ip-display);
-    font-size: clamp(54px, 6.4vw, 92px);
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    line-height: 0.9;
+    font-size: clamp(52px, 6.6vw, 98px);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
     text-shadow: none;
   }
 
   .wave-launch-desc {
-    max-width: 320px;
-    margin-top: 16px;
-    color: #c2c4c5;
-    font-family: var(--ip-serif);
-    font-size: 16px;
-    font-style: italic;
-    line-height: 1.45;
+    display: inline;
+    max-width: 360px;
+    margin-top: 0;
+    padding: 3px 7px 4px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    background: var(--ip-ink);
+    color: #f4f4f0;
+    font-family: var(--ip-mono);
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.85;
   }
 
   .wave-btn-row {
-    margin-top: 26px;
+    margin-top: 18px;
   }
 
   .wave-listen-pill {
-    height: 46px;
-    min-width: 152px;
-    border-radius: 4px;
-    background: var(--ip-silver);
+    height: 52px;
+    min-width: 178px;
+    border-radius: 0;
+    background: #f4f4f0;
     box-shadow: none;
-    color: var(--ip-coal);
-    font-size: 15px;
-    font-weight: 700;
-    transition: background 0.15s ease, transform 0.12s ease;
+    color: var(--ip-ink);
+    font-family: var(--ip-wide);
+    font-size: 16px;
+    font-weight: 900;
+    text-transform: uppercase;
+    rotate: -1.5deg;
+    filter: url("#ip-fine");
   }
 
   .wave-listen-pill:hover {
-    background: var(--ip-silver-light);
+    background: var(--ip-ink);
+    color: #f4f4f0;
     transform: none;
   }
 
@@ -132,28 +122,33 @@
   }
 
   .wave-listen-pill svg {
-    color: var(--ip-coal);
+    color: inherit;
   }
 
   .wave-btn-spinner {
-    border-color: rgba(23, 24, 26, 0.25);
-    border-top-color: var(--ip-ink);
+    border-color: rgba(127, 127, 127, 0.4);
+    border-top-color: currentColor;
   }
 
   .wave-tune-btn {
-    border-radius: 4px;
-    border-color: transparent;
-    background: rgba(58, 60, 61, 0.8);
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 0;
+    background: var(--ip-ink);
+    color: #f4f4f0;
+    rotate: 2deg;
     backdrop-filter: none;
   }
 
-  /* Обложки волны — отпечатки с белым полем, брошенные на стол под углом */
+  /* Обложки волны — снимки, прихваченные скотчем */
   .wave-cover-item {
-    border: 7px solid #cececd;
+    border: 7px solid #ededea;
     border-bottom-width: 18px;
-    border-radius: 1px;
-    background: #cececd;
-    box-shadow: 0 12px 26px rgba(3, 4, 5, 0.62);
+    border-radius: 0;
+    background: #ededea;
+    box-shadow: 5px 7px 0 rgba(11, 11, 12, 0.72);
+    overflow: visible;
     transition:
       transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1),
       rotate 0.65s cubic-bezier(0.2, 0.9, 0.25, 1),
@@ -170,8 +165,9 @@
   }
 
   .wave-cover-item.active {
-    border-color: #dfdfde;
-    box-shadow: 0 18px 40px rgba(3, 4, 5, 0.78);
+    border-color: #f7f7f4;
+    rotate: 2deg;
+    box-shadow: 9px 11px 0 var(--ip-ink);
   }
 
   .wave-cover-placeholder {
@@ -190,16 +186,10 @@
     backdrop-filter: none;
   }
 
-  /* Рубрики номера */
-  .home-rows-container .section,
-  .home-rows-container .vessel-charts-section {
-    counter-increment: ip-section;
-  }
 
   .home-section-head {
-    margin-bottom: 20px;
-    padding-top: 18px;
-    border-top: 1px solid var(--ip-rule-2);
+    align-items: center;
+    margin-bottom: 18px;
   }
 
   .home-section-title-wrap {
@@ -207,44 +197,26 @@
     flex: 1;
     flex-direction: row;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 18px;
+    align-items: center;
+    gap: 8px 18px;
   }
 
-  .home-rows-container .home-section-title-wrap::before {
-    content: "Section " counter(ip-section, upper-alpha);
-    align-self: center;
-    color: var(--ip-silver);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
-    line-height: 2;
-    text-transform: uppercase;
-  }
 
-  .home-section-title {
-    font-family: var(--ip-display);
-    font-size: 36px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 1;
-  }
 
   .home-section-sub {
     margin-left: auto;
     color: var(--ip-gray);
-    font-family: var(--ip-serif);
-    font-size: 14px;
-    font-style: italic;
+    font-family: var(--ip-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   /* Рекомендации: передовица и колонка заметок */
   .home-cards-scroll-row {
-    gap: 22px;
-    padding: 0 0 14px;
-    scrollbar-color: var(--ip-silver-dark) transparent;
+    gap: 24px;
+    padding: 20px 8px 18px;
+    scrollbar-color: var(--ip-red) transparent;
   }
 
   .home-rec-card {
@@ -266,9 +238,10 @@
   .home-rec-cover-wrap {
     width: 164px;
     height: 164px;
-    border-radius: 3px;
+    border-radius: 0;
     background: var(--ip-graphite-2);
-    box-shadow: none;
+    box-shadow: 0 0 0 5px #ededea, 5px 7px 0 4px #000;
+    overflow: visible;
   }
 
   .home-rec-card:first-child .home-rec-cover-wrap {
@@ -279,8 +252,20 @@
     height: 238px;
   }
 
+  .home-rec-card:nth-child(3n + 2) .home-rec-cover-wrap {
+    rotate: -1.8deg;
+  }
+
+  .home-rec-card:nth-child(3n) .home-rec-cover-wrap {
+    rotate: 1.5deg;
+  }
+
+  .home-rec-card:hover .home-rec-cover-wrap {
+    box-shadow: 0 0 0 5px #ededea, 8px 10px 0 4px var(--ip-red);
+  }
+
   .home-rec-card .ip-kicker {
-    margin-top: 12px;
+    margin-top: 16px;
   }
 
   .home-rec-card:first-child .ip-kicker {
@@ -296,18 +281,23 @@
     font-family: var(--ip-serif);
     font-size: 16px;
     font-weight: 700;
-    line-height: 1.16;
+    letter-spacing: -0.02em;
+    line-height: 1.14;
     white-space: normal;
     text-wrap: balance;
   }
 
   .home-rec-card:first-child .home-rec-title {
     margin-top: 12px;
+    padding-bottom: 4px;
     -webkit-line-clamp: 4;
     font-family: var(--ip-display);
-    font-size: 32px;
-    letter-spacing: -0.025em;
-    line-height: 0.98;
+    font-size: 36px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.02;
+    text-transform: uppercase;
+    filter: url("#ip-fine");
   }
 
   .home-rec-artist {
@@ -324,30 +314,31 @@
 
   .home-rec-card:hover .home-rec-title {
     text-decoration: underline;
-    text-decoration-color: var(--ip-silver);
-    text-decoration-thickness: 1px;
+    text-decoration-color: #e0403c;
+    text-decoration-thickness: 3px;
     text-underline-offset: 3px;
   }
 
   .home-rec-play-overlay {
-    background: rgba(29, 31, 32, 0.42);
+    background: rgba(11, 11, 12, 0.35);
   }
 
   .home-rec-play-btn {
-    background: var(--ip-silver-plate) !important;
-    box-shadow: var(--ip-silver-shadow);
-    color: var(--ip-ink) !important;
+    border-radius: 0;
+    background: var(--ip-red) !important;
+    box-shadow: none;
+    color: #fff !important;
+    rotate: -4deg;
   }
 
   .home-rec-play-btn:hover {
-    background: var(--ip-silver-plate) !important;
-    filter: brightness(1.12);
+    background: #d8322f !important;
     transform: none;
   }
 
   .home-rec-play-btn svg {
-    color: var(--ip-ink) !important;
-    fill: var(--ip-ink) !important;
+    color: #fff !important;
+    fill: #fff !important;
   }
 
   .home-rec-empty {
@@ -357,12 +348,12 @@
 
   .home-rec-empty-title {
     font-family: var(--ip-serif);
-    font-size: 17px;
+    font-size: 16px;
+    font-weight: 700;
     text-wrap: balance;
-    font-style: italic;
   }
 
-  /* Миксы: обложки журнальных номеров в цвете микса */
+  /* Миксы: афиши концерта, отпечатанные в цвете микса со сдвигом краски */
   .home-mix-card {
     display: flex;
     flex-direction: column;
@@ -377,17 +368,23 @@
 
   .home-mix-cover-wrap {
     width: 100%;
-    height: 260px;
-    border-radius: 3px;
-    background: color-mix(in oklab, var(--mix-color) 66%, #333536);
+    height: 266px;
+    border-radius: 0;
+    background:
+    radial-gradient(circle, rgba(11, 11, 12, 0.3) 24%, transparent 28%) 0 0 / 5px 5px,
+    color-mix(in oklab, var(--mix-color) 82%, #5a5a5c);
     box-shadow: none;
+    -webkit-mask-box-image: var(--ip-torn-edge) 18 fill / 10px / 0 stretch;
   }
 
   .home-mix-cover-img {
     position: absolute !important;
-    inset: 76px 18px auto;
+    inset: 82px 18px auto;
+    box-sizing: border-box;
     width: 168px !important;
-    height: 168px !important;
+    height: 164px !important;
+    border: 5px solid #f4f4f0;
+    rotate: 1.5deg;
   }
 
   .home-mix-card:hover .home-mix-cover-img {
@@ -395,8 +392,8 @@
   }
 
   .home-mix-pill {
-    top: 17px;
-    right: 18px;
+    top: 18px;
+    right: 14px;
     bottom: auto;
     left: 18px;
     height: auto;
@@ -404,47 +401,53 @@
     border-radius: 0;
     background: none !important;
     box-shadow: none;
+    color: var(--ip-red) !important;
     font-family: var(--ip-display);
-    font-size: 44px;
-    font-weight: 700;
-    letter-spacing: -0.035em;
+    font-size: 54px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
     line-height: 1;
-    text-transform: none;
+    text-shadow: var(--ip-offset);
+    text-transform: uppercase;
     white-space: nowrap;
+    rotate: -2.5deg;
+    filter: url("#ip-rough");
   }
 
   .home-mix-cover-wrap .home-rec-play-overlay {
-    inset: 76px 18px auto;
+    inset: 82px 18px auto;
     z-index: 3;
-    height: 168px;
+    height: 164px;
   }
 
   .home-mix-artists {
     margin-top: 12px;
     color: var(--ip-bone);
     font-family: var(--ip-serif);
-    font-size: 14px;
-    line-height: 1.35;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
   }
 
   /* Стрелки прокрутки */
   .home-side-arrow,
   .home-explore-quadrant .home-side-arrow {
-    width: 34px;
-    height: 44px;
+    width: 40px;
+    height: 48px;
     border: none;
-    border-radius: 4px;
-    background: var(--ip-graphite-3);
-    box-shadow: 0 4px 14px rgba(15, 16, 17, 0.5);
-    color: var(--ip-bone);
+    border-radius: 0;
+    background: #f4f4f0;
+    box-shadow: 4px 4px 0 #000;
+    color: var(--ip-ink);
     backdrop-filter: none;
-    transition: filter 0.16s ease;
+    transition: none;
   }
 
   .home-side-arrow:hover {
-    background: var(--ip-slate);
-    box-shadow: 0 4px 14px rgba(15, 16, 17, 0.5);
-    color: var(--ip-bone);
+    background: var(--ip-red);
+    box-shadow: 4px 4px 0 #000;
+    color: #fff;
     transform: translateY(-50%);
   }
 
@@ -458,10 +461,11 @@
     align-items: center;
     gap: 14px;
     margin-bottom: 2px;
-    font-family: var(--ip-serif);
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0;
+    font-family: var(--ip-display);
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
   }
 
   .home-explore-row {
@@ -494,8 +498,6 @@
 
   .home-artist-avatar-wrap {
     aspect-ratio: 4 / 5;
-    border-radius: 0;
-    box-shadow: none;
   }
 
   .home-artist-card:hover .home-artist-avatar-img {
@@ -508,14 +510,14 @@
     font-family: var(--ip-serif);
     font-size: 16px;
     font-weight: 700;
-    letter-spacing: 0;
+    letter-spacing: -0.02em;
   }
 
   .home-artist-card:hover .home-artist-name,
   .home-explore-card:hover .home-explore-card-title {
     text-decoration: underline;
-    text-decoration-color: var(--ip-silver);
-    text-decoration-thickness: 1px;
+    text-decoration-color: #e0403c;
+    text-decoration-thickness: 3px;
     text-underline-offset: 3px;
   }
 

@@ -5,15 +5,15 @@
   }
 
   .titlebar-btn:hover {
-    background: rgba(196, 198, 199, 0.12);
+    background: var(--ip-graphite-3);
     color: var(--ip-bone);
   }
 
   .titlebar-update-btn {
-    border-radius: 4px;
-    background: var(--ip-silver-plate);
-    color: var(--ip-ink);
-    box-shadow: var(--ip-silver-shadow);
+    border-radius: 0;
+    background: var(--ip-red);
+    color: #fff;
+    box-shadow: none;
     font-family: var(--ip-label);
     font-stretch: 75%;
     letter-spacing: 0.03em;
@@ -22,7 +22,7 @@
   /* Панель навигации: фон окна и одна тонкая линия */
   .sidebar:not(.island-dock),
   .island-dock-wrap .sidebar.island-dock {
-    background: var(--ip-grain-light), var(--ip-coal) !important;
+    background: #0b0b0c !important;
     backdrop-filter: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -31,7 +31,8 @@
   /* Выбранные пользователем «круглая» и «остров» остаются собой, но с углами темы */
   .sidebar.style-round,
   .island-dock-wrap .sidebar.island-dock {
-    border-radius: 5px !important;
+    border-radius: 0 !important;
+    box-shadow: inset 0 0 0 2px var(--ip-silver), 5px 6px 0 #000 !important;
   }
 
   .sidebar.rail-sidebar::before,
@@ -63,13 +64,13 @@
     inset: 0 0 auto 0;
   }
 
-  /* Активный пункт отмечен серебром, а не плашкой */
+  /* Активный пункт — красный обрезок */
   .nav-item.icon-only,
   .nav-item.top-nav-item,
   .island-nav-item {
-    border-radius: 4px !important;
+    border-radius: 0 !important;
     color: var(--ip-gray) !important;
-    transition: background 0.16s ease, color 0.16s ease !important;
+    transition: none !important;
   }
 
   .nav-item.top-nav-item {
@@ -82,7 +83,7 @@
   .nav-item.icon-only:hover,
   .nav-item.top-nav-item:hover,
   .island-nav-item:hover {
-    background: rgba(196, 198, 199, 0.11) !important;
+    background: var(--ip-graphite-3) !important;
     color: var(--ip-bone) !important;
     transform: none;
   }
@@ -95,9 +96,11 @@
   .nav-item.icon-only.active,
   .nav-item.top-nav-item.active,
   .island-nav-item.active {
-    background: var(--ip-graphite-2) !important;
-    color: var(--ip-silver-light) !important;
+    background: var(--ip-red) !important;
+    clip-path: polygon(5% 8%, 58% 0, 98% 5%, 94% 92%, 44% 100%, 0 94%);
+    color: #fff !important;
     box-shadow: none !important;
+    rotate: -4deg;
   }
 
   .nav-item.icon-only.active .nav-item-icon,

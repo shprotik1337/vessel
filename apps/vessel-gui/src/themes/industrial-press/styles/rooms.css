@@ -11,14 +11,9 @@
   .room-fs-title,
   .room-fs-subhead {
     font-family: var(--ip-display) !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
-  }
-
-  .comm-section-title,
-  .comm-section-title-btn {
-    font-size: 30px !important;
-    line-height: 1.05 !important;
+    font-weight: 400 !important;
+    letter-spacing: 0.005em !important;
+    text-transform: uppercase;
   }
 
   .stats-card-title {
@@ -78,7 +73,7 @@
   .ov-card,
   .create-import-playlist-card,
   .auth-card {
-    border-radius: 4px !important;
+    border-radius: 0 !important;
   }
 
   .stats-card,
@@ -90,10 +85,10 @@
   .stats-header-row > :first-child {
     color: var(--ip-bone) !important;
     font-family: var(--ip-display) !important;
-    font-size: 28px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
-    text-transform: none;
+    font-size: 30px !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    text-transform: uppercase;
   }
 
   /* Строки рейтинга — ведомость с линейками, а не стопка плашек */
@@ -113,13 +108,13 @@
   .stats-artist-rank {
     color: var(--ip-gray) !important;
     font-family: var(--ip-display) !important;
-    font-size: 19px !important;
-    font-weight: 700 !important;
+    font-size: 20px !important;
+    font-weight: 400 !important;
   }
 
   .comm-listener-row:nth-child(1) .comm-listener-rank,
   .stats-track-row:first-child .stats-rank {
-    color: var(--ip-silver-light) !important;
+    color: #ff6a62 !important;
   }
 
   .comm-listener-hours,
@@ -137,7 +132,7 @@
   .stats-cover,
   .room-sugg-art,
   .room-fs-art {
-    border-radius: 3px !important;
+    border-radius: 0 !important;
   }
 
   .comm-primary-btn,
@@ -161,29 +156,29 @@
   .auth-field-input,
   :is(.ov-card, .create-import-playlist-card) :is(button, input, textarea),
   .settings-modal-window :is(button, input[type="text"], input[type="search"], input:not([type])):not([role="switch"], .sett-switch) {
-    border-radius: 4px !important;
+    border-radius: 0 !important;
   }
 
   .room-progress-bar {
     border-radius: 2px !important;
-    background: var(--track2) !important;
+    background: #0b0b0c !important;
   }
 
   .room-progress-fill {
-    border-radius: 2px !important;
-    background: var(--ip-silver) !important;
+    border-radius: 0 !important;
+    background: var(--ip-red) !important;
   }
 
-  /* Вход: форма на ровном фоне, справа город вместо узора */
+  /* Вход: форма на чёрном, справа мост красной краской */
   .auth-left {
     background: var(--ip-coal) !important;
   }
 
   .auth-right {
     background:
-      linear-gradient(90deg, var(--ip-coal), transparent 30%),
-      linear-gradient(0deg, rgba(38, 39, 40, 0.7), transparent 60%),
-      url("../assets/bridge.webp") 46% 40% / cover no-repeat !important;
+      url("../assets/dirt.webp") 0 0 / 900px,
+      url("../assets/bridge-ink.webp") 46% 40% / cover no-repeat,
+      var(--ip-red) !important;
   }
 
   .auth-right > * {
@@ -193,7 +188,7 @@
   .create-import-playlist-card,
   .ov-card {
     background: var(--ip-graphite) !important;
-    box-shadow: 0 24px 60px rgba(15, 16, 17, 0.6) !important;
+    box-shadow: 10px 13px 0 #000 !important;
   }
 
   .mini-ctx-menu [fill="#ff4060"] {
@@ -204,9 +199,10 @@
   .form-title {
     color: var(--ip-bone) !important;
     font-family: var(--ip-display) !important;
-    font-size: 36px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.025em !important;
+    font-size: 40px !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    text-transform: uppercase;
     line-height: 1.05 !important;
   }
 
@@ -216,13 +212,13 @@
 
   .tab-switcher {
     border: none !important;
-    border-radius: 4px !important;
+    border-radius: 0 !important;
     background: var(--ip-graphite) !important;
     box-shadow: none !important;
   }
 
   .tab-switcher .tab-pill {
-    border-radius: 3px !important;
+    border-radius: 0 !important;
     background: var(--ip-graphite-3) !important;
     box-shadow: none !important;
   }
@@ -247,31 +243,30 @@
   }
 
   .auth-submit-btn {
-    background: var(--ip-silver) !important;
-    color: var(--ip-coal) !important;
+    background: var(--ip-red) !important;
+    color: #fff !important;
   }
 
   /* Профиль слушателя */
   .user-prof-name {
     font-family: var(--ip-display) !important;
-    font-size: 44px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.03em !important;
+    font-size: 50px !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    text-transform: uppercase;
     line-height: 1 !important;
   }
 
-  .user-prof-sec-title {
-    font-family: var(--ip-display) !important;
-    font-size: 24px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
-  }
 
   .user-prof-stat-val {
     color: var(--ip-silver-light) !important;
     font-family: var(--ip-display) !important;
-    font-size: 30px !important;
-    font-weight: 700 !important;
+    font-size: 34px !important;
+    font-weight: 400 !important;
+  }
+
+  .user-prof-section {
+    padding: 4px 0;
   }
 
   .user-prof-hero,
@@ -281,6 +276,6 @@
   .user-prof-period-btn,
   .user-prof-status-pill,
   .user-prof-now-listening {
-    border-radius: 4px !important;
+    border-radius: 0 !important;
   }
 }

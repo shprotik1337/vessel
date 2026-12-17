@@ -3,6 +3,7 @@ import { useApp } from "../../../store";
 import { artistLabel, trackKey } from "../../../lib/utils";
 import { archiveRef, pad } from "../edition";
 import { recentTracks } from "../../shared/recent";
+import { Cutout } from "../components/Cutout";
 import { Typed } from "../components/Typed";
 
 /** Шапка «Картотеки»: название раздела и шифр текущего запроса. */
@@ -10,7 +11,9 @@ export function SearchMasthead({ query }: { query: string }) {
   const ref = archiveRef(query);
   return (
     <div className="ip-archive-head">
-      <div className="ip-archive-title">Classified Archives</div>
+      <div className="ip-archive-title">
+        <Cutout text="Classified Archives" />
+      </div>
       <div className="ip-archive-ref">
         {ref ? (
           <>

@@ -1,22 +1,14 @@
 /*
- * Комнаты — вечерний клуб: занавес, программа на вечер вместо списка и билеты
+ * Комнаты — подвальный клуб: красный город на стене, программа на вечер и билеты
  * вместо карточек. Названия, ведущие и число мест берутся из самих комнат.
  */
 :root[data-theme="industrial-press"]:not(#_) {
-  /* Занавес: складки двух разных шагов, свет прожектора и тень внизу */
   .room-fs-scrim {
     background:
-      linear-gradient(0deg, rgba(16, 17, 18, 0.96) 4%, rgba(16, 17, 18, 0.5) 46%, rgba(16, 17, 18, 0.66)),
-      radial-gradient(58vw 74vh at 26% 30%, rgba(220, 220, 220, 0.2), transparent 72%),
-      repeating-linear-gradient(90deg, transparent 0 61px, rgba(0, 0, 0, 0.34) 78px, transparent 97px 131px),
-      repeating-linear-gradient(
-        90deg,
-        #282a2b 0,
-        #454748 13px,
-        #555758 21px,
-        #3f4041 31px,
-        #242627 44px
-      ) !important;
+    url("../assets/dirt.webp") 0 0 / 900px,
+    linear-gradient(0deg, rgba(11, 11, 12, 0.94) 6%, rgba(11, 11, 12, 0.3) 60%),
+    url("../assets/manhattan-ink.webp") 50% 40% / cover no-repeat,
+    var(--ip-red) !important;
   }
 
   .room-fs-backdrop > :not(.room-fs-scrim) {
@@ -26,24 +18,30 @@
   .room-fs-topbar {
     align-items: flex-end;
     padding: 0 0 18px;
-    background: var(--ip-motif) 0 100% / 96px 13px no-repeat,
-      linear-gradient(rgba(238, 238, 236, 0.3), rgba(238, 238, 236, 0.3)) 100px calc(100% - 4px) / 100% 1px no-repeat,
-      linear-gradient(rgba(238, 238, 236, 0.3), rgba(238, 238, 236, 0.3)) 100px calc(100% - 7px) / 100% 1px no-repeat;
+    background: var(--ip-stroke) 0 100% / 1200px 7px repeat-x;
   }
 
   .room-fs-title {
-    font-size: clamp(30px, 4vw, 46px);
-    line-height: 1;
+    width: fit-content;
+    padding: 0.06em 0.3em 0.1em;
+    background: #f4f4f0;
+    color: #101011;
+    font-size: clamp(30px, 4vw, 50px);
+    font-weight: 400 !important;
+    line-height: 1.05;
+    text-transform: uppercase;
+    rotate: -1.2deg;
+    filter: url("#ip-fine");
   }
 
   .room-fs-pill-btn {
-    background: rgba(22, 23, 24, 0.62);
+    background: #0b0b0c;
     color: var(--ip-bone);
     backdrop-filter: none;
   }
 
   .room-fs-pill-btn:hover {
-    background: rgba(22, 23, 24, 0.86);
+    background: var(--ip-graphite-3);
   }
 
   /* Код комнаты — телефонный номер клуба в толстой рамке */
@@ -80,54 +78,71 @@
 
   .room-sync-dot.live {
     background: var(--ip-lamp);
-    box-shadow: 0 0 8px rgba(169, 171, 172, 0.8);
+    box-shadow: none;
   }
 
   .room-fs-art {
-    border: 9px solid #cececd;
+    position: relative;
+    border: 9px solid #f4f4f0;
     border-bottom-width: 26px;
-    border-radius: 1px !important;
-    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55);
+    border-radius: 0 !important;
+    box-shadow: 9px 11px 0 #0b0b0c;
+    overflow: visible;
     box-sizing: content-box;
     rotate: -2deg;
   }
 
   .room-fs-hero {
     gap: 34px;
-    padding: 12px 0 0 8px;
+    padding: 30px 28px 26px;
+    background: rgba(11, 11, 12, 0.9);
+    -webkit-mask-box-image: var(--ip-torn-edge) 22 fill / 14px / 0 stretch;
   }
 
   .room-fs-track-title {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.06em 0.28em 0.1em;
+    background: #f4f4f0;
+    color: #101011;
     font-family: var(--ip-display);
-    font-size: clamp(28px, 3.4vw, 42px);
-    letter-spacing: -0.03em;
-    line-height: 1;
+    font-size: clamp(28px, 3.4vw, 46px);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.08;
+    text-transform: uppercase;
+    rotate: 1deg;
+    filter: url("#ip-fine");
   }
 
   .room-fs-track-artist {
-    color: var(--ip-silver-light);
-    font-family: var(--ip-serif);
-    font-size: 18px;
-    font-style: italic;
+    width: fit-content;
+    padding: 4px 9px 5px;
+    background: #0b0b0c;
+    color: #f4f4f0;
+    font-family: var(--ip-mono);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
   }
 
   .room-no-track {
     border: 12px solid transparent;
-    border-image: var(--ip-frame) 36 / 36px stretch;
-    background: var(--ip-sunburst) padding-box, rgba(22, 23, 24, 0.72) padding-box;
+    border-image: var(--ip-frame) 28 / 22px stretch;
+    background: #0b0b0c padding-box;
     color: var(--ip-bone);
     font-family: var(--ip-serif);
     font-size: 16px;
     line-height: 1.5;
   }
 
-  /* Предложения и очередь лежат на тёмной доске, чтобы складки не спорили с текстом */
+  /* Предложения и очередь лежат на чёрном, чтобы растр не спорил с текстом */
   .room-fs-block,
   .room-fs-below > :not(.room-fs-block) {
     padding: 16px 18px !important;
-    border-radius: 3px !important;
-    background: rgba(28, 30, 31, 0.86) !important;
-    box-shadow: inset 0 0 0 1px rgba(185, 188, 188, 0.32) !important;
+    border-radius: 0 !important;
+    background: #121213 !important;
+    box-shadow: none !important;
     backdrop-filter: none !important;
   }
 
@@ -187,8 +202,8 @@
     border-radius: 1px;
     box-shadow:
       inset 0 0 0 7px var(--ip-paper),
-      inset 0 0 0 8px var(--ip-ink-rule-2),
-      0 22px 46px rgba(0, 0, 0, 0.6);
+      inset 0 0 0 10px var(--ip-ink),
+      10px 13px 0 #0b0b0c;
     backdrop-filter: none;
     rotate: 1.2deg;
   }
@@ -200,19 +215,22 @@
   .ip-bill-programme {
     color: var(--ip-ink);
     font-family: var(--ip-display);
-    font-size: 38px;
-    font-weight: 700;
-    letter-spacing: -0.045em;
-    line-height: 0.9;
+    font-size: 46px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
+    text-transform: uppercase;
   }
 
   .ip-bill-programme i {
     display: block;
     margin-top: 5px;
     font-family: var(--ip-serif);
-    font-size: 16px;
-    font-weight: 400;
-    letter-spacing: 0;
+    font-size: 15px;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    text-transform: none;
   }
 
   .ip-bill-scene {
@@ -220,13 +238,12 @@
     margin: 14px 0 10px;
     padding: 9px 10px 8px;
     overflow-wrap: anywhere;
-    background: var(--ip-ink);
-    color: var(--ip-paper-light);
-    font-family: var(--ip-label);
-    font-size: 20px;
-    font-stretch: 75%;
-    font-weight: 700;
-    letter-spacing: 0.05em;
+    background: var(--ip-burgundy);
+    color: #fff;
+    font-family: var(--ip-wide);
+    font-size: 19px;
+    font-weight: 900;
+    letter-spacing: 0;
     line-height: 1.1;
     text-transform: uppercase;
   }
@@ -264,8 +281,8 @@
     gap: 12px;
     margin: 14px 0 0;
     font-family: var(--ip-serif);
-    font-size: 19px;
-    font-style: italic;
+    font-size: 18px;
+    font-weight: 700;
   }
 
   .ip-bill-cast::before,
@@ -303,8 +320,8 @@
   .room-member-name {
     color: var(--ip-ink);
     font-family: var(--ip-display);
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 19px;
+    font-weight: 400;
   }
 
   .room-member-role {
@@ -329,7 +346,6 @@
     padding: 15px calc(var(--stub) + 14px) 13px 20px;
     border-radius: 2px !important;
     background: var(--ip-paper-sheet);
-    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
     mask:
       radial-gradient(circle 8px at calc(100% - var(--stub)) 0, transparent 97%, #000) 0 0 / 100% 51% no-repeat,
       radial-gradient(circle 8px at calc(100% - var(--stub)) 100%, transparent 97%, #000) 0 100% / 100% 50% no-repeat;
@@ -364,7 +380,7 @@
     gap: 2px;
     width: var(--stub);
     border-left: 2px dashed var(--ip-ink-rule-2);
-    background: rgba(133, 61, 57, 0.88);
+    background: var(--ip-red);
     color: #e6e6e5;
     font-family: var(--ip-label);
     font-stretch: 75%;
@@ -396,16 +412,18 @@
   .comm-room-card-title {
     color: var(--ip-ink);
     font-family: var(--ip-display);
-    font-size: 23px;
-    letter-spacing: -0.03em;
+    font-size: 26px;
+    font-weight: 400;
+    letter-spacing: 0;
     line-height: 1.1;
+    text-transform: uppercase;
   }
 
   .comm-room-card-footer {
     font-family: var(--ip-mono);
     font-size: 13px;
     font-weight: 700;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.02em;
   }
 
   .comm-room-owner,

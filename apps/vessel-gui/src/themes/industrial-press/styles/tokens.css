@@ -1,5 +1,6 @@
 /*
  * The Daily Edition: палитра, шрифты и материалы.
+ * Порванная газета под копиром: чёрное, ксероксный белый и одна красная краска.
  *
  * Общие переменные Vessel (--accent, --text, --card-bg…) приложение записывает
  * прямо в style корня, поэтому здесь они переопределены с. Экраны,
@@ -7,49 +8,58 @@
  */
 :root[data-theme="industrial-press"] {
   /* Тёмные поверхности: от провала к приподнятой */
-  --ip-soot: #1b1c1d;
-  --ip-coal: #262728;
-  --ip-graphite: #2f3132;
-  --ip-graphite-2: #3a3c3d;
-  --ip-graphite-3: #494b4d;
-  --ip-slate: #585b5d;
-  --ip-slate-dark: #3c3e40;
+  --ip-soot: #0b0b0c;
+  --ip-coal: #121213;
+  --ip-graphite: #1b1b1d;
+  --ip-graphite-2: #262628;
+  --ip-graphite-3: #37373a;
+  --ip-slate: #4b4b4e;
+  --ip-slate-dark: #2c2c2e;
 
   /* Бумага и чернила */
-  --ip-paper: #cbcccb;
-  --ip-paper-light: #dedfdd;
-  --ip-paper-dark: #a6a8a8;
-  --ip-ink: #17181a;
-  --ip-ink-2: #3d4042;
-  --ip-ink-3: #4b4e50;
+  --ip-paper: #dadad6;
+  --ip-paper-light: #ededea;
+  --ip-paper-dark: #a9a9a6;
+  --ip-ink: #101011;
+  --ip-ink-2: #37373a;
+  --ip-ink-3: #4c4c50;
 
   /* Текст на тёмном */
-  --ip-bone: #eeeeec;
-  --ip-gray: #bcbebe;
-  --ip-gray-2: #a3a6a7;
+  --ip-bone: #f0f0ed;
+  --ip-gray: #bebebb;
+  --ip-gray-2: #a0a09e;
 
-  /* Серебро и красная краска */
-  --ip-silver: #b9bcbc;
-  --ip-silver-light: #dcdddb;
-  --ip-silver-dark: #75797b;
-  --ip-burgundy: #8a3a3c;
-  --ip-burgundy-light: #d08783;
-  --ip-lamp: #e9e9e4;
-  --ip-heart: #c4565a;
+  /* Красная краска афиши. Остальные «серебряные» имена теперь — ксероксный белый */
+  --ip-red: #c5282c;
+  --ip-red-dark: #8e1519;
+  --ip-silver: #e6e6e3;
+  --ip-silver-light: #ffffff;
+  --ip-silver-dark: #7c7c7b;
+  --ip-burgundy: #b41d21;
+  --ip-burgundy-light: #ff6a62;
+  --ip-lamp: #f2f2ee;
+  --ip-heart: #f03a3a;
 
   /* Линейки */
-  --ip-rule: rgba(203, 204, 203, 0.1);
-  --ip-rule-2: rgba(203, 204, 203, 0.2);
-  --ip-ink-rule: rgba(23, 24, 26, 0.18);
-  --ip-ink-rule-2: rgba(23, 24, 26, 0.5);
+  --ip-rule: rgba(230, 230, 227, 0.14);
+  --ip-rule-2: rgba(230, 230, 227, 0.34);
+  --ip-ink-rule: rgba(16, 16, 17, 0.24);
+  --ip-ink-rule-2: rgba(16, 16, 17, 0.72);
 
   /* Шрифты есть в каждой Windows и знают кириллицу */
-  --ip-display: "Times New Roman", "Liberation Serif", Tinos, Georgia, serif;
-  --ip-serif: Georgia, "Times New Roman", serif;
+  --ip-display: Impact, "Haettenschweiler", "Franklin Gothic Bold", "Arial Black", sans-serif;
+  --ip-serif: "Courier New", "Liberation Mono", monospace;
   --ip-label: Bahnschrift, "DIN Alternate", "Arial Narrow", "Segoe UI", sans-serif;
   --ip-mono: "Courier New", Consolas, monospace;
+  --ip-wide: "Arial Black", "Segoe UI Black", Impact, sans-serif;
 
-  /* Материалы */
+  /* Материалы. Чернила города — чёрный растр на прозрачном: краску под него кладёт сам экран */
+  --ip-dots: radial-gradient(circle, currentColor 24%, transparent 27%) 0 0 / 5px 5px;
+  --ip-torn-edge: url("../assets/torn.svg");
+  --ip-frame: url("../assets/frame.svg");
+  --ip-stroke: url("../assets/stroke-light.svg");
+  /* Сдвиг краски: белая подложка справа, чёрный контур слева */
+  --ip-offset: 0.045em 0.04em 0 #f4f4f0, -0.035em -0.03em 0 var(--ip-ink);
   --ip-grain-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .13 0 0 0 0 .13 0 0 0 0 .14 0 0 0 .9 -.36'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   --ip-grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .9 0 0 0 0 .9 0 0 0 .22 -.095'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Протёртость штампа: маска с мелкими пропусками краски */
@@ -59,13 +69,17 @@
   --ip-silver-shadow: 0 0 transparent;
   --ip-panel-shadow: 0 0 transparent;
 
+  /* Мягкое замедление в конце */
   --ip-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
 
+  /* У Impact нет жирного начертания: без этого браузер раздувает его сам */
+  font-synthesis-weight: none;
+
   /* Общие переменные Vessel */
-  --accent: var(--ip-silver);
-  --accent-hover: var(--ip-silver-light);
-  --accent-glow: rgba(185, 188, 188, 0.2);
-  --accent-contrast-text: var(--ip-ink);
+  --accent: var(--ip-red);
+  --accent-hover: #dc3a3c;
+  --accent-glow: rgba(197, 40, 44, 0.3);
+  --accent-contrast-text: #ffffff;
   --text: var(--ip-bone);
   --text2: var(--ip-gray);
   --text3: var(--ip-gray-2);
@@ -76,7 +90,7 @@
   --bg: var(--ip-coal);
   --app-bg: var(--ip-coal);
   --panel: var(--ip-graphite);
-  --panel2: #27292a;
+  --panel2: #161617;
   --sidebar-bg: var(--ip-graphite);
   --sidebar-icon: var(--ip-gray);
   --sidebar-icon-active: var(--ip-bone);
@@ -87,9 +101,9 @@
   --player-contrast-text: var(--ip-bone);
   --card-bg: var(--ip-graphite-2);
   --card-bg-glass: var(--ip-graphite-2);
-  --elev: #343536;
-  --elev2: #3a3b3c;
-  --hover: #494b4d;
+  --elev: #222224;
+  --elev2: #2b2b2d;
+  --hover: #37373a;
   --track: rgba(196, 198, 199, 0.14);
   --track2: rgba(196, 198, 199, 0.2);
   --track3: rgba(196, 198, 199, 0.28);
@@ -98,18 +112,18 @@
   --border3: var(--ip-rule-2);
   --glass-border: var(--ip-rule);
 
-  --radius-card: 4px;
-  --radius-panel: 4px;
-  --radius-btn: 4px;
-  --radius-player: 4px;
+  --radius-card: 0px;
+  --radius-panel: 0px;
+  --radius-btn: 0px;
+  --radius-player: 0px;
 
   --trow-bg: transparent;
   --trow-border: none;
   --trow-filter: none;
-  --trow-now-bg: rgba(185, 188, 188, 0.1);
+  --trow-now-bg: var(--ip-red);
   --trow-now-border: transparent;
 
-  --sett-modal-sidebar: #262728;
+  --sett-modal-sidebar: #121213;
   --sett-modal-content: var(--ip-graphite);
   --sett-card-bg: var(--ip-graphite-2);
   --sett-surface: rgba(196, 198, 199, 0.08);
@@ -119,5 +133,5 @@
   --sett-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
   --sett-switch-off: rgba(196, 198, 199, 0.2);
   --sett-switch-thumb-off: var(--ip-gray);
-  --sett-switch-thumb-on: var(--ip-ink);
+  --sett-switch-thumb-on: #ffffff;
 }

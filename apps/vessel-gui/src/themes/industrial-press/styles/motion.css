@@ -1,0 +1,126 @@
+/*
+ * Движение: медленное и мягкое, как бумага на сквозняке. Бесконечные анимации
+ * работают, только пока играет музыка (data-ip-live у корня).
+ */
+:root[data-theme="industrial-press"]:not(#_) {
+  /* Буквы приклеиваются по одной */
+  .ip-scrap {
+    animation: ip-stick 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) calc(var(--i) * 70ms + 60ms) backwards;
+  }
+
+  /* У каждой буквы свой шаг и своя фаза, поэтому слово не качается строем */
+  &[data-ip-live] .wave-launch-title .ip-scrap {
+    animation:
+      ip-stick 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) calc(var(--i) * 70ms + 60ms) backwards,
+      ip-sway calc(7s + var(--i) * 0.6s) ease-in-out calc(var(--i) * -2.3s) infinite alternate;
+  }
+
+  &[data-ip-live] .ip-onair[data-live] {
+    animation: ip-onair 3.6s ease-in-out infinite alternate;
+  }
+
+  &[data-ip-live] .ip-dust i {
+    animation: ip-dust 150s linear infinite;
+  }
+
+  /* Полоски раскрываются, когда до них долистали */
+  @supports (animation-timeline: view()) {
+    .home-view-container .home-section-title {
+      animation: ip-strip linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 220%;
+    }
+  }
+
+  /* Под указателем снимок мягко выпрямляется и приподнимается */
+  .home-rec-cover-wrap,
+  .home-mix-cover-wrap,
+  .home-artist-avatar-wrap,
+  .library-card-cover-wrap,
+  .library-system-cover,
+  .library-artist-avatar,
+  .search-hero-rec-art-wrap,
+  .search-artist-avatar-wrap,
+  .search-collection-card {
+    transition: rotate 0.45s var(--ip-ease), translate 0.45s var(--ip-ease), box-shadow 0.45s var(--ip-ease) !important;
+  }
+
+  .home-rec-card:hover .home-rec-cover-wrap,
+  .home-mix-card:hover .home-mix-cover-wrap,
+  .home-artist-card:hover .home-artist-avatar-wrap,
+  .library-grid-card:hover :is(.library-card-cover-wrap, .library-system-cover),
+  .library-artist-card:hover .library-artist-avatar,
+  .search-hero-rec-card:hover .search-hero-rec-art-wrap,
+  .search-artist-card:hover .search-artist-avatar-wrap,
+  .search-collection-card:hover {
+    rotate: 0.6deg;
+    translate: 0 -4px;
+  }
+
+  .sidebar :is(.nav-item, .island-nav-item),
+  .btn-pill,
+  .library-create-btn,
+  .wave-listen-pill,
+  .home-side-arrow,
+  :is(.player .p-play, .np-play-btn, .fs-play-btn) {
+    transition:
+      background-color 0.25s ease,
+      color 0.25s ease,
+      rotate 0.35s var(--ip-ease),
+      transform 0.35s var(--ip-ease),
+      box-shadow 0.35s var(--ip-ease) !important;
+  }
+
+  :is(.player .p-play, .np-play-btn, .fs-play-btn, .wave-listen-pill):hover {
+    rotate: 1.5deg;
+  }
+}
+
+@keyframes ip-stick {
+  from {
+    opacity: 0;
+    transform: translateY(-0.18em) scale(1.22) rotate(7deg);
+  }
+}
+
+@keyframes ip-sway {
+  from {
+    rotate: calc(var(--r) - 1.3deg);
+    translate: 0 calc(var(--y) - 0.012em);
+  }
+
+  to {
+    rotate: calc(var(--r) + 1.3deg);
+    translate: 0 calc(var(--y) + 0.012em);
+  }
+}
+
+@keyframes ip-onair {
+  from { rotate: -3.6deg; }
+  to { rotate: -1.6deg; }
+}
+
+/* Сдвиг ровно на размер плитки: шва не видно */
+@keyframes ip-dust {
+  to { transform: translate(-900px, -900px); }
+}
+
+@keyframes ip-strip {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(-20% -5% -20% -5%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="industrial-press"]:not(#_) *,
+  :root[data-theme="industrial-press"]:not(#_) *::before,
+  :root[data-theme="industrial-press"]:not(#_) *::after {
+    animation: none !important;
+  }
+}

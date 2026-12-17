@@ -1,22 +1,14 @@
 /*
- * Эквалайзер — лицевая панель приёмника: чёрная эмаль в серебряной рамке с
- * винтами, бакелитовые ручки и подсвеченная шкала с кривой отклика.
+ * Эквалайзер — голова гитарного усилителя: чёрная панель в белом контуре, ручки и подсвеченная шкала с кривой отклика.
  */
 :root[data-theme="industrial-press"]:not(#_) {
   .equalizer-popover {
-    border: 18px solid transparent !important;
+    border: 14px solid transparent !important;
     border-radius: 0 !important;
-    border-image: var(--ip-frame-screws) 36 / 40px stretch !important;
+    border-image: var(--ip-frame) 28 / 24px stretch !important;
     padding: 4px 6px 8px !important;
-    background:
-      radial-gradient(120% 60% at 24% 0, rgba(245, 244, 244, 0.09), transparent 60%) border-box,
-      #0c0d0e border-box !important;
-    /* Корпус вокруг панели */
-    box-shadow:
-      0 0 0 1px #030405,
-      0 0 0 8px #232426,
-      0 0 0 9px #454748,
-      0 24px 60px rgba(0, 0, 0, 0.75) !important;
+    background: #0b0b0c border-box !important;
+    box-shadow: 10px 13px 0 #000 !important;
     backdrop-filter: none !important;
     scrollbar-width: thin;
     scrollbar-color: var(--ip-silver-dark) transparent;
@@ -29,12 +21,19 @@
   }
 
   .ip-lab-title {
-    color: var(--ip-silver-light);
+    width: fit-content;
+    margin: 0 auto;
+    padding: 2px 10px 4px;
+    background: var(--ip-red);
+    color: #fff;
     font-family: var(--ip-display);
-    font-size: 25px;
-    font-weight: 700;
-    letter-spacing: 0;
-    line-height: 1;
+    font-size: 27px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 1.1;
+    text-transform: uppercase;
+    rotate: -1.5deg;
+    filter: url("#ip-fine");
   }
 
   .ip-lab-line {
@@ -76,8 +75,8 @@
   }
 
   .ip-lab-status[data-live]::before {
-    background: radial-gradient(circle at 36% 30%, #ebebeb, #9d9e9f 62%);
-    box-shadow: 0 0 0 2px var(--ip-silver), 0 0 10px rgba(169, 171, 172, 0.75);
+    background: #ff3b35;
+    box-shadow: 0 0 0 2px #f4f4f0;
   }
 
   /* Ручки */
@@ -219,9 +218,9 @@
   .eq-chip,
   .eq-bar button {
     border: 1px solid #040506 !important;
-    border-radius: 3px !important;
-    background: linear-gradient(#272829, #161819) !important;
-    box-shadow: inset 0 1px 0 rgba(242, 241, 241, 0.14), 0 2px 0 #040506 !important;
+    border-radius: 0 !important;
+    background: var(--ip-graphite-3) !important;
+    box-shadow: none !important;
     color: #cccccc !important;
     font-family: var(--ip-label) !important;
     font-size: 12.5px !important;
@@ -232,14 +231,14 @@
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: linear-gradient(#323334, #1e2021) !important;
+    background: var(--ip-slate) !important;
     color: var(--ip-bone) !important;
   }
 
   .eq-chip.is-active {
-    background: linear-gradient(#c3c5c6, #949596) !important;
-    box-shadow: inset 0 1px 3px rgba(36, 38, 39, 0.6), 0 0 12px rgba(173, 175, 176, 0.28) !important;
-    color: #131415 !important;
+    background: #f4f4f0 !important;
+    box-shadow: none !important;
+    color: #101011 !important;
     translate: 0 1px;
   }
 
@@ -275,16 +274,11 @@
     color: var(--ip-silver-light) !important;
   }
 
-  /* Шкала: матовое стекло с лампой за ним */
+  /* Шкала: листок в клетку */
   .eq-graph {
-    border-radius: 3px;
-    background:
-      radial-gradient(90% 120% at 50% 0, rgba(246, 246, 245, 0.75), transparent 70%),
-      #cfcfce;
-    box-shadow:
-      0 0 0 3px #040506,
-      0 0 0 4px var(--ip-silver),
-      inset 0 2px 10px rgba(45, 47, 48, 0.5);
+    border-radius: 0;
+    background: var(--ip-grain-ink), #e2e2de;
+    box-shadow: none;
     transition: filter 0.25s ease;
   }
 
@@ -328,12 +322,12 @@
   }
 
   .eq-graph-curve {
-    stroke: #8c2a23;
-    stroke-width: 2.2;
+    stroke: #c5282c;
+    stroke-width: 3.4;
   }
 
   .eq-graph-area {
-    fill: rgba(140, 42, 35, 0.14);
+    fill: rgba(197, 40, 44, 0.2);
   }
 
   .eq-graph-band {

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { useCustomization } from "../customization/CustomizationContext";
 import {
   getLoadedSkinSlots,
@@ -8,10 +8,10 @@ import {
 } from "./loader";
 import type { ThemeSlotName, ThemeSlotProps } from "./slots";
 
-type Props<K extends ThemeSlotName> = { name: K } & ThemeSlotProps[K];
+type Props<K extends ThemeSlotName> = { name: K; fallback?: ReactNode } & ThemeSlotProps[K];
 
-/** Рисует блок активного скина для указанного места или ничего. */
-export function ThemeSlot<K extends ThemeSlotName>({ name, ...props }: Props<K>) {
+/** Рисует блок активного скина для указанного места, а без него — fallback или ничего. */
+export function ThemeSlot<K extends ThemeSlotName>({ name, fallback = null, ...props }: Props<K>) {
   const { config } = useCustomization();
   const skin = config.theme.skin;
   useSyncExternalStore(subscribeSkinLoaded, getSkinLoadVersion, getSkinLoadVersion);
@@ -26,5 +26,5 @@ export function ThemeSlot<K extends ThemeSlotName>({ name, ...props }: Props<K>)
   const Slot = slots
     ? (slots[name] as ComponentType<ThemeSlotProps[K]> | undefined)
     : undefined;
-  return Slot ? <Slot {...(props as unknown as ThemeSlotProps[K])} /> : null;
+  return Slot ? <Slot {...(props as unknown as ThemeSlotProps[K])} /> : <>{fallback}</>;
 }
