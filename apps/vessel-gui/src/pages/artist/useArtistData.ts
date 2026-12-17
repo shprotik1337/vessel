@@ -109,6 +109,7 @@ export function useArtistData({
 
         // 1. If explicit provider and id were passed (and it's not Spotify), attempt loading it first
         const isSpotifyOrigin = provider === "spotify";
+        const allowCrossPlatform = !provider || isSpotifyOrigin;
         const effectiveProvider = isSpotifyOrigin ? "youtube_music" : provider;
         const normalizeArtistName = (value: string): string =>
           value
@@ -116,17 +117,21 @@ export function useArtistData({
             .replace(/\s*[-–—]\s*topic$/i, "")
             .replace(/\s+/g, " ")
             .trim();
+        const isSoftArtistMatch = (candidateTitle: string, normQuery: string): boolean => {
+          const normTitle = normalizeArtistName(candidateTitle);
+          if (!normTitle || !normQuery) return false;
+          if (normTitle === normQuery) return true;
+          if (normQuery.length < 3) return false;
+          return normTitle.includes(normQuery) || (normTitle.length >= 3 && normQuery.includes(normTitle));
+        };
         const artistProviderRank = (candidateProvider: string): number => {
-          if (
-            effectiveProvider &&
-            effectiveProvider !== "soundcloud" &&
-            candidateProvider === effectiveProvider
-          ) {
+          if (effectiveProvider && candidateProvider === effectiveProvider) {
             return 100;
           }
           if (candidateProvider === "youtube_music") return 30;
           if (candidateProvider === "deezer") return 20;
           if (candidateProvider === "yandex_music") return 15;
+          if (candidateProvider === "vk_music") return 12;
           if (candidateProvider === "soundcloud") return 5;
           return 1;
         };
@@ -140,15 +145,24 @@ export function useArtistData({
           }
         }
 
-        // 2a. For an explicit official source provider (and Spotify -> YouTube Music first), search it directly
-        if (!loadedProfile && effectiveProvider && effectiveProvider !== "soundcloud") {
+        // 2a. For an explicit source provider (and Spotify -> YouTube Music first), search it directly
+        if (!loadedProfile && effectiveProvider) {
           const directFound = await api.searchCollections(artist, "artists", effectiveProvider).catch(() => []);
           if (cancelled) return;
           const normQuery = normalizeArtistName(artist);
-          const directExact = directFound.filter(
-            (c) => c.provider === effectiveProvider && normalizeArtistName(c.title) === normQuery,
-          );
-          for (const cand of directExact) {
+          const sameProvider = directFound.filter((c) => c.provider === effectiveProvider);
+          const directExact = sameProvider.filter((c) => normalizeArtistName(c.title) === normQuery);
+          const directSoft = !allowCrossPlatform
+            ? sameProvider
+                .filter((c) => normalizeArtistName(c.title) !== normQuery && isSoftArtistMatch(c.title, normQuery))
+                .sort(
+                  (a, b) =>
+                    Math.abs(normalizeArtistName(a.title).length - normQuery.length) -
+                    Math.abs(normalizeArtistName(b.title).length - normQuery.length),
+                )
+            : [];
+          const directCandidates = [...directExact, ...directSoft];
+          for (const cand of directCandidates) {
             if (cancelled) return;
             try {
               const p = await api.artistProfile(cand.provider, cand.id);
@@ -161,8 +175,8 @@ export function useArtistData({
           }
         }
 
-        // 2b. Otherwise search across all connected non-Spotify providers (priority: source -> YouTube Music -> Deezer -> Yandex -> SoundCloud)
-        if (!loadedProfile) {
+        // 2b. Cross-platform lookup is ONLY allowed for Spotify (metadata-only) or provider-less navigation (stats/profile)
+        if (!loadedProfile && allowCrossPlatform) {
           const found = await api.searchCollections(artist, "artists").catch(() => []);
           if (cancelled) return;
           const normQuery = normalizeArtistName(artist);
@@ -191,26 +205,29 @@ export function useArtistData({
           }
         }
 
-        // 3. Fallback: if no platform profile exists (e.g. underground SoundCloud, Lil Zivert, etc.),
-        // build a dynamic profile from search tracks so the user NEVER sees "Артист не найден"!
+        // 3. Fallback: if no platform profile exists (e.g. underground SoundCloud, non-official VK uploads),
+        // build a dynamic profile from search tracks (strictly on the same provider for non-Spotify).
         if (!loadedProfile) {
           try {
             const searchProv = isSpotifyOrigin ? "youtube_music" : (provider || undefined);
             let searchRes = await api.search(artist, searchProv).catch(() => null);
-            if (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0) {
+            if (allowCrossPlatform && (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0)) {
               const secondProv = searchProv === "youtube_music" ? "deezer" : "youtube_music";
               searchRes = await api.search(artist, secondProv).catch(() => null);
             }
-            if (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0) {
+            if (allowCrossPlatform && (!searchRes || !searchRes.tracks || searchRes.tracks.length === 0)) {
               searchRes = await api.search(artist, undefined).catch(() => null);
             }
             if (cancelled) return;
             const qLower = artist.toLowerCase().trim();
-            const matchedTracks = (searchRes?.tracks || []).filter((tr) => {
+            const rawSearchTracks = (!allowCrossPlatform && provider)
+              ? (searchRes?.tracks || []).filter((tr) => tr.provider === provider)
+              : (searchRes?.tracks || []);
+            const matchedTracks = rawSearchTracks.filter((tr) => {
               const aLower = (tr.artists || []).map((a) => a.toLowerCase().trim());
               return aLower.some((a) => a.includes(qLower) || qLower.includes(a));
             });
-            let fallbackTracks = matchedTracks.length > 0 ? matchedTracks : (searchRes?.tracks || []);
+            let fallbackTracks = matchedTracks.length > 0 ? matchedTracks : rawSearchTracks;
 
             // Check library & history if search was empty or sparse
             if (fallbackTracks.length < 5) {
@@ -480,7 +497,7 @@ export function useArtistData({
       } else {
         await api.followArtist({
           id: targetId,
-          provider: (targetProv as any) || "deezer",
+          provider: targetProv as any,
           name: profile.name,
           avatar_url: profile.avatar_url,
           header_image_url: profile.header_image_url,

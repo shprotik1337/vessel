@@ -184,8 +184,7 @@ function TrackRowComponent({
                         onClick={(e) => {
                           e.stopPropagation();
                           if (onArtistClick && track.provider !== "local") {
-                            const targetProv = track.provider === "spotify" ? "youtube_music" : track.provider;
-                            onArtistClick(artist, targetProv);
+                            onArtistClick(artist, track.provider);
                           }
                         }}
                       >

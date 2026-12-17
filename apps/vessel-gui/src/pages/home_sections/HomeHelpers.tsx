@@ -22,6 +22,9 @@ export function getProviderLabel(kind: string): string {
       return "YouTube Music";
     case "deezer":
       return "Deezer";
+    case "vk":
+    case "vk_music":
+      return "VK Музыка";
     default:
       return kind;
   }

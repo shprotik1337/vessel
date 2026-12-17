@@ -92,4 +92,5 @@ export const PROVIDER_SEGMENT: Record<string, string> = {
   deezer: "deezer",
   spotify: "spotify",
   youtube_music: "youtube_music",
+  vk_music: "vk_music",
 };

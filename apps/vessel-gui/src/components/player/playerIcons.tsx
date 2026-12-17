@@ -110,6 +110,7 @@ export function getPlatformColor(provider?: string): string {
     case "yandex_music":
       return "#FFCC00";
     case "vk":
+    case "vk_music":
       return "#0077ff";
     case "apple_music":
     case "apple":

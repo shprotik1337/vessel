@@ -93,12 +93,13 @@ export function normalizeProvider(provider: string | null | undefined): string {
   if (p === "you_tube_music" || p === "youtube") return "youtube_music";
   if (p === "yandex_music") return "yandex";
   if (p === "sound_cloud") return "soundcloud";
+  if (p === "vk") return "vk_music";
   return p;
 }
 
 export function parseActiveProviders(
   pref: string | null | undefined,
-  defaultProviders: string[] = ["yandex", "soundcloud", "deezer", "youtube_music", "spotify"],
+  defaultProviders: string[] = ["yandex", "soundcloud", "deezer", "youtube_music", "vk_music", "spotify"],
 ): string[] {
   if (!pref || pref.trim() === "" || pref === "all") {
     return defaultProviders.map(normalizeProvider);

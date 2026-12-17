@@ -100,6 +100,8 @@ function providerDisplayName(provider?: ProviderKind | null): string {
       return "SoundCloud";
     case "yandex_music":
       return "Яндекс Музыка";
+    case "vk_music":
+      return "VK Музыка";
     default:
       return "Vessel";
   }
@@ -421,16 +423,15 @@ export function ChartsSection({
   };
 
   const openChartArtist = (item: PlatformChartArtist) => {
+    const isSpotify = item.provider === "spotify";
     const safeProvider =
-      item.provider === "spotify"
-        ? "deezer"
-        : item.provider && item.provider !== "local"
-          ? item.provider
-          : undefined;
+      item.provider && item.provider !== "local"
+        ? item.provider
+        : undefined;
     navigateTo("artist", {
       artist: item.name,
       provider: safeProvider,
-      artistId: item.artist_id ?? undefined,
+      artistId: isSpotify ? undefined : (item.artist_id ?? undefined),
     });
   };
 
@@ -505,7 +506,7 @@ export function ChartsSection({
                       e.stopPropagation();
                       navigateTo("artist", {
                         artist,
-                        provider: tr.provider === "spotify" ? "deezer" : tr.provider,
+                        provider: tr.provider,
                       });
                     }}
                   >

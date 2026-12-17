@@ -18,6 +18,8 @@ pub mod soundcloud;
 #[cfg(feature = "server-providers")]
 pub mod spotify;
 #[cfg(feature = "server-providers")]
+pub mod vk;
+#[cfg(feature = "server-providers")]
 pub mod yandex;
 #[cfg(feature = "server-providers")]
 pub mod youtube;
@@ -161,7 +163,7 @@ impl ProviderRegistry {
 
     pub async fn import_url(&self, url: &Url, now_ms: i64) -> Result<Playlist> {
         let kind = ProviderKind::from_url(url.as_str())
-            .context("ссылка не похожа на SoundCloud, Yandex Music, Deezer или Spotify")?;
+            .context("ссылка не похожа на SoundCloud, Yandex Music, Deezer, Spotify или VK Музыку")?;
         let provider = self
             .get(kind)
             .with_context(|| format!("провайдер {} не настроен", kind.label()))?;
@@ -172,6 +174,7 @@ impl ProviderRegistry {
         playlist.cover_url = imported.cover_url;
         let url_lower = url.as_str().to_lowercase();
         if url_lower.contains("/album/")
+            || url_lower.contains("/music/album/")
             || url_lower.contains("spotify:album:")
             || url_lower.contains("browse/mpre")
         {
@@ -198,7 +201,8 @@ fn provider_order(kind: ProviderKind) -> u8 {
         ProviderKind::Deezer => 2,
         ProviderKind::Spotify => 3,
         ProviderKind::YouTubeMusic => 4,
-        ProviderKind::Local => 5,
+        ProviderKind::VkMusic => 5,
+        ProviderKind::Local => 6,
     }
 }
 
@@ -256,6 +260,10 @@ pub async fn probe_provider(
         }
         ProviderKind::YouTubeMusic => {
             let provider = youtube::YouTubeMusicProvider::new()?;
+            provider.probe().await
+        }
+        ProviderKind::VkMusic => {
+            let provider = vk::VkMusicProvider::new(credential)?;
             provider.probe().await
         }
         ProviderKind::Local => Ok(()),

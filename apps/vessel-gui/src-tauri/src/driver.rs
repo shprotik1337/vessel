@@ -59,6 +59,7 @@ pub struct FullState {
     pub deezer_enabled: bool,
     pub spotify_enabled: bool,
     pub youtube_music_enabled: bool,
+    pub vk_music_enabled: bool,
     pub status_message: String,
     pub user_profile: Option<vessel_core::user::UserProfile>,
     pub account_state: vessel_core::user::AccountState,
@@ -129,6 +130,7 @@ fn state_hash(core: &GuiCore) -> u64 {
     app.deezer_enabled.hash(&mut hasher);
     app.spotify_enabled.hash(&mut hasher);
     app.youtube_music_enabled.hash(&mut hasher);
+    app.vk_music_enabled.hash(&mut hasher);
     app.queue.len().hash(&mut hasher);
     for track in app.queue.iter() {
         track.provider_key().hash(&mut hasher);
@@ -149,6 +151,7 @@ pub fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
         vessel_core::model::ProviderKind::Deezer,
         vessel_core::model::ProviderKind::Spotify,
         vessel_core::model::ProviderKind::YouTubeMusic,
+        vessel_core::model::ProviderKind::VkMusic,
     ];
     for kind in kinds {
         let label = kind.label().to_string();
@@ -158,6 +161,7 @@ pub fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
             vessel_core::model::ProviderKind::Deezer => "deezer",
             vessel_core::model::ProviderKind::Spotify => "spotify",
             vessel_core::model::ProviderKind::YouTubeMusic => "youtube_music",
+            vessel_core::model::ProviderKind::VkMusic => "vk_music",
             vessel_core::model::ProviderKind::Local => "local",
         }
         .to_string();
@@ -167,6 +171,7 @@ pub fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
             vessel_core::model::ProviderKind::Deezer => core.app.deezer_enabled,
             vessel_core::model::ProviderKind::Spotify => core.app.spotify_enabled,
             vessel_core::model::ProviderKind::YouTubeMusic => core.app.youtube_music_enabled,
+            vessel_core::model::ProviderKind::VkMusic => core.app.vk_music_enabled,
             vessel_core::model::ProviderKind::Local => true,
         };
         let has_credentials = match kind {
@@ -175,6 +180,7 @@ pub fn provider_statuses(core: &GuiCore) -> Vec<ProviderStatus> {
             vessel_core::model::ProviderKind::Deezer => credentials.deezer,
             vessel_core::model::ProviderKind::Spotify => credentials.spotify,
             vessel_core::model::ProviderKind::YouTubeMusic => credentials.youtube,
+            vessel_core::model::ProviderKind::VkMusic => false,
             vessel_core::model::ProviderKind::Local => true,
         };
         let registry_has = registry.get(kind).is_some();
@@ -267,6 +273,7 @@ pub fn build_full_state(core: &GuiCore) -> FullState {
         deezer_enabled: core.app.deezer_enabled,
         spotify_enabled: core.app.spotify_enabled,
         youtube_music_enabled: core.app.youtube_music_enabled,
+        vk_music_enabled: core.app.vk_music_enabled,
         status_message: core.app.status_message.clone(),
         user_profile: core.app.user_profile.clone(),
         account_state: core.account_state.clone(),
@@ -554,6 +561,7 @@ fn persist(core: &mut GuiCore) {
         config.deezer_enabled = core.app.deezer_enabled;
         config.spotify_enabled = core.app.spotify_enabled;
         config.youtube_music_enabled = core.app.youtube_music_enabled;
+        config.vk_music_enabled = core.app.vk_music_enabled;
         config.spotify_playback_source = core.config.spotify_playback_source.clone();
         config.global_hotkeys_enabled = core.app.global_hotkeys_enabled;
         config.hotkeys = core.app.hotkeys.clone();

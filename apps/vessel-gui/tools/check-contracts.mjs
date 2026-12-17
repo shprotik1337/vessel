@@ -45,7 +45,7 @@ for (const status of [
   assertContains(tsContracts, status, "contracts.ts SubscriptionStatus");
 }
 
-for (const provider of ['"soundcloud"', '"yandex_music"', '"deezer"', '"spotify"', '"youtube_music"', '"local"']) {
+for (const provider of ['"soundcloud"', '"yandex_music"', '"deezer"', '"spotify"', '"youtube_music"', '"vk_music"', '"local"']) {
   assertContains(tsContracts, provider, "contracts.ts ProviderKind");
   assertContains(rustModel, provider.replace(/"/g, ""), "src/model.rs ProviderKind");
 }

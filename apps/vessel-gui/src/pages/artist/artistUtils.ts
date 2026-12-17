@@ -43,6 +43,7 @@ function cacheEntryRank(entry: CachedArtistEntry): number {
   if (p === "youtube_music") return 30;
   if (p === "deezer") return 20;
   if (p === "yandex_music") return 15;
+  if (p === "vk_music") return 12;
   if (p === "soundcloud") return 5;
   return 10;
 }

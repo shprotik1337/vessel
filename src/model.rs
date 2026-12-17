@@ -17,6 +17,8 @@ pub enum SearchProvider {
     Spotify,
     #[serde(rename = "youtube_music", alias = "you_tube_music")]
     YouTubeMusic,
+    #[serde(rename = "vk_music", alias = "vk")]
+    VkMusic,
 }
 
 impl SearchProvider {
@@ -27,7 +29,8 @@ impl SearchProvider {
             Self::YandexMusic => Self::Deezer,
             Self::Deezer => Self::Spotify,
             Self::Spotify => Self::YouTubeMusic,
-            Self::YouTubeMusic => Self::All,
+            Self::YouTubeMusic => Self::VkMusic,
+            Self::VkMusic => Self::All,
         }
     }
 
@@ -39,6 +42,7 @@ impl SearchProvider {
             Self::Deezer => "Deezer",
             Self::Spotify => "Spotify",
             Self::YouTubeMusic => "YouTube Music",
+            Self::VkMusic => "VK Музыка",
         }
     }
 
@@ -50,6 +54,7 @@ impl SearchProvider {
             Self::Deezer => Some(ProviderKind::Deezer),
             Self::Spotify => Some(ProviderKind::Spotify),
             Self::YouTubeMusic => Some(ProviderKind::YouTubeMusic),
+            Self::VkMusic => Some(ProviderKind::VkMusic),
         }
     }
 }
@@ -66,10 +71,19 @@ pub enum ProviderKind {
     Spotify,
     #[serde(rename = "youtube_music", alias = "you_tube_music")]
     YouTubeMusic,
+    #[serde(rename = "vk_music", alias = "vk")]
+    VkMusic,
     Local,
 }
 
 impl ProviderKind {
+    pub fn is_vk_host(host: &str) -> bool {
+        let host = host.trim().to_ascii_lowercase();
+        matches!(host.as_str(), "vk.com" | "m.vk.com" | "vk.ru" | "m.vk.ru")
+            || host.ends_with(".vk.com")
+            || host.ends_with(".vk.ru")
+    }
+
     pub fn is_yandex_music_host(host: &str) -> bool {
         let host = host.trim().to_ascii_lowercase();
         matches!(
@@ -100,6 +114,8 @@ impl ProviderKind {
             Some(Self::Spotify)
         } else if host == "music.youtube.com" || host.ends_with(".music.youtube.com") {
             Some(Self::YouTubeMusic)
+        } else if Self::is_vk_host(&host) {
+            Some(Self::VkMusic)
         } else {
             None
         }
@@ -112,6 +128,7 @@ impl ProviderKind {
             Self::Deezer => "Deezer",
             Self::Spotify => "Spotify",
             Self::YouTubeMusic => "YouTube Music",
+            Self::VkMusic => "VK Музыка",
             Self::Local => "На устройстве",
         }
     }
@@ -123,6 +140,7 @@ impl ProviderKind {
             Self::Deezer => "deezer",
             Self::Spotify => "spotify",
             Self::YouTubeMusic => "youtube_music",
+            Self::VkMusic => "vk_music",
             Self::Local => "local",
         }
     }
@@ -348,6 +366,14 @@ mod tests {
             ProviderKind::from_url("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"),
             Some(ProviderKind::Spotify)
         );
+        assert_eq!(
+            ProviderKind::from_url("https://vk.com/music/playlist/12345_67_key"),
+            Some(ProviderKind::VkMusic)
+        );
+        assert_eq!(
+            ProviderKind::from_url("https://vk.ru/audios12345"),
+            Some(ProviderKind::VkMusic)
+        );
     }
 
     #[test]
@@ -372,7 +398,8 @@ mod tests {
         assert_eq!(SearchProvider::YandexMusic.next(), SearchProvider::Deezer);
         assert_eq!(SearchProvider::Deezer.next(), SearchProvider::Spotify);
         assert_eq!(SearchProvider::Spotify.next(), SearchProvider::YouTubeMusic);
-        assert_eq!(SearchProvider::YouTubeMusic.next(), SearchProvider::All);
+        assert_eq!(SearchProvider::YouTubeMusic.next(), SearchProvider::VkMusic);
+        assert_eq!(SearchProvider::VkMusic.next(), SearchProvider::All);
     }
 
     #[test]

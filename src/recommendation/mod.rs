@@ -137,6 +137,7 @@ pub fn parse_provider_filter(filter: Option<&str>) -> Option<Vec<ProviderKind>> 
             "deezer" => ProviderKind::Deezer,
             "spotify" => ProviderKind::Spotify,
             "youtube_music" | "youtube" => ProviderKind::YouTubeMusic,
+            "vk_music" | "vk" => ProviderKind::VkMusic,
             _ => continue,
         };
         if !kinds.contains(&kind) {
@@ -182,6 +183,7 @@ async fn run(
             ProviderKind::YandexMusic => 1,
             ProviderKind::Deezer => 2,
             ProviderKind::YouTubeMusic => 3,
+            ProviderKind::VkMusic => 4,
             ProviderKind::Spotify => 99,
             ProviderKind::Local => 100,
         });

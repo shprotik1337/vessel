@@ -98,6 +98,8 @@ pub struct UserCredentials {
     pub youtube_cookie: Option<String>,
     #[serde(default)]
     pub youtube_oauth_refresh: Option<String>,
+    #[serde(default)]
+    pub vk_token: Option<String>,
 }
 
 impl std::fmt::Debug for UserCredentials {
@@ -111,6 +113,7 @@ impl std::fmt::Debug for UserCredentials {
             .field("spotify_oauth_refresh", &redacted_opt(&self.spotify_oauth_refresh))
             .field("youtube_cookie", &redacted_opt(&self.youtube_cookie))
             .field("youtube_oauth_refresh", &redacted_opt(&self.youtube_oauth_refresh))
+            .field("vk_token", &redacted_opt(&self.vk_token))
             .finish()
     }
 }
@@ -129,6 +132,7 @@ impl UserCredentials {
             && self.spotify_oauth_refresh.is_none()
             && self.youtube_cookie.is_none()
             && self.youtube_oauth_refresh.is_none()
+            && self.vk_token.is_none()
     }
 
     /// base64url(JSON) для транспорта в заголовке.
@@ -164,6 +168,7 @@ impl UserCredentials {
             creds.spotify_oauth_refresh.as_deref(),
             creds.youtube_cookie.as_deref(),
             creds.youtube_oauth_refresh.as_deref(),
+            creds.vk_token.as_deref(),
         ];
         if fields
             .into_iter()
@@ -184,6 +189,7 @@ pub fn kind_segment(kind: ProviderKind) -> &'static str {
         ProviderKind::Deezer => "deezer",
         ProviderKind::Spotify => "spotify",
         ProviderKind::YouTubeMusic => "youtube_music",
+        ProviderKind::VkMusic => "vk_music",
         ProviderKind::Local => "local",
     }
 }
@@ -195,6 +201,7 @@ pub fn kind_from_segment(segment: &str) -> Option<ProviderKind> {
         "deezer" => Some(ProviderKind::Deezer),
         "spotify" => Some(ProviderKind::Spotify),
         "youtube_music" => Some(ProviderKind::YouTubeMusic),
+        "vk_music" | "vk" => Some(ProviderKind::VkMusic),
         "local" => Some(ProviderKind::Local),
         _ => None,
     }

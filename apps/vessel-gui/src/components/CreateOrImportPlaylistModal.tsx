@@ -35,7 +35,7 @@ export function CreateOrImportPlaylistModal({
   const [importing, setImporting] = useState(false);
 
   // Likes transfer state
-  const [likesProvider, setLikesProvider] = useState<"deezer" | "spotify" | "soundcloud">("spotify");
+  const [likesProvider, setLikesProvider] = useState<"deezer" | "spotify" | "soundcloud" | "vk_music">("spotify");
   const [likesTarget, setLikesTarget] = useState<"favorites" | "playlist">("favorites");
   const [likesPlaylistTitle, setLikesPlaylistTitle] = useState("");
   const [likesProfileUrl, setLikesProfileUrl] = useState("");
@@ -171,17 +171,37 @@ export function CreateOrImportPlaylistModal({
       showToast(t(lang, "playlists.likesProfileHint"), true);
       return;
     }
+    if (likesProvider === "vk_music" && !likesProfileUrl.trim()) {
+      showToast(
+        lang === "ru"
+          ? "Введите ваш юзернейм или ссылку на профиль ВКонтакте (например, durov)"
+          : "Enter your VK username or profile URL (e.g. durov)",
+        true,
+      );
+      return;
+    }
     setImporting(true);
     try {
+      const likesProviderLabel =
+        likesProvider === "deezer"
+          ? "Deezer"
+          : likesProvider === "spotify"
+          ? "Spotify"
+          : likesProvider === "vk_music"
+          ? "VK Музыка"
+          : "SoundCloud";
       const titleTarget =
         likesTarget === "playlist"
-          ? likesPlaylistTitle.trim() ||
-            `Лайки ${likesProvider === "deezer" ? "Deezer" : likesProvider === "spotify" ? "Spotify" : "SoundCloud"}`
+          ? likesPlaylistTitle.trim() || `Лайки ${likesProviderLabel}`
           : undefined;
+      const profileArg =
+        (likesProvider === "soundcloud" || likesProvider === "vk_music") && likesProfileUrl.trim()
+          ? likesProfileUrl.trim()
+          : null;
       const count = await api.importLikes(
         likesProvider,
         likesTarget,
-        likesProvider === "soundcloud" && likesProfileUrl.trim() ? likesProfileUrl.trim() : null,
+        profileArg,
         titleTarget,
       );
       await refresh();
@@ -569,8 +589,8 @@ export function CreateOrImportPlaylistModal({
                 </div>
                 <span style={{ fontSize: "11.5px", color: "var(--text3)" }}>
                   {lang === "ru"
-                    ? "Поддерживаются ссылки на плейлисты и альбомы Spotify, YouTube Music, Deezer, SoundCloud и Yandex Music"
-                    : "Supports Spotify, YouTube Music, Deezer, SoundCloud & Yandex Music playlists & albums"}
+                    ? "Поддерживаются ссылки на плейлисты и альбомы Spotify, YouTube Music, Deezer, SoundCloud, Yandex Music и VK Музыки"
+                    : "Supports Spotify, YouTube Music, Deezer, SoundCloud, Yandex Music & VK Music playlists & albums"}
                 </span>
 
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>
@@ -650,6 +670,7 @@ export function CreateOrImportPlaylistModal({
                       { key: "spotify", label: "Spotify" },
                       { key: "deezer", label: "Deezer" },
                       { key: "soundcloud", label: "SoundCloud" },
+                      { key: "vk_music", label: "VK" },
                     ] as const
                   ).map((prov) => {
                     const isSel = likesProvider === prov.key;
@@ -764,6 +785,49 @@ export function CreateOrImportPlaylistModal({
                   </div>
                 )}
 
+                {likesProvider === "vk_music" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        background: "var(--elev, rgba(255, 255, 255, 0.05))",
+                        border: "1px solid var(--border, rgba(255, 255, 255, 0.1))",
+                        borderRadius: "10px",
+                        padding: "8px 12px",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={likesProfileUrl}
+                        onChange={(e) => setLikesProfileUrl(e.target.value)}
+                        placeholder={
+                          lang === "ru"
+                            ? "Ваш юзернейм или ссылка ВК (например, durov или vk.com/durov)"
+                            : "Your VK username or profile URL (e.g. durov)"
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && likesProfileUrl.trim() && !importing) {
+                            void handleImportLikes();
+                          }
+                        }}
+                        style={{
+                          flex: 1,
+                          background: "transparent",
+                          border: "none",
+                          outline: "none",
+                          color: "var(--text)",
+                          fontSize: "12.5px",
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontSize: "11.5px", color: "var(--text3)", lineHeight: 1.45 }}>
+                      {lang === "ru"
+                        ? "Вход в ВК не нужен. Откройте на 1 минуту в ВК «Настройки → Приватность → Кто видит список моих аудиозаписей → Все пользователи», перенесите треки и закройте обратно."
+                        : "No VK sign-in required. Temporarily set VK Privacy → Who can see my audio list → Everyone for 1 minute, import your tracks, then switch it back."}
+                    </span>
+                  </div>
+                )}
+
                 <div style={{ fontSize: "12px", color: "var(--text2)", fontWeight: 500, marginTop: "4px" }}>
                   {lang === "ru" ? "Куда сохранить:" : "Save to:"}
                 </div>
@@ -858,7 +922,15 @@ export function CreateOrImportPlaylistModal({
                       maxLength={30}
                       value={likesPlaylistTitle}
                       onChange={(e) => setLikesPlaylistTitle(e.target.value)}
-                      placeholder={`Лайки ${likesProvider === "deezer" ? "Deezer" : likesProvider === "spotify" ? "Spotify" : "SoundCloud"}`}
+                      placeholder={`Лайки ${
+                        likesProvider === "deezer"
+                          ? "Deezer"
+                          : likesProvider === "spotify"
+                          ? "Spotify"
+                          : likesProvider === "vk_music"
+                          ? "VK Музыка"
+                          : "SoundCloud"
+                      }`}
                       style={{
                         flex: 1,
                         background: "transparent",

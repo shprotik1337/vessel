@@ -437,15 +437,22 @@ export function BottomPlayer() {
     const cleanTitle = track.title.replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, "").trim();
     const query = `${cleanTitle} ${primaryArtist}`.trim();
 
-    // 2. Поиск релиза в каталоге со строгим сопоставлением названия
+    // 2. Поиск релиза в каталоге со строгим сопоставлением названия (чужие платформы только для Spotify)
+    const isSpotifyTrack = track.provider === "spotify";
     try {
-      const albums = await api.searchCollections(query, "albums");
-      const normTitle = cleanTitle.toLowerCase();
-      const matched = albums.find(
-        (a) => a.provider === track.provider && a.web_url && a.title.toLowerCase().includes(normTitle)
-      ) || albums.find(
-        (a) => a.web_url && a.title.toLowerCase().includes(normTitle)
+      const albums = await api.searchCollections(
+        query,
+        "albums",
+        isSpotifyTrack ? undefined : track.provider,
       );
+      const normTitle = cleanTitle.toLowerCase();
+      const matched =
+        albums.find(
+          (a) => a.provider === track.provider && a.web_url && a.title.toLowerCase().includes(normTitle),
+        ) ||
+        (isSpotifyTrack
+          ? albums.find((a) => a.web_url && a.title.toLowerCase().includes(normTitle))
+          : undefined);
 
       if (matched && matched.web_url) {
         const pl = await api.previewPlaylistUrl(matched.web_url);
@@ -473,7 +480,7 @@ export function BottomPlayer() {
 
     // 4. Fallback на профиль артиста
     if (primaryArtist) {
-      navigateTo("artist", { artist: primaryArtist, provider: track.provider === "spotify" ? "youtube_music" : track.provider });
+      navigateTo("artist", { artist: primaryArtist, provider: track.provider });
     }
   };
 
@@ -607,7 +614,7 @@ export function BottomPlayer() {
                       className="pl-artist-link"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigateTo("artist", { artist, provider: track.provider === "spotify" ? "youtube_music" : track.provider });
+                        navigateTo("artist", { artist, provider: track.provider });
                       }}
                     >
                       {artist}

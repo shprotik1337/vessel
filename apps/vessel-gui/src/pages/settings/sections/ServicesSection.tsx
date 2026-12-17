@@ -32,7 +32,9 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
   const isYt = serviceKey === "youtube_music";
   const isSpotify = serviceKey === "spotify";
   const isYandex = serviceKey === "yandex";
-  const isGuestCapable = isYt || isYandex || serviceKey === "soundcloud" || serviceKey === "deezer";
+  const isVk = serviceKey === "vk_music";
+  const isGuestCapable =
+    isYt || isYandex || isVk || serviceKey === "soundcloud" || serviceKey === "deezer";
   const hasCredentials = Boolean(providerStatus?.has_credentials);
   const isGuest = !hasCredentials && (Boolean(providerStatus?.guest) || isGuestCapable);
   const hasBrowserLogin = serviceKey in BROWSER_LOGIN;
@@ -79,6 +81,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
       ? "YouTube"
       : isYandex
       ? "Yandex Music"
+      : isVk
+      ? (lang === "ru" ? "VK Музыка" : "VK Music")
       : providerStatus?.label || serviceKey;
 
   const statusTitle = isOffline
@@ -115,6 +119,10 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     ? (lang === "ru"
         ? "Активен серверный пул. Поиск, прослушивание и импорт плейлистов (включая «Мне нравится» по ссылке) работают без входа."
         : "Server pool active. Search, playback and playlist import (including liked playlist links) work without signing in.")
+    : isVk
+    ? (lang === "ru"
+        ? "Работает через серверный пул Vessel. Личный вход в аккаунт ВКонтакте не требуется — нет риска блокировок."
+        : "Works via Vessel Server pool. No personal VK sign-in required.")
     : isYandex
     ? (lang === "ru"
         ? "Войдите в свой аккаунт Яндекса или используйте пул официального сервера."
@@ -197,6 +205,10 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
             ? (lang === "ru"
                 ? "Поиск, прослушивание и импорт плейлистов и альбомов из Yandex Music (лайки можно импортировать по ссылке на плейлист)."
                 : "Search, playback and playlist/album import from Yandex Music (liked tracks can be imported via playlist URL).")
+            : isVk
+            ? (lang === "ru"
+                ? "Поиск, прослушивание, рекомендации и перенос треков из VK Музыки без входа в ваш аккаунт ВКонтакте."
+                : "Search, playback, recommendations and track transfer from VK Music without signing into your VK account.")
             : (lang === "ru"
                 ? `Подключение аккаунта ${displayName} нужно только для переноса лайков — плейлисты работают без входа.`
                 : `Connecting your ${displayName} account is only needed to transfer liked tracks — playlists work without signing in.`)}
@@ -228,79 +240,96 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
         )}
       </div>
 
-      {/* Always visible Login / Token Cards */}
-      <div className="sett-group-card" style={{ marginTop: 14 }}>
-        {hasBrowserLogin && (
-          <div className="sett-row">
+      {/* Login / Token Cards (VK Музыка работает без личного входа) */}
+      {isVk ? (
+        <div className="sett-group-card" style={{ marginTop: 14 }}>
+          <div className="sett-row-col">
             <div className="sett-row-info">
               <div className="sett-row-title">
-                {lang === "ru" ? "Войти через браузер" : "Sign in via Browser"}
+                {lang === "ru" ? "Как перенести лайки и плейлисты из ВК" : "How to transfer VK likes & playlists"}
               </div>
-              <div className="sett-row-desc">
+              <div className="sett-row-desc" style={{ marginTop: 6, lineHeight: 1.55 }}>
                 {lang === "ru"
-                  ? "Откроет окно авторизации и автоматически сохранит сессию."
-                  : "Opens sign-in window and captures session automatically."}
+                  ? "Вход в личный аккаунт ВКонтакте не нужен. Чтобы перенести «Мою музыку», откройте «Плейлисты → + → Импорт → Перенос лайков → VK» и введите свой юзернейм (например, durov) — предварительно на минуту откройте список аудиозаписей в настройках приватности ВК. Для импорта плейлиста просто вставьте прямую ссылку на него в «Импорт по ссылке»."
+                  : "No personal VK sign-in is required. To transfer your likes, open Playlists → + → Import → Transfer likes → VK and enter your VK username (temporarily set VK audio privacy to Everyone for 1 minute). To import a playlist, paste its direct VK link into Import by URL."}
               </div>
             </div>
-            <button
-              type="button"
-              className="sett-btn-primary"
-              onClick={async () => {
-                try {
-                  const kind = serviceKey as BrowserLoginKind;
-                  await BROWSER_LOGIN[kind].login();
-                  setAuthPollingService(kind);
-                  showToast(
-                    lang === "ru"
-                      ? "Окно авторизации открыто. Выполните вход в браузере."
-                      : "Login window opened. Sign in via browser.",
-                  );
-                } catch (e) {
-                  setAuthPollingService(null);
-                  showToast(String(e), true);
-                }
-              }}
-            >
-              {lang === "ru" ? "Открыть окно входа" : "Open Login"}
-            </button>
-          </div>
-        )}
-
-        <div className="sett-row-col">
-          <div className="sett-row-info" style={{ marginBottom: 10 }}>
-            <div className="sett-row-title">
-              {lang === "ru" ? "Вставить токен / cookies / URL" : "Paste Token / Cookies / URL"}
-            </div>
-            <div className="sett-row-desc">{meta.hint}</div>
-          </div>
-
-          <div className="sett-inline-form">
-            <input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              className="sett-input"
-              placeholder={
-                isYt
-                  ? (lang === "ru" ? "Опционально: cookies браузера..." : "Optional: browser cookies...")
-                  : (lang === "ru" ? "Вставьте токен, cookie или URL..." : "Paste token, cookie or URL...")
-              }
-              value={tokenInputs[serviceKey] ?? ""}
-              onChange={(e) =>
-                setTokenInputs((prev) => ({ ...prev, [serviceKey]: e.target.value }))
-              }
-            />
-            <button
-              type="button"
-              className="sett-btn-primary"
-              disabled={savingService === serviceKey}
-              onClick={() => void saveServiceToken(serviceKey)}
-            >
-              {savingService === serviceKey ? "…" : (lang === "ru" ? "Сохранить" : "Save")}
-            </button>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="sett-group-card" style={{ marginTop: 14 }}>
+          {hasBrowserLogin && (
+            <div className="sett-row">
+              <div className="sett-row-info">
+                <div className="sett-row-title">
+                  {lang === "ru" ? "Войти через браузер" : "Sign in via Browser"}
+                </div>
+                <div className="sett-row-desc">
+                  {lang === "ru"
+                    ? "Откроет окно авторизации и автоматически сохранит сессию."
+                    : "Opens sign-in window and captures session automatically."}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sett-btn-primary"
+                onClick={async () => {
+                  try {
+                    const kind = serviceKey as BrowserLoginKind;
+                    await BROWSER_LOGIN[kind].login();
+                    setAuthPollingService(kind);
+                    showToast(
+                      lang === "ru"
+                        ? "Окно авторизации открыто. Выполните вход в браузере."
+                        : "Login window opened. Sign in via browser.",
+                    );
+                  } catch (e) {
+                    setAuthPollingService(null);
+                    showToast(String(e), true);
+                  }
+                }}
+              >
+                {lang === "ru" ? "Открыть окно входа" : "Open Login"}
+              </button>
+            </div>
+          )}
+
+          <div className="sett-row-col">
+            <div className="sett-row-info" style={{ marginBottom: 10 }}>
+              <div className="sett-row-title">
+                {lang === "ru" ? "Вставить токен / cookies / URL" : "Paste Token / Cookies / URL"}
+              </div>
+              <div className="sett-row-desc">{meta.hint}</div>
+            </div>
+
+            <div className="sett-inline-form">
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                className="sett-input"
+                placeholder={
+                  isYt
+                    ? (lang === "ru" ? "Опционально: cookies браузера..." : "Optional: browser cookies...")
+                    : (lang === "ru" ? "Вставьте токен, cookie или URL..." : "Paste token, cookie or URL...")
+                }
+                value={tokenInputs[serviceKey] ?? ""}
+                onChange={(e) =>
+                  setTokenInputs((prev) => ({ ...prev, [serviceKey]: e.target.value }))
+                }
+              />
+              <button
+                type="button"
+                className="sett-btn-primary"
+                disabled={savingService === serviceKey}
+                onClick={() => void saveServiceToken(serviceKey)}
+              >
+                {savingService === serviceKey ? "…" : (lang === "ru" ? "Сохранить" : "Save")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -36,6 +36,7 @@ pub async fn search(
             });
         }
         Some("youtube_music") => SearchProvider::YouTubeMusic,
+        Some("vk" | "vk_music") => SearchProvider::VkMusic,
         Some(other) => return Err(format!("неизвестный провайдер: {other}")),
     };
     let pages = registry.search(&query, selection).await;
@@ -87,6 +88,7 @@ pub async fn search_collections(
         vessel_core::model::ProviderKind::YouTubeMusic,
         vessel_core::model::ProviderKind::Deezer,
         vessel_core::model::ProviderKind::YandexMusic,
+        vessel_core::model::ProviderKind::VkMusic,
         vessel_core::model::ProviderKind::SoundCloud,
     ];
     let kinds: Vec<vessel_core::model::ProviderKind> = if let Some(tk) = target_kind {

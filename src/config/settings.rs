@@ -35,6 +35,7 @@ pub struct AppConfig {
     pub deezer_enabled: bool,
     pub spotify_enabled: bool,
     pub youtube_music_enabled: bool,
+    pub vk_music_enabled: bool,
     pub soundcloud_client_id_override: Option<String>,
     pub global_hotkeys_enabled: bool,
     pub hotkeys: HotkeyBindings,
@@ -45,6 +46,8 @@ pub struct AppConfig {
     pub track_cache_dir: Option<String>,
     #[serde(default)]
     pub spotify_proxy: Option<String>,
+    #[serde(default)]
+    pub vk_proxy: Option<String>,
     #[serde(default = "default_history_limit")]
     pub history_limit: usize,
     #[serde(default)]
@@ -171,6 +174,7 @@ impl Default for AppConfig {
             deezer_enabled: true,
             spotify_enabled: true,
             youtube_music_enabled: true,
+            vk_music_enabled: true,
             soundcloud_client_id_override: None,
             global_hotkeys_enabled: false,
             hotkeys: HotkeyBindings::default(),
@@ -178,6 +182,7 @@ impl Default for AppConfig {
             download_dir: None,
             track_cache_dir: None,
             spotify_proxy: None,
+            vk_proxy: None,
             history_limit: 2000,
             users_dir_override: None,
             auto_login_user: None,
@@ -214,6 +219,10 @@ impl Default for AppConfig {
                 );
                 map.insert(
                     "youtube_music".to_string(),
+                    format!("server:{OFFICIAL_SERVER_ID}"),
+                );
+                map.insert(
+                    "vk_music".to_string(),
                     format!("server:{OFFICIAL_SERVER_ID}"),
                 );
                 map.insert(
@@ -308,6 +317,7 @@ impl AppConfig {
                 "yandex_music",
                 "spotify",
                 "youtube_music",
+                "vk_music",
                 "lyrics",
             ] {
                 self.provider_routing
@@ -326,7 +336,9 @@ impl AppConfig {
             self.deezer_enabled = true;
             self.spotify_enabled = true;
             self.youtube_music_enabled = true;
+            self.vk_music_enabled = true;
             self.spotify_proxy = None;
+            self.vk_proxy = None;
             self.youtube_potoken_provider = None;
         }
         self

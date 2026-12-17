@@ -3,6 +3,9 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-17 (`v1.8.10` / VK Музыка)
+- **C1 / C3 / C10 (`ProviderKind::VkMusic`):** добавлен нативный серверный провайдер `vk_music` (`ProviderKind::VkMusic`, `SearchProvider::VkMusic`, `UserCredentials::vk_token`, CDN-хосты обложек `userapi.com` и `vkuserphoto.net` в `is_allowed_image_host`). Импорт лайков («Моей музыки») идёт через `POST /api/v1/providers/vk_music/liked` с `profile_url` (юзернейм/ссылка профиля ВК) без входа пользователя в свой аккаунт; импорт плейлистов — через стандартный `POST /api/v1/providers/vk_music/playlists/import`.
+
 ## 2026-12-15 (`v1.8.7+`)
 - **C6 (`Room` — настройки комнаты):** добавлен DTO `RoomUpdateSettingsRequest { title?, max_members?, is_private? }` и эндпоинт `POST /community/rooms/{room_id}/settings` (только для создателя) с live-рассылкой `RoomSnapshot`.
 - **C6 (`Room` — роль «Соведущий» `co_host` и эстафета `controller_user_id`):** обратно-совместимо добавлены `RoomPlaybackState.controller_user_id: Option<String>`, DTO `RoomSetMemberRoleRequest { user_id, role }` (`"co_host" | "guest"`), расширена роль `RoomMemberInfo.role` до `"host" | "co_host" | "guest"`, добавлен клиентский метод `POST /community/rooms/{room_id}/role`.
