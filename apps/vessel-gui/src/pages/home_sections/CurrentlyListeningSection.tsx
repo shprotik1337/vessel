@@ -227,7 +227,7 @@ export function CurrentlyListeningSection({
                       e.stopPropagation();
                       navigateTo("artist", {
                         artist,
-                        provider: t.provider === "spotify" ? "deezer" : t.provider,
+                        provider: t.provider,
                       });
                     }}
                   >
