@@ -407,7 +407,7 @@ function AppContent() {
       : isSidebarRight
       ? "island-safe-right"
       : isSidebarTop
-      ? ""
+      ? "island-safe-top"
       : "island-safe-bottom"
     : "";
 

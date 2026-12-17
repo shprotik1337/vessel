@@ -191,9 +191,10 @@
   transition: padding 0.2s ease;
 }
 
-.app-main.island-safe-top {
-  padding-top: 0 !important;
-  transition: padding 0.2s ease;
+/* Отступ внутри прокрутки: страница уезжает под остров, но начинается ниже него.
+   С плеером сверху место уже оставлено в player.css */
+.app-main.island-safe-top .content:not(.player-dock-top) {
+  padding-top: 92px !important;
 }
 
 .app-main.island-safe-bottom {

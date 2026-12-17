@@ -12,7 +12,6 @@
   .cur-listen-track-name,
   .search-hero-rec-title,
   .home-rec-title,
-  .fs-track-title,
   .room-sugg-title,
   .stats-track-title,
   .user-prof-track-row .comm-listener-name,
@@ -32,7 +31,6 @@
   .cur-listen-track-name::after,
   .search-hero-rec-title::after,
   .home-rec-title::after,
-  .fs-track-title::after,
   .room-sugg-title::after,
   .stats-track-title::after,
   .user-prof-track-row .comm-listener-name::after,
@@ -49,10 +47,14 @@
     flex: 0 1 auto;
   }
 
-  /* Здесь название не обрезается, слово идёт сразу за ним */
+  /* Здесь название переносится на вторую строку, слово идёт сразу за ним */
   .room-fs-track-title::after {
     content: " nya" / "";
     color: var(--sk-icing);
+  }
+
+  .fs-track-title::after {
+    content: "\a0nya" / "";
   }
 
   .np-title::after,

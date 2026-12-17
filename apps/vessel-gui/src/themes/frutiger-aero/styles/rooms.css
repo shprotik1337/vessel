@@ -17,6 +17,15 @@
     text-shadow: 0 0 16px #fff;
   }
 
+  /* Панель профиля: заголовок стоит вровень с обложками строк */
+  .user-prof-section {
+    padding: 18px 12px 14px;
+  }
+
+  .user-prof-section > :is(.user-prof-sec-title, .user-prof-empty) {
+    padding-inline: 10px;
+  }
+
   .stats-card {
     padding: 16px 20px 18px !important;
   }

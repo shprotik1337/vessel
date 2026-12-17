@@ -330,6 +330,11 @@
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
+/* Блок, а не flex из списка слушателей: иначе длинное название режется без многоточия */
+.user-prof-track-row .comm-listener-name {
+  display: block;
+}
+
 .user-prof-recent-time {
   font-size: 11.5px;
   color: var(--text3);
