@@ -46,6 +46,7 @@ pub fn provider_prefix(kind: ProviderKind) -> &'static str {
         ProviderKind::Deezer => "dz",
         ProviderKind::Spotify => "sp",
         ProviderKind::YouTubeMusic => "yt",
+        ProviderKind::VkMusic => "vk",
         ProviderKind::Local => "loc",
     }
 }
@@ -57,6 +58,7 @@ pub fn provider_from_prefix(prefix: &str) -> Option<ProviderKind> {
         "dz" => Some(ProviderKind::Deezer),
         "sp" => Some(ProviderKind::Spotify),
         "yt" => Some(ProviderKind::YouTubeMusic),
+        "vk" => Some(ProviderKind::VkMusic),
         "loc" => Some(ProviderKind::Local),
         _ => None,
     }

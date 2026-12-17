@@ -15,7 +15,8 @@ pub use crate::credentials::{collect_credentials, collect_credentials_for_target
 #[cfg(feature = "server-providers")]
 use crate::provider::{
     MusicProvider, deezer::DeezerProvider, soundcloud::SoundCloudProvider,
-    spotify::SpotifyProvider, yandex::YandexProvider, youtube::YouTubeMusicProvider,
+    spotify::SpotifyProvider, vk::VkMusicProvider, yandex::YandexProvider,
+    youtube::YouTubeMusicProvider,
 };
 
 pub struct ProviderSetup {
@@ -75,6 +76,13 @@ pub fn build_provider(
             }
             Box::new(provider)
         }
+        ProviderKind::VkMusic => Box::new(VkMusicProvider::with_proxy(
+            creds
+                .vk_token
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("VK Музыка: гостевой пул сервера временно недоступен"))?,
+            config.vk_proxy.as_deref(),
+        )?),
         ProviderKind::Local => {
             anyhow::bail!("Локальные файлы воспроизводятся напрямую без сетевого провайдера")
         }
@@ -196,7 +204,7 @@ fn is_local_provider_enabled(config: &AppConfig, kind: ProviderKind) -> bool {
         ProviderKind::Deezer => config.deezer_enabled,
         ProviderKind::Spotify => config.spotify_enabled,
         ProviderKind::YouTubeMusic => config.youtube_music_enabled,
-        ProviderKind::Local => false,
+        ProviderKind::VkMusic | ProviderKind::Local => false,
     }
 }
 
@@ -231,6 +239,7 @@ fn register_official_server_providers(
         ProviderKind::Deezer,
         ProviderKind::Spotify,
         ProviderKind::YouTubeMusic,
+        ProviderKind::VkMusic,
     ] {
         let preferred = spotify_preferred_source(config, kind);
         registry.register(ServerProvider::with_preferred_source(

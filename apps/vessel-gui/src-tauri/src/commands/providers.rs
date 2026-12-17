@@ -900,6 +900,7 @@ pub async fn probe_saved_credential(
                         .flatten()
                 }),
             vessel_core::model::ProviderKind::YouTubeMusic
+            | vessel_core::model::ProviderKind::VkMusic
             | vessel_core::model::ProviderKind::Local => None,
         };
         (
@@ -945,6 +946,7 @@ pub async fn set_provider_enabled(
         "yandex" => vessel_core::model::ProviderKind::YandexMusic,
         "deezer" => vessel_core::model::ProviderKind::Deezer,
         "spotify" => vessel_core::model::ProviderKind::Spotify,
+        "vk" | "vk_music" => vessel_core::model::ProviderKind::VkMusic,
         other => return Err(format!("неизвестный провайдер: {other}")),
     };
     core.runtime.set_provider_enabled(kind, enabled);
@@ -954,6 +956,7 @@ pub async fn set_provider_enabled(
         vessel_core::model::ProviderKind::Deezer => core.app.deezer_enabled = enabled,
         vessel_core::model::ProviderKind::Spotify => core.app.spotify_enabled = enabled,
         vessel_core::model::ProviderKind::YouTubeMusic => core.app.youtube_music_enabled = enabled,
+        vessel_core::model::ProviderKind::VkMusic => core.app.vk_music_enabled = enabled,
         vessel_core::model::ProviderKind::Local => {}
     }
     core.app.config_dirty = true;

@@ -100,6 +100,8 @@ function providerDisplayName(provider?: ProviderKind | null): string {
       return "SoundCloud";
     case "yandex_music":
       return "Яндекс Музыка";
+    case "vk_music":
+      return "VK Музыка";
     default:
       return "Vessel";
   }

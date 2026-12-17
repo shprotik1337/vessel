@@ -663,6 +663,10 @@ fn build_playback_activity(
             "Yandex Music",
             "https://yastatic-net.ru/s3/music-frontend-static/music/v4.1780.1/apple-touch-icon.png",
         ),
+        ProviderKind::VkMusic => (
+            "VK Music",
+            "https://cdn.rcd.gg/PreMiD/websites/V/VK/assets/logo.png",
+        ),
         ProviderKind::Local => (
             "Локальный файл",
             "https://cdn.rcd.gg/PreMiD/websites/S/SoundCloud/assets/logo.png",

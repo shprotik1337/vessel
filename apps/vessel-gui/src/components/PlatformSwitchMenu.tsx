@@ -33,6 +33,11 @@ const YANDEX_PLATFORM: PlatformItem = {
   label: "Yandex Music",
   color: "#ffcc00",
 };
+const VK_PLATFORM: PlatformItem = {
+  id: "vk_music",
+  label: "VK Музыка",
+  color: "#0077ff",
+};
 
 export function PlatformSwitchMenu({
   track,
@@ -84,13 +89,19 @@ export function PlatformSwitchMenu({
   const currentBrandColor = getPlatformColor(track.provider);
 
   const yandexConnected = Boolean(state?.providers?.some((p) => p.kind === "yandex" && p.connected));
-  const PLATFORMS = yandexConnected ? [...BASE_PLATFORMS, YANDEX_PLATFORM] : BASE_PLATFORMS;
+  const vkConnected = Boolean(state?.providers?.some((p) => p.kind === "vk_music" && p.connected));
+  const PLATFORMS = [
+    ...BASE_PLATFORMS,
+    ...(yandexConnected ? [YANDEX_PLATFORM] : []),
+    ...(vkConnected ? [VK_PLATFORM] : []),
+  ];
 
   const isCurrentPlatform = (platformId: string) => {
     return (
       normCurrentProvider === platformId ||
       (platformId === "youtube_music" && normCurrentProvider === "you_tube_music") ||
-      ((platformId === "yandex" || platformId === "yandex_music") && normCurrentProvider === "yandex_music")
+      ((platformId === "yandex" || platformId === "yandex_music") && normCurrentProvider === "yandex_music") ||
+      ((platformId === "vk" || platformId === "vk_music") && normCurrentProvider === "vk_music")
     );
   };
 

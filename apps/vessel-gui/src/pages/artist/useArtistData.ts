@@ -127,6 +127,7 @@ export function useArtistData({
           if (candidateProvider === "youtube_music") return 30;
           if (candidateProvider === "deezer") return 20;
           if (candidateProvider === "yandex_music") return 15;
+          if (candidateProvider === "vk_music") return 12;
           if (candidateProvider === "soundcloud") return 5;
           return 1;
         };

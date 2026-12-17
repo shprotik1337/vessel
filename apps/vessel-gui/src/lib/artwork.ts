@@ -36,6 +36,9 @@ export function inferProviderFromUrl(url: string): string | null {
   ) {
     return "yandex_music";
   }
+  if (lower.includes("userapi.com") || lower.includes("vkuserphoto.net")) {
+    return "vk_music";
+  }
   return null;
 }
 

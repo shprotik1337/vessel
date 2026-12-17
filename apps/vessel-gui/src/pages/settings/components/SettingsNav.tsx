@@ -44,6 +44,7 @@ const PLATFORM_BRAND_COLOR: Record<string, string> = {
   service_soundcloud: "#FF5500",
   service_deezer: "#A238FF",
   service_yandex: "#FFCC00",
+  service_vk_music: "#0077FF",
   service_spotify: "#1DB954",
 };
 
@@ -75,6 +76,8 @@ function renderItemIcon(id: SettingsTab) {
       return <PlatformIcon kind="deezer" size={16} color={PLATFORM_BRAND_COLOR[id]} />;
     case "service_yandex":
       return <PlatformIcon kind="yandex" size={16} />;
+    case "service_vk_music":
+      return <PlatformIcon kind="vk_music" size={16} color={PLATFORM_BRAND_COLOR[id]} />;
     case "service_spotify":
       return <PlatformIcon kind="spotify" size={16} color={PLATFORM_BRAND_COLOR[id]} />;
     case "discord":

@@ -82,6 +82,7 @@ impl FollowedArtistsRepository {
             "deezer" => ProviderKind::Deezer,
             "spotify" => ProviderKind::Spotify,
             "youtube_music" | "you_tube_music" => ProviderKind::YouTubeMusic,
+            "vk" | "vk_music" => ProviderKind::VkMusic,
             _ => ProviderKind::Spotify,
         };
 

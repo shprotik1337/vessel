@@ -706,8 +706,9 @@ pub async fn get_downloaded_tracks(core: CoreState<'_>) -> Result<Vec<TrackRef>,
             ProviderKind::SoundCloud => 1,
             ProviderKind::Deezer => 2,
             ProviderKind::YandexMusic => 3,
-            ProviderKind::YouTubeMusic => 4,
-            ProviderKind::Local => 5,
+            ProviderKind::VkMusic => 4,
+            ProviderKind::YouTubeMusic => 5,
+            ProviderKind::Local => 6,
         });
 
         let mut result: Vec<TrackRef> = Vec::new();

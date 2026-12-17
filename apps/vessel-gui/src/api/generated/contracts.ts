@@ -9,6 +9,7 @@ export type ProviderKind =
   | "spotify"
   | "youtube_music"
   | "you_tube_music"
+  | "vk_music"
   | "local";
 
 export type PlaybackStatus = "playing" | "paused" | "buffering" | "stopped" | "error";

@@ -36,6 +36,7 @@ pub async fn search(
             });
         }
         Some("youtube_music") => SearchProvider::YouTubeMusic,
+        Some("vk" | "vk_music") => SearchProvider::VkMusic,
         Some(other) => return Err(format!("неизвестный провайдер: {other}")),
     };
     let pages = registry.search(&query, selection).await;

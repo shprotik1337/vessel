@@ -13,6 +13,7 @@ export type SettingsTab =
   | "service_soundcloud"
   | "service_deezer"
   | "service_yandex"
+  | "service_vk_music"
   | "service_spotify"
   | "discord"
   | "storage"
@@ -55,6 +56,12 @@ export const SERVICE_META: Record<string, { key: string; hint: string; bg: strin
     bg: "#A238FF",
     brandColor: "#A238FF",
   },
+  vk_music: {
+    key: "vk_music",
+    hint: "VK Музыка работает через серверный пул Vessel — вход в личный аккаунт ВКонтакте не требуется.",
+    bg: "#0077FF",
+    brandColor: "#0077FF",
+  },
 };
 
 export type BrowserLoginKind = "spotify" | "soundcloud" | "deezer" | "yandex";
@@ -90,6 +97,7 @@ export const UNIFIED_PLATFORMS = [
   { key: "soundcloud", label: "SoundCloud", color: "#FF5500" },
   { key: "yandex", label: "Yandex Music", color: "#FFCC00" },
   { key: "deezer", label: "Deezer", color: "#A238FF" },
+  { key: "vk_music", label: "VK Музыка", color: "#0077FF" },
 ];
 
 export interface SettingsNavItemMeta {
@@ -220,6 +228,13 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     labelRu: "Yandex Music",
     labelEn: "Yandex Music",
     keywords: ["yandex", "яндекс", "яндекс музыка", "токен", "oauth"],
+  },
+  {
+    id: "service_vk_music",
+    group: "integrations",
+    labelRu: "VK Музыка",
+    labelEn: "VK Music",
+    keywords: ["vk", "вк", "вконтакте", "vk music", "вк музыка", "лайки", "плейлисты"],
   },
   {
     id: "service_spotify",

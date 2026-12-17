@@ -115,6 +115,7 @@ export interface FullState {
   deezer_enabled: boolean;
   spotify_enabled: boolean;
   youtube_music_enabled: boolean;
+  vk_music_enabled?: boolean;
   status_message: string;
   user_profile: UserProfile | null;
   account_state: AccountState;

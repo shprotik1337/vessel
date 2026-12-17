@@ -26,6 +26,9 @@ pub fn is_allowed_image_host(host: &str) -> bool {
         || host == "avatars.mds.yandex.net"
         || host == "avatars.mds.yandex.ru"
         || host == "music-avatars.music.yandex.net"
+        // VK Music image CDNs
+        || host_matches_domain(&host, "userapi.com")
+        || host_matches_domain(&host, "vkuserphoto.net")
         // Genius image CDNs
         || host == "images.genius.com"
         || host == "assets.genius.com"
@@ -62,6 +65,10 @@ pub fn detect_image_provider_segment(url: &str) -> Option<&'static str> {
         || host == "music-avatars.music.yandex.net"
     {
         Some("yandex_music")
+    } else if host_matches_domain(&host, "userapi.com")
+        || host_matches_domain(&host, "vkuserphoto.net")
+    {
+        Some("vk_music")
     } else {
         None
     }

@@ -211,6 +211,7 @@ pub fn collect_credentials(secrets: &SecretStore) -> crate::protocol::UserCreden
             &mut Vec::new(),
         )
         .filter(|value| !value.trim().is_empty()),
+        vk_token: None,
     }
 }
 

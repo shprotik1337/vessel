@@ -86,10 +86,12 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     if (first) {
       if (first === "you_tube_music") return "youtube_music";
       if (first === "yandex") return "yandex_music";
+      if (first === "vk") return "vk_music";
       return first;
     }
     const u = (sourceUrl || "").toLowerCase();
     if (u.includes("yandex.")) return "yandex_music";
+    if (u.includes("vk.com") || u.includes("vk.ru")) return "vk_music";
     if (u.includes("spotify")) return "spotify";
     if (u.includes("deezer")) return "deezer";
     if (u.includes("soundcloud")) return "soundcloud";
