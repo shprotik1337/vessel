@@ -17,8 +17,6 @@ export function PlaybackSection() {
   const [crossfadeEnabled, setCrossfadeEnabled] = useState(() => localStorage.getItem("vessel_crossfade_enabled") === "true");
   const [crossfadeSec, setCrossfadeSec] = useState(() => Number(localStorage.getItem("vessel_crossfade_sec") || 5));
   const [autoCache, setAutoCache] = useState(() => localStorage.getItem("vessel_auto_cache") !== "false");
-  const [autostart, setAutostart] = useState(() => localStorage.getItem("vessel_autostart") === "true");
-  const [minimizeToTray, setMinimizeToTray] = useState(() => localStorage.getItem("vessel_tray") !== "false");
 
   const [selectedRecProviders, setSelectedRecProviders] = useState<string[]>(() => UNIFIED_PLATFORMS.map((p) => p.key));
   const [allSelectedRec, setAllSelectedRec] = useState(true);
@@ -105,17 +103,6 @@ export function PlaybackSection() {
     void api.setAutoCache(val);
   };
 
-  const toggleAutostart = (val: boolean) => {
-    setAutostart(val);
-    localStorage.setItem("vessel_autostart", String(val));
-    showToast(val ? (lang === "ru" ? "Автозапуск включён" : "Autostart enabled") : (lang === "ru" ? "Автозапуск выключен" : "Autostart disabled"));
-  };
-
-  const toggleMinimizeToTray = (val: boolean) => {
-    setMinimizeToTray(val);
-    localStorage.setItem("vessel_tray", String(val));
-  };
-
   const handleToggleAllRec = async () => {
     const nextAll = !allSelectedRec;
     setAllSelectedRec(nextAll);
@@ -175,8 +162,8 @@ export function PlaybackSection() {
         </h1>
         <p className="sett-page-sub">
           {lang === "ru"
-            ? "Поведение очереди, настройка платформ для рекомендаций и параметры запуска."
-            : "Queue behavior, recommendation platforms and startup options."}
+            ? "Поведение очереди, звук и платформы для рекомендаций."
+            : "Queue behavior, audio and recommendation platforms."}
         </p>
       </div>
 
@@ -344,9 +331,9 @@ export function PlaybackSection() {
         </div>
       </div>
 
-      {/* Group 3: Platforms & System */}
+      {/* Group 3: Platforms */}
       <div className="sett-section-label">
-        {lang === "ru" ? "Платформы и система" : "Platforms & System"}
+        {lang === "ru" ? "Платформы" : "Platforms"}
       </div>
       <div className="sett-group-card">
         <div className="sett-row">
@@ -389,48 +376,6 @@ export function PlaybackSection() {
               );
             })}
           </div>
-        </div>
-
-        <div className="sett-row">
-          <div className="sett-row-info">
-            <div className="sett-row-title">
-              {lang === "ru" ? "Автозапуск приложения" : "Launch on Startup"}
-            </div>
-            <div className="sett-row-desc">
-              {lang === "ru"
-                ? "Автоматически запускать Vessel при входе в систему Windows."
-                : "Automatically launch Vessel on Windows login."}
-            </div>
-          </div>
-          <label className="sett-switch">
-            <input
-              type="checkbox"
-              checked={autostart}
-              onChange={(e) => toggleAutostart(e.target.checked)}
-            />
-            <span className="sett-slider" />
-          </label>
-        </div>
-
-        <div className="sett-row">
-          <div className="sett-row-info">
-            <div className="sett-row-title">
-              {lang === "ru" ? "Сворачивать в трей" : "Minimize to Tray"}
-            </div>
-            <div className="sett-row-desc">
-              {lang === "ru"
-                ? "При закрытии окна сворачивать приложение в системный трей."
-                : "Minimize to system tray instead of quitting when closing the window."}
-            </div>
-          </div>
-          <label className="sett-switch">
-            <input
-              type="checkbox"
-              checked={minimizeToTray}
-              onChange={(e) => toggleMinimizeToTray(e.target.checked)}
-            />
-            <span className="sett-slider" />
-          </label>
         </div>
       </div>
     </div>

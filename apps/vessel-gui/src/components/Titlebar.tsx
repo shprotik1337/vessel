@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { usePlayerCore } from "../store";
+import { useNavigation, usePlayerCore } from "../store";
 import { t } from "../i18n";
 import * as api from "../api/commands";
 
@@ -20,6 +20,8 @@ const MAXIMIZE_GUARD_MS = 350;
 
 export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
   const { lang } = usePlayerCore();
+  const { canGoBack, canGoForward, goBack, goForward, view } = useNavigation();
+  const ru = lang === "ru";
   const [isMaximized, setIsMaximized] = useState(false);
   const lastMaximizeAtRef = useRef<number>(0);
 
@@ -73,6 +75,44 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
 
   return (
     <header className="titlebar">
+      {view !== "auth" && (
+        <div className="titlebar-nav">
+          <button
+            type="button"
+            className="titlebar-nav-btn"
+            onMouseDown={stopBtnEvent}
+            onDoubleClick={stopBtnEvent}
+            onClick={(e) => {
+              e.stopPropagation();
+              goBack();
+            }}
+            disabled={!canGoBack}
+            title={ru ? "Назад (Alt+←)" : "Back (Alt+←)"}
+            aria-label={ru ? "Назад" : "Back"}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="titlebar-nav-btn"
+            onMouseDown={stopBtnEvent}
+            onDoubleClick={stopBtnEvent}
+            onClick={(e) => {
+              e.stopPropagation();
+              goForward();
+            }}
+            disabled={!canGoForward}
+            title={ru ? "Вперёд (Alt+→)" : "Forward (Alt+→)"}
+            aria-label={ru ? "Вперёд" : "Forward"}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+      )}
       <div
         className="titlebar-drag-space"
         onMouseDown={handleDragSpaceMouseDown}
@@ -104,7 +144,7 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
           onDoubleClick={stopBtnEvent}
           onClick={handleMinimize}
           title={t(lang, "titlebar.minimize")}
-          aria-label="Minimize"
+          aria-label={t(lang, "titlebar.minimize")}
         >
           <svg width="10" height="1" viewBox="0 0 10 1">
             <line
@@ -129,7 +169,7 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
               ? t(lang, "titlebar.restore")
               : t(lang, "titlebar.maximize")
           }
-          aria-label="Maximize"
+          aria-label={isMaximized ? t(lang, "titlebar.restore") : t(lang, "titlebar.maximize")}
         >
           {isMaximized ? (
             <svg

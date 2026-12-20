@@ -41,7 +41,13 @@ export * from "./configSanitizer";
 export * from "./cssVariables";
 export * from "./savedPresets";
 
-const CustomizationContext = createContext<CustomizationContextType | null>(null);
+/** Контекст + действия, ещё не вынесенные в общий CustomizationContextType. */
+export type CustomizationContextValue = CustomizationContextType & {
+  /** Вернуть удалённую палитру в слот (отмена удаления). */
+  restoreUserSlot: (slotIndex: number, preset: ThemePreset) => void;
+};
+
+const CustomizationContext = createContext<CustomizationContextValue | null>(null);
 
 import { QueueDrawerProvider } from "./QueueDrawerContext";
 
@@ -147,7 +153,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     setBorderRadius: chrome.setBorderRadius,
   });
 
-  const contextValue = useMemo(
+  const contextValue = useMemo<CustomizationContextValue>(
     () => ({
       config: activeConfig,
       savedConfig: rawActiveConfig,

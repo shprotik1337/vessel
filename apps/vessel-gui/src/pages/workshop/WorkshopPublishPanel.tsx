@@ -15,7 +15,6 @@ import {
   type EqCustomPreset,
 } from "../../components/player/equalizerData";
 import { resolveArtworkUrl } from "../../lib/utils";
-import { LAST_SETTINGS_TAB_KEY } from "../settings/types";
 import {
   capturePresetPayloadFromConfig,
   compressImageToDataUrl,
@@ -353,20 +352,17 @@ export function WorkshopPublishPanel({
               <div className={styles.publishEmpty}>
                 <span>
                   {ru
-                    ? "У вас пока нет сохранённых пресетов. Сначала создайте пресет в «Настройки → Кастом»."
-                    : "You don't have saved presets yet. Save one in Settings → Custom first."}
+                    ? "У вас пока нет сохранённых пресетов. Сначала создайте пресет в «Оформление → Медиа и пресеты»."
+                    : "You don't have saved presets yet. Save one in Settings → Look & feel → Media & presets first."}
                 </span>
                 <button
                   type="button"
                   className={styles.btnSecondary}
                   onClick={() => {
-                    try {
-                      localStorage.setItem(LAST_SETTINGS_TAB_KEY, "custom");
-                    } catch {}
                     onOpenCustomSettings();
                   }}
                 >
-                  {ru ? "Открыть Настройки → Кастом" : "Open Settings → Custom"}
+                  {ru ? "Открыть Оформление" : "Open Look & feel"}
                 </button>
               </div>
             ) : (
@@ -444,20 +440,17 @@ export function WorkshopPublishPanel({
               <div className={styles.publishEmpty}>
                 <span>
                   {ru
-                    ? "Нет загруженных файлов. Добавьте изображение в «Настройки → Кастом → Ваши файлы»."
-                    : "No uploaded files yet. Add an image in Settings → Custom → Your Files."}
+                    ? "Нет загруженных файлов. Добавьте изображение в «Оформление → Медиа и пресеты → Ваши файлы»."
+                    : "No uploaded files yet. Add an image in Settings → Look & feel → Media & presets → Your Files."}
                 </span>
                 <button
                   type="button"
                   className={styles.btnSecondary}
                   onClick={() => {
-                    try {
-                      localStorage.setItem(LAST_SETTINGS_TAB_KEY, "custom");
-                    } catch {}
                     onOpenCustomSettings();
                   }}
                 >
-                  {ru ? "Открыть Настройки → Кастом" : "Open Settings → Custom"}
+                  {ru ? "Открыть Оформление" : "Open Look & feel"}
                 </button>
               </div>
             ) : (

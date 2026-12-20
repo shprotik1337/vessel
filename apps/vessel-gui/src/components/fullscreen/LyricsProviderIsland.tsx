@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { useEscapeLayer } from "../../lib/escapeStack";
 import {
   LYRICS_SETTINGS_EVENT,
   loadLyricsTypography,
@@ -116,18 +117,14 @@ export function LyricsProviderIsland({
         setPopoverOpen(false);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPopoverOpen(false);
-      }
-    };
     document.addEventListener("mousedown", onMouseDown);
-    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("mousedown", onMouseDown);
-      document.removeEventListener("keydown", onKeyDown);
     };
   }, [popoverOpen]);
+
+  // Escape закрывает только этот поповер, а не весь полноэкранный плеер под ним
+  useEscapeLayer(popoverOpen, () => setPopoverOpen(false));
 
   return (
     <div ref={containerRef} className="fs-lyrics-island">

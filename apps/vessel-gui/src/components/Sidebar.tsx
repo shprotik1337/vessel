@@ -119,12 +119,10 @@ export function Sidebar() {
     config,
   } = useCustomization();
   const [createOpen, setCreateOpen] = useState(false);
-  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
 
   const isCommunityHubView = view === "community" || view === "room" || view === "user-profile" || view === "user_profile";
   const isWorkshopView = view === "workshop";
-  const isThemesView = view === "themes";
-  const isCommunityView = isCommunityHubView || isWorkshopView || isThemesView;
+  const isCommunityView = isCommunityHubView || isWorkshopView;
 
   // Подкатегории Сообщества, выдвигающиеся над основной кнопкой «Сообщество»
   const communityCategories: Array<{
@@ -138,7 +136,7 @@ export function Sidebar() {
       id: "workshop",
       label: lang === "ru" ? "Мастерская" : "Workshop",
       icon: <IconWorkshop />,
-      active: isWorkshopView || isThemesView,
+      active: isWorkshopView,
       onSelect: () => {
         handleNavClick("workshop");
       },
@@ -146,19 +144,12 @@ export function Sidebar() {
   ];
 
   const hasCommunitySubcategories = communityCategories.length > 0;
-  const isCommunityTrayOpen = hasCommunitySubcategories && communityMenuOpen;
+  // Подразделы Сообщества (Мастерская) видны, пока пользователь в Сообществе или в них.
+  // Кнопка «Сообщество» всегда просто открывает Сообщество — без режима «свернуть».
+  const isCommunityTrayOpen = hasCommunitySubcategories && isCommunityView;
 
   const handleCommunityTriggerClick = () => {
-    if (!hasCommunitySubcategories) {
-      handleNavClick("community");
-      return;
-    }
-    if (!isCommunityHubView) {
-      setCommunityMenuOpen(true);
-      handleNavClick("community");
-      return;
-    }
-    setCommunityMenuOpen((prev) => !prev);
+    handleNavClick("community");
   };
 
   const isSidebarRight = config.sidebar?.position === "right";
@@ -266,10 +257,6 @@ export function Sidebar() {
   const isCompactRail = (config.sidebar?.variant || "standard") === "compact";
 
   const handleNavClick = (v: string) => {
-    const isCommunityTarget = v === "community" || v === "workshop" || v === "themes";
-    if (!isCommunityTarget) {
-      setCommunityMenuOpen(false);
-    }
     if (view === v) {
       emitAppEvent("vessel:scroll-content-top");
     }
@@ -373,7 +360,7 @@ export function Sidebar() {
                   className={`island-nav-item sidebar-comm-trigger ${isCommunityHubView || (!isCommunityTrayOpen && isCommunityView) ? "active" : ""}`}
                   onClick={handleCommunityTriggerClick}
                   title={t(lang, "nav.community")}
-                  aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
+                  aria-label={t(lang, "nav.community")}
                 >
                   <span className="island-nav-icon"><IconCommunity /></span>
                 </button>
@@ -381,7 +368,6 @@ export function Sidebar() {
               <button
                 className={`island-nav-item ${isSettingsOpen ? "active" : ""}`}
                 onClick={() => {
-                  setCommunityMenuOpen(false);
                   openSettings();
                 }}
                 title={t(lang, "nav.settings")}
@@ -479,7 +465,7 @@ export function Sidebar() {
                     className={`nav-item top-nav-item sidebar-comm-trigger ${isCommunityHubView || (!isCommunityTrayOpen && isCommunityView) ? "active" : ""}`}
                     onClick={handleCommunityTriggerClick}
                     title={t(lang, "nav.community")}
-                    aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
+                    aria-label={t(lang, "nav.community")}
                   >
                     <span className="nav-item-icon"><IconCommunity /></span>
                   </button>
@@ -487,8 +473,7 @@ export function Sidebar() {
                 <button
                   className={`nav-item top-nav-item ${isSettingsOpen ? "active" : ""}`}
                   onClick={() => {
-                    setCommunityMenuOpen(false);
-                    openSettings();
+                      openSettings();
                   }}
                   title={t(lang, "nav.settings")}
                 >
@@ -574,7 +559,6 @@ export function Sidebar() {
                 onClick={handleCommunityTriggerClick}
                 title={t(lang, "nav.community")}
                 aria-label={t(lang, "nav.community")}
-                aria-expanded={hasCommunitySubcategories ? isCommunityTrayOpen : undefined}
               >
                 <span className="nav-item-icon"><IconCommunity /></span>
               </button>
@@ -582,7 +566,6 @@ export function Sidebar() {
             <button
               className={`nav-item icon-only ${isSettingsOpen ? "active" : ""}`}
               onClick={() => {
-                setCommunityMenuOpen(false);
                 openSettings();
               }}
               title={t(lang, "nav.settings")}

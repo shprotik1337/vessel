@@ -76,11 +76,8 @@ export function useThemePresets({
       playerBgColor: resolved.playerBgColor,
       cardBgColor: resolved.cardBgColor,
       textColor: resolved.textColor,
-      glassMode: resolved.glassMode,
-      glassOpacity: resolved.glassOpacity,
-      windowOpacity: resolved.windowOpacity ?? 35,
-      glassForce: resolved.glassForce ?? 55,
-      backdropBlur: resolved.backdropBlur ?? 10,
+      // Стекло и прозрачность (glassMode, glassOpacity, windowOpacity, glassForce, backdropBlur)
+      // — выбор пользователя: смена базового режима меняет только цвета и не сбрасывает их.
     });
   };
 
@@ -162,6 +159,22 @@ export function useThemePresets({
     const { savedConfig: curSavedConfig, userPresets: curUserPresets } = stateRef.current;
     const nextPresets = [...curUserPresets];
     nextPresets[slotIndex] = null;
+    setUserPresets(nextPresets);
+    try {
+      localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(nextPresets));
+    } catch {}
+    void api.saveCustomization(curSavedConfig, nextPresets).catch(() => {});
+    notifySettingsDirty();
+  };
+
+  /** Возвращает ранее удалённую палитру в слот как есть (для «Отменить» после удаления). */
+  const restoreUserSlot = (slotIndex: number, preset: ThemePreset) => {
+    if (slotIndex < 0 || slotIndex >= 3) return;
+    const safePreset = sanitizeThemePreset(preset);
+    if (!safePreset) return;
+    const { savedConfig: curSavedConfig, userPresets: curUserPresets } = stateRef.current;
+    const nextPresets = [...curUserPresets];
+    nextPresets[slotIndex] = safePreset;
     setUserPresets(nextPresets);
     try {
       localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(nextPresets));
@@ -265,6 +278,7 @@ export function useThemePresets({
     applyPreset,
     saveToUserSlot,
     deleteUserSlot,
+    restoreUserSlot,
     loadFromUserSlot,
     isPreviewActive,
     startPreview,

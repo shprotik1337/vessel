@@ -23,7 +23,12 @@ interface CustomPalettesProps {
 /** Сохранённые палитры Custom и редактор новой. */
 export function CustomPalettes({ editorOpen, onEditorOpenChange, onApplySlot }: CustomPalettesProps) {
   const { lang, showToast } = useApp();
-  const { savedTheme, activeThemeId, userPresets, saveToUserSlot, deleteUserSlot } = useCustomization();
+  const { savedTheme, activeThemeId, userPresets, saveToUserSlot, deleteUserSlot, restoreUserSlot } = useCustomization();
+  const slotsFull = userPresets.length >= 3 && userPresets.slice(0, 3).every((preset) => preset !== null);
+  const slotsFullHint =
+    lang === "ru"
+      ? "Все 3 слота заняты — удалите или отредактируйте палитру"
+      : "All 3 slots are taken — delete or edit a palette first";
 
   const defaultName = lang === "ru" ? "Моя тема" : "My Theme";
   const [name, setName] = useState(defaultName);
@@ -64,9 +69,15 @@ export function CustomPalettes({ editorOpen, onEditorOpenChange, onApplySlot }: 
   };
 
   const save = () => {
-    const emptySlot = userPresets.findIndex((preset) => preset === null);
+    const firstEmpty = userPresets.findIndex((preset) => preset === null);
+    const emptySlot = firstEmpty !== -1 ? firstEmpty : userPresets.length < 3 ? userPresets.length : -1;
+    if (emptySlot === -1) {
+      // Никогда не перезаписываем чужую палитру молча.
+      showToast(slotsFullHint, true);
+      return;
+    }
     const title = name.trim() || (lang === "ru" ? "Своя тема" : "Custom Theme");
-    saveToUserSlot(emptySlot !== -1 ? emptySlot : 0, title, {
+    saveToUserSlot(emptySlot, title, {
       themeMode: "custom",
       accentColor: colors.accentColor,
       appBgColor: colors.appBgColor,
@@ -93,12 +104,22 @@ export function CustomPalettes({ editorOpen, onEditorOpenChange, onApplySlot }: 
                 : "Accent, text and surface colours. Up to three palettes are kept."}
             </div>
           </div>
-          <button type="button" className="sett-btn-secondary" onClick={toggleEditor}>
+          <button
+            type="button"
+            className="sett-btn-secondary"
+            onClick={toggleEditor}
+            disabled={!editorOpen && slotsFull}
+            title={!editorOpen && slotsFull ? slotsFullHint : undefined}
+          >
             {editorOpen
               ? lang === "ru" ? "Закрыть редактор" : "Close editor"
               : lang === "ru" ? "+ Создать тему" : "+ Create theme"}
           </button>
         </div>
+
+        {slotsFull && !editorOpen && (
+          <div className="sett-row-desc" style={{ marginTop: 8 }}>{slotsFullHint}</div>
+        )}
 
         {saved.length > 0 && (
           <div className="sett-custom-themes-row" style={{ marginTop: 12 }}>
@@ -135,8 +156,17 @@ export function CustomPalettes({ editorOpen, onEditorOpenChange, onApplySlot }: 
                     className="sett-custom-chip-del"
                     onClick={(e) => {
                       e.stopPropagation();
+                      const removed = preset;
                       deleteUserSlot(slot);
-                      showToast(lang === "ru" ? "Тема удалена" : "Theme deleted");
+                      showToast(
+                        lang === "ru" ? `Палитра «${removed.name}» удалена` : `Palette "${removed.name}" deleted`,
+                        false,
+                        6000,
+                        {
+                          label: lang === "ru" ? "Отменить" : "Undo",
+                          onClick: () => restoreUserSlot(slot, removed),
+                        },
+                      );
                     }}
                     title={lang === "ru" ? "Удалить" : "Delete"}
                   >

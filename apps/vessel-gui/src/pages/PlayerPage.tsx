@@ -13,6 +13,7 @@ import {
   PlayerNowPlayingCard,
   PlayerQueueCard,
 } from "./player";
+import { clearQueueWithUndo } from "./player/queueUndo";
 
 export function PlayerPage() {
   const {
@@ -80,15 +81,16 @@ export function PlayerPage() {
     cycleShuffleMode,
   });
 
-  const handleClearQueue = async () => {
-    try {
-      await api.clearQueue();
-      await refresh();
-      showToast(lang === "ru" ? "Очередь очищена" : "Queue cleared");
-    } catch (err) {
-      showToast(String(err), true);
-    }
-  };
+  // Очистка с тостом «Вернуть»: снимок очереди восстанавливается в течение ~6 секунд
+  const handleClearQueue = () =>
+    clearQueueWithUndo({
+      queue,
+      queueIndex: state?.queue_index,
+      wasPlaying: playing,
+      lang,
+      refresh,
+      showToast,
+    });
 
   const handlePlayFromQueue = (index: number) => {
     if (queue.length === 0) return;

@@ -238,12 +238,37 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   };
 
   const removeAt = async (index: number) => {
+    const playlistId = playlist.id;
+    const removedTrack = playlist.tracks[index];
+    const lengthBefore = playlist.tracks.length;
     try {
-      await api.removeFromPlaylist(playlist.id, index);
+      await api.removeFromPlaylist(playlistId, index);
       await refresh();
     } catch (error) {
       showToast(String(error), true);
+      return;
     }
+    if (!removedTrack) return;
+    showToast(lang === "ru" ? "Трек убран из плейлиста" : "Track removed from playlist", false, 6000, {
+      label: lang === "ru" ? "Отменить" : "Undo",
+      onClick: () => {
+        void (async () => {
+          try {
+            // add_to_playlist добавляет в конец — затем возвращаем трек на прежнее место.
+            const added = await api.addToPlaylist(playlistId, removedTrack);
+            if (added) {
+              const lastIndex = lengthBefore - 1;
+              if (index < lastIndex) {
+                await api.reorderPlaylist(playlistId, lastIndex, index);
+              }
+            }
+            await refresh();
+          } catch (error) {
+            showToast(String(error), true);
+          }
+        })();
+      },
+    });
   };
 
   const rename = async (title: string) => {

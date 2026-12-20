@@ -7,7 +7,7 @@ import {
 } from "../customization";
 import * as api from "../api/commands";
 import type { WorkshopItem, WorkshopKind, WorkshopSort } from "../api/commands/workshop";
-import { Themes } from "./Themes";
+import { openCustomize } from "./customize/customizeNav";
 import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "../customization";
 import {
   applyWorkshopItem,
@@ -23,11 +23,12 @@ import {
   type WorkshopLocalSnapshot,
 } from "./workshop/workshopApply";
 import { WorkshopMediaPreview } from "./workshop/WorkshopVisuals";
+import { loadStoredEqualizer } from "../components/player/equalizerData";
 import { WorkshopPublishPanel } from "./workshop/WorkshopPublishPanel";
 import { WorkshopDetailModal } from "./workshop/WorkshopDetailModal";
 import styles from "./workshop/Workshop.module.css";
 
-type KindFilter = "all" | "premium" | WorkshopKind | "installed";
+type KindFilter = "all" | WorkshopKind | "installed";
 
 const PAGE_SIZE = 24;
 const CACHE_TTL_MS = 45_000;
@@ -40,7 +41,7 @@ interface WorkshopCacheEntry {
 
 const workshopListCache = new Map<string, WorkshopCacheEntry>();
 
-function cacheKeyOf(kind: Exclude<KindFilter, "premium">, sort: WorkshopSort, q: string): string {
+function cacheKeyOf(kind: KindFilter, sort: WorkshopSort, q: string): string {
   return `${kind}|${sort}|${q.toLowerCase()}`;
 }
 
@@ -55,7 +56,7 @@ function sortWorkshopItems(items: WorkshopItem[], sort: WorkshopSort): WorkshopI
 }
 
 function tryDeriveFromFullCache(
-  kind: Exclude<KindFilter, "premium">,
+  kind: KindFilter,
   sort: WorkshopSort,
   q: string,
 ): WorkshopCacheEntry | null {
@@ -107,21 +108,12 @@ function removeWorkshopCacheItem(itemId: string): void {
 }
 
 export function Workshop() {
-  const { state, lang, showToast, openSettings } = useApp();
+  const { state, lang, showToast, navigateTo } = useApp();
   const { savedConfig, replaceConfig } = useCustomization();
   const ru = lang === "ru";
   const isAuth = state?.account_state?.kind === "authenticated";
 
-  const [kindFilter, setKindFilter] = useState<KindFilter>(() => {
-    try {
-      const initial = sessionStorage.getItem("vessel_workshop_initial_tab");
-      if (initial === "premium") {
-        sessionStorage.removeItem("vessel_workshop_initial_tab");
-        return "premium";
-      }
-    } catch {}
-    return "all";
-  });
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [sort, setSort] = useState<WorkshopSort>("popular");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -217,8 +209,6 @@ export function Workshop() {
 
   const fetchItems = useCallback(
     async (offset: number, append: boolean, forceNetwork = false) => {
-      if (kindFilter === "premium") return;
-
       if (!append && !forceNetwork) {
         const cached = tryDeriveFromFullCache(kindFilter, sort, debouncedQuery);
         if (cached) {
@@ -395,14 +385,17 @@ export function Workshop() {
         }
       }
 
+      // Снимок «до первой установки» больше не восстанавливается молча: он
+      // откатил бы все ручные правки, сделанные после установки. Текущий вид
+      // остаётся, а вернуть прежний можно из тоста.
+      let restorableBackup: WorkshopLocalSnapshot | null = null;
       if (item.kind === "preset" || item.kind === "wallpaper") {
-        const backup = loadBackupSnapshot();
-        if (backup) {
-          restoreLocalSnapshot(backup, replaceConfig, true);
-          if (Object.keys(localMap).length === 0) {
-            clearBackupSnapshot();
-          }
-        }
+        restorableBackup = loadBackupSnapshot();
+      }
+      if (Object.keys(localMap).length === 0) {
+        // Больше ничего не установлено — снимок в хранилище не нужен; он живёт
+        // только в замыкании действия тоста.
+        clearBackupSnapshot();
       }
 
       patchWorkshopCacheItem(item.id, {
@@ -423,7 +416,26 @@ export function Workshop() {
           ? { ...prev, installed: res.installed, downloads_count: res.downloads_count }
           : prev,
       );
-      showToast(ru ? `Убрано: ${item.title}` : `Removed: ${item.title}`);
+      const removedMsg = ru ? `Работа «${item.title}» убрана` : `"${item.title}" removed`;
+      if (restorableBackup) {
+        const snapshot = restorableBackup;
+        showToast(removedMsg, false, 6000, {
+          label: ru ? "Вернуть прежний вид" : "Restore previous look",
+          onClick: () => {
+            // Пользовательские пресеты эквалайзера, сохранённые после
+            // установки, не теряем — откатываем только вид и звук.
+            const current = loadStoredEqualizer();
+            restoreLocalSnapshot(
+              { ...snapshot, equalizer: { ...snapshot.equalizer, customPresets: current.customPresets } },
+              replaceConfigRef.current,
+              true,
+            );
+            clearBackupSnapshot();
+          },
+        });
+      } else {
+        showToast(removedMsg);
+      }
     } catch (err) {
       showToast(String(err), true);
     } finally {
@@ -477,7 +489,6 @@ export function Workshop() {
 
   const kindOptions: Array<{ id: KindFilter; label: string }> = [
     { id: "all", label: ru ? "Все" : "All" },
-    { id: "premium", label: ru ? "Премиальные темы" : "Premium Themes" },
     { id: "preset", label: ru ? "Пресеты" : "Presets" },
     { id: "wallpaper", label: ru ? "Фоны" : "Wallpapers" },
     { id: "equalizer", label: ru ? "Эквалайзер" : "Equalizer" },
@@ -511,9 +522,6 @@ export function Workshop() {
               placeholder={ru ? "Название, автор или #тег" : "Title, author or #tag"}
               onChange={(e) => {
                 setSearchInput(e.target.value);
-                if (kindFilter === "premium" && e.target.value.trim()) {
-                  setKindFilter("all");
-                }
               }}
             />
             {searchInput && (
@@ -552,7 +560,7 @@ export function Workshop() {
             <WorkshopPublishPanel
               lang={lang}
               initialPresetId={publishInitialPresetId}
-              onOpenCustomSettings={openSettings}
+              onOpenCustomSettings={() => openCustomize(navigateTo, "media")}
               onPublished={(created) => {
                 workshopListCache.clear();
                 setItems((prev) => {
@@ -563,7 +571,6 @@ export function Workshop() {
                 });
                 setPublishOpen(false);
                 setPublishInitialPresetId(null);
-                if (kindFilter === "premium") setKindFilter("all");
                 showToast(ru ? `Опубликовано: ${created.title}` : `Published: ${created.title}`);
               }}
               showToast={showToast}
@@ -590,8 +597,7 @@ export function Workshop() {
         </div>
 
         <div
-          className={`${styles.sortCollapse} ${kindFilter !== "premium" ? styles.sortCollapseOpen : ""}`}
-          aria-hidden={kindFilter === "premium"}
+          className={`${styles.sortCollapse} ${styles.sortCollapseOpen}`}
         >
           <div className={styles.sortCollapseInner}>
             <div className={styles.filterGroup}>
@@ -601,7 +607,6 @@ export function Workshop() {
                   <button
                     key={opt.id}
                     type="button"
-                    tabIndex={kindFilter === "premium" ? -1 : 0}
                     className={`${styles.pill} ${sort === opt.id ? styles.pillActive : ""}`}
                     onClick={() => setSort(opt.id)}
                   >
@@ -615,8 +620,8 @@ export function Workshop() {
       </section>
 
       <div
-        className={`${styles.previewCollapse} ${previewItem && kindFilter !== "premium" ? styles.previewCollapseOpen : ""}`}
-        aria-hidden={!previewItem || kindFilter === "premium"}
+        className={`${styles.previewCollapse} ${previewItem ? styles.previewCollapseOpen : ""}`}
+        aria-hidden={!previewItem}
       >
         <div className={styles.previewCollapseInner}>
           {shownPreviewItem && (
@@ -646,9 +651,7 @@ export function Workshop() {
       </div>
 
       <div key={`${kindFilter}:${sort}`} className={styles.stageEnter}>
-        {kindFilter === "premium" ? (
-          <Themes embedded />
-        ) : showInitialLoading ? (
+        {showInitialLoading ? (
           <div className={styles.emptyState}>
             <div className={styles.emptyTitle}>
               {ru ? "Загружаем Мастерскую..." : "Loading Workshop..."}

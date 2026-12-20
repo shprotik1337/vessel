@@ -58,7 +58,7 @@ function PlayerNowPlayingSeekBar({
         style={{
           width: "100%",
           height: 5,
-          background: "rgba(255, 255, 255, 0.15)",
+          background: "color-mix(in srgb, var(--text) 16%, transparent)",
           borderRadius: 3,
           position: "relative",
           cursor: guestLocked ? "default" : "pointer",
@@ -70,7 +70,7 @@ function PlayerNowPlayingSeekBar({
           style={{
             width: `${shownPercent}%`,
             height: "100%",
-            background: "#ffffff",
+            background: "var(--text)",
             borderRadius: 3,
             transition: dragPercent == null ? "width 0.1s linear" : "none",
           }}
@@ -106,8 +106,8 @@ function PlayerPlatformSwitchButton({
   const positionMs = progress.position_ms ?? playerPositionMs ?? 0;
 
   return (
-    <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-      <PlatformSwitchMenu track={track} positionMs={positionMs} size={42} />
+    <div className="np-platform-switch" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+      <PlatformSwitchMenu track={track} positionMs={positionMs} size={32} iconSize={16} variant="pill" />
     </div>
   );
 }
@@ -180,7 +180,6 @@ export function PlayerNowPlayingCard({
         borderRadius: 0,
         padding: "16px 8px 32px 8px",
         display: "flex",
-        gap: 52,
         alignItems: "center",
         marginBottom: 32,
         boxShadow: "none",
@@ -195,8 +194,6 @@ export function PlayerNowPlayingCard({
         style={{
           position: "relative",
           zIndex: 2,
-          width: 360,
-          height: 360,
           flexShrink: 0,
           borderRadius: 16,
           overflow: "hidden",
@@ -225,7 +222,7 @@ export function PlayerNowPlayingCard({
             style={{
               width: "100%",
               height: "100%",
-              background: "#1a1a1e",
+              background: "var(--elev)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -257,9 +254,8 @@ export function PlayerNowPlayingCard({
             <div
               className="np-title"
               style={{
-                fontSize: 38,
                 fontWeight: 800,
-                color: "#ffffff",
+                color: "var(--text)",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -277,7 +273,7 @@ export function PlayerNowPlayingCard({
               className="np-artists"
               style={{
                 fontSize: 17.5,
-                color: "rgba(255, 255, 255, 0.85)",
+                color: "var(--text2)",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -311,7 +307,7 @@ export function PlayerNowPlayingCard({
             {/* Playback Controls & Volume Row */}
             <div className="np-controls" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               {/* Center controls */}
-              <div className="np-transport" style={{ display: "flex", alignItems: "center", gap: 18 }}>
+              <div className="np-transport" style={{ display: "flex", alignItems: "center" }}>
                 <button
                   className={`np-icon-btn ${smartShuffle || player?.shuffle ? "is-active" : ""}`}
                   onClick={onCycleShuffle}
@@ -401,15 +397,8 @@ export function PlayerNowPlayingCard({
                 </button>
               </div>
 
-              {/* Platform Switch, Like, Expand & Volume slider */}
-              <div className="np-tools" style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                {/* Platform Switch Menu (BEFORE Like) */}
-                <PlayerPlatformSwitchButton
-                  track={track}
-                  playerPositionMs={player?.position_ms}
-                  guestLocked={guestLocked}
-                />
-
+              {/* Like, Expand, EQ, Volume & Platform Switch */}
+              <div className="np-tools" style={{ display: "flex", alignItems: "center" }}>
                 {/* Like button */}
                 <button
                   className={`np-icon-btn np-heart ${fav ? "is-active" : ""}`}
@@ -500,12 +489,13 @@ export function PlayerNowPlayingCard({
                 )}
 
                 {/* Volume slider */}
-                <div className="np-volume" style={{ display: "flex", alignItems: "center", gap: 10, width: 130 }}>
+                <div className="np-volume" style={{ display: "flex", alignItems: "center" }}>
                   <button
                     className="np-icon-btn"
                     onClick={onMute}
                     style={{ background: "none", border: "none", color: "var(--text3)", cursor: "pointer", padding: 2, display: "flex" }}
-                    title={muted ? "Включить звук" : "Выключить звук"}
+                    title={muted ? (lang === "ru" ? "Включить звук" : "Unmute") : (lang === "ru" ? "Выключить звук" : "Mute")}
+                    aria-label={muted ? "Unmute" : "Mute"}
                   >
                     {muted ? MUTE_SVG : VOLUME_SVG}
                   </button>
@@ -516,7 +506,7 @@ export function PlayerNowPlayingCard({
                     style={{
                       flex: 1,
                       height: 4,
-                      background: "rgba(255,255,255,0.15)",
+                      background: "color-mix(in srgb, var(--text) 16%, transparent)",
                       borderRadius: 2,
                       position: "relative",
                       cursor: "pointer",
@@ -527,12 +517,19 @@ export function PlayerNowPlayingCard({
                       style={{
                         width: `${player?.volume_percent || 0}%`,
                         height: "100%",
-                        background: "var(--text, #ffffff)",
+                        background: "var(--text)",
                         borderRadius: 2,
                       }}
                     />
                   </div>
                 </div>
+
+                {/* Platform switch: нейтральная пилюля «логотип + имя + ⇅», отдельно от сердечка */}
+                <PlayerPlatformSwitchButton
+                  track={track}
+                  playerPositionMs={player?.position_ms}
+                  guestLocked={guestLocked}
+                />
               </div>
             </div>
           </>

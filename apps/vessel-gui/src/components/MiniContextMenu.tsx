@@ -2,8 +2,8 @@ import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TrackRef } from "../api/types";
 import { t, type Lang } from "../i18n";
-import { usePlayerCore, useToastActions, useWave } from "../store";
-import { resolveArtworkUrl, trackKey } from "../lib/utils";
+import { useNavigation, usePlayerCore, useToastActions, useWave } from "../store";
+import { filterValidArtists, resolveArtworkUrl, trackKey } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
 
@@ -34,7 +34,8 @@ export function MiniContextMenu({
   onStation,
   lang,
 }: MiniContextMenuProps) {
-  const { state, activeRoom, favoriteKeysSet, refresh } = usePlayerCore();
+  const { state, activeRoom, favoriteKeysSet, refresh, setExternalPlaylist } = usePlayerCore();
+  const { navigateTo } = useNavigation();
   const { startTrackStation, excludeTrackFromTaste } = useWave();
   const { showToast } = useToastActions();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -53,6 +54,8 @@ export function MiniContextMenu({
   const key = track ? trackKey(track) : "";
   const isFav = favoriteKeysSet && key ? favoriteKeysSet.has(key) : false;
   const userPlaylists = (state?.playlists ?? []).filter((pl) => !pl.is_album);
+  const primaryArtist = track && !isLocal ? filterValidArtists(track.artists)[0] ?? "" : "";
+  const albumUrl = track && !isLocal ? track.album_url?.trim() || "" : "";
 
   useEffect(() => {
     if (!menu) return;
@@ -65,11 +68,23 @@ export function MiniContextMenu({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    // SKILL §2.1: контекстное меню закрывается при resize / blur / scroll.
+    const handleDismiss = () => onClose();
+    const handleScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      onClose();
+    };
     window.addEventListener("mousedown", handleMouseDown);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("blur", handleDismiss);
+    window.addEventListener("resize", handleDismiss);
+    window.addEventListener("scroll", handleScroll, true);
     return () => {
       window.removeEventListener("mousedown", handleMouseDown);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("blur", handleDismiss);
+      window.removeEventListener("resize", handleDismiss);
+      window.removeEventListener("scroll", handleScroll, true);
     };
   }, [menu, onClose]);
 
@@ -184,6 +199,28 @@ export function MiniContextMenu({
       return;
     }
     await startTrackStation(track);
+  };
+
+  const handleGoToArtist = () => {
+    if (!track || !primaryArtist) return;
+    onClose();
+    navigateTo("artist", { artist: primaryArtist, provider: track.provider });
+  };
+
+  const handleGoToAlbum = async () => {
+    if (!track || !albumUrl) return;
+    onClose();
+    try {
+      const pl = await api.previewPlaylistUrl(albumUrl);
+      if (pl && pl.tracks && pl.tracks.length > 0) {
+        setExternalPlaylist(pl);
+        navigateTo("playlist", { playlistId: "external" });
+        return;
+      }
+      showToast(lang === "ru" ? "Не удалось открыть альбом" : "Couldn't open the album", true);
+    } catch (error) {
+      showToast(String(error), true);
+    }
   };
 
   const handleExcludeFromTaste = async () => {
@@ -341,6 +378,32 @@ export function MiniContextMenu({
               </span>
               <span>{t(lang, "trackrow.addToPlaylistCtx")}</span>
             </div>
+
+            {/* 5a. Перейти к исполнителю / альбому */}
+            {(primaryArtist || albumUrl) && <div className="mini-ctx-sep" />}
+            {primaryArtist && (
+              <div className="mini-ctx-item" onClick={handleGoToArtist}>
+                <span className="mini-ctx-item-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+                  </svg>
+                </span>
+                <span>{lang === "ru" ? "Перейти к исполнителю" : "Go to artist"}</span>
+              </div>
+            )}
+            {albumUrl && (
+              <div className="mini-ctx-item" onClick={() => void handleGoToAlbum()}>
+                <span className="mini-ctx-item-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <circle cx="12" cy="12" r="2.5" />
+                  </svg>
+                </span>
+                <span>{lang === "ru" ? "Перейти к альбому" : "Go to album"}</span>
+              </div>
+            )}
+            {(primaryArtist || albumUrl) && <div className="mini-ctx-sep" />}
 
             {/* 6. Скачать */}
             {!isLocal && (

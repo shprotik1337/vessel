@@ -47,12 +47,12 @@
   transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
-.platform-switch-btn:hover {
+.platform-switch-btn:not(.platform-switch-pill):hover {
   background: var(--border, rgba(255, 255, 255, 0.16)) !important;
   transform: scale(1.08);
 }
 
-.platform-switch-btn.transparent:hover {
+.platform-switch-btn.transparent:not(.platform-switch-pill):hover {
   background: rgba(255, 255, 255, 0.12) !important;
 }
 

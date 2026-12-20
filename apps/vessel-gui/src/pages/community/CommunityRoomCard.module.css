@@ -1,0 +1,28 @@
+/* Кнопки в шапке карточки своей комнаты: крупнее зона клика (≥28px) и явный текст. */
+.act {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn, 8px);
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.danger {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  letter-spacing: 0;
+}
+
+.danger:hover {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 22%, transparent);
+}
+
+.act:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

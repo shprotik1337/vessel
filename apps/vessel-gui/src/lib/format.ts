@@ -10,20 +10,44 @@ export function formatDuration(ms: number | null | undefined): string {
   return formatTime(ms);
 }
 
-export function relativeTime(ms: number): string {
+function pluralRuForm(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+/**
+ * Относительное время («5 мин назад» / «5m ago»). `lang` по умолчанию `"en"` —
+ * передавайте язык интерфейса везде, где он доступен.
+ */
+export function relativeTime(ms: number, lang: "ru" | "en" = "en"): string {
   const diff = Date.now() - ms;
   const minutes = Math.floor(diff / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const weeks = Math.floor(days / 7);
+  const months = Math.floor(days / 30);
+  const years = Math.floor(days / 365);
+  if (lang === "ru") {
+    if (minutes < 1) return "только что";
+    if (minutes < 60) return `${minutes} мин назад`;
+    if (hours < 24) return `${hours} ч назад`;
+    if (days === 1) return "вчера";
+    if (days < 7) return `${days} ${pluralRuForm(days, "день", "дня", "дней")} назад`;
+    if (weeks < 5) return `${weeks} ${pluralRuForm(weeks, "неделю", "недели", "недель")} назад`;
+    if (months < 12) return `${months} ${pluralRuForm(months, "месяц", "месяца", "месяцев")} назад`;
+    return `${years} ${pluralRuForm(years, "год", "года", "лет")} назад`;
+  }
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
+  if (days === 1) return "yesterday";
   if (days < 7) return `${days}d ago`;
-  const weeks = Math.floor(days / 7);
   if (weeks < 5) return `${weeks}w ago`;
-  const months = Math.floor(days / 30);
   if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
+  return `${years}y ago`;
 }
 
 export function providerLabel(provider: string): string {

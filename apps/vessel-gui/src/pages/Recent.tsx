@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useApp } from "../store";
@@ -7,9 +8,11 @@ import { trackKey, relativeTime, formatDuration } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
+import { ConfirmModal } from "../components/Modal";
 
 export function Recent() {
   const { state, playTracks, showToast, refresh, navigateTo, goBack, lang } = useApp();
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   if (!state) return null;
 
   const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
@@ -104,7 +107,7 @@ export function Recent() {
                     </svg>
                     <span>{t(lang, "playlist.play")}</span>
                   </button>
-                  <button className="btn-pill" onClick={clearAll}>
+                  <button className="btn-pill" onClick={() => setConfirmClearOpen(true)}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="3 6 5 6 21 6" />
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -134,13 +137,31 @@ export function Recent() {
                   onPlay={playOne}
                   onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
                   showAdded
-                  addedLabel={relativeTime(entry.played_at_ms)}
+                  addedLabel={relativeTime(entry.played_at_ms, lang)}
                 />
               ))}
             </div>
           )}
         </div>
       </div>
+
+      {confirmClearOpen && (
+        <ConfirmModal
+          lang={lang}
+          title={lang === "ru" ? "Очистить историю прослушиваний?" : "Clear listening history?"}
+          text={
+            lang === "ru"
+              ? "Все записи истории будут удалены, восстановить их не получится."
+              : "All history entries will be removed and can't be restored."
+          }
+          confirmText={lang === "ru" ? "Очистить" : "Clear"}
+          onConfirm={async () => {
+            await clearAll();
+            setConfirmClearOpen(false);
+          }}
+          onClose={() => setConfirmClearOpen(false)}
+        />
+      )}
     </div>
   );
 }

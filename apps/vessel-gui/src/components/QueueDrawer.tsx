@@ -10,6 +10,8 @@ import { fetchLyricsMulti, parseCandidateToLyricsData, type LyricsData } from ".
 import * as api from "../api/commands";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
 import { usePlaybackRate } from "./player/usePlaybackRate";
+import { useEscapeLayer } from "../lib/escapeStack";
+import { clearQueueWithUndo } from "../pages/player/queueUndo";
 import {
   LYRICS_SETTINGS_EVENT,
   getLyricsTrackKey,
@@ -336,21 +338,11 @@ export function QueueDrawer() {
 
   const position = config.player?.queuePosition || "right";
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!isQueueOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (menu) {
-          setMenu(null);
-        } else {
-          toggleQueue();
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isQueueOpen, toggleQueue, menu]);
+  // Escape закрывает очередь, только если она верхний слой (открытое контекстное меню закрывается своим Escape)
+  useEscapeLayer(isQueueOpen, () => {
+    if (menu) setMenu(null);
+    else toggleQueue();
+  });
 
   const [isRendered, setIsRendered] = useState(isQueueOpen);
   const [isClosing, setIsClosing] = useState(false);
@@ -471,13 +463,15 @@ export function QueueDrawer() {
 
   const handleClearQueue = async () => {
     if (guardGuestLocked()) return;
-    try {
-      await api.clearQueue();
-      await refresh();
-      showToast(lang === "ru" ? "Очередь очищена" : "Queue cleared");
-    } catch (e) {
-      showToast(String(e), true);
-    }
+    // Очистка с тостом «Вернуть»: снимок очереди восстанавливается в течение ~6 секунд
+    await clearQueueWithUndo({
+      queue: state?.queue ?? [],
+      queueIndex: state?.queue_index,
+      wasPlaying: state?.player?.status === "playing" || state?.player?.status === "buffering",
+      lang,
+      refresh,
+      showToast,
+    });
   };
 
   const handleContextMenu = (e: React.MouseEvent, track: TrackRef, index: number) => {

@@ -3,7 +3,7 @@ export { TasteSection } from "./TasteSection";
 export { StatsSection } from "./StatsSection";
 export { PlaybackSection } from "./PlaybackSection";
 export { HotkeysSection } from "./HotkeysSection";
-export { AppearanceSection } from "./AppearanceSection";
+export { LanguageCard } from "./LanguageCard";
 export { StorageSection } from "./StorageSection";
 export { PlayerSection } from "./PlayerSection";
 export { TabsSection } from "./TabsSection";

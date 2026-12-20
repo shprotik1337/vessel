@@ -17,6 +17,7 @@ import { RoomMembersPanel, type MemberContextMenu } from "./room/RoomMembersPane
 import { RoomSettingsModal } from "./room/RoomSettingsModal";
 import { useRoomActions } from "./room/useRoomActions";
 import { RoomSuggestionActions } from "./room/RoomSuggestionActions";
+import { ConfirmModal } from "../components/Modal";
 
 export function Room() {
   const {
@@ -44,6 +45,7 @@ export function Room() {
   const [contextMenu, setContextMenu] = useState<MemberContextMenu | null>(null);
   const [queueMenu, setQueueMenu] = useState<MiniContextMenuState | null>(null);
   const [isEqOpen, setIsEqOpen] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
 
   const ctxMenuRef = useRef<HTMLDivElement | null>(null);
   const eqBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -325,7 +327,10 @@ export function Room() {
           <button
             type="button"
             className="room-fs-pill-btn danger"
-            onClick={() => void handleLeaveOrClose()}
+            onClick={() => {
+              if (isHost) setConfirmCloseOpen(true);
+              else void handleLeaveOrClose();
+            }}
           >
             {isHost
               ? lang === "ru"
@@ -536,6 +541,24 @@ export function Room() {
         onRemoveTrack={handleQueueRemoveTrack}
         lang={lang}
       />
+
+      {confirmCloseOpen && (
+        <ConfirmModal
+          lang={lang}
+          title={
+            lang === "ru"
+              ? `Закрыть комнату «${room.summary.title}»?`
+              : `Close room "${room.summary.title}"?`
+          }
+          text={lang === "ru" ? "Все участники будут отключены." : "All members will be disconnected."}
+          confirmText={lang === "ru" ? "Закрыть комнату" : "Close room"}
+          onConfirm={async () => {
+            await handleLeaveOrClose();
+            setConfirmCloseOpen(false);
+          }}
+          onClose={() => setConfirmCloseOpen(false)}
+        />
+      )}
 
       {/* Модалка настроек комнаты (только для создателя) */}
       <RoomSettingsModal

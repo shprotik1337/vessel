@@ -1,14 +1,14 @@
 import * as api from "../../api/commands";
 
-export type SettingsGroup = "account" | "player" | "interface" | "integrations" | "app";
+export type SettingsGroup = "account" | "player" | "look" | "integrations" | "app";
 
 export type SettingsTab =
   | "playback"
   | "hotkeys"
-  | "appearance"
-  | "player"
-  | "tabs"
-  | "custom"
+  | "look_themes"
+  | "look_style"
+  | "look_layout"
+  | "look_media"
   | "service_youtube_music"
   | "service_soundcloud"
   | "service_deezer"
@@ -160,45 +160,45 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     ],
   },
   {
-    id: "appearance",
-    group: "interface",
+    id: "look_themes",
+    group: "look",
+    labelRu: "Темы",
+    labelEn: "Themes",
+    keywords: [
+      "тема", "темы", "theme", "themes", "премиальные", "premium", "системная", "светлая",
+      "тёмная", "темная", "system", "light", "dark", "базовая", "daily", "frutiger", "кастомизация",
+    ],
+  },
+  {
+    id: "look_style",
+    group: "look",
     labelRu: "Внешний вид",
     labelEn: "Appearance",
     keywords: [
-      "внешний вид", "appearance", "язык", "language", "русский", "english",
-      "тема", "theme", "системная", "светлая", "тёмная", "темная", "кастомная", "своя тема",
+      "внешний вид", "appearance", "палитра", "палитры", "цвета", "акцент", "свои цвета",
       "прозрачность", "transparency", "стекло", "размытие", "blur", "glass",
-      "фон", "обои", "wallpaper", "картинка", "масштаб", "scale", "шрифт", "font",
+      "масштаб", "scale", "шрифт", "font", "кастомизация",
     ],
   },
   {
-    id: "player",
-    group: "interface",
-    labelRu: "Плеер",
-    labelEn: "Player",
+    id: "look_layout",
+    group: "look",
+    labelRu: "Раскладка",
+    labelEn: "Layout",
     keywords: [
-      "плеер", "player", "положение", "позиция", "снизу", "сверху",
-      "стиль плеера", "плавающий остров", "док", "заполнение прогрессом",
+      "раскладка", "layout", "плеер", "player", "положение", "позиция", "снизу", "сверху",
+      "стиль плеера", "плавающий остров", "док", "заполнение прогрессом", "вкладки", "tabs",
+      "сайдбар", "sidebar", "навигация", "панель навигации", "автоскрытие",
     ],
   },
   {
-    id: "tabs",
-    group: "interface",
-    labelRu: "Вкладки",
-    labelEn: "Tabs",
+    id: "look_media",
+    group: "look",
+    labelRu: "Медиа и пресеты",
+    labelEn: "Media & presets",
     keywords: [
-      "вкладки", "tabs", "сайдбар", "sidebar", "навигация", "позиция вкладок",
-      "стиль вкладок", "компактный", "круглый", "плавающий", "скрытие", "автоскрытие",
-    ],
-  },
-  {
-    id: "custom",
-    group: "interface",
-    labelRu: "Кастом",
-    labelEn: "Custom",
-    keywords: [
-      "кастом", "custom", "фон", "обои", "wallpaper", "gif", "обложка", "курсор", "cursor",
-      "ползунок", "slider", "файлы", "пресеты", "presets", "прозрачность", "стекло",
+      "медиа", "media", "фон", "обои", "wallpaper", "gif", "обложка", "курсор", "cursor",
+      "ползунок", "slider", "файлы", "пресеты", "presets", "кастом", "custom", "импорт", "экспорт",
     ],
   },
   {
@@ -267,7 +267,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     labelEn: "About",
     keywords: [
       "о приложении", "about", "версия", "version", "обновления", "обновить", "update",
-      "github", "сброс", "reset", "очистить данные",
+      "github", "сброс", "reset", "очистить данные", "язык", "language", "русский", "english",
     ],
   },
 ];

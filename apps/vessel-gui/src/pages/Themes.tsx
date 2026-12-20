@@ -54,8 +54,8 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
           </div>
           <p className={styles.subtitle}>
             {ru
-              ? "Полное преображение Vessel: авторские шрифты, детали интерфейса и атмосфера каждого экрана. Базовые режимы и свои цвета остаются в Настройках."
-              : "Full transformations of Vessel: bespoke typography, chrome details and screen atmosphere. Base modes and custom palettes stay in Settings."}
+              ? "Полное преображение Vessel: авторские шрифты, детали интерфейса и атмосфера каждого экрана. Ваши цвета и фон сохранятся и вернутся, когда тему отключите."
+              : "Full transformations of Vessel: bespoke typography, chrome details and screen atmosphere. Your colors and wallpaper are kept and return when the theme is off."}
           </p>
         </div>
 

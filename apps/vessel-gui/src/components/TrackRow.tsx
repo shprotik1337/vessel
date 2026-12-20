@@ -190,7 +190,8 @@ function TrackRowComponent({
                       >
                         {artist}
                       </span>
-                      {i < validArtists.length - 1 ? ", " : ""}
+                      {/* nbsp: во flex-подписи обычный хвостовой пробел схлопывается («Кино,Перемотка») */}
+                      {i < validArtists.length - 1 ? ",\u00a0" : ""}
                     </span>
                   ))
                 : artistLabel([]);

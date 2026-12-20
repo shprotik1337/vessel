@@ -117,16 +117,6 @@ export function FullscreenControls({
             {track.title}
           </div>
           <div className="fs-track-actions">
-            <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-              <PlatformSwitchMenu
-                track={track}
-                positionMs={shownMs}
-                size={30}
-                iconSize={20}
-                direction="down"
-                transparent={true}
-              />
-            </div>
             <button
               className={`fs-heart-btn ${fav ? "active" : ""}`}
               onClick={onFav}
@@ -143,18 +133,32 @@ export function FullscreenControls({
             </button>
           </div>
         </div>
-        <div className="fs-track-artists">
-          {filterValidArtists(track.artists).map((artist, idx, arr) => (
-            <span key={`${artist}-${idx}`}>
-              <span
-                className="fs-artist-link"
-                onClick={() => onNavigateArtist(artist, track.provider)}
-              >
-                {artist}
+        <div className="fs-track-sub-row">
+          <div className="fs-track-artists">
+            {filterValidArtists(track.artists).map((artist, idx, arr) => (
+              <span key={`${artist}-${idx}`}>
+                <span
+                  className="fs-artist-link"
+                  onClick={() => onNavigateArtist(artist, track.provider)}
+                >
+                  {artist}
+                </span>
+                {idx < arr.length - 1 ? ", " : ""}
               </span>
-              {idx < arr.length - 1 ? ", " : ""}
-            </span>
-          ))}
+            ))}
+          </div>
+          {/* Источник трека — пилюля «логотип + имя + ⇅», отдельно от сердечка в строке заголовка */}
+          <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+            <PlatformSwitchMenu
+              track={track}
+              positionMs={shownMs}
+              size={26}
+              iconSize={14}
+              direction="down"
+              transparent={true}
+              variant="pill"
+            />
+          </div>
         </div>
       </div>
 

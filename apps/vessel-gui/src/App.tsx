@@ -36,7 +36,6 @@ const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m
 const Artist = lazy(() => import("./pages/Artist").then((m) => ({ default: m.Artist })));
 const PlayerPage = lazy(() => import("./pages/PlayerPage").then((m) => ({ default: m.PlayerPage })));
 const Community = lazy(() => import("./pages/Community").then((m) => ({ default: m.Community })));
-const Themes = lazy(() => import("./pages/Themes").then((m) => ({ default: m.Themes })));
 const Workshop = lazy(() => import("./pages/Workshop").then((m) => ({ default: m.Workshop })));
 const Room = lazy(() => import("./pages/Room").then((m) => ({ default: m.Room })));
 const UserProfile = lazy(() => import("./pages/UserProfile").then((m) => ({ default: m.UserProfile })));
@@ -238,8 +237,23 @@ function AppContent() {
         goForward();
       }
     };
+    // Alt+← / Alt+→ — как в браузере
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (view === "auth" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goBack();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goForward();
+      }
+    };
     window.addEventListener("mouseup", handleMouseUp);
-    return () => window.removeEventListener("mouseup", handleMouseUp);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [goBack, goForward, view]);
 
   const {
@@ -365,8 +379,10 @@ function AppContent() {
         return <Community />;
       case "workshop":
         return <Workshop />;
+      case "customize":
       case "themes":
-        return <Themes />;
+        // Сюда не попадаем: navigateTo("customize"/"themes") открывает Настройки → Кастомизация
+        return <Home />;
       case "room":
         return <Room />;
       case "user-profile":
@@ -466,7 +482,7 @@ function AppContent() {
               className="preview-btn-apply"
               onClick={() => {
                 applyPreview();
-                navigateTo("themes");
+                navigateTo("customize");
               }}
             >
               {lang === "ru" ? "Применить" : "Apply"}
@@ -476,7 +492,7 @@ function AppContent() {
               className="preview-btn-back"
               onClick={() => {
                 cancelPreview();
-                navigateTo("themes");
+                navigateTo("customize");
               }}
             >
               {lang === "ru" ? "Назад к темам" : "Back to themes"}
@@ -647,4 +663,4 @@ export default function App() {
       </AppProvider>
     </ErrorBoundary>
   );
-}
+}

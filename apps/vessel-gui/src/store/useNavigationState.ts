@@ -50,6 +50,15 @@ export function useNavigationState() {
         setIsSettingsOpen(true);
         return;
       }
+      // Кастомизация живёт в настройках (группа «Оформление»): старые маршруты открывают «Темы».
+      if (target === "customize" || target === "themes") {
+        try {
+          localStorage.setItem("vessel_settings_last_tab", "look_themes");
+        } catch {}
+        window.dispatchEvent(new CustomEvent("vessel:settings-tab", { detail: "look_themes" }));
+        setIsSettingsOpen(true);
+        return;
+      }
       setHistory((h) => [
         ...h,
         { view, playlistId, artist, artistProvider, artistId, targetUserId },
