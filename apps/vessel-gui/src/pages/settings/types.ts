@@ -174,15 +174,6 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     ],
   },
   {
-    id: "themes",
-    group: "interface",
-    labelRu: "Темы",
-    labelEn: "Themes",
-    keywords: [
-      "тема", "темы", "theme", "themes", "премиальные", "premium", "оформление", "скин", "skin",
-    ],
-  },
-  {
     id: "player",
     group: "interface",
     labelRu: "Плеер",
@@ -210,6 +201,15 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     keywords: [
       "кастом", "custom", "фон", "обои", "wallpaper", "gif", "обложка", "курсор", "cursor",
       "ползунок", "slider", "файлы", "пресеты", "presets", "прозрачность", "стекло",
+    ],
+  },
+  {
+    id: "themes",
+    group: "interface",
+    labelRu: "Темы",
+    labelEn: "Themes",
+    keywords: [
+      "тема", "темы", "theme", "themes", "премиальные", "premium", "оформление", "скин", "skin",
     ],
   },
   {

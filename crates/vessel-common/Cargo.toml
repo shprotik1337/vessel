@@ -1,6 +1,6 @@
 [package]
 name = "vessel-common"
-version = "1.9.3"
+version = "1.9.4"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Vessel — общие платформенно-независимые примитивы (SSRF, FS, HTTP, MusicProvider, ProviderRuntimeConfig)"
