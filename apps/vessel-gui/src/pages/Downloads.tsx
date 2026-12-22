@@ -8,6 +8,7 @@ import { artistLabel, formatDuration, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
+import { ConfirmModal } from "../components/Modal";
 
 type SortMode = "default" | "title" | "artist";
 type SortDir = "asc" | "desc";
@@ -23,6 +24,7 @@ export function Downloads() {
   const [sort, setSort] = useState<SortMode>("default");
   const [dir, setDir] = useState<SortDir>("asc");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<TrackRef | null>(null);
 
   const loadTracks = useCallback(async () => {
     try {
@@ -266,7 +268,7 @@ export function Downloads() {
                     nowKey={nowKey}
                     onPlay={playOne}
                     onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
-                    onRemove={handleRemove}
+                    onRemove={(track: TrackRef) => setPendingRemove(track)}
                     removeLabel={lang === "ru" ? "Удалить из загрузок" : "Remove download"}
                   />
                 </div>
@@ -275,6 +277,28 @@ export function Downloads() {
           )}
         </div>
       </div>
+
+      {pendingRemove && (
+        <ConfirmModal
+          lang={lang}
+          title={
+            lang === "ru"
+              ? `Удалить «${pendingRemove.title}» с диска?`
+              : `Delete "${pendingRemove.title}" from disk?`
+          }
+          text={
+            lang === "ru"
+              ? "Файл будет удалён, для прослушивания офлайн трек придётся скачать заново."
+              : "The file will be deleted; you'll need to download the track again to play it offline."
+          }
+          confirmText={lang === "ru" ? "Удалить" : "Delete"}
+          onConfirm={async () => {
+            await handleRemove(pendingRemove);
+            setPendingRemove(null);
+          }}
+          onClose={() => setPendingRemove(null)}
+        />
+      )}
     </div>
   );
 }

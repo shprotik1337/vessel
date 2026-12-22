@@ -1,83 +1,65 @@
-/* Радиостанция: нижний плеер, страница плеера и очередь. */
+/* Нижний плеер: чёрная лента, прослушанное закрашено красным. */
 :root[data-theme="industrial-press"]:not(#_) {
-  /* Индикатор эфира: лампа и два слова */
+  /* Обрезок «в эфире»: белый, пока идёт звук */
   .ip-onair {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    color: var(--ip-gray-2);
-    font-family: var(--ip-label);
-    font-size: 12px;
-    font-stretch: 75%;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    padding: 4px 7px 3px;
+    background: var(--ip-graphite-3);
+    color: var(--ip-gray);
+    font-family: var(--ip-wide);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0;
     line-height: 1;
     text-transform: uppercase;
     white-space: nowrap;
+    rotate: -3deg;
+    filter: url("#ip-fine");
   }
 
-  .ip-onair::before {
-    content: "";
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--ip-slate);
-    transition: background 0.2s ease;
-  }
 
   .ip-onair[data-live] {
-    color: var(--ip-bone);
+    background: #f4f4f0;
+    color: var(--ip-burgundy);
   }
 
-  .ip-onair[data-live]::before {
-    background: #c4574c;
-    animation: ip-lamp 2.8s ease-in-out infinite;
-  }
 
   .ip-record {
     display: inline-flex;
     flex-direction: column;
-    color: var(--ip-gray-2);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
-    line-height: 1.35;
-    text-transform: uppercase;
+    color: var(--ip-gray);
+    font-family: var(--ip-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
     white-space: nowrap;
   }
 
   .ip-record span:first-child {
-    color: var(--ip-silver);
+    color: var(--ip-bone);
   }
 
   .player.bg-theme {
-    background: var(--ip-grain-light), #2d2e2f;
-    box-shadow:
-      inset 0 0 0 1px var(--ip-rule),
-      0 10px 30px rgba(15, 16, 17, 0.5);
+    background: var(--ip-stroke) 0 0 / 1200px 5px repeat-x, #0b0b0c;
+    box-shadow: 0 0 0 5px rgba(11, 11, 12, 0.9);
   }
 
   .player.floating-island {
-    border-radius: 4px;
+    border-radius: 0;
   }
 
-  /* Прогресс: спокойная заливка и тонкая серебряная черта по нижнему краю */
+  /* Прогресс: слой краски с оборванным правым краем */
   .player.style-progress-fill .pl-progress-fill-bg {
     border-radius: 0;
-    background: rgba(185, 188, 188, 0.09);
+    background:
+    radial-gradient(circle, rgba(11, 11, 12, 0.34) 24%, transparent 28%) 0 0 / 5px 5px,
+    var(--ip-red);
     opacity: 1;
+    -webkit-mask-box-image: var(--ip-torn-edge) 0 22 0 0 fill / 0 16px 0 0 / 0 stretch;
   }
 
-  .player.style-progress-fill .pl-progress-fill-bg::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    background: var(--ip-silver);
-  }
 
   .player .pl-art {
     width: 46px;
@@ -85,20 +67,22 @@
     min-width: 46px;
     min-height: 46px;
     box-sizing: border-box;
-    border-radius: 3px;
+    border: 3px solid #f4f4f0;
+    border-radius: 0;
     box-shadow: none;
+    rotate: -2.5deg;
   }
 
   .player.bg-theme .ttl {
     color: var(--ip-bone);
     font-family: var(--ip-serif);
-    font-size: 14.5px;
+    font-size: 15.5px;
     font-weight: 700;
-    letter-spacing: 0;
+    letter-spacing: -0.02em;
   }
 
   .player.bg-theme .pl-sub {
-    color: var(--ip-gray);
+    color: #e2e2de;
     font-size: 12.5px;
   }
 
@@ -137,18 +121,20 @@
 
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
     background: transparent;
-    color: var(--ip-silver-light);
+    color: #ff6a62;
   }
 
-  /* Включённый режим отмечен точкой */
+  /* Включённый режим подчёркнут */
   .ctrl-btn.active::after {
     position: absolute;
     bottom: 1px;
     left: 50%;
-    width: 4px;
-    height: 4px;
-    margin: 0 0 0 -2px;
-    background: var(--ip-silver-light);
+    width: 14px;
+    height: 3px;
+    margin: 0 0 0 -7px;
+    border-radius: 0;
+    background: #ff6a62;
+    rotate: -5deg;
   }
 
   .ctrl-btn .rep-one {
@@ -162,36 +148,41 @@
 
   .player .p-play,
   .np-play-btn {
-    background: var(--ip-silver);
-    color: var(--ip-coal);
+    border-radius: 0;
+    background: #f4f4f0;
+    color: var(--ip-ink);
     box-shadow: none;
-    transition: filter 0.14s ease;
+    rotate: -4deg;
+    filter: url("#ip-fine");
+    transition: none;
   }
 
   .player .p-play svg,
   .np-play-btn svg {
-    color: var(--ip-coal);
+    color: inherit;
     fill: currentColor;
   }
 
   .player .p-play:hover,
   .np-play-btn:hover {
-    filter: brightness(1.1);
+    background: var(--ip-red);
+    color: #fff;
   }
 
-  .player .p-play:active,
-  .np-play-btn:active {
-    filter: brightness(0.88);
-  }
 
   .player .p-play:disabled,
   .np-play-btn:disabled {
-    filter: grayscale(0.7) brightness(0.7);
+    opacity: 0.45;
   }
 
   .player .pl-left .heart {
     color: var(--ip-gray);
     opacity: 1;
+  }
+
+  /* Сердце лежит на красной краске, поэтому белое */
+  .player.style-progress-fill .pl-left {
+    --ip-heart: #fff;
   }
 
   .player .pl-left .heart:hover {
@@ -201,23 +192,24 @@
 
   /* Регулятор громкости: тонкая линия */
   .player .vol-bar {
-    height: 3px;
-    border-radius: 2px;
-    background: var(--track2);
+    height: 6px;
+    border-radius: 0;
+    background: var(--ip-graphite-3);
   }
 
   .player .vol-bar .fill {
     height: 100%;
-    border-radius: 2px;
-    background: var(--ip-silver);
+    border-radius: 0;
+    background: #f4f4f0;
   }
 
   .player .vol-bar .knob {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--ip-silver-light);
+    width: 7px;
+    height: 16px;
+    border-radius: 0;
+    background: var(--ip-red);
     box-shadow: none;
+    rotate: 6deg;
   }
 
   .player .pl-right {
@@ -274,19 +266,21 @@
   }
 
   .pl-bar {
-    height: 3px;
-    border-radius: 2px;
-    background: var(--track2);
+    height: 7px;
+    border-radius: 0;
+    background: var(--ip-graphite-3);
   }
 
   .pl-bar .fill {
-    border-radius: 2px;
-    background: var(--ip-silver);
+    border-radius: 0;
+    background: var(--ip-red);
   }
 
   .pl-bar .knob {
-    background: var(--ip-silver-light);
+    border-radius: 0;
+    background: #f4f4f0;
     box-shadow: none;
+    rotate: 6deg;
   }
 
   /* Сбой воспроизведения — срочная телеграмма поверх шкалы */
@@ -299,12 +293,6 @@
 
   .player .err-banner span:first-child {
     color: #dfdfdf;
-  }
-}
-
-@keyframes ip-lamp {
-  50% {
-    opacity: 0.45;
   }
 }
 
@@ -321,7 +309,7 @@
   }
 }
 
-/* В узком окне остаётся одна лампа */
+/* В узком окне остаются только кнопки */
 @media (max-width: 1060px) {
   :root[data-theme="industrial-press"]:not(#_) {
     .player .pl-center .ip-record {
@@ -329,14 +317,16 @@
     }
 
     .player .pl-center .ip-onair {
-      width: 7px;
-      overflow: hidden;
-      gap: 12px;
+      display: none;
+    }
+
+    .player.style-progress-fill .pl-center .pl-controls {
+      grid-column: 1;
     }
 
     .player.style-progress-fill .pl-center {
-      grid-template-columns: 12px auto 12px;
-      gap: 10px;
+      grid-template-columns: auto;
+      justify-items: center;
     }
 
     .player.style-progress-fill .pl-right .vol-bar {
@@ -345,8 +335,3 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme="industrial-press"]:not(#_) .ip-onair[data-live]::before {
-    animation: none;
-  }
-}

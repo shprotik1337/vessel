@@ -49,8 +49,8 @@ export const THEME_LIBRARY: ThemeDefinition[] = [
     entitlementKey: "theme.industrial_press",
     freeDuringBeta: true,
     description: {
-      ru: "Ночная редакция Нью-Йорка 1930-х: газетные полосы, серебро, бумага и радиоэфир.",
-      en: "A 1930s New York newsroom at night: newsprint, silver, paper and radio.",
+      ru: "Газета, которую порвали и пустили через копир: вырезанные буквы, грязная печать и красная краска.",
+      en: "A newspaper torn up and run through a copier: cut-out letters, dirty print and red ink.",
     },
     Preview: IndustrialPressPreview,
   },

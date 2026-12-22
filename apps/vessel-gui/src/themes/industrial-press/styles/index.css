@@ -1,6 +1,8 @@
 /*
- * The Daily Edition. Все правила лежат в @layer themes под :root[data-theme="industrial-press"],
- * поэтому другие темы этот файл не затрагивает и он приоритетнее всех базовых слоёв.
+ * The Daily Edition. Все правила лежат под :root[data-theme="industrial-press"],
+ * поэтому другие темы этот файл не затрагивает. Добавка :not(#_) ничего не
+ * отбирает, а только поднимает вес: правила темы важнее базовой таблицы при
+ * любом числе классов в её селекторах.
  */
 @import "./tokens.css" layer(themes);
 @import "./base.css" layer(themes);
@@ -22,5 +24,7 @@
 @import "./rooms.css" layer(themes);
 @import "./records.css" layer(themes);
 @import "./deco.css" layer(themes);
+@import "./cutouts.css" layer(themes);
 @import "./club.css" layer(themes);
 @import "./hotkeys.css" layer(themes);
+@import "./motion.css" layer(themes);

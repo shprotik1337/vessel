@@ -11,14 +11,9 @@
   .room-fs-title,
   .room-fs-subhead {
     font-family: var(--ip-display);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-
-  .comm-section-title,
-  .comm-section-title-btn {
-    font-size: 30px;
-    line-height: 1.05;
+    font-weight: 400;
+    letter-spacing: 0.005em;
+    text-transform: uppercase;
   }
 
   .stats-card-title {
@@ -78,7 +73,7 @@
   .ov-card,
   .create-import-playlist-card,
   .auth-card {
-    border-radius: 4px;
+    border-radius: 0;
   }
 
   .stats-card,
@@ -90,10 +85,10 @@
   .stats-header-row > :first-child {
     color: var(--ip-bone);
     font-family: var(--ip-display);
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    text-transform: none;
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: uppercase;
   }
 
   /* Строки рейтинга — ведомость с линейками, а не стопка плашек */
@@ -113,13 +108,13 @@
   .stats-artist-rank {
     color: var(--ip-gray);
     font-family: var(--ip-display);
-    font-size: 19px;
-    font-weight: 700;
+    font-size: 20px;
+    font-weight: 400;
   }
 
   .comm-listener-row:nth-child(1) .comm-listener-rank,
   .stats-track-row:first-child .stats-rank {
-    color: var(--ip-silver-light);
+    color: #ff6a62;
   }
 
   .comm-listener-hours,
@@ -137,7 +132,7 @@
   .stats-cover,
   .room-sugg-art,
   .room-fs-art {
-    border-radius: 3px;
+    border-radius: 0;
   }
 
   .comm-primary-btn,
@@ -161,29 +156,29 @@
   .auth-field-input,
   :is(.ov-card, .create-import-playlist-card) :is(button, input, textarea),
   .settings-modal-window :is(button, input[type="text"], input[type="search"], input:not([type])):not([role="switch"], .sett-switch) {
-    border-radius: 4px;
+    border-radius: 0;
   }
 
   .room-progress-bar {
     border-radius: 2px;
-    background: var(--track2);
+    background: #0b0b0c;
   }
 
   .room-progress-fill {
-    border-radius: 2px;
-    background: var(--ip-silver);
+    border-radius: 0;
+    background: var(--ip-red);
   }
 
-  /* Вход: форма на ровном фоне, справа город вместо узора */
+  /* Вход: форма на чёрном, справа мост красной краской */
   .auth-left {
     background: var(--ip-coal);
   }
 
   .auth-right {
     background:
-      linear-gradient(90deg, var(--ip-coal), transparent 30%),
-      linear-gradient(0deg, rgba(38, 39, 40, 0.7), transparent 60%),
-      url("../assets/bridge.webp") 46% 40% / cover no-repeat;
+      url("../assets/dirt.webp") 0 0 / 900px,
+      url("../assets/bridge-ink.webp") 46% 40% / cover no-repeat,
+      var(--ip-red);
   }
 
   .auth-right > * {
@@ -193,7 +188,7 @@
   .create-import-playlist-card,
   .ov-card {
     background: var(--ip-graphite);
-    box-shadow: 0 24px 60px rgba(15, 16, 17, 0.6);
+    box-shadow: 10px 13px 0 #000;
   }
 
   .mini-ctx-menu [fill="#ff4060"] {
@@ -204,9 +199,10 @@
   .form-title {
     color: var(--ip-bone);
     font-family: var(--ip-display);
-    font-size: 36px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
+    font-size: 40px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: uppercase;
     line-height: 1.05;
   }
 
@@ -216,13 +212,13 @@
 
   .tab-switcher {
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--ip-graphite);
     box-shadow: none;
   }
 
   .tab-switcher .tab-pill {
-    border-radius: 3px;
+    border-radius: 0;
     background: var(--ip-graphite-3);
     box-shadow: none;
   }
@@ -247,31 +243,30 @@
   }
 
   .auth-submit-btn {
-    background: var(--ip-silver);
-    color: var(--ip-coal);
+    background: var(--ip-red);
+    color: #fff;
   }
 
   /* Профиль слушателя */
   .user-prof-name {
     font-family: var(--ip-display);
-    font-size: 44px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
+    font-size: 50px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: uppercase;
     line-height: 1;
   }
 
-  .user-prof-sec-title {
-    font-family: var(--ip-display);
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
 
   .user-prof-stat-val {
     color: var(--ip-silver-light);
     font-family: var(--ip-display);
-    font-size: 30px;
-    font-weight: 700;
+    font-size: 34px;
+    font-weight: 400;
+  }
+
+  .user-prof-section {
+    padding: 4px 0;
   }
 
   .user-prof-hero,
@@ -281,6 +276,6 @@
   .user-prof-period-btn,
   .user-prof-status-pill,
   .user-prof-now-listening {
-    border-radius: 4px;
+    border-radius: 0;
   }
 }

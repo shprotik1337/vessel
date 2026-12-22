@@ -1,82 +1,122 @@
-/* Страница плеера — эфирный пульт, под ним порядок выхода записей. */
+/* Страница плеера — афиша: снимок на красной краске, имя на вырезанной полосе. */
 :root[data-theme="industrial-press"]:not(#_) {
   .player-main-card {
-    padding: 20px;
-    border: 12px solid transparent;
-    border-image: var(--ip-frame) 36 / 36px stretch;
-    background: var(--ip-grain-light) border-box, var(--ip-graphite) border-box;
-    box-shadow: var(--ip-panel-shadow);
+    padding: 34px 36px;
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background:
+    url("../assets/dirt.webp") 0 0 / 900px,
+    url("../assets/manhattan-ink.webp") 50% 38% / cover no-repeat,
+    linear-gradient(97deg, var(--ip-red) 0 36%, #1b1b1d 36.1%);
+    box-shadow: none;
+    -webkit-mask-box-image: var(--ip-torn-edge) 22 fill / 16px / 0 stretch;
   }
   .np-art {
-    width: clamp(200px, 27vw, 340px);
-    height: clamp(200px, 27vw, 340px);
+    width: clamp(200px, 26vw, 330px);
+    height: clamp(200px, 26vw, 330px);
     box-sizing: border-box;
-    border-radius: 4px;
+    overflow: visible;
+    border: 9px solid #f4f4f0;
+    border-bottom-width: 26px;
+    border-radius: 0;
+    background: #f4f4f0;
+    box-shadow: 9px 11px 0 #0b0b0c;
     transform: none;
+    rotate: -1.8deg;
   }
   .np-info > .ip-onair {
+    align-self: flex-start;
     margin-bottom: 18px;
   }
   .np-info > .ip-record {
     position: absolute;
-    top: -2px;
-    left: 80px;
+    top: 0;
+    left: 78px;
+    padding: 1px 5px;
+    background: #0b0b0c;
   }
   .np-title {
-    color: var(--ip-bone);
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0.06em 0.28em 0.1em;
+    background: #f4f4f0;
+    color: var(--ip-ink);
     font-family: var(--ip-display);
-    font-size: clamp(30px, 3.6vw, 50px);
+    font-size: clamp(34px, 4.3vw, 62px);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: uppercase;
+    rotate: -1.2deg;
+    filter: url("#ip-fine");
   }
   .np-artists {
-    color: var(--ip-silver-light);
-    font-family: var(--ip-serif);
-    font-style: italic;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 4px 9px 5px;
+    background: #0b0b0c;
+    color: #f4f4f0;
+    font-family: var(--ip-mono);
+    font-weight: 700;
+    letter-spacing: -0.03em;
   }
   .np-seek-bar {
-    height: 5px;
-    border-radius: 2px;
-    background: var(--track2);
+    height: 12px;
+    border-radius: 0;
+    background: #0b0b0c;
+    box-shadow: 0 0 0 2px #f4f4f0;
   }
   .np-seek-fill {
-    border-radius: 2px;
-    background: var(--ip-silver);
+    border-radius: 0;
+    background:
+    radial-gradient(circle, rgba(11, 11, 12, 0.34) 24%, transparent 28%) 0 0 / 4px 4px,
+    #d8322f;
   }
   .np-times {
-    color: var(--ip-gray);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
+    color: #f4f4f0;
+    font-family: var(--ip-mono);
+    font-weight: 700;
   }
   .np-controls {
     flex-wrap: wrap;
     gap: 14px 18px;
+    width: fit-content;
+    min-width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    background: #0b0b0c;
   }
   .np-icon-btn {
-    color: var(--ip-gray);
+    color: #e2e2de;
   }
   .np-icon-btn.is-active,
   .np-icon-btn:hover {
-    color: var(--ip-silver-light);
+    color: #ff6a62;
   }
   .np-icon-btn span {
     color: var(--ip-lamp);
   }
   .np-volume-bar {
+    height: 6px;
     border-radius: 0;
-    background: #111213;
+    background: var(--ip-graphite-3);
   }
   .np-volume-fill {
-    border-right: 5px solid var(--ip-silver-light);
+    border-right: 5px solid var(--ip-red);
     border-radius: 0;
-    background: var(--ip-silver);
+    background: #f4f4f0;
   }
 
   .player-queue-head {
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--ip-rule-2);
+    align-items: center;
+    padding: 8px 0 14px;
+    border-bottom: none;
+    background: var(--ip-stroke) 0 100% / 1200px 6px repeat-x;
   }
-  .player-queue-title {
-    font-family: var(--ip-display);
-    font-size: 28px;
+  .player-queue-count {
+    margin-top: 10px;
   }
   .player-queue-count,
   .player-qrow-time {
@@ -90,7 +130,7 @@
   .player-qrow-num {
     font-family: var(--ip-display);
     font-size: 21px;
-    font-weight: 700;
+    font-weight: 400;
   }
   .player-qrow-title,
   .qrow .ttl {
@@ -110,19 +150,20 @@
 
   /* Выдвижная очередь */
   .queue-drawer {
-    border: 1px solid var(--ip-rule);
-    border-radius: 2px;
-    background: var(--ip-grain-light), var(--ip-graphite);
+    border: none;
+    border-radius: 0;
+    background: #141415;
+    box-shadow: 0 0 0 3px #f4f4f0, 10px 12px 0 #000;
     backdrop-filter: none;
   }
   .queue-drawer :is(.queue-drawer-tabs, .queue-drawer-tabs-pill, .queue-drawer-tab) {
-    border-radius: 2px;
+    border-radius: 0;
   }
   .queue-track-item {
     border-radius: 0;
   }
   .queue-track-item.current-track {
-    background: rgba(159, 160, 161, 0.16);
-    box-shadow: inset 3px 0 0 var(--ip-silver);
+    background: var(--ip-red);
+    box-shadow: none;
   }
 }

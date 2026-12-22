@@ -52,7 +52,13 @@ export interface CustomizationLayoutSlice {
   playerStyle: string | undefined;
 }
 
-const CustomizationContext = createContext<CustomizationContextType | null>(null);
+/** Контекст + действия, ещё не вынесенные в общий CustomizationContextType. */
+export type CustomizationContextValue = CustomizationContextType & {
+  /** Вернуть удалённую палитру в слот (отмена удаления). */
+  restoreUserSlot: (slotIndex: number, preset: ThemePreset) => void;
+};
+
+const CustomizationContext = createContext<CustomizationContextValue | null>(null);
 const CustomizationLayoutContext = createContext<CustomizationLayoutSlice | null>(null);
 
 import { QueueDrawerProvider } from "./QueueDrawerContext";
@@ -240,7 +246,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     cancelPendingSave,
   });
 
-  const contextValue = useMemo(
+  const contextValue = useMemo<CustomizationContextValue>(
     () => ({
       config: activeConfig,
       savedConfig: rawActiveConfig,

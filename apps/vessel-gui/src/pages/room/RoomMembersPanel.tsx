@@ -1,9 +1,10 @@
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { UserAvatar } from "../../components/UserAvatar";
 import type { Lang } from "../../i18n";
 import type { RoomDetail, RoomMemberInfo } from "../../api/types";
+import { ConfirmModal } from "../../components/Modal";
 import anim from "../RoomTransitions.module.css";
 
 export interface MemberContextMenu {
@@ -43,6 +44,15 @@ export function RoomMembersPanel({
   onTransferRoom,
   onKickMember,
 }: RoomMembersPanelProps) {
+  const ru = lang === "ru";
+  const [pendingAction, setPendingAction] = useState<{
+    kind: "kick" | "transfer";
+    member: RoomMemberInfo;
+  } | null>(null);
+  const pendingName = pendingAction
+    ? pendingAction.member.user.display_name || pendingAction.member.user.username
+    : "";
+
   return (
     <>
       <aside className={`room-fs-members-col ${anim.roomMembersIn}`}>
@@ -57,8 +67,8 @@ export function RoomMembersPanel({
         {isHost && room.members.length > 1 && (
           <div className="room-members-hint">
             {lang === "ru"
-              ? "Нажмите ПКМ по участнику, чтобы назначить соведущего, кикнуть или передать комнату"
-              : "Right-click a member to set co-host, kick or transfer host"}
+              ? "Нажмите ПКМ по участнику, чтобы назначить соведущего, исключить или передать комнату"
+              : "Right-click a member to set co-host, remove or transfer host"}
           </div>
         )}
 
@@ -154,7 +164,11 @@ export function RoomMembersPanel({
                   type="button"
                   className="room-ctx-item"
                   disabled={busyMemberAction}
-                  onClick={() => void onTransferRoom(contextMenu.member)}
+                  onClick={() => {
+                    const member = contextMenu.member;
+                    onCloseContextMenu();
+                    setPendingAction({ kind: "transfer", member });
+                  }}
                 >
                   {lang === "ru" ? "Передать комнату" : "Transfer host"}
                 </button>
@@ -162,15 +176,59 @@ export function RoomMembersPanel({
                   type="button"
                   className="room-ctx-item danger"
                   disabled={busyMemberAction}
-                  onClick={() => void onKickMember(contextMenu.member)}
+                  onClick={() => {
+                    const member = contextMenu.member;
+                    onCloseContextMenu();
+                    setPendingAction({ kind: "kick", member });
+                  }}
                 >
-                  {lang === "ru" ? "Кикнуть с комнаты" : "Kick from room"}
+                  {lang === "ru" ? "Исключить из комнаты" : "Remove from room"}
                 </button>
               </>
             )}
           </div>,
           document.body,
         )}
+
+      {pendingAction && (
+        <ConfirmModal
+          lang={lang}
+          title={
+            pendingAction.kind === "kick"
+              ? ru
+                ? `Исключить ${pendingName} из комнаты?`
+                : `Remove ${pendingName} from the room?`
+              : ru
+                ? `Передать комнату ${pendingName}?`
+                : `Transfer the room to ${pendingName}?`
+          }
+          text={
+            pendingAction.kind === "kick"
+              ? ru
+                ? "Участник будет отключён от комнаты."
+                : "This member will be disconnected from the room."
+              : ru
+                ? "Вы станете обычным слушателем, а управление комнатой перейдёт к этому участнику. Вернуть его сами вы не сможете."
+                : "You'll become a regular listener and this member will control the room. You won't be able to take it back yourself."
+          }
+          confirmText={
+            pendingAction.kind === "kick"
+              ? ru
+                ? "Исключить"
+                : "Remove"
+              : ru
+                ? "Передать комнату"
+                : "Transfer"
+          }
+          onConfirm={async () => {
+            const action = pendingAction;
+            if (action.kind === "kick") await onKickMember(action.member);
+            else await onTransferRoom(action.member);
+            setPendingAction(null);
+          }}
+          onClose={() => setPendingAction(null)}
+        />
+      )}
     </>
   );
 }

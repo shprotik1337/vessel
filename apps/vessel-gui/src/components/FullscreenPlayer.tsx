@@ -13,6 +13,7 @@ import { useCustomization, resolveEffectiveTrackArt } from "../customization";
 import { resolveArtworkUrl, trackKey } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { usePlaybackControls } from "./player/usePlaybackControls";
+import { useEscapeLayer } from "../lib/escapeStack";
 import type { TrackRef } from "../api/types";
 import type { Lang } from "../i18n";
 import {
@@ -159,18 +160,8 @@ function FullscreenPlayerInner({
     setHasWordSync(next);
   }, []);
 
-  // Escape закрывает плеер; остальные клавиши, пробел тоже, слушает src/hotkeys
-  useEffect(() => {
-    if (!fullscreenOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setFullscreenOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [fullscreenOpen]);
+  // Escape закрывает плеер, если над ним нет слоя выше (очередь, поповер); остальные клавиши слушает src/hotkeys
+  useEscapeLayer(fullscreenOpen, () => setFullscreenOpen(false));
 
   const {
     handleToggle,

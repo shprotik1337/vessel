@@ -371,12 +371,14 @@ export function Library() {
     />
   );
 
+  const pageTitle = lang === "ru" ? "Библиотека" : "Library";
+
   return (
     <div className="view library-page">
       <PageAmbientBackdrop fallbackClass="page-ambient-glow-fav" />
       <div className="library-header">
         <h1 className="library-page-title">
-          {lang === "ru" ? "Библиотека" : "Library"}
+          <ThemeSlot name="title" text={pageTitle} fallback={pageTitle} />
         </h1>
         <ThemeSlot
           name="library.summary"

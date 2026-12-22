@@ -21,6 +21,8 @@ export interface EditionInfo {
 export interface ThemeSlotProps {
   /** Всё окно: живой фон под экранами и полноэкранным плеером. */
   "app.backdrop": object;
+  /** Имя страницы: скин может набрать его по-своему, иначе остаётся обычный текст. */
+  title: { text: string };
   /** Главная: шапка над блоками. */
   "home.masthead": object;
   /** Главная: рубрика над названием рекомендованного трека. */

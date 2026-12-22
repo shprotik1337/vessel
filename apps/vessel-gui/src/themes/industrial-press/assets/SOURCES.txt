@@ -1,10 +1,12 @@
-Все изображения взяты с Wikimedia Commons, тонированы и обрезаны под палитру темы.
+Фотографии и офорты взяты с Wikimedia Commons и обрезаны. Два снимка города (-ink) переведены в растр: чёрные точки на прозрачном.
 
-bridge.webp      New York City views. LOC ppmsca.05852 — Library of Congress. Public domain.
+bridge-ink.webp  New York City views. LOC ppmsca.05852 — Library of Congress. Public domain.
                  https://commons.wikimedia.org/wiki/File:New_York_City_views._LOC_ppmsca.05852.jpg
-manhattan.webp   New York City, circa 1932. Public domain.
+manhattan-ink.webp New York City, circa 1932. Public domain.
                  https://commons.wikimedia.org/wiki/File:New_York_City,_circa_1932.jpg
 east-river.webp  Joseph Pennell, Sunset, from Williamsburg Bridge, 1915 — National Gallery of Art. CC0.
                  https://commons.wikimedia.org/wiki/File:Joseph_Pennell,_Sunset,_from_Williamsburg_Bridge,_1915,_NGA_32907.jpg
 harbor.webp      Joseph Pennell, New York — Google Art Project. Public domain.
                  https://commons.wikimedia.org/wiki/File:Joseph_Pennell_-_New_York_-_Google_Art_Project.jpg
+
+dirt.webp, torn.svg, tape.svg, frame.svg, stroke.svg, stroke-light.svg — фактуры (пыль, рваный край, скотч, мазок маркером), сгенерированы для темы.

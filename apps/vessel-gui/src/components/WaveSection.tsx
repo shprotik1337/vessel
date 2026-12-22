@@ -3,6 +3,7 @@ import { usePlaybackState, useSession, useWave } from "../store";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { WaveTuneButton } from "./WaveTunePopover";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
+import { ThemeSlot } from "../themes/ThemeSlot";
 import { useCustomization } from "../customization/CustomizationContext";
 import { isLightColor } from "../customization/colorUtils";
 import { artistLabel, trackKey } from "../lib/utils";
@@ -415,6 +416,7 @@ export function WaveSection({
       : "Endless stream of favorite tracks and discoveries";
   }, [waveLoading, waveOffline, waveTracks.length, isWavePlaying, activeTrack, lang]);
 
+  const waveTitle = lang === "ru" ? "Моя волна" : "My Wave";
   const stepX = Math.min(134, Math.max(58, stageWidth * 0.148));
   const compactArc = stageWidth < 540;
 
@@ -431,7 +433,7 @@ export function WaveSection({
         {/* Левая панель запуска (компоновка Дуга) */}
         <div className="wave-stream-launch">
           <h1 className="wave-launch-title">
-            {lang === "ru" ? "Моя волна" : "My Wave"}
+            <ThemeSlot name="title" text={waveTitle} fallback={waveTitle} />
           </h1>
           <p className="wave-launch-desc" title={subtitleText}>
             {subtitleText}

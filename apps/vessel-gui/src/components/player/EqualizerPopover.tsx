@@ -28,6 +28,7 @@ import { ThemeSlot } from "../../themes/ThemeSlot";
 import type { EqBand } from "./equalizerResponse";
 import { syncEqualizer } from "./equalizerSync";
 import * as api from "../../api/commands";
+import { useEscapeLayer } from "../../lib/escapeStack";
 
 interface EqualizerPopoverProps {
   lang: string;
@@ -182,16 +183,8 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [onClose]);
+  // Escape закрывает только поповер — не очередь и не полноэкранный плеер под ним
+  useEscapeLayer(true, onClose);
 
   const toggleEnabled = () => persistState({ enabled: !isEnabled }, { eq: true }, true);
 
@@ -262,6 +255,8 @@ export function EqualizerPopover({ lang, onClose, anchorRef }: EqualizerPopoverP
       <div
         ref={cardRef}
         className="equalizer-popover"
+        role="dialog"
+        aria-label={lang === "ru" ? "Эквалайзер" : "Equalizer"}
         data-placement={pos.placement}
         style={{
           ...(pos.top !== undefined

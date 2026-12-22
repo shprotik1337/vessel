@@ -1,0 +1,186 @@
+/* Вырезки: стена, грязь поверх окна, буквы из журналов, полоски с заголовками, скотч. */
+:root[data-theme="industrial-press"]:not(#_) {
+  .ip-wall {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background:
+      linear-gradient(200deg, transparent 30%, var(--ip-coal) 78%),
+      linear-gradient(rgba(18, 18, 19, 0.86), rgba(18, 18, 19, 0.86)),
+      var(--ip-dots),
+      var(--ip-coal);
+    color: #6a6a6c;
+    pointer-events: none;
+  }
+
+  /* Пыль и царапины стекла лежат поверх страниц, но под окнами и меню */
+  .ip-dust {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    overflow: hidden;
+    opacity: 0.2;
+    pointer-events: none;
+  }
+
+  .ip-dust i {
+    position: absolute;
+    inset: 0 -900px -900px 0;
+    background: url("../assets/dirt.webp") 0 0 / 900px;
+  }
+
+  .ip-filters {
+    position: absolute;
+  }
+
+  /* Вырезанные буквы */
+  .ip-cutout {
+    position: relative;
+    display: block;
+  }
+
+  .ip-cutout-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ip-cutout-scraps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.14em 0.34em;
+    filter: drop-shadow(0.02em 0.045em 0 rgba(0, 0, 0, 0.55));
+  }
+
+  .ip-cutout-word {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .ip-scrap {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 0.66em;
+    height: 1.16em;
+    margin-inline: -0.015em;
+    padding: 0 0.12em;
+    scale: var(--s);
+    rotate: var(--r);
+    translate: 0 var(--y);
+    background: var(--ip-paper);
+    color: var(--ip-ink);
+    font-size: 1em;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
+    font-synthesis: none;
+    -webkit-text-stroke: 0;
+  }
+
+  .ip-scrap[data-paper="news"] {
+    background: url("../assets/harbor.webp") calc(var(--i) * 23%) 70% / 900%, #c9c9c5;
+    background-blend-mode: soft-light;
+  }
+
+  .ip-scrap[data-paper="black"] {
+    background: var(--ip-ink);
+    color: #f4f4f0;
+    box-shadow: inset 0 0 0 0.022em #f4f4f0;
+  }
+
+  .ip-scrap[data-paper="white"] {
+    background: #f4f4f0;
+  }
+
+  .ip-scrap[data-paper="red"] {
+    background: #d8322f;
+    color: #fff;
+    box-shadow: inset 0 0 0 0.022em rgba(255, 255, 255, 0.85);
+  }
+
+  .ip-scrap[data-paper="dots"] {
+    background: radial-gradient(circle, rgba(16, 16, 17, 0.42) 28%, transparent 32%) 0 0 / 4px 4px, #bdbdb9;
+  }
+
+  .ip-scrap[data-paper="plain"] {
+    background: #f4f4f0;
+    color: var(--ip-burgundy);
+  }
+
+  .ip-scrap[data-face="impact"] { font-family: Impact, sans-serif; font-size: 1.04em; font-weight: 400; }
+  .ip-scrap[data-face="wide"] { font-family: var(--ip-wide); font-size: 0.86em; font-weight: 900; height: 1.3em; }
+  .ip-scrap[data-face="serif"] { font-family: "Times New Roman", serif; }
+  .ip-scrap[data-face="type"] { font-family: var(--ip-mono); font-size: 1.04em; height: 1.06em; }
+  .ip-scrap[data-face="label"] { font-family: var(--ip-label); font-stretch: 75%; }
+  .ip-scrap[data-face="book"] { font-family: Georgia, serif; font-size: 0.94em; font-style: italic; }
+
+  .ip-scrap[data-cut="0"] { clip-path: polygon(3% 4%, 97% 0, 100% 94%, 52% 100%, 0 96%); }
+  .ip-scrap[data-cut="1"] { clip-path: polygon(0 7%, 55% 2%, 100% 0, 95% 100%, 4% 96%); }
+  .ip-scrap[data-cut="2"] { clip-path: polygon(6% 0, 100% 5%, 97% 97%, 40% 95%, 0 100%); }
+  .ip-scrap[data-cut="3"] { clip-path: polygon(0 0, 93% 4%, 100% 52%, 96% 100%, 5% 98%); }
+  .ip-scrap[data-cut="4"] { clip-path: polygon(4% 3%, 48% 0, 98% 5%, 100% 100%, 0 93%); }
+
+  /* Заголовки разделов: полоски, вырезанные из афиши. Красная, белая, снова красная */
+  .home-section-title,
+  .library-section-heading > span:first-child,
+  .player-queue-title,
+  .comm-section-title,
+  .comm-section-title-btn,
+  .user-prof-sec-title,
+  .search-all-title,
+  .sec-title:not(.vessel-charts-title),
+  .view-title {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.16em 0.5em 0.2em;
+    background: var(--ip-silver);
+    color: var(--ip-ink);
+    font-family: var(--ip-wide);
+    font-size: clamp(20px, 1.9vw, 27px);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    text-transform: uppercase;
+    rotate: -1.1deg;
+    filter: url("#ip-fine");
+  }
+
+  .section:nth-of-type(even) .home-section-title,
+  .comm-section:nth-of-type(even) :is(.comm-section-title, .comm-section-title-btn),
+  .search-all-section:nth-of-type(even) .search-all-title,
+  .user-prof-cols .user-prof-section:last-child .user-prof-sec-title,
+  [data-section="albums"] .library-section-heading > span:first-child {
+    background: var(--ip-red);
+    color: #fff;
+    rotate: 0.9deg;
+  }
+
+  /* Полоска скотча над снимком */
+  .wave-cover-item.active::before,
+  .home-rec-card:first-child .home-rec-cover-wrap::before,
+  .np-art::before,
+  .fs-artwork-wrap::before,
+  .room-fs-art::before,
+  .artist-round-avatar::before {
+    content: "";
+    position: absolute;
+    top: -17px;
+    left: 50%;
+    z-index: 4;
+    width: 92px;
+    height: 27px;
+    margin-left: -46px;
+    rotate: -4deg;
+    background:
+      linear-gradient(100deg, transparent 22%, rgba(255, 255, 255, 0.34) 30%, transparent 42% 64%, rgba(255, 255, 255, 0.22) 72%, transparent 80%),
+      rgba(214, 214, 206, 0.74);
+    -webkit-mask: url("../assets/tape.svg") 0 0 / 100% 100% no-repeat;
+    mask: url("../assets/tape.svg") 0 0 / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+}

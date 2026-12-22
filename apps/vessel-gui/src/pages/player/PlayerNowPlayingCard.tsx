@@ -82,8 +82,8 @@ function PlayerPlatformSwitchButton({
   const positionMs = progress.position_ms ?? playerPositionMs ?? 0;
 
   return (
-    <div style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-      <PlatformSwitchMenu track={track} positionMs={positionMs} size={42} />
+    <div className="np-platform-switch" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+      <PlatformSwitchMenu track={track} positionMs={positionMs} size={32} iconSize={16} variant="pill" />
     </div>
   );
 }
@@ -268,15 +268,8 @@ export function PlayerNowPlayingCard({
                 </button>
               </div>
 
-              {/* Platform Switch, Like, Expand & Volume slider */}
+              {/* Like, Expand, EQ, Volume & Platform Switch */}
               <div className="np-tools">
-                {/* Platform Switch Menu (BEFORE Like) */}
-                <PlayerPlatformSwitchButton
-                  track={track}
-                  playerPositionMs={player?.position_ms}
-                  guestLocked={guestLocked}
-                />
-
                 {/* Like button */}
                 <button
                   className={`np-icon-btn np-heart ${fav ? "is-active" : ""}`}
@@ -338,7 +331,8 @@ export function PlayerNowPlayingCard({
                   <button
                     className="np-icon-btn"
                     onClick={onMute}
-                    title={muted ? "Включить звук" : "Выключить звук"}
+                    title={muted ? (lang === "ru" ? "Включить звук" : "Unmute") : (lang === "ru" ? "Выключить звук" : "Mute")}
+                    aria-label={muted ? "Unmute" : "Mute"}
                   >
                     {muted ? MUTE_SVG : VOLUME_SVG}
                   </button>
@@ -353,6 +347,13 @@ export function PlayerNowPlayingCard({
                     />
                   </div>
                 </div>
+
+                {/* Platform switch: нейтральная пилюля «логотип + имя + ⇅», отдельно от сердечка */}
+                <PlayerPlatformSwitchButton
+                  track={track}
+                  playerPositionMs={player?.position_ms}
+                  guestLocked={guestLocked}
+                />
               </div>
             </div>
           </>

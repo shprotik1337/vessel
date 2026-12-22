@@ -206,8 +206,8 @@ export function PlaybackSection() {
         </h1>
         <p className="sett-page-sub">
           {lang === "ru"
-            ? "Поведение очереди, настройка платформ для рекомендаций и параметры запуска."
-            : "Queue behavior, recommendation platforms and startup options."}
+            ? "Поведение очереди, звук и платформы для рекомендаций."
+            : "Queue behavior, audio and recommendation platforms."}
         </p>
       </div>
 
@@ -346,9 +346,9 @@ export function PlaybackSection() {
         </div>
       </div>
 
-      {/* Group 3: Platforms & System */}
+      {/* Group 3: Platforms */}
       <div className="sett-section-label">
-        {lang === "ru" ? "Платформы и система" : "Platforms & System"}
+        {lang === "ru" ? "Платформы" : "Platforms"}
       </div>
       <div className="sett-group-card">
         <div className="sett-row">

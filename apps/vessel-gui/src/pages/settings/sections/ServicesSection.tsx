@@ -9,6 +9,12 @@ import {
 } from "../types";
 import * as api from "../../../api/commands";
 
+/** Сетевая/транспортная ошибка (сервер недоступен) — в отличие от явного отказа «ключ невалиден». */
+function isNetworkError(err: unknown): boolean {
+  const msg = String(err ?? "").toLowerCase();
+  return /error sending request|connect|timed? ?out|timeout|dns|network|unreachable|resolve|tls|certificate|socket|connection|http 5\d\d|\b50[234]\b|недоступ|нет связи|офлайн|offline/.test(msg);
+}
+
 interface ServicesSectionProps {
   activeTab: SettingsTab;
 }
@@ -46,11 +52,12 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     void api
       .probeSavedCredential(serviceKey)
       .then((ok) => {
-        if (!cancelled) setCredProbeStatus(ok ? "valid" : "invalid");
+        // false = для провайдера нет сохранённого ключа (не «битый»); отказ сервера приходит ошибкой.
+        if (!cancelled) setCredProbeStatus(ok ? "valid" : "idle");
       })
-      .catch(() => {
-        // Сетевая/временная ошибка проверки не означает, что ключ недействителен
-        if (!cancelled) setCredProbeStatus("idle");
+      .catch((err) => {
+        // Нет связи с сервером — не утверждаем ни «активен», ни «недействителен».
+        if (!cancelled) setCredProbeStatus(isNetworkError(err) ? "idle" : "invalid");
       });
     return () => {
       cancelled = true;
@@ -70,7 +77,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     ? (lang === "ru" ? "Сервер недоступен (офлайн-режим)" : "Server unavailable (offline mode)")
     : hasCredentials
     ? credProbeStatus === "invalid"
-      ? (lang === "ru" ? "Сессия недействительна" : "Session expired")
+      ? (lang === "ru" ? "Сессия недействительна — войдите заново" : "Session is no longer valid — please sign in again")
       : (lang === "ru" ? "Вход выполнен" : "Signed in")
     : isYt || isGuest
     ? (lang === "ru" ? "Серверный пул Vessel" : "Vessel Server access")
@@ -126,26 +133,39 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
 
   const saveServiceToken = async (sKey: string) => {
     const val = tokenInputs[sKey]?.trim() || "";
+    // Пустое поле никогда не разлогинивает — выход только через явную кнопку «Выйти».
+    if (!val) return;
     setSavingService(sKey);
     try {
-      const providerKey = sKey === "soundcloud" ? "soundcloud_oauth" : sKey;
-      if (val) {
-        try {
-          await api.probeCredential(providerKey, val);
-          await api.saveCredential(providerKey, val);
-          setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
-          showToast(lang === "ru" ? "Токен сохранён и проверен" : "Token saved and verified");
-        } catch (probeErr) {
-          showToast(
-            lang === "ru"
-              ? `Токен не прошёл проверку и не сохранён: ${probeErr}`
-              : `Token verification failed and was not saved: ${probeErr}`,
-            true,
-          );
-        }
+      const probeKey = sKey === "youtube_music" ? "you_tube_music" : sKey;
+      const saveKey = sKey === "soundcloud" ? "soundcloud_oauth" : sKey;
+      let probeErr: unknown = null;
+      try {
+        await api.probeCredential(probeKey, val);
+      } catch (err) {
+        probeErr = err;
+      }
+      if (probeErr !== null && !isNetworkError(probeErr)) {
+        // Сервер явно отверг ключ — не сохраняем невалидный токен, поле оставляем для правки.
+        showToast(
+          lang === "ru"
+            ? "Токен не подошёл. Проверьте значение и попробуйте ещё раз."
+            : "This token didn't work. Please check the value and try again.",
+          true,
+        );
+        return;
+      }
+      await api.saveCredential(saveKey, val);
+      setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
+      if (probeErr !== null) {
+        showToast(
+          lang === "ru"
+            ? "Не удалось проверить токен: нет связи с сервером. Токен сохранён."
+            : "Couldn't verify the token: no connection to the server. The token has been saved.",
+          true,
+        );
       } else {
-        await api.removeCredential(providerKey);
-        showToast(lang === "ru" ? "Данные входа удалены" : "Credentials removed");
+        showToast(lang === "ru" ? "Токен сохранён и проверен" : "Token saved and verified");
       }
     } catch (e) {
       showToast(String(e), true);
@@ -295,7 +315,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
               <button
                 type="button"
                 className="sett-btn-primary"
-                disabled={savingService === serviceKey || !(tokenInputs[serviceKey]?.trim())}
+                disabled={savingService === serviceKey || !(tokenInputs[serviceKey] ?? "").trim()}
                 onClick={() => void saveServiceToken(serviceKey)}
               >
                 {savingService === serviceKey ? "…" : (lang === "ru" ? "Сохранить" : "Save")}

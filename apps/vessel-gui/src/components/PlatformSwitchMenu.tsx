@@ -16,7 +16,39 @@ export interface PlatformSwitchMenuProps {
   className?: string;
   style?: React.CSSProperties;
   transparent?: boolean;
+  /**
+   * `icon` — квадратная кнопка с логотипом (комнаты); `pill` — нейтральная пилюля
+   * «логотип + короткое имя + шеврон», чтобы её не путали с сердечком «В любимые».
+   */
+  variant?: "icon" | "pill";
 }
+
+/** Короткое имя платформы для пилюли-переключателя. */
+function shortPlatformLabel(id: string, lang: string): string {
+  switch (id) {
+    case "youtube_music":
+      return "YouTube";
+    case "yandex_music":
+      return lang === "ru" ? "Яндекс" : "Yandex";
+    case "vk_music":
+      return "VK";
+    case "soundcloud":
+      return "SoundCloud";
+    case "deezer":
+      return "Deezer";
+    case "spotify":
+      return "Spotify";
+    default:
+      return providerLabel(id);
+  }
+}
+
+const PILL_CHEVRON_SVG = (
+  <svg className="platform-switch-pill-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M7 15l5 5 5-5" />
+    <path d="M7 9l5-5 5 5" />
+  </svg>
+);
 
 interface PlatformItem {
   id: string;
@@ -49,6 +81,7 @@ export function PlatformSwitchMenu({
   className = "",
   style = {},
   transparent = false,
+  variant = "icon",
 }: PlatformSwitchMenuProps) {
   const { queue, queueIndex } = usePlaybackState();
   const { providers, lang } = useSession();
@@ -59,6 +92,8 @@ export function PlatformSwitchMenu({
   const containerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+
+  const isPill = variant === "pill";
 
   useLayoutEffect(() => {
     if (!isOpen) {
@@ -71,9 +106,12 @@ export function PlatformSwitchMenu({
       const half = Math.max(24, size / 2 + 8);
       const centerX = Math.max(half + 8, Math.min(rect.left + rect.width / 2, window.innerWidth - half - 8));
       if (direction === "up") {
-        setCoords({ left: centerX, bottom: Math.max(12, window.innerHeight - rect.bottom) });
+        // Пилюля остаётся видимой, поэтому капсула выезжает рядом с ней, а не поверх
+        const bottom = isPill ? window.innerHeight - rect.top + 6 : window.innerHeight - rect.bottom;
+        setCoords({ left: centerX, bottom: Math.max(12, bottom) });
       } else {
-        setCoords({ left: centerX, top: Math.max(12, rect.top) });
+        const top = isPill ? rect.bottom + 6 : rect.top;
+        setCoords({ left: centerX, top: Math.max(12, top) });
       }
     };
     updatePosition();
@@ -83,7 +121,7 @@ export function PlatformSwitchMenu({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [isOpen, direction, size]);
+  }, [isOpen, direction, size, isPill]);
 
   // Close when clicking outside, blurring, or pressing Escape (capture phase)
   useEffect(() => {
@@ -273,23 +311,49 @@ export function PlatformSwitchMenu({
   const iconSize = explicitIconSize || Math.max(18, Math.round(size * 0.6));
   const capsuleWidth = Math.max(38, Math.max(size + 2, iconSize + 14));
   const itemSize = Math.max(28, Math.min(38, Math.max(size - 2, iconSize + 8)));
+  const switchLabel = lang === "ru" ? "Сменить платформу" : "Switch music platform";
+  const triggerTitle = isLoading
+    ? (lang === "ru" ? "Поиск на платформе…" : "Searching on platform…")
+    : (lang === "ru"
+        ? `Источник: ${providerLabel(track.provider)} (сменить платформу)`
+        : `Source: ${providerLabel(track.provider)} (switch platform)`);
 
   return (
     <div
       ref={containerRef}
-      className={`platform-switch-wrap ${className}`}
+      className={`platform-switch-wrap ${isPill ? "is-pill" : ""} ${className}`}
       style={{
         position: "relative",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        width: size,
+        width: isPill ? undefined : size,
         height: size,
         flexShrink: 0,
         ...style,
       }}
     >
-      {/* Trigger Button: squircle matching Screenshot 3 */}
+      {isPill ? (
+        <button
+          type="button"
+          className={`platform-switch-btn platform-switch-pill ${isOpen ? "active" : ""} ${isLoading ? "loading" : ""}`}
+          onClick={() => !isLoading && setIsOpen((prev) => !prev)}
+          style={{ height: size, cursor: isLoading ? "wait" : "pointer" }}
+          title={triggerTitle}
+          aria-label={switchLabel}
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+        >
+          {isLoading ? (
+            <span className="platform-switch-spinner" />
+          ) : (
+            <PlatformIcon kind={normCurrentProvider} size={iconSize} color={currentBrandColor} />
+          )}
+          <span className="platform-switch-pill-label">{shortPlatformLabel(normCurrentProvider, lang)}</span>
+          {PILL_CHEVRON_SVG}
+        </button>
+      ) : (
+      /* Trigger Button: squircle matching Screenshot 3 */
       <button
         type="button"
         className={`platform-switch-btn ${isOpen ? "active" : ""} ${isLoading ? "loading" : ""} ${transparent ? "transparent" : ""}`}
@@ -309,14 +373,10 @@ export function PlatformSwitchMenu({
           pointerEvents: isOpen ? "none" : "auto",
           transition: "transform 0.15s ease, background 0.15s ease, opacity 0.12s ease",
         }}
-        title={
-          isLoading
-            ? (lang === "ru" ? "Поиск на платформе…" : "Searching on platform…")
-            : (lang === "ru"
-                ? `Источник: ${providerLabel(track.provider)} (сменить платформу)`
-                : `Source: ${providerLabel(track.provider)} (switch platform)`)
-        }
-        aria-label="Switch music platform"
+        title={triggerTitle}
+        aria-label={switchLabel}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
       >
         {isLoading ? (
           <span className="platform-switch-spinner" />
@@ -328,6 +388,7 @@ export function PlatformSwitchMenu({
           />
         )}
       </button>
+      )}
 
       {/* Vertical Popover Capsule: portaled to document.body to avoid ancestor overflow clipping */}
       {isOpen && coords && createPortal(

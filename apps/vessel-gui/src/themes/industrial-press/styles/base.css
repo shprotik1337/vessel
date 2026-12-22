@@ -1,8 +1,8 @@
 /* Основа: фон окна, полосы прокрутки, фокус, заголовки и общие кнопки. */
 :root[data-theme="industrial-press"]:not(#_) {
   & ::selection {
-    background: var(--ip-silver);
-    color: var(--ip-ink);
+    background: var(--ip-red);
+    color: #fff;
   }
 
   & ::-webkit-scrollbar-thumb {
@@ -21,7 +21,7 @@
   }
 
   .app-shell {
-    background: var(--ip-grain-light), var(--ip-coal);
+    background: var(--ip-coal);
   }
 
   /* Свечение от обложки: серый свет фотографии вместо цветного пятна */
@@ -32,11 +32,11 @@
   }
 
   .page-ambient-layer-img.visible {
-    opacity: 0.22;
+    opacity: 0;
   }
 
   .page-ambient-layer-theme {
-    opacity: 0.16;
+    opacity: 0;
   }
 
   .page-ambient-grain {
@@ -49,8 +49,8 @@
   .themes-page h1,
   .sett-page-title {
     font-family: var(--ip-display);
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-weight: 400;
+    letter-spacing: 0;
     line-height: 1.05;
   }
 
@@ -73,8 +73,9 @@
 
   .empty .t1 {
     font-family: var(--ip-display);
-    font-size: 24px;
-    font-weight: 700;
+    font-size: 26px;
+    font-weight: 400;
+    text-transform: uppercase;
   }
 
   .btn-back-pill,
@@ -99,18 +100,20 @@
 
   /* Кнопки действий: серебро — главное, тёмная пластина — остальное, бумага — включено */
   .btn-pill {
-    height: 34px;
+    height: 36px;
     padding: 0 14px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    background: var(--ip-graphite-2);
+    border: 2px solid transparent;
+    border-radius: 0;
+    background: var(--ip-graphite-3);
     color: var(--ip-bone);
-    transition: background 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+    font-weight: 700;
+    transition: none;
   }
 
   .btn-pill:hover {
-    background: var(--ip-graphite-3);
-    transform: none;
+    background: var(--ip-slate);
+    transform: translate(-2px, -2px);
+    box-shadow: 4px 4px 0 #000;
   }
 
   .btn-pill:disabled {
@@ -121,11 +124,11 @@
   .btn-pill.btn-pill-primary,
   .artist-hero-play {
     border: none;
-    border-radius: 4px;
-    background: var(--ip-silver-plate);
-    box-shadow: var(--ip-silver-shadow);
-    color: var(--ip-ink);
-    font-weight: 700;
+    border-radius: 0;
+    background: var(--ip-red);
+    box-shadow: none;
+    color: #fff;
+    font-weight: 800;
   }
 
   .btn-pill.btn-pill-primary {
@@ -134,8 +137,8 @@
 
   .btn-pill.btn-pill-primary:hover,
   .artist-hero-play:hover {
-    filter: brightness(1.1);
-    transform: none;
+    background: #d8322f;
+    transform: translate(-2px, -2px);
   }
 
   .btn-pill.btn-pill-primary:active,
@@ -144,15 +147,14 @@
   }
 
   .btn-pill.btn-pill-active {
-    border-color: transparent;
-    background: var(--ip-paper-sheet);
-    color: var(--ip-ink);
+    background: #f4f4f0;
+    color: #101011;
   }
 
   .btn-pill.btn-pill-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 4px;
+    width: 36px;
+    height: 36px;
+    border-radius: 0;
   }
 
   /* «Любимое» — сургуч вместо неонового красного */

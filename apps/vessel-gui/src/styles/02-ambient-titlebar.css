@@ -465,4 +465,43 @@
 .app-shell.no-player .queue-drawer-bottom {
   bottom: 12px;
 }
+
+/* Назад / Вперёд: слева в заголовке окна, сразу за боковой панелью */
+.titlebar-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  margin-left: calc(var(--sidebar-width, 0px) + 18px);
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.titlebar-nav-btn:hover:not(:disabled) {
+  background: var(--sett-surface);
+  color: var(--text);
+}
+
+.titlebar-nav-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.titlebar-nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 }

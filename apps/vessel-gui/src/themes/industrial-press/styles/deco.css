@@ -1,58 +1,21 @@
-/*
- * Геометрия ар-деко: рамки со срезанными углами, линейки с ромбами, лучи.
- * Здесь же мелкая фурнитура: винты, уголки для фотографий.
- */
+/* Линейки и рамки, проведённые маркером, и бумажные поля у снимков. */
 :root[data-theme="industrial-press"]:not(#_) {
-  /* Двойная серебряная линия с вогнутыми углами */
-  --ip-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='%23b9bcbc'%3E%3Cpath d='M17 5H103A12 12 0 0 0 115 17V103A12 12 0 0 0 103 115H17A12 12 0 0 0 5 103V17A12 12 0 0 0 17 5Z' stroke-width='1.6'/%3E%3Cpath d='M20 9H100A13 13 0 0 0 111 20V100A13 13 0 0 0 100 111H20A13 13 0 0 0 9 100V20A13 13 0 0 0 20 9Z' stroke-width='.8'/%3E%3C/svg%3E");
-  /* Та же рамка с винтами: лицевая панель прибора */
-  --ip-frame-screws: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='120' height='120' fill='none' stroke='%23dcdddb'%3E%3Cpath d='M17 5H103A12 12 0 0 0 115 17V103A12 12 0 0 0 103 115H17A12 12 0 0 0 5 103V17A12 12 0 0 0 17 5Z' stroke-width='1.6'/%3E%3Cpath d='M20 9H100A13 13 0 0 0 111 20V100A13 13 0 0 0 100 111H20A13 13 0 0 0 9 100V20A13 13 0 0 0 20 9Z' stroke-width='.8'/%3E%3Cg id='s'%3E%3Ccircle cx='26' cy='26' r='4.6' fill='%23b2b5b6' stroke='%2375797b'/%3E%3Cpath d='M23 29L29 23' stroke='%23202224' stroke-width='1.4'/%3E%3C/g%3E%3Cuse xlink:href='%23s' x='68'/%3E%3Cuse xlink:href='%23s' y='68'/%3E%3Cuse xlink:href='%23s' x='68' y='68'/%3E%3C/svg%3E");
-  /* Ромб между ступенчатыми штрихами */
-  --ip-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='13' fill='%23b9bcbc'%3E%3Cpath d='M48 0L54.5 6.5L48 13L41.5 6.5Z'/%3E%3Cpath d='M48 3.6L50.9 6.5L48 9.4L45.1 6.5Z' fill='%23262728'/%3E%3Cpath d='M36 3.5L39 6.5L36 9.5L33 6.5ZM60 3.5L63 6.5L60 9.5L57 6.5Z'/%3E%3Cpath d='M4 6H30V7H4ZM12 3H28V4H12ZM12 9H28V10H12ZM66 6H92V7H66ZM68 3H84V4H68ZM68 9H84V10H68Z'/%3E%3C/svg%3E");
-  /* Линейка раздела: ромб слева, дальше двойная черта */
-  --ip-deco-rule:
-    var(--ip-motif) 0 0 / 96px 13px no-repeat,
-    linear-gradient(var(--ip-rule-2), var(--ip-rule-2)) 100px 5px / 100% 1px no-repeat,
-    linear-gradient(var(--ip-rule-2), var(--ip-rule-2)) 100px 8px / 100% 1px no-repeat;
-  /* Восходящие лучи из нижнего края */
-  --ip-sunburst: repeating-conic-gradient(
-    from -90deg at 50% 100%,
-    rgba(185, 188, 188, 0.1) 0 6deg,
-    transparent 6deg 12deg
-  );
-
   .home-section-head,
   .search-all-head,
   .ip-indexed,
-  .artist-view .sec-head,
-  .comm-section-head {
-    padding-top: 24px;
+  .artist-view .sec-head {
+    padding-top: 22px;
     border-top: none;
-    background: var(--ip-deco-rule);
+    background: var(--ip-stroke) 0 0 / 1200px 6px repeat-x;
   }
 
-  /* Пустые страницы: лучи и рамка вместо голой плашки */
+  /* Пустые страницы: рамка маркером */
   .empty,
   .comm-empty-state,
   .comm-auth-banner {
     border: 12px solid transparent;
-    border-image: var(--ip-frame) 36 / 36px stretch;
-    background: var(--ip-sunburst) padding-box, var(--ip-graphite) padding-box;
-  }
-
-  /* Карточка темы и диалоги — в той же рамке */
-  .theme-card[aria-pressed="true"] {
-    position: relative;
-    box-shadow: none;
-  }
-
-  .theme-card[aria-pressed="true"]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 10px solid transparent;
-    border-image: var(--ip-frame) 36 / 36px stretch;
-    pointer-events: none;
+    border-image: var(--ip-frame) 28 / 22px stretch;
+    background: var(--ip-graphite) padding-box;
   }
 
   .theme-card {
@@ -60,12 +23,24 @@
   }
 
   .theme-card > span:first-child {
-    margin: 18px 18px 0;
     border-radius: 0;
   }
 
-  .theme-card > span:last-child {
-    padding: 14px 22px 22px;
+  .theme-card[aria-pressed="true"] {
+    position: relative;
+    box-shadow: none;
+  }
+
+  .theme-card[aria-pressed="true"]::after,
+  .create-import-playlist-card::after,
+  .ov-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: 10px solid transparent;
+    border-image: var(--ip-frame) 28 / 18px stretch;
+    pointer-events: none;
   }
 
   .create-import-playlist-card,
@@ -74,50 +49,22 @@
     border-radius: 0;
   }
 
-  .create-import-playlist-card::after,
-  .ov-card::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    border: 10px solid transparent;
-    border-image: var(--ip-frame) 36 / 36px stretch;
-    pointer-events: none;
+  /* Портрет: снимок с белым полем, прихваченный скотчем */
+  .library-artist-avatar,
+  .home-artist-avatar-wrap {
+    box-sizing: border-box;
+    border: 7px solid #ededea;
+    border-bottom-width: 18px;
+    border-radius: 0;
+    background: #ededea;
+    box-shadow: 4px 6px 0 rgba(0, 0, 0, 0.55);
   }
 
-  /* Портрет: отпечаток с белым полем в картонных уголках альбома */
-  .library-artist-avatar {
-    position: relative;
+  :is(.library-artist-card, .home-artist-card):nth-child(odd) :is(.library-artist-avatar, .home-artist-avatar-wrap) {
+    rotate: -1.6deg;
   }
 
-  .artist-round-avatar::after,
-  .library-artist-avatar::after {
-    --c: #585b5d;
-
-    content: "";
-    position: absolute;
-    inset: -13px -13px -36px;
-    background:
-      linear-gradient(135deg, var(--c) 21px, transparent 22px) 0 0,
-      linear-gradient(225deg, var(--c) 21px, transparent 22px) 100% 0,
-      linear-gradient(45deg, var(--c) 21px, transparent 22px) 0 100%,
-      linear-gradient(315deg, var(--c) 21px, transparent 22px) 100% 100%;
-    background-size: 32px 32px;
-    background-repeat: no-repeat;
-    pointer-events: none;
-  }
-
-  .library-artist-avatar {
-    border: 7px solid #cececd;
-    border-bottom-width: 16px;
-    border-radius: 1px;
-    background: #cececd;
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42);
-    overflow: visible;
-  }
-
-  .library-artist-avatar::after {
-    inset: -9px -9px -18px;
-    background-size: 24px 24px;
+  :is(.library-artist-card, .home-artist-card):nth-child(3n + 2) :is(.library-artist-avatar, .home-artist-avatar-wrap) {
+    rotate: 1.4deg;
   }
 }

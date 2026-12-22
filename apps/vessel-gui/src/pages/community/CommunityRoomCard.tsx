@@ -3,7 +3,10 @@ import { UserAvatar, pluralRu, userDisplayName } from "../../components/UserAvat
 import { resolveArtworkUrl, safeCssUrl } from "../../lib/utils";
 import type { Lang } from "../../i18n";
 import type { RoomSummary } from "../../api/types";
+import { useRef, useState } from "react";
+import { ConfirmModal } from "../../components/Modal";
 import anim from "../RoomTransitions.module.css";
+import cardStyles from "./CommunityRoomCard.module.css";
 
 function formatMembersCount(count: number, max: number, lang: Lang): string {
   if (lang === "ru") {
@@ -37,6 +40,10 @@ export function CommunityRoomCard({
 }: CommunityRoomCardProps) {
   const cover = resolveArtworkUrl(room.current_track?.artwork_url);
   const isFull = room.member_count >= room.max_members;
+  const isOwner = myUserId === room.owner.id;
+  const ru = lang === "ru";
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const pendingCloseEventRef = useRef<React.MouseEvent | null>(null);
 
   return (
     <div
@@ -69,7 +76,7 @@ export function CommunityRoomCard({
             <div className="comm-room-card-actions">
               <button
                 type="button"
-                className="comm-card-mini-act"
+                className={`comm-card-mini-act ${cardStyles.act}`}
                 onClick={(e) => void onCopyCode(e, room.code)}
                 title={lang === "ru" ? `Код: ${room.code}` : `Code: ${room.code}`}
               >
@@ -77,19 +84,36 @@ export function CommunityRoomCard({
               </button>
               <button
                 type="button"
-                className="comm-card-mini-act danger"
-                onClick={(e) => void onLeaveOrClose(e)}
-                title={
-                  myUserId === room.owner.id
-                    ? lang === "ru"
+                className={`comm-card-mini-act ${cardStyles.act} ${cardStyles.danger}`}
+                onClick={(e) => {
+                  if (isOwner) {
+                    e.stopPropagation();
+                    pendingCloseEventRef.current = e;
+                    setConfirmCloseOpen(true);
+                    return;
+                  }
+                  void onLeaveOrClose(e);
+                }}
+                aria-label={
+                  isOwner
+                    ? ru
                       ? "Закрыть комнату"
                       : "Close room"
-                    : lang === "ru"
+                    : ru
+                      ? "Выйти из комнаты"
+                      : "Leave room"
+                }
+                title={
+                  isOwner
+                    ? ru
+                      ? "Закрыть комнату для всех"
+                      : "Close room for everyone"
+                    : ru
                       ? "Выйти из комнаты"
                       : "Leave room"
                 }
               >
-                ✕
+                {isOwner ? (ru ? "Закрыть" : "Close") : ru ? "Выйти" : "Leave"}
               </button>
             </div>
           )}
@@ -106,6 +130,33 @@ export function CommunityRoomCard({
           </span>
         </div>
       </div>
+      {confirmCloseOpen && (
+        // Диалог портальный, но React-события всплывают по дереву компонентов —
+        // глушим их, чтобы клик/Enter в диалоге не открывал карточку комнаты.
+        <span
+          style={{ display: "contents" }}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <ConfirmModal
+            lang={lang}
+            title={ru ? `Закрыть комнату «${room.title}»?` : `Close room "${room.title}"?`}
+            text={ru ? "Все участники будут отключены." : "All members will be disconnected."}
+            confirmText={ru ? "Закрыть комнату" : "Close room"}
+            onConfirm={async () => {
+              const ev = pendingCloseEventRef.current;
+              if (ev) await onLeaveOrClose(ev);
+              pendingCloseEventRef.current = null;
+              setConfirmCloseOpen(false);
+            }}
+            onClose={() => {
+              pendingCloseEventRef.current = null;
+              setConfirmCloseOpen(false);
+            }}
+          />
+        </span>
+      )}
     </div>
   );
 }

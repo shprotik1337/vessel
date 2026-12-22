@@ -15,7 +15,7 @@
     --text2: var(--ip-ink-2);
     --text3: var(--ip-ink-3);
     --accent: var(--ip-burgundy);
-    --accent-hover: #5e1a23;
+    --accent-hover: #8e1519;
     --accent-contrast-text: var(--ip-paper-light);
     --border: var(--ip-ink-rule);
     --border2: rgba(23, 24, 26, 0.4);
@@ -56,5 +56,17 @@
     --ip-paper-light: var(--ip-graphite-2);
     --ip-paper-sheet: var(--ip-graphite-2);
     --ip-burgundy: var(--ip-silver-light);
+  }
+
+  /* Играющая запись залита краской */
+  .trow.now,
+  .player-qrow.is-current {
+    --text: #fff;
+    --text2: #ffe3e1;
+    --text3: #ffe3e1;
+    --ip-ink-2: #ffe3e1;
+    --ip-burgundy: #fff;
+    --ip-heart: #fff;
+    --ip-paper-sheet: var(--ip-red);
   }
 }

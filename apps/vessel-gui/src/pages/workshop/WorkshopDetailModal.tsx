@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { WorkshopItem } from "../../api/commands/workshop";
 import { formatDownloadsCount } from "./workshopApply";
 import { WorkshopMediaPreview } from "./WorkshopVisuals";
+import { ConfirmModal } from "../../components/Modal";
 import styles from "./Workshop.module.css";
 
 interface WorkshopDetailModalProps {
@@ -33,8 +34,11 @@ export function WorkshopDetailModal({
   const ru = lang === "ru";
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
+    // Пока открыт диалог подтверждения, Escape закрывает только его.
+    if (confirmDeleteOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -43,14 +47,14 @@ export function WorkshopDetailModal({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, [onClose, confirmDeleteOpen]);
 
   return createPortal(
     <div
       className={styles.modalBackdrop}
       data-workshop-portal="true"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
+        if (e.target === e.currentTarget && !busy && !confirmDeleteOpen) onClose();
       }}
     >
       <div className={styles.modalCard} role="dialog" aria-modal="true">
@@ -135,7 +139,7 @@ export function WorkshopDetailModal({
                 type="button"
                 className={styles.btnDanger}
                 disabled={busy}
-                onClick={() => onDelete(item)}
+                onClick={() => setConfirmDeleteOpen(true)}
               >
                 {ru ? "Удалить" : "Delete"}
               </button>
@@ -194,6 +198,23 @@ export function WorkshopDetailModal({
           </div>
         </div>
       </div>
+      {confirmDeleteOpen && (
+        <ConfirmModal
+          lang={lang}
+          title={ru ? `Удалить «${item.title}»?` : `Delete "${item.title}"?`}
+          text={
+            ru
+              ? "Работа пропадёт из Мастерской у всех. Это нельзя отменить."
+              : "It will disappear from the Workshop for everyone. This can't be undone."
+          }
+          confirmText={ru ? "Удалить" : "Delete"}
+          onConfirm={() => {
+            setConfirmDeleteOpen(false);
+            onDelete(item);
+          }}
+          onClose={() => setConfirmDeleteOpen(false)}
+        />
+      )}
     </div>,
     document.body,
   );

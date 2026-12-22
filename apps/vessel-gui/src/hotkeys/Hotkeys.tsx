@@ -24,7 +24,7 @@ const SEEK_REPEAT_MS = 140;
 const PENDING_MS = 900;
 
 /** Окна и меню со своей клавиатурой: там клавиши плеера молчат. */
-const OWN_KEYBOARD = "[role='dialog'], [role='menu'], [role='listbox'], [role='slider'], .ov, .mini-ctx-menu, .eq-popover";
+const OWN_KEYBOARD = "[role='dialog'], [role='menu'], [role='listbox'], [role='slider'], .ov, .mini-ctx-menu, .equalizer-popover";
 
 function isTextField(element: Element): boolean {
   if (element instanceof HTMLInputElement) {
@@ -39,6 +39,8 @@ function isTextField(element: Element): boolean {
  */
 function belongsToPlayer(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
+  // Пока открыт эквалайзер, стрелки и пробел принадлежат ему, даже если фокус остался на body
+  if (document.querySelector(".equalizer-popover")) return false;
   const target = event.target instanceof Element ? event.target : null;
   if (!target || target === document.body || target === document.documentElement) return true;
   return !isTextField(target) && !target.closest(OWN_KEYBOARD);

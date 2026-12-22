@@ -18,7 +18,7 @@ import {
 import { notifySettingsDirty } from "../customization/useCustomizationSync";
 import * as api from "../api/commands";
 import type { WorkshopItem, WorkshopKind, WorkshopListResponse, WorkshopSort } from "../api/commands/workshop";
-import { Themes } from "./Themes";
+import { openCustomize } from "./customize/customizeNav";
 import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "../customization";
 import {
   applyWorkshopItem,
@@ -34,11 +34,12 @@ import {
   type WorkshopLocalSnapshot,
 } from "./workshop/workshopApply";
 import { WorkshopMediaPreview } from "./workshop/WorkshopVisuals";
+import { loadStoredEqualizer } from "../components/player/equalizerData";
 import { WorkshopPublishPanel } from "./workshop/WorkshopPublishPanel";
 import { WorkshopDetailModal } from "./workshop/WorkshopDetailModal";
 import styles from "./workshop/Workshop.module.css";
 
-type KindFilter = "all" | "premium" | WorkshopKind | "installed";
+type KindFilter = "all" | WorkshopKind | "installed";
 
 const PAGE_SIZE = 24;
 const CACHE_TTL_MS = 45_000;
@@ -48,22 +49,13 @@ type WorkshopInfiniteData = InfiniteData<WorkshopListResponse, number>;
 export function Workshop() {
   const { accountState, lang } = useSession();
   const { showToast } = useToastActions();
-  const { openSettings } = useNavigation();
+  const { navigateTo } = useNavigation();
   const queryClient = useQueryClient();
   const { savedConfig, replaceConfig } = useCustomization();
   const ru = lang === "ru";
   const isAuth = accountState?.kind === "authenticated";
 
-  const [kindFilter, setKindFilter] = useState<KindFilter>(() => {
-    try {
-      const initial = sessionStorage.getItem(STORAGE_KEYS.WORKSHOP_INITIAL_TAB);
-      if (initial === "premium") {
-        sessionStorage.removeItem(STORAGE_KEYS.WORKSHOP_INITIAL_TAB);
-        return "premium";
-      }
-    } catch {}
-    return "all";
-  });
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [sort, setSort] = useState<WorkshopSort>("popular");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -197,16 +189,12 @@ export function Workshop() {
       q: debouncedQuery,
       isAuth,
     }),
-    enabled: kindFilter !== "premium",
     initialPageParam: 0,
     staleTime: CACHE_TTL_MS,
     placeholderData: keepPreviousData,
     queryFn: ({ pageParam }) =>
       api.workshopList({
-        kind:
-          kindFilter === "all" || kindFilter === "installed" || kindFilter === "premium"
-            ? "all"
-            : kindFilter,
+        kind: kindFilter === "all" || kindFilter === "installed" ? "all" : kindFilter,
         sort,
         q: debouncedQuery || undefined,
         installed: kindFilter === "installed",
@@ -484,7 +472,8 @@ export function Workshop() {
     item: WorkshopItem,
     restoredBaseConfig?: CustomizationConfig,
     isStale?: () => boolean,
-  ) => {
+    opts?: { deferVisualRollback?: boolean },
+  ): Promise<WorkshopLocalSnapshot | null> => {
     const localMap = loadLocalInstalledMeta();
     const meta = localMap[item.id];
     delete localMap[item.id];
@@ -510,69 +499,83 @@ export function Workshop() {
       removeSavedPresetByWorkshopId(item.id);
     }
 
-    // 1. Сначала откатываем активный конфиг и фиксируем его в Rust, чтобы `referenced_names` освободил медиафайлы!
+    let restorableBackup: WorkshopLocalSnapshot | null = null;
     if (item.kind === "preset" || item.kind === "wallpaper") {
-      const liveTheme = liveConfig.theme;
-      const appliedTheme = meta?.appliedConfig?.theme;
-      const currentMatchesItem =
-        !appliedTheme
-          ? false
-          : item.kind === "wallpaper"
-            ? liveTheme.wallpaperData === appliedTheme.wallpaperData && Boolean(appliedTheme.wallpaperData)
-            : liveTheme.accentColor === appliedTheme.accentColor &&
-              liveTheme.appBgColor === appliedTheme.appBgColor &&
-              liveTheme.cardBgColor === appliedTheme.cardBgColor &&
-              liveTheme.wallpaperData === appliedTheme.wallpaperData &&
-              liveTheme.customTrackArt === appliedTheme.customTrackArt;
-      if (currentMatchesItem) {
-        const rollbackTarget = meta?.previousSnapshot ?? loadBackupSnapshot();
-        if (rollbackTarget) {
+      const rollbackTarget = meta?.previousSnapshot ?? loadBackupSnapshot();
+      if (opts?.deferVisualRollback) {
+        // Снимок «до первой установки» больше не восстанавливается молча при удалении:
+        // он откатил бы ручные правки, сделанные после установки. Текущий вид остаётся,
+        // а вернуть прежний можно из тоста.
+        restorableBackup = rollbackTarget;
+      } else {
+        // 1. Сначала откатываем активный конфиг и фиксируем его в Rust, чтобы `referenced_names` освободил медиафайлы!
+        const liveTheme = liveConfig.theme;
+        const appliedTheme = meta?.appliedConfig?.theme;
+        const currentMatchesItem =
+          !appliedTheme
+            ? false
+            : item.kind === "wallpaper"
+              ? liveTheme.wallpaperData === appliedTheme.wallpaperData && Boolean(appliedTheme.wallpaperData)
+              : liveTheme.accentColor === appliedTheme.accentColor &&
+                liveTheme.appBgColor === appliedTheme.appBgColor &&
+                liveTheme.cardBgColor === appliedTheme.cardBgColor &&
+                liveTheme.wallpaperData === appliedTheme.wallpaperData &&
+                liveTheme.customTrackArt === appliedTheme.customTrackArt;
+        if (currentMatchesItem && rollbackTarget) {
           const sanitizedRollback = restoreLocalSnapshot(
             rollbackTarget,
             replaceConfigRef.current,
             true,
             { skipSaveCustomizationIpc: true },
           );
+          liveConfig = sanitizedRollback;
           await api.saveCustomization(sanitizedRollback).catch(() => {});
-          if (isStale?.()) return;
+          if (isStale?.()) return null;
           notifySettingsDirty();
         }
       }
     }
-    if (isStale?.()) return;
+    if (isStale?.()) return null;
+    const savedBackupBeforeClear = loadBackupSnapshot();
     if (Object.keys(localMap).length === 0) {
+      // Больше ничего не установлено — снимок в хранилище не нужен; при deferVisualRollback
+      // он живёт только в замыкании действия тоста.
       clearBackupSnapshot();
     }
 
-    // 2. Теперь удаляем с диска все неиспользуемые медиа этой работы (обои + extra_media).
+    // 2. Теперь удаляем с диска все неиспользуемые медиа этой работы (обои + extra_media),
+    // не трогая файлы, которые всё ещё используются в текущем конфиге или откате.
     const candidateMediaIds = new Set<string>();
     if (meta?.wallpaperMediaId) candidateMediaIds.add(meta.wallpaperMediaId);
     for (const extraId of meta?.extraMediaIds ?? []) {
       candidateMediaIds.add(extraId);
     }
     const remainingUsedMedia = new Set<string>();
-    const collectSnapshotMediaIds = (snap: WorkshopLocalSnapshot | null | undefined) => {
-      if (!snap?.config) return;
-      const serialized = JSON.stringify(snap.config);
+    const collectConfigMediaIds = (cfg: CustomizationConfig | null | undefined) => {
+      if (!cfg) return;
+      const serialized = JSON.stringify(cfg);
       for (const candidate of candidateMediaIds) {
         if (candidate && serialized.includes(candidate)) {
           remainingUsedMedia.add(candidate);
         }
       }
     };
+    collectConfigMediaIds(liveConfig);
     for (const entry of Object.values(localMap)) {
       if (entry.wallpaperMediaId) remainingUsedMedia.add(entry.wallpaperMediaId);
       for (const extraId of entry.extraMediaIds ?? []) {
         remainingUsedMedia.add(extraId);
       }
-      collectSnapshotMediaIds(entry.previousSnapshot);
+      collectConfigMediaIds(entry.previousSnapshot?.config);
     }
-    collectSnapshotMediaIds(loadBackupSnapshot());
+    collectConfigMediaIds(savedBackupBeforeClear?.config);
+    collectConfigMediaIds(restorableBackup?.config);
     for (const mediaId of candidateMediaIds) {
       if (!remainingUsedMedia.has(mediaId)) {
         void api.workshopRemoveLocalWallpaper(mediaId).catch(() => {});
       }
     }
+    return restorableBackup;
   };
 
   const handleUninstall = async (item: WorkshopItem) => {
@@ -607,10 +610,11 @@ export function Workshop() {
         }
       }
 
-      await cleanupLocalItemState(
+      const restorableBackup = await cleanupLocalItemState(
         item,
         restoredBaseConfig,
         () => accountGenRef.current !== startAccountGen,
+        { deferVisualRollback: true },
       );
       if (accountGenRef.current !== startAccountGen) {
         return;
@@ -627,7 +631,28 @@ export function Workshop() {
             ? { ...prev, installed: res.installed, downloads_count: res.downloads_count }
             : prev,
         );
-        showToast(ru ? `Убрано: ${item.title}` : `Removed: ${item.title}`);
+        const removedMsg = ru ? `Работа «${item.title}» убрана` : `"${item.title}" removed`;
+        if (restorableBackup) {
+          const snapshot = restorableBackup;
+          showToast(removedMsg, false, 6000, {
+            label: ru ? "Вернуть прежний вид" : "Restore previous look",
+            onClick: () => {
+              if (accountGenRef.current !== startAccountGen) return;
+              // Пользовательские пресеты эквалайзера, сохранённые после
+              // установки, не теряем — откатываем только вид и звук.
+              const current = loadStoredEqualizer();
+              restoreLocalSnapshot(
+                { ...snapshot, equalizer: { ...snapshot.equalizer, customPresets: current.customPresets } },
+                replaceConfigRef.current,
+                true,
+              );
+              clearBackupSnapshot();
+              notifySettingsDirty();
+            },
+          });
+        } else {
+          showToast(removedMsg);
+        }
       }
     } catch (err) {
       if (mountedRef.current && accountGenRef.current === startAccountGen) {
@@ -725,7 +750,6 @@ export function Workshop() {
 
   const kindOptions: Array<{ id: KindFilter; label: string }> = [
     { id: "all", label: ru ? "Все" : "All" },
-    { id: "premium", label: ru ? "Премиальные темы" : "Premium Themes" },
     { id: "preset", label: ru ? "Пресеты" : "Presets" },
     { id: "wallpaper", label: ru ? "Фоны" : "Wallpapers" },
     { id: "equalizer", label: ru ? "Эквалайзер" : "Equalizer" },
@@ -759,9 +783,6 @@ export function Workshop() {
               placeholder={ru ? "Название, автор или #тег" : "Title, author or #tag"}
               onChange={(e) => {
                 setSearchInput(e.target.value);
-                if (kindFilter === "premium" && e.target.value.trim()) {
-                  setKindFilter("all");
-                }
               }}
             />
             {searchInput && (
@@ -800,12 +821,11 @@ export function Workshop() {
             <WorkshopPublishPanel
               lang={lang}
               initialPresetId={publishInitialPresetId}
-              onOpenCustomSettings={openSettings}
+              onOpenCustomSettings={() => openCustomize(navigateTo, "media")}
               onPublished={(created) => {
                 void queryClient.invalidateQueries({ queryKey: queryKeys.workshopAll() });
                 setPublishOpen(false);
                 setPublishInitialPresetId(null);
-                if (kindFilter === "premium") setKindFilter("all");
                 showToast(ru ? `Опубликовано: ${created.title}` : `Published: ${created.title}`);
               }}
               showToast={showToast}
@@ -823,12 +843,7 @@ export function Workshop() {
                 key={opt.id}
                 type="button"
                 className={`${styles.pill} ${kindFilter === opt.id ? styles.pillActive : ""}`}
-                onClick={() => {
-                  if (opt.id === "premium" && (previewItemRef.current || previewBackupRef.current)) {
-                    cancelPreview();
-                  }
-                  setKindFilter(opt.id);
-                }}
+                onClick={() => setKindFilter(opt.id)}
               >
                 {opt.label}
               </button>
@@ -837,8 +852,7 @@ export function Workshop() {
         </div>
 
         <div
-          className={`${styles.sortCollapse} ${kindFilter !== "premium" ? styles.sortCollapseOpen : ""}`}
-          aria-hidden={kindFilter === "premium"}
+          className={`${styles.sortCollapse} ${styles.sortCollapseOpen}`}
         >
           <div className={styles.sortCollapseInner}>
             <div className={styles.filterGroup}>
@@ -848,7 +862,6 @@ export function Workshop() {
                   <button
                     key={opt.id}
                     type="button"
-                    tabIndex={kindFilter === "premium" ? -1 : 0}
                     className={`${styles.pill} ${sort === opt.id ? styles.pillActive : ""}`}
                     onClick={() => setSort(opt.id)}
                   >
@@ -862,8 +875,8 @@ export function Workshop() {
       </section>
 
       <div
-        className={`${styles.previewCollapse} ${previewItem && kindFilter !== "premium" ? styles.previewCollapseOpen : ""}`}
-        aria-hidden={!previewItem || kindFilter === "premium"}
+        className={`${styles.previewCollapse} ${previewItem ? styles.previewCollapseOpen : ""}`}
+        aria-hidden={!previewItem}
       >
         <div className={styles.previewCollapseInner}>
           {shownPreviewItem && (
@@ -898,9 +911,7 @@ export function Workshop() {
       </div>
 
       <div key={`${kindFilter}:${sort}`} className={styles.stageEnter}>
-        {kindFilter === "premium" ? (
-          <Themes embedded />
-        ) : showInitialLoading ? (
+        {showInitialLoading ? (
           <div className={styles.emptyState}>
             <div className={styles.emptyTitle}>
               {ru ? "Загружаем Мастерскую..." : "Loading Workshop..."}

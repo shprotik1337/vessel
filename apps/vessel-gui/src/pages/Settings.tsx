@@ -10,6 +10,8 @@ import { vesselQueryClient } from "../lib/queryClient";
 import { flatEqBands, saveStoredEqualizer, type EqualizerStoredState } from "../components/player/equalizerData";
 import { syncEqualizer } from "../components/player/equalizerSync";
 import { notifySettingsDirty } from "../customization/useCustomizationSync";
+import { notifyUiScaleFontChanged } from "./customize/useUiScaleFont";
+import { CustomizeSection } from "./Customize";
 
 import {
   LAST_SETTINGS_TAB_KEY,
@@ -25,11 +27,7 @@ import {
   StatsSection,
   PlaybackSection,
   HotkeysSection,
-  AppearanceSection,
   StorageSection,
-  PlayerSection,
-  TabsSection,
-  CustomSection,
   ServicesSection,
   DiscordSection,
   AboutSection,
@@ -59,18 +57,24 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
       localStorage.setItem(LAST_SETTINGS_TAB_KEY, activeTab);
     } catch {}
   }, [activeTab]);
+
+  // openCustomize() при уже открытых настройках — переключить вкладку
+  useEffect(() => {
+    const onTab = (e: Event) => {
+      const next = (e as CustomEvent<unknown>).detail;
+      if (typeof next === "string" && SETTINGS_NAV_ITEMS.some((item) => item.id === next)) {
+        setActiveTab(next as SettingsTab);
+      }
+    };
+    window.addEventListener("vessel:settings-tab", onTab);
+    return () => window.removeEventListener("vessel:settings-tab", onTab);
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [profilePreview, setProfilePreview] = useState<{
     displayName: string;
     username: string;
     avatarUrl: string;
   } | null>(null);
-
-  const [scale, setScale] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SCALE) || localStorage.getItem(STORAGE_KEYS.SCALE_WINDOWED);
-    return saved ? Number(saved) : 100;
-  });
-  const [selectedFont, setSelectedFont] = useState(() => localStorage.getItem(STORAGE_KEYS.FONT) || "Inter");
 
   const [downloadDir, setDownloadDir] = useState("");
   const [cacheDir, setCacheDir] = useState("");
@@ -164,28 +168,13 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   }, [searchQuery]);
 
   useEffect(() => {
-    if (!matchingTabIds || matchingTabIds.length === 0) return;
-    if (!matchingTabIds.includes(activeTab)) {
-      setActiveTab(matchingTabIds[0]);
+    // «Кастомизация» — ссылка на отдельную страницу, её не открываем автоматически.
+    const tabs: SettingsTab[] = matchingTabIds ?? [];
+    if (tabs.length === 0) return;
+    if (!tabs.includes(activeTab)) {
+      setActiveTab(tabs[0]);
     }
   }, [matchingTabIds, activeTab]);
-
-  const handleScale = (val: number) => {
-    setScale(val);
-    localStorage.setItem(STORAGE_KEYS.SCALE, String(val));
-    localStorage.removeItem(STORAGE_KEYS.SCALE_FULLSCREEN);
-    localStorage.removeItem(STORAGE_KEYS.SCALE_WINDOWED);
-    void api.windowSetZoom(val / 100).catch(() => {});
-    document.documentElement.style.removeProperty("zoom");
-    document.documentElement.style.fontSize = "";
-  };
-
-  const handleFontSelect = (font: string) => {
-    setSelectedFont(font);
-    localStorage.setItem(STORAGE_KEYS.FONT, font);
-    applyUserFont(font);
-    notifySettingsDirty();
-  };
 
   const changeDownloadDir = async (value: string) => {
     const next = value.trim();
@@ -252,13 +241,12 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
       if (purgeAllData) {
         vesselQueryClient.clear();
       }
-      setScale(100);
       void api.windowSetZoom(1.0).catch(() => {});
       document.documentElement.style.removeProperty("zoom");
       document.documentElement.style.fontSize = "";
       document.documentElement.style.setProperty("--ui-scale", "1");
-      setSelectedFont("Inter");
       applyUserFont("Inter");
+      notifyUiScaleFontChanged();
       notifySettingsDirty();
     };
 
@@ -314,24 +302,10 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
             <div key={activeTab} className="sett-tab-page">
               {activeTab === "playback" && <PlaybackSection />}
               {activeTab === "hotkeys" && <HotkeysSection />}
-              {activeTab === "appearance" && (
-                <AppearanceSection
-                  scale={scale}
-                  onScale={handleScale}
-                  selectedFont={selectedFont}
-                  onFontSelect={handleFontSelect}
-                />
-              )}
-              {activeTab === "player" && <PlayerSection />}
-              {activeTab === "tabs" && <TabsSection />}
-              {activeTab === "custom" && (
-                <CustomSection
-                  scale={scale}
-                  selectedFont={selectedFont}
-                  onScale={handleScale}
-                  onFontSelect={handleFontSelect}
-                />
-              )}
+              {activeTab === "look_themes" && <CustomizeSection section="themes" onLeave={triggerClose} />}
+              {activeTab === "look_style" && <CustomizeSection section="look" onLeave={triggerClose} />}
+              {activeTab === "look_layout" && <CustomizeSection section="layout" onLeave={triggerClose} />}
+              {activeTab === "look_media" && <CustomizeSection section="media" onLeave={triggerClose} />}
               {activeTab.startsWith("service_") && <ServicesSection activeTab={activeTab} />}
               {activeTab === "discord" && <DiscordSection />}
               {activeTab === "storage" && (

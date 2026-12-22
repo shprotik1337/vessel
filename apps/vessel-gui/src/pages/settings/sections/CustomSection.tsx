@@ -6,6 +6,7 @@ import {
   deleteSavedCustomPreset,
   describePresetContents,
   loadSavedCustomPresets,
+  persistSavedCustomPresets,
   renameSavedCustomPreset,
   sanitizeConfig,
   SAVED_PRESETS_EVENT,
@@ -160,12 +161,49 @@ export function CustomSection({
       },
       imageLibrary: config.imageLibrary,
     });
+    // Снимок текущего оформления — чтобы применение в один клик можно было отменить.
+    const prevConfig = sanitizeConfig(JSON.parse(JSON.stringify(savedConfig)));
+    const prevScale = scale;
+    const prevFont = selectedFont;
+    const prevActiveId = activePresetId;
     replaceConfig(merged, true);
     onScale(preset.scale);
     onFontSelect(preset.font);
     applyScaleAndFont(preset.scale, preset.font, true);
     setActivePresetId(preset.id);
-    showToast(ru ? `Применён пресет «${preset.name}»` : `Applied "${preset.name}"`);
+    showToast(
+      ru ? `Пресет «${preset.name}» применён` : `Preset "${preset.name}" applied`,
+      false,
+      6000,
+      {
+        label: ru ? "Отменить" : "Undo",
+        onClick: () => {
+          replaceConfig(prevConfig, true);
+          onScale(prevScale);
+          onFontSelect(prevFont);
+          applyScaleAndFont(prevScale, prevFont, true);
+          setActivePresetId(prevActiveId);
+        },
+      },
+    );
+  };
+
+  const handleDeleteSavedPreset = (target: SavedCustomPreset) => {
+    const index = loadSavedCustomPresets().findIndex((p) => p.id === target.id);
+    const wasActive = activePresetId === target.id;
+    setSavedPresets(deleteSavedCustomPreset(target.id));
+    if (wasActive) setActivePresetId(null);
+    showToast(ru ? `Пресет «${target.name}» удалён` : `Preset "${target.name}" deleted`, false, 6000, {
+      label: ru ? "Отменить" : "Undo",
+      onClick: () => {
+        const current = loadSavedCustomPresets().filter((p) => p.id !== target.id);
+        const at = index < 0 ? 0 : Math.min(index, current.length);
+        const next = [...current.slice(0, at), target, ...current.slice(at)];
+        persistSavedCustomPresets(next);
+        setSavedPresets(next);
+        if (wasActive) setActivePresetId(target.id);
+      },
+    });
   };
 
   const handleExportPreset = (preset: SavedCustomPreset) => {
@@ -445,11 +483,7 @@ export function CustomSection({
         onPublishPreset={openPublishForPreset}
         onRenamePreset={setRenamePresetTarget}
         onExportPreset={handleExportPreset}
-        onDeletePreset={(target) => {
-          setSavedPresets(deleteSavedCustomPreset(target.id));
-          if (activePresetId === target.id) setActivePresetId(null);
-          showToast(ru ? "Пресет удалён" : "Preset deleted");
-        }}
+        onDeletePreset={handleDeleteSavedPreset}
       />
 
       {urlModalOpen && (

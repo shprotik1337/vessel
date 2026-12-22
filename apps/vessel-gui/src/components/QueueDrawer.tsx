@@ -9,6 +9,8 @@ import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
 import { CompactDrawerLyrics } from "./queue/CompactDrawerLyrics";
+import { useEscapeLayer } from "../lib/escapeStack";
+import { clearQueueWithUndo } from "../pages/player/queueUndo";
 
 const QUEUE_ROW_HEIGHT = 60;
 const QUEUE_OVERSCAN = 8;
@@ -74,7 +76,7 @@ function QueueDrawerBody({
     cycleShuffleMode,
     smartTrackKeys,
   } = usePlaybackState();
-  const { lang, accountState } = useSession();
+  const { lang, accountState, refresh } = useSession();
   const { activeRoom } = useRoom();
   const { showToast } = useToastActions();
   const layout = useCustomizationLayout();
@@ -106,21 +108,11 @@ function QueueDrawerBody({
 
   const position = layout.playerPosition === "top" ? "right" : "right";
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!isQueueOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (menu) {
-          setMenu(null);
-        } else {
-          toggleQueue();
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isQueueOpen, toggleQueue, menu]);
+  // Escape закрывает очередь, только если она верхний слой (открытое контекстное меню закрывается своим Escape)
+  useEscapeLayer(isQueueOpen, () => {
+    if (menu) setMenu(null);
+    else toggleQueue();
+  });
 
   // Виртуализация длинной очереди (> 40 треков) по скроллу контейнера `.queue-drawer-content`
   const updateVisibleRange = useCallback(() => {
@@ -306,12 +298,15 @@ function QueueDrawerBody({
 
   const handleClearQueue = async () => {
     if (guardGuestLocked()) return;
-    try {
-      await api.clearQueue();
-      showToast(lang === "ru" ? "Очередь очищена" : "Queue cleared");
-    } catch (e) {
-      showToast(String(e), true);
-    }
+    // Очистка с тостом «Вернуть»: снимок очереди восстанавливается в течение ~6 секунд
+    await clearQueueWithUndo({
+      queue,
+      queueIndex,
+      wasPlaying: isLive,
+      lang,
+      refresh,
+      showToast,
+    });
   };
 
   const handleContextMenu = (e: React.MouseEvent, track: TrackRef, index: number) => {

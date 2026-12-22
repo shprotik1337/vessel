@@ -13,24 +13,12 @@
   .library-page-title {
     align-self: end;
     margin: 0;
-    font-size: clamp(46px, 5.2vw, 70px);
-    letter-spacing: -0.045em;
-    line-height: 0.82;
+    font-size: clamp(44px, 5.2vw, 72px);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
   }
 
-  .library-page-title::before {
-    content: "Private collection";
-    display: block;
-    margin-bottom: 14px;
-    color: var(--ip-silver);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
-    line-height: 1;
-    text-transform: uppercase;
-  }
 
   /* Опись коллекции одной строкой */
   .ip-index-card {
@@ -60,36 +48,38 @@
   .ip-index-card dd {
     margin: 0;
     color: var(--ip-bone);
-    font-size: 17px;
-    font-weight: 600;
+    font-family: var(--ip-display);
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1.15;
     white-space: nowrap;
   }
 
   .library-toolbar {
     grid-column: 1 / -1;
-    align-items: flex-end;
+    align-items: center;
     gap: 10px 16px;
-    margin-top: 8px;
-    border-bottom: 1px solid var(--ip-rule-2);
+    margin-top: 10px;
+    padding-bottom: 14px;
+    border-bottom: none;
+    background: var(--ip-stroke) 0 100% / 1200px 6px repeat-x;
   }
 
   .library-tabs-track {
-    align-items: flex-end;
-    gap: 24px;
+    align-items: center;
+    gap: 6px;
   }
 
   .library-tab-btn {
-    height: 36px;
-    padding: 0 2px;
-    border-bottom: 2px solid transparent;
+    height: 34px;
+    padding: 0 12px;
     border-radius: 0;
     background: none;
     color: var(--ip-gray);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 14.5px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
+    font-family: var(--ip-wide);
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0;
     text-transform: uppercase;
   }
 
@@ -99,22 +89,23 @@
   }
 
   .library-tab-btn.active {
-    border-bottom-color: var(--ip-silver);
-    background: none;
-    color: var(--ip-bone);
+    background: #f4f4f0;
+    color: #101011;
+    rotate: -1.6deg;
+    filter: url("#ip-fine");
   }
 
   .library-toolbar-actions {
-    padding-bottom: 7px;
+    padding-bottom: 0;
   }
 
   .library-view-switch {
     width: auto;
-    height: 34px;
+    height: 36px;
     padding: 0;
     gap: 0;
-    border: 1px solid var(--ip-rule-2);
-    border-radius: 4px;
+    border: 2px solid var(--ip-rule-2);
+    border-radius: 0;
     background: none;
   }
 
@@ -151,16 +142,16 @@
   }
 
   .library-create-btn {
-    border-radius: 2px;
-    background: var(--ip-silver-plate);
-    box-shadow: var(--ip-silver-shadow);
-    color: var(--ip-ink);
-    font-weight: 700;
-    transition: filter 0.15s ease;
+    border-radius: 0;
+    background: var(--ip-red);
+    box-shadow: none;
+    color: #fff;
+    font-weight: 800;
+    transition: none;
   }
 
   .library-create-btn:hover {
-    filter: brightness(1.1);
+    background: #d8322f;
     opacity: 1;
   }
 
@@ -171,12 +162,8 @@
   .library-section-heading {
     align-self: stretch;
     gap: 14px;
-    padding-bottom: 9px;
-    border-bottom: 1px solid var(--ip-rule-2);
-    font-family: var(--ip-display);
-    font-size: 32px;
-    letter-spacing: -0.03em;
-    line-height: 1;
+    padding: 4px 0;
+    border: none;
   }
 
   .library-section-heading svg {
@@ -189,13 +176,11 @@
 
   .library-section-heading::after {
     margin-left: auto;
-    color: var(--ip-silver);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    color: var(--ip-gray);
+    font-family: var(--ip-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
   }
 
   [data-section="playlists"] .library-section-heading::after {
@@ -228,13 +213,20 @@
   }
 
   .library-card-cover-wrap {
-    border-radius: 3px;
-    box-shadow: none;
-    transition: translate 0.2s var(--ip-ease);
+    border-radius: 0;
+    box-shadow: 0 0 0 5px #ededea, 5px 7px 0 4px #000;
+  }
+
+  .library-grid-card:nth-child(3n + 2) :is(.library-card-cover-wrap, .library-system-cover) {
+    rotate: -1.4deg;
+  }
+
+  .library-grid-card:nth-child(4n) :is(.library-card-cover-wrap, .library-system-cover) {
+    rotate: 1.2deg;
   }
 
   .library-grid-card:hover .library-card-cover-wrap {
-    translate: 0 -2px;
+    box-shadow: 0 0 0 5px #ededea, 8px 10px 0 4px var(--ip-red);
   }
 
   .library-card-cover-wrap > div:first-child {
@@ -242,62 +234,57 @@
   }
 
 
-  /* Подборки: офорт порта, окрашенный в цвет коллекции */
+  /* Подборки: офорт порта под грубой краской — красная, белая и чёрная афиши */
   .library-system-cover {
     position: relative;
-    border-radius: 3px;
-    background:
-    linear-gradient(0deg, color-mix(in srgb, var(--ip-cloth, #585b5d) 96%, #000) 8%, transparent 72%),
-    linear-gradient(var(--ip-cloth, #585b5d), var(--ip-cloth, #585b5d)),
-    url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat;
-    background-blend-mode: normal, color, normal;
+    border-radius: 0;
+    background: url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat, var(--ip-cloth, #585b5d);
+    background-blend-mode: multiply;
     box-shadow: none;
-    color: var(--ip-bone);
-    transition: translate 0.2s var(--ip-ease);
+    color: #fff;
+    -webkit-mask-box-image: var(--ip-torn-edge) 18 fill / 11px / 0 stretch;
   }
 
   .library-grid-card:hover .library-system-cover {
-    background:
-    linear-gradient(0deg, color-mix(in srgb, var(--ip-cloth, #585b5d) 96%, #000) 8%, transparent 72%),
-    linear-gradient(var(--ip-cloth, #585b5d), var(--ip-cloth, #585b5d)),
-    url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat;
-    background-blend-mode: normal, color, normal;
-    translate: 0 -2px;
+    background: url("../assets/harbor.webp") var(--ip-plate, 40% 40%) / 340% no-repeat, var(--ip-cloth, #585b5d);
+    background-blend-mode: multiply;
   }
 
   .library-system-cover svg {
     position: absolute;
-    top: 16px;
-    left: 16px;
-    width: 26px;
-    height: 26px;
+    top: 22px;
+    left: 22px;
+    width: 30px;
+    height: 30px;
   }
 
   .library-system-cover::after {
     position: absolute;
     right: 16px;
-    bottom: 15px;
-    left: 16px;
-    color: var(--ip-bone);
+    bottom: 20px;
+    left: 20px;
+    color: inherit;
     font-family: var(--ip-display);
-    font-size: 23px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: 31px;
+    font-weight: 400;
+    text-shadow: 0.05em 0.05em 0 #0b0b0c;
+    letter-spacing: 0;
     line-height: 1;
+    text-transform: uppercase;
   }
 
   [data-collection="favorites"] {
-    --ip-cloth: #44484b;
+    --ip-cloth: #e0403c;
     --ip-plate: 34% 34%;
   }
 
   [data-collection="downloads"] {
-    --ip-cloth: #505253;
+    --ip-cloth: #c9c9c5;
     --ip-plate: 62% 86%;
   }
 
   [data-collection="local"] {
-    --ip-cloth: #4c4d4e;
+    --ip-cloth: #5c5c60;
     --ip-plate: 12% 78%;
   }
 
@@ -325,23 +312,22 @@
 
   .library-card-title {
     font-family: var(--ip-serif);
-    font-size: 16.5px;
+    font-size: 16px;
     font-weight: 700;
+    letter-spacing: -0.02em;
     line-height: 1.25;
   }
 
   .library-grid-card:hover .library-card-title {
     text-decoration: underline;
-    text-decoration-color: var(--ip-silver);
-    text-decoration-thickness: 1px;
+    text-decoration-color: #e0403c;
+    text-decoration-thickness: 3px;
     text-underline-offset: 3px;
   }
 
   .library-card-sub {
     color: var(--ip-gray);
-    font-family: var(--ip-serif);
     font-size: 13px;
-    font-style: italic;
   }
 
   .library-card-count {
@@ -379,10 +365,6 @@
   .library-artist-avatar {
     aspect-ratio: 4 / 5;
     margin-bottom: 12px;
-    border: none;
-    border-radius: 4px;
-    background: var(--ip-graphite-3);
-    box-shadow: none;
   }
 
   .library-artist-name {
@@ -412,7 +394,7 @@
   }
 
   .library-list-row:hover {
-    background: rgba(196, 198, 199, 0.07);
+    background: var(--ip-graphite-2);
   }
 
   .library-list-thumb,
@@ -448,7 +430,7 @@
     font-family: var(--ip-mono);
     font-size: 13.5px;
     font-weight: 700;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.02em;
   }
 
   .ip-ledger span {
@@ -472,15 +454,15 @@
 
   .library-empty-box .t1 {
     font-family: var(--ip-display);
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: 28px;
+    font-weight: 400;
+    text-transform: uppercase;
   }
 
   .library-empty-box .t2 {
     font-family: var(--ip-serif);
     font-size: 14.5px;
-    font-style: italic;
+    font-weight: 700;
   }
 }
 
@@ -504,6 +486,16 @@
 
 @media (max-width: 1080px) {
   :root[data-theme="industrial-press"]:not(#_) {
+    /* Рядом с буквами сводке тесно: она встаёт строкой ниже */
+    .library-header {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ip-index-card {
+      justify-content: flex-start;
+      max-width: none;
+    }
+
     .ip-ledger {
       grid-template-columns: 86px 100px;
     }

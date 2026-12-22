@@ -1,4 +1,4 @@
-/* Горячие клавиши: ведомость с линейками и круглые клавиши пишущей машинки. */
+/* Горячие клавиши: ведомость с линейками и клавиши, вырезанные из бумаги. */
 :root[data-theme="industrial-press"]:not(#_) {
   .hotkey-card {
     border-radius: 0;
@@ -46,23 +46,25 @@
     color: var(--ip-gray-2);
   }
 
-  /* Клавиша: чёрная чашка в металлическом ободке */
+  /* Клавиша: белый обрезок */
   .hotkey-cap {
     min-width: 32px;
     height: 32px;
     padding: 0 9px;
-    border: 2px solid var(--ip-silver);
-    border-radius: 16px;
-    background: radial-gradient(ellipse at 50% 30%, var(--ip-graphite-3), var(--ip-soot) 72%);
-    box-shadow: 0 0 0 1px var(--ip-soot), 0 3px 0 1px var(--ip-silver-dark);
-    color: var(--ip-bone);
-    font-family: var(--ip-serif);
-    font-size: 13px;
+    border: none;
+    border-radius: 0;
+    background: #f4f4f0;
+    box-shadow: 3px 3px 0 var(--ip-red);
+    color: #101011;
+    font-family: var(--ip-mono);
+    font-size: 14px;
+    font-weight: 700;
+    rotate: -1.5deg;
   }
 
   .hotkey-card[data-state="recording"] .hotkey-cap {
-    box-shadow: 0 0 0 1px var(--ip-soot);
-    translate: 0 2px;
+    box-shadow: none;
+    translate: 2px 2px;
   }
 
   .hotkey-clear {

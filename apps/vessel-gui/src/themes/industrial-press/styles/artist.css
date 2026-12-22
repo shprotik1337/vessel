@@ -39,11 +39,11 @@
     grid-area: photo;
     width: 300px;
     height: var(--ip-photo);
-    border: 11px solid #cececd;
+    border: 11px solid #f0f0ed;
     border-bottom-width: 34px;
-    border-radius: 1px;
-    background: #cececd;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+    border-radius: 0;
+    background: #f0f0ed;
+    box-shadow: 12px 14px 0 var(--ip-red);
     overflow: visible;
     rotate: -1.4deg;
   }
@@ -56,19 +56,28 @@
 
   .artist-hero-name {
     grid-area: name;
-    padding-bottom: 0.2em;
+    width: fit-content;
+    max-width: 100%;
+    margin-bottom: 0.16em;
+    padding: 0.04em 0.18em 0.08em;
+    background: #f4f4f0;
+    color: #101011;
     font-family: var(--ip-display);
     font-size: clamp(50px, 7.2vw, 104px);
-    font-weight: 700;
-    letter-spacing: -0.05em;
-    line-height: 0.82;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 0.98;
+    text-shadow: none;
+    text-transform: uppercase;
+    rotate: -1.2deg;
+    filter: url("#ip-rough");
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
 
   .ip-folio[data-long] ~ .artist-hero-title .artist-hero-name {
     font-size: clamp(42px, 5.6vw, 82px);
-    line-height: 0.88;
+    line-height: 1;
   }
 
   /* Штамп поперёк нижнего поля снимка */
@@ -76,16 +85,16 @@
     z-index: 1;
     grid-area: photo;
     justify-self: end;
-    margin: calc(var(--ip-photo) - 34px) 12px 0 0;
-    padding: 3px 8px 2px;
-    border-radius: 3px;
-    background: rgba(38, 39, 40, 0.82);
-    color: var(--ip-silver-light);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
+    margin: calc(var(--ip-photo) - 46px) -8px 0 0;
+    padding: 3px 9px 4px;
+    background: var(--ip-burgundy);
+    color: #fff;
+    font-family: var(--ip-wide);
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0;
+    rotate: -5deg;
+    filter: url("#ip-fine");
     line-height: 1.3;
     text-transform: uppercase;
   }
@@ -100,13 +109,12 @@
 
   .artist-hero-listeners {
     grid-area: fans;
+    margin-top: 8px;
     color: var(--ip-bone);
-    font-family: var(--ip-label);
-    font-stretch: 75%;
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-family: var(--ip-display);
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
   }
 
   .artist-hero-actions {
@@ -117,16 +125,15 @@
   }
 
   .artist-hero-btn {
-    border: 1px solid var(--ip-rule-2);
-    border-radius: 2px;
-    background: var(--ip-graphite);
+    border: none;
+    border-radius: 0;
+    background: var(--ip-graphite-3);
     color: var(--ip-bone);
     backdrop-filter: none;
   }
 
   .artist-hero-btn:hover {
-    border-color: var(--ip-silver);
-    background: var(--ip-graphite-3);
+    background: var(--ip-slate);
   }
 
   .artist-hero-btn.is-active {
@@ -147,9 +154,8 @@
     width: auto;
     padding: 14px 0 0;
     border: none;
-    border-top: 1px solid var(--ip-rule-2);
     border-radius: 0;
-    background: none;
+    background: var(--ip-stroke) 0 0 / 1200px 6px repeat-x;
     box-shadow: none;
     backdrop-filter: none;
   }
@@ -186,8 +192,10 @@
     max-width: 68ch;
     color: var(--ip-bone);
     font-family: var(--ip-serif);
-    font-size: 16px;
-    line-height: 1.55;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.5;
     -webkit-line-clamp: 4;
   }
 
@@ -198,17 +206,18 @@
     justify-self: end;
     width: 268px;
     padding: 14px 18px 15px;
-    border-radius: 4px;
     background: var(--ip-graphite-2);
+    box-shadow: 6px 8px 0 #000;
+    rotate: 1deg;
   }
 
   .ip-listening-title {
     padding-bottom: 6px;
     font-family: var(--ip-display);
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 1;
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1.1;
+    text-transform: uppercase;
   }
 
   .ip-listening-count {
@@ -221,16 +230,17 @@
   .ip-listening-count strong {
     color: var(--ip-silver-light);
     font-family: var(--ip-display);
-    font-size: 48px;
-    letter-spacing: -0.05em;
-    line-height: 0.82;
+    font-size: 54px;
+    font-weight: 400;
+    line-height: 0.9;
   }
 
   .ip-listening-count span {
     font-family: var(--ip-serif);
-    font-size: 14px;
-    line-height: 1.25;
-    font-style: italic;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
   }
 
   .ip-listening dl {
@@ -267,28 +277,18 @@
   }
 
   .sec-head {
-    align-items: flex-end;
-    margin-bottom: 6px;
-    padding-top: 12px;
-    border-top: 1px solid var(--ip-rule-2);
+    align-items: center;
+    margin-bottom: 8px;
   }
 
-  .sec-title {
-    font-family: var(--ip-display);
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    line-height: 0.95;
-  }
 
 
   .sec-link {
-    border-bottom: 1px solid var(--ip-silver-dark);
-    color: var(--ip-silver-light);
-    font-family: var(--ip-serif);
+    border-bottom: 3px solid var(--ip-red);
+    color: var(--ip-bone);
+    font-family: var(--ip-mono);
     font-size: 14px;
-    font-weight: 400;
-    font-style: italic;
+    font-weight: 700;
   }
 
   .sec-link:hover {
@@ -322,14 +322,15 @@
 
   .artist-release-title {
     font-family: var(--ip-serif);
-    font-size: 15.5px;
+    font-size: 15px;
+    letter-spacing: -0.02em;
     line-height: 1.25;
   }
 
   .artist-release-item:hover .artist-release-title {
     text-decoration: underline;
-    text-decoration-color: var(--ip-silver);
-    text-decoration-thickness: 1px;
+    text-decoration-color: #e0403c;
+    text-decoration-thickness: 3px;
     text-underline-offset: 3px;
   }
 
@@ -346,9 +347,10 @@
     flex-wrap: wrap;
     font-family: var(--ip-display);
     font-size: clamp(38px, 5vw, 66px);
-    font-weight: 700;
-    letter-spacing: -0.045em;
-    line-height: 0.92;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
+    text-transform: uppercase;
   }
 
   .artist-view .big-title span + span {
