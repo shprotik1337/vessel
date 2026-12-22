@@ -554,6 +554,7 @@ impl Storage {
             DELETE FROM queue_state;
             DELETE FROM followed_artists;
             DELETE FROM pending_artist_deletions;
+            DELETE FROM pending_library_imports;
             DELETE FROM recommendation_cache;
             DELETE FROM local_tracks;
             DELETE FROM telemetry_outbox;
@@ -927,6 +928,49 @@ impl Storage {
                 LibraryRepository::like_track(conn, track, liked_at_ms)
             })?
             .is_some())
+    }
+
+    pub fn like_tracks_batch_if_gen(
+        &self,
+        expected_gen: u64,
+        tracks: &[TrackRef],
+        base_liked_at_ms: i64,
+        pending_user_id: Option<&str>,
+    ) -> Result<Option<usize>> {
+        self.run_write_if_gen(expected_gen, |conn| {
+            LibraryRepository::like_tracks_batch(conn, tracks, base_liked_at_ms, pending_user_id)
+        })
+    }
+
+    pub fn list_pending_library_imports(
+        &self,
+        user_id: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, TrackRef, i64)>> {
+        let conn = self.read_connection()?;
+        LibraryRepository::list_pending_imports(&conn, user_id, limit)
+    }
+
+    pub fn remove_pending_library_imports_if_gen(
+        &self,
+        expected_gen: u64,
+        user_id: &str,
+        provider_keys: &[String],
+    ) -> Result<Option<usize>> {
+        self.run_write_if_gen(expected_gen, |conn| {
+            LibraryRepository::remove_pending_imports(conn, user_id, provider_keys)
+        })
+    }
+
+    pub fn sync_library_from_cloud_if_gen(
+        &self,
+        expected_gen: u64,
+        cloud_tracks: &[TrackRef],
+        base_now_ms: i64,
+    ) -> Result<Option<Vec<TrackRef>>> {
+        self.run_write_if_gen(expected_gen, |conn| {
+            LibraryRepository::sync_from_cloud(conn, cloud_tracks, base_now_ms)
+        })
     }
 
     pub fn unlike_track_if_gen(&self, expected_gen: u64, track: &TrackRef) -> Result<bool> {
@@ -1744,10 +1788,86 @@ mod tests {
         assert!(targets_missing.is_empty());
         assert!(
             storage
+                .list_pending_library_imports("u2", 50)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            storage
                 .list_pending_artist_deletions("u2")
                 .unwrap()
                 .is_empty(),
             "must not fabricate Spotify pending deletion when provider and row are unknown"
         );
+    }
+
+    #[test]
+    fn library_batch_import_pending_outbox_and_cloud_sync_work() {
+        let (_temp, storage) = test_storage();
+        let active_gen = crate::session_guard::current_account_generation();
+
+        let mut local_track = track("loc1");
+        local_track.provider = ProviderKind::Local;
+        local_track.web_url = Url::parse("file:///C:/music/a.mp3").unwrap();
+
+        let t1 = track("t1");
+        let t2 = track("t2");
+        let t3 = track("t3");
+
+        // Пакетная запись: дедуплицирует t1, ставит не-локальные в pending_library_imports, не ставит Local
+        let added = storage
+            .like_tracks_batch_if_gen(
+                active_gen,
+                &[t1.clone(), t2.clone(), t1.clone(), local_track.clone()],
+                10_000,
+                Some("user-1"),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(added, 3);
+
+        let pending = storage.list_pending_library_imports("user-1", 50).unwrap();
+        assert_eq!(pending.len(), 2);
+        assert_eq!(pending[0].1.id, "t1");
+        assert_eq!(pending[1].1.id, "t2");
+
+        // Ручной анлайк t2 удаляет его и из pending_library_imports (нет призрачного возврата)
+        storage.unlike_track_if_gen(active_gen, &t2).unwrap();
+        let pending_after_unlike = storage.list_pending_library_imports("user-1", 50).unwrap();
+        assert_eq!(pending_after_unlike.len(), 1);
+        assert_eq!(pending_after_unlike[0].1.id, "t1");
+
+        // Удаление подтверждённого чанка из pending
+        let removed = storage
+            .remove_pending_library_imports_if_gen(active_gen, "user-1", &[t1.provider_key()])
+            .unwrap()
+            .unwrap();
+        assert_eq!(removed, 1);
+        assert!(
+            storage
+                .list_pending_library_imports("user-1", 50)
+                .unwrap()
+                .is_empty()
+        );
+
+        // Облачная гидратация синхронизирует SQLite (добавляет t3, оставляет t1 и сохраняет Local)
+        let synced = storage
+            .sync_library_from_cloud_if_gen(active_gen, &[t3.clone(), t1.clone()], 20_000)
+            .unwrap()
+            .unwrap();
+        let synced_ids: Vec<&str> = synced.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(synced_ids, vec!["t3", "t1", "loc1"]);
+
+        // Проверяем, что в SQLite реально сохранились все 3 трека
+        let db_ids: Vec<String> = storage
+            .library_tracks()
+            .unwrap()
+            .into_iter()
+            .map(|t| t.id)
+            .collect();
+        assert_eq!(db_ids.len(), 3);
+        assert!(db_ids.contains(&"t3".to_string()));
+        assert!(db_ids.contains(&"t1".to_string()));
+        assert!(db_ids.contains(&"loc1".to_string()));
     }
 }

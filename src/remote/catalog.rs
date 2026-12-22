@@ -229,10 +229,30 @@ impl ServerClient {
                 &path,
                 &LikedRequest {
                     profile_url: profile_url.map(str::to_string),
+                    cursor: None,
+                    paged: false,
                 },
             )
             .await?;
         Ok(response.tracks)
+    }
+
+    pub async fn liked_tracks_page(
+        &self,
+        provider: ProviderKind,
+        profile_url: Option<&str>,
+        cursor: Option<&str>,
+    ) -> Result<crate::protocol::LikedTracksPage> {
+        let path = format!("/providers/{}/liked", kind_segment(provider));
+        self.post_json(
+            &path,
+            &LikedRequest {
+                profile_url: profile_url.map(str::to_string),
+                cursor: cursor.map(str::to_string),
+                paged: true,
+            },
+        )
+        .await
     }
 
     /// Разрешает источник воспроизведения. Если сервер выставил `relay_path`

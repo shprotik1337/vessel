@@ -117,6 +117,15 @@ impl ServerClient {
             .await
     }
 
+    pub async fn user_library_import(
+        &self,
+        token: &str,
+        req: &crate::protocol::ImportLibraryRequest,
+    ) -> Result<crate::protocol::ImportLibraryResponse> {
+        self.post_user_json_mutating("/user/library/import", Some(token), req)
+            .await
+    }
+
     pub async fn user_playlists(&self, token: &str) -> Result<UserPlaylistsResponse> {
         self.get_user_json("/user/playlists", Some(token), &[])
             .await
@@ -125,6 +134,53 @@ impl ServerClient {
     pub async fn user_playlists_save(&self, token: &str, req: &SavePlaylistRequest) -> Result<()> {
         self.post_user_empty_mutating("/user/playlists/save", Some(token), Some(req))
             .await
+    }
+
+    pub async fn user_playlists_append(
+        &self,
+        token: &str,
+        req: &crate::protocol::AppendPlaylistTracksRequest,
+    ) -> Result<()> {
+        self.post_user_empty_mutating("/user/playlists/append", Some(token), Some(req))
+            .await
+    }
+
+    /// Сохраняет плейлист в облаке: маленькие (`<= 300` треков) — одним `playlists/save`,
+    /// большие (`> 300` треков) — метаданные + первый чанк через `playlists/save`, затем хвост
+    /// чанками по `USER_PLAYLIST_APPEND_CHUNK_MAX` через `playlists/append` (исключает 413 Payload Too Large).
+    pub async fn user_playlists_save_chunked(
+        &self,
+        token: &str,
+        playlist: &crate::model::Playlist,
+    ) -> Result<()> {
+        let chunk_max = crate::protocol::USER_PLAYLIST_APPEND_CHUNK_MAX;
+        if playlist.tracks.len() <= chunk_max {
+            let req = SavePlaylistRequest {
+                playlist: playlist.clone(),
+            };
+            return self.user_playlists_save(token, &req).await;
+        }
+
+        let mut head = playlist.clone();
+        head.tracks.truncate(chunk_max);
+        self.user_playlists_save(token, &SavePlaylistRequest { playlist: head })
+            .await?;
+
+        let tail = &playlist.tracks[chunk_max..];
+        let total_chunks = tail.len().div_ceil(chunk_max);
+        for (chunk_idx, chunk) in tail.chunks(chunk_max).enumerate() {
+            let start_position = chunk_max + chunk_idx * chunk_max;
+            let is_final = chunk_idx + 1 == total_chunks;
+            let req = crate::protocol::AppendPlaylistTracksRequest {
+                playlist_id: playlist.id,
+                start_position,
+                tracks: chunk.to_vec(),
+                is_final,
+                updated_at_ms: Some(playlist.updated_at_ms),
+            };
+            self.user_playlists_append(token, &req).await?;
+        }
+        Ok(())
     }
 
     pub async fn user_playlists_delete(

@@ -1,3 +1,4 @@
+use tauri::Emitter;
 use vessel_core::model::{Playlist, TrackRef};
 
 use super::common::{lock, now_ms, provider_kind_from_str, CoreState};
@@ -67,10 +68,103 @@ fn spawn_playlist_cloud_sync(sync_ctx: Option<(u64, std::path::PathBuf, Playlist
         }
         if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
             let client = client.with_account_generation(start_gen);
-            let req = vessel_core::protocol::SavePlaylistRequest { playlist };
-            let _ = client.user_playlists_save(&token, &req).await;
+            if let Err(err) = client.user_playlists_save_chunked(&token, &playlist).await {
+                vessel_core::dlog!(
+                    "[sync] user_playlists_save_chunked failed for playlist {}: {err}",
+                    playlist.id
+                );
+            }
         }
     });
+}
+
+/// Чанкованно загружает не-локальные треки в облачное избранное (`/api/v1/user/library/import`)
+/// и удаляет успешно подтверждённые ключи из локальной очереди `pending_library_imports`.
+/// При обрыве сети недоотправленные треки остаются в `pending_library_imports` для доотправки при следующем старте.
+async fn upload_library_chunks_to_cloud(
+    storage: &vessel_core::storage::Storage,
+    secrets_file: &std::path::Path,
+    user_id: &str,
+    start_gen: u64,
+    tracks: &[TrackRef],
+    base_liked_at_ms: i64,
+) -> usize {
+    let cloud_tracks: Vec<TrackRef> = tracks
+        .iter()
+        .filter(|t| !super::common::is_local_or_file_track(t))
+        .cloned()
+        .collect();
+    if cloud_tracks.is_empty() {
+        return 0;
+    }
+    if vessel_core::vault_sync::current_account_generation() != start_gen {
+        return 0;
+    }
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file.to_path_buf());
+    let Some(token) = secrets
+        .get_named_async("vessel-user-session")
+        .await
+        .ok()
+        .flatten()
+    else {
+        return 0;
+    };
+    if vessel_core::vault_sync::current_account_generation() != start_gen {
+        return 0;
+    }
+    let client = match super::auth::official_client_with_secrets(secrets).await {
+        Ok(c) => c.with_account_generation(start_gen),
+        Err(err) => {
+            vessel_core::dlog!("[sync] upload_library_chunks_to_cloud client init failed: {err}");
+            return 0;
+        }
+    };
+
+    let chunk_max = vessel_core::protocol::USER_LIBRARY_IMPORT_CHUNK_MAX;
+    let mut synced = 0usize;
+    for (chunk_idx, chunk) in cloud_tracks.chunks(chunk_max).enumerate() {
+        if vessel_core::vault_sync::current_account_generation() != start_gen {
+            break;
+        }
+        let chunk_offset = (chunk_idx * chunk_max) as i64;
+        let req = vessel_core::protocol::ImportLibraryRequest {
+            tracks: chunk.to_vec(),
+            base_liked_at_ms: Some(base_liked_at_ms.saturating_sub(chunk_offset)),
+        };
+
+        let mut upload_ok = false;
+        for attempt in 0..2 {
+            match client.user_library_import(&token, &req).await {
+                Ok(_) => {
+                    upload_ok = true;
+                    break;
+                }
+                Err(err) => {
+                    vessel_core::dlog!(
+                        "[sync] user_library_import chunk {} attempt {} failed: {err}",
+                        chunk_idx + 1,
+                        attempt + 1
+                    );
+                    if attempt == 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    }
+                }
+            }
+        }
+        if !upload_ok {
+            break;
+        }
+
+        let ack_keys: Vec<String> = chunk.iter().map(TrackRef::provider_key).collect();
+        let storage_del = storage.clone();
+        let uid_del = user_id.to_string();
+        let _ = vessel_core::storage::run_persist_job_async(move || {
+            storage_del.remove_pending_library_imports_if_gen(start_gen, &uid_del, &ack_keys)
+        })
+        .await;
+        synced += chunk.len();
+    }
+    synced
 }
 
 #[tauri::command]
@@ -927,6 +1021,7 @@ pub async fn set_playlist_cover(
 
 #[tauri::command]
 pub async fn import_likes(
+    app: tauri::AppHandle,
     core: CoreState<'_>,
     provider: String,
     target: String,
@@ -934,70 +1029,220 @@ pub async fn import_likes(
     playlist_title: Option<String>,
 ) -> Result<usize, String> {
     let kind = provider_kind_from_str(&provider)?;
+    if target != "favorites" && target != "playlist" {
+        return Err("неизвестная цель импорта".to_string());
+    }
     let clean_url = profile_url
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let (start_gen, registry, storage) = {
+    let (start_gen, registry, storage, auth_ctx) = {
         let core = lock(&core);
+        let auth = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => {
+                Some((user_id.clone(), core.paths.secrets_file.clone()))
+            }
+            _ => None,
+        };
         (
             vessel_core::vault_sync::current_account_generation(),
             core.runtime.provider_registry(),
             core.storage.clone(),
+            auth,
         )
     };
     let Some(provider_impl) = registry.get(kind) else {
         return Err(format!("{} не подключён", kind.label()));
     };
-    let tracks = match provider_impl.liked_tracks(clean_url).await {
-        Ok(tracks) => tracks,
-        Err(err) => return Err(format!("{err:#}")),
-    };
-    if tracks.is_empty() {
-        return Err("лайков не найдено".to_string());
-    }
 
-    if vessel_core::vault_sync::current_account_generation() != start_gen {
-        return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
-    }
+    const MAX_CURSOR_PAGES: usize = 60;
+    const MAX_FAVORITES_IMPORT: usize = 10_000;
+    const MAX_PLAYLIST_IMPORT: usize = 5_000;
+
+    let emit_progress = |loaded: usize, synced: usize, done: bool| {
+        let _ = app.emit(
+            "likes-import-progress",
+            vessel_core::ipc::LikesImportProgressPayload {
+                provider: kind.as_str().to_string(),
+                target: target.clone(),
+                loaded,
+                synced,
+                done,
+            },
+        );
+    };
 
     match target.as_str() {
         "favorites" => {
-            let now = now_ms();
-            let (added, library) = tauri::async_runtime::spawn_blocking(move || {
-                let mut added = 0;
-                for track in &tracks {
-                    match storage.like_track_if_gen(start_gen, track, now) {
-                        Ok(true) => added += 1,
-                        Ok(false) => break,
-                        Err(_) => {}
+            let base_now = now_ms();
+            let mut cursor: Option<String> = None;
+            let mut seen_cursors = std::collections::HashSet::<String>::new();
+            let mut seen_keys = std::collections::HashSet::<String>::new();
+            let mut total_loaded = 0usize;
+            let mut total_synced = 0usize;
+
+            for _ in 0..MAX_CURSOR_PAGES {
+                if vessel_core::vault_sync::current_account_generation() != start_gen {
+                    emit_progress(total_loaded, total_synced, true);
+                    return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
+                }
+                let page = match provider_impl
+                    .liked_tracks_page(clean_url, cursor.as_deref())
+                    .await
+                {
+                    Ok(page) => page,
+                    Err(err) => {
+                        if total_loaded > 0 {
+                            vessel_core::dlog!(
+                                "[import_likes] page error after {} tracks (keeping imported): {err:#}",
+                                total_loaded
+                            );
+                            break;
+                        }
+                        emit_progress(0, 0, true);
+                        return Err(format!("{err:#}"));
+                    }
+                };
+
+                let mut page_tracks: Vec<TrackRef> = Vec::with_capacity(page.tracks.len());
+                for track in page.tracks {
+                    if total_loaded + page_tracks.len() >= MAX_FAVORITES_IMPORT {
+                        break;
+                    }
+                    if seen_keys.insert(track.provider_key()) {
+                        page_tracks.push(track);
                     }
                 }
-                let library = storage.library_tracks().map_err(|e| e.to_string())?;
-                Ok::<_, String>((added, library))
+
+                if !page_tracks.is_empty() {
+                    let page_base_ts = base_now.saturating_sub(total_loaded as i64);
+                    let storage_save = storage.clone();
+                    let tracks_for_db = page_tracks.clone();
+                    let pending_uid = auth_ctx.as_ref().map(|(uid, _)| uid.clone());
+                    let persisted = vessel_core::storage::run_persist_job_async(move || {
+                        storage_save.like_tracks_batch_if_gen(
+                            start_gen,
+                            &tracks_for_db,
+                            page_base_ts,
+                            pending_uid.as_deref(),
+                        )
+                    })
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map_err(|e| e.to_string())?;
+                    if persisted.is_none() {
+                        emit_progress(total_loaded, total_synced, true);
+                        return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
+                    }
+
+                    if let Some((ref uid, ref secrets_file)) = auth_ctx {
+                        total_synced += upload_library_chunks_to_cloud(
+                            &storage,
+                            secrets_file,
+                            uid,
+                            start_gen,
+                            &page_tracks,
+                            page_base_ts,
+                        )
+                        .await;
+                    }
+
+                    total_loaded += page_tracks.len();
+                    emit_progress(total_loaded, total_synced, false);
+                }
+
+                if total_loaded >= MAX_FAVORITES_IMPORT {
+                    break;
+                }
+                match page.next_cursor {
+                    Some(next) if !next.trim().is_empty() && seen_cursors.insert(next.clone()) => {
+                        cursor = Some(next);
+                    }
+                    _ => break,
+                }
+            }
+
+            emit_progress(total_loaded, total_synced, true);
+            if total_loaded == 0 {
+                return Err("лайков не найдено".to_string());
+            }
+
+            let storage_read = storage.clone();
+            let library = tauri::async_runtime::spawn_blocking(move || {
+                storage_read.library_tracks().map_err(|e| e.to_string())
             })
             .await
             .map_err(|e| e.to_string())??;
+
             let mut core = lock(&core);
             if vessel_core::vault_sync::current_account_generation() != start_gen {
                 return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
             }
             core.app.library = library;
             core.app.config_dirty = true;
-            Ok(added)
+            core.invalidate_state();
+            Ok(total_loaded)
         }
         "playlist" => {
+            let mut cursor: Option<String> = None;
+            let mut seen_cursors = std::collections::HashSet::<String>::new();
+            let mut all_tracks: Vec<TrackRef> = Vec::new();
+
+            for _ in 0..MAX_CURSOR_PAGES {
+                if vessel_core::vault_sync::current_account_generation() != start_gen {
+                    emit_progress(all_tracks.len(), 0, true);
+                    return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
+                }
+                let page = match provider_impl
+                    .liked_tracks_page(clean_url, cursor.as_deref())
+                    .await
+                {
+                    Ok(page) => page,
+                    Err(err) => {
+                        if !all_tracks.is_empty() {
+                            vessel_core::dlog!(
+                                "[import_likes] playlist page error after {} tracks: {err:#}",
+                                all_tracks.len()
+                            );
+                            break;
+                        }
+                        emit_progress(0, 0, true);
+                        return Err(format!("{err:#}"));
+                    }
+                };
+                if !page.tracks.is_empty() {
+                    let remaining = MAX_PLAYLIST_IMPORT.saturating_sub(all_tracks.len());
+                    all_tracks.extend(page.tracks.into_iter().take(remaining));
+                    emit_progress(all_tracks.len(), 0, false);
+                }
+                if all_tracks.len() >= MAX_PLAYLIST_IMPORT {
+                    break;
+                }
+                match page.next_cursor {
+                    Some(next) if !next.trim().is_empty() && seen_cursors.insert(next.clone()) => {
+                        cursor = Some(next);
+                    }
+                    _ => break,
+                }
+            }
+
+            if all_tracks.is_empty() {
+                emit_progress(0, 0, true);
+                return Err("лайков не найдено".to_string());
+            }
+
             let title = playlist_title
                 .filter(|t| !t.trim().is_empty())
                 .map(|t| t.trim().to_string())
                 .unwrap_or_else(|| format!("Лайки {}", kind.label()));
             let mut playlist = vessel_core::model::Playlist::new(title, now_ms());
             playlist.is_public = false;
-            playlist.extend_unique(tracks);
+            playlist.extend_unique(all_tracks);
             let (pl_rev, order, order_rev, sync_ctx) = {
                 let mut core = lock(&core);
                 if vessel_core::vault_sync::current_account_generation() != start_gen {
+                    emit_progress(playlist.tracks.len(), 0, true);
                     return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
                 }
                 core.app.playlists.insert(0, playlist.clone());
@@ -1006,6 +1251,7 @@ pub async fn import_likes(
                 let sync_ctx = prepare_playlist_cloud_sync(&core, playlist.id);
                 let pl_rev = core.storage.next_playlist_rev(playlist.id);
                 let order_rev = core.storage.next_playlists_order_rev_with(&order);
+                core.invalidate_state();
                 (pl_rev, order, order_rev, sync_ctx)
             };
             let pl_save = playlist.clone();
@@ -1017,9 +1263,27 @@ pub async fn import_likes(
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
-            if vessel_core::vault_sync::current_account_generation() == start_gen {
-                spawn_playlist_cloud_sync(sync_ctx);
+            if let Some((sync_gen, secrets_file, cloud_pl)) = sync_ctx
+                && vessel_core::vault_sync::current_account_generation() == sync_gen
+            {
+                let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+                if let Some(token) = secrets
+                    .get_named_async("vessel-user-session")
+                    .await
+                    .ok()
+                    .flatten()
+                    && let Ok(client) = super::auth::official_client_with_secrets(secrets).await
+                {
+                    let client = client.with_account_generation(sync_gen);
+                    if let Err(err) = client.user_playlists_save_chunked(&token, &cloud_pl).await {
+                        vessel_core::dlog!(
+                            "[import_likes] playlist cloud sync failed for {}: {err}",
+                            cloud_pl.id
+                        );
+                    }
+                }
             }
+            emit_progress(playlist.tracks.len(), playlist.tracks.len(), true);
             Ok(playlist.tracks.len())
         }
         _ => Err("неизвестная цель импорта".to_string()),
@@ -1032,14 +1296,21 @@ pub async fn import_tracks_batch(
     tracks: Vec<TrackRef>,
 ) -> Result<usize, String> {
     super::common::validate_playable_tracks_async(&core, &tracks).await?;
-    let (start_gen, storage, existing_keys) = {
+    let (start_gen, storage, existing_keys, auth_ctx) = {
         let core = lock(&core);
         let keys: std::collections::HashSet<String> =
             core.app.library.iter().map(TrackRef::provider_key).collect();
+        let auth = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => {
+                Some((user_id.clone(), core.paths.secrets_file.clone()))
+            }
+            _ => None,
+        };
         (
             vessel_core::vault_sync::current_account_generation(),
             core.storage.clone(),
             keys,
+            auth,
         )
     };
     let now = now_ms();
@@ -1050,34 +1321,44 @@ pub async fn import_tracks_batch(
             .filter(|t| seen.insert(t.provider_key()))
             .collect()
     };
-    let added_tracks = tauri::async_runtime::spawn_blocking(move || {
-        let mut ok_tracks = Vec::with_capacity(to_add.len());
-        for track in to_add {
-            match storage.like_track_if_gen(start_gen, &track, now) {
-                Ok(true) => ok_tracks.push(track),
-                Ok(false) => break,
-                Err(_) => {}
-            }
-        }
-        ok_tracks
+    if to_add.is_empty() {
+        return Ok(0);
+    }
+
+    let storage_save = storage.clone();
+    let tracks_for_db = to_add.clone();
+    let pending_uid = auth_ctx.as_ref().map(|(uid, _)| uid.clone());
+    let persisted = vessel_core::storage::run_persist_job_async(move || {
+        storage_save.like_tracks_batch_if_gen(start_gen, &tracks_for_db, now, pending_uid.as_deref())
     })
     .await
+    .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
-    let added = added_tracks.len();
-    if added > 0 {
+    let Some(added) = persisted else {
+        return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
+    };
+
+    if let Some((ref uid, ref secrets_file)) = auth_ctx {
+        let _ = upload_library_chunks_to_cloud(&storage, secrets_file, uid, start_gen, &to_add, now)
+            .await;
+    }
+
+    let storage_read = storage.clone();
+    let library = tauri::async_runtime::spawn_blocking(move || {
+        storage_read.library_tracks().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    {
         let mut core = lock(&core);
         if vessel_core::vault_sync::current_account_generation() != start_gen {
             return Err("Сессия аккаунта изменилась, импорт отменён".to_string());
         }
-        let mut existing: std::collections::HashSet<String> =
-            core.app.library.iter().map(TrackRef::provider_key).collect();
-        for track in added_tracks {
-            if existing.insert(track.provider_key()) {
-                core.app.library.push(track);
-            }
-        }
+        core.app.library = library;
+        core.app.config_dirty = true;
+        core.invalidate_state();
     }
-    Ok(added)
+    Ok(added.max(to_add.len()))
 }
 
 #[tauri::command]

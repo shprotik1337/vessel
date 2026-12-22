@@ -84,6 +84,8 @@ export type StorageStats = { tracks_bytes: number, tracks_count: number, covers_
 
 export type TrackTime = { key: string, timestamp_ms: number, };
 
+export type LikesImportProgressPayload = { provider: string, target: string, loaded: number, synced: number, done: boolean, };
+
 export type CacheProgressPayload = { completed: number, total: number, title: string, downloaded: number, skipped: number, failed: number, };
 
 export type DownloadBatchResult = { downloaded: number, skipped: number, failed: number, total: number, };

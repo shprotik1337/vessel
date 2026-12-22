@@ -3,6 +3,13 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-22 (`v1.9.3` — Чанкованная синхронизация избранного/плейлистов и курсорный `/liked`)
+- **C3 / C4 (`user/library/import`, `user/playlists/append`, `providers/{provider}/liked`):**
+  - Добавлен идемпотентный чанкованный импорт избранного `POST /api/v1/user/library/import` (`ImportLibraryRequest` / `ImportLibraryResponse`, максимум `USER_LIBRARY_IMPORT_CHUNK_MAX = 300` треков за запрос, лимит тела `512 KiB`, порядок сохраняется через `base_liked_at_ms`).
+  - Добавлена чанкованная догрузка треков для больших плейлистов `POST /api/v1/user/playlists/append` (`AppendPlaylistTracksRequest`, максимум `USER_PLAYLIST_APPEND_CHUNK_MAX = 300` треков за запрос, идемпотентно по `start_position`, с финальной подрезкой хвоста `is_final`).
+  - Обратно-совместимо расширен `POST /api/v1/providers/{provider}/liked`: опциональные `cursor` и `paged` в `LikedRequest`, ответ `LikedTracksPage { tracks, next_cursor? }` (совместим по JSON с `TracksResponse`).
+  - Добавлен IPC payload `LikesImportProgressPayload` (событие `likes-import-progress`) для отображения прогресса постраничного импорта лайков.
+
 ## 2026-12-21 (`v1.9.3` — Спринт E1: усиление `C-PRIV-01` и единый контракт приватности URL)
 - **C-PRIV-01 (`playlistPrivacyUrls`):** `is_private_external_playlist_url` и `is_shareable_external_playlist_url` в `crates/vessel-protocol/src/model.rs`, `apps/vessel-gui/src/lib/playlistUrl.ts` и `spec/generate-vectors.mjs` приведены к единой строгой нормализации: снятие хвостовой точки хоста, строгое percent-декодирование сегментов и фрагментов (fail-closed `true` на битом `%`-кодировании), закрытие обходов `/browse/VLLM`, `music.yandex.*/users/*/likes`, `#playlist/*/3`, `playlists//3`, `playlists/%33`, VK `?access_key=` / `vk.com.`, SoundCloud `?secret_token=`, Spotify `/collection/` & `?pt=`, Deezer `/loved` & `/profile/`; внешние импорты переведены в default-private по белому списку `is_shareable_external_playlist_url`.
 

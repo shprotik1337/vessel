@@ -19,6 +19,9 @@ pub struct UserPlaylistsResponse {
     pub playlists: Vec<crate::model::Playlist>,
 }
 
+pub const USER_LIBRARY_IMPORT_CHUNK_MAX: usize = 300;
+pub const USER_PLAYLIST_APPEND_CHUNK_MAX: usize = 300;
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct ToggleLikeRequest {
     pub track: TrackRef,
@@ -30,8 +33,36 @@ pub struct ToggleLikeResponse {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct ImportLibraryRequest {
+    pub tracks: Vec<TrackRef>,
+    /// Базовая метка времени (ms) для сохранения порядка треков внутри чанка
+    /// (`liked_at_ms = base_liked_at_ms - index`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_liked_at_ms: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct ImportLibraryResponse {
+    pub added: usize,
+    pub skipped_duplicates: usize,
+    pub skipped_limit: usize,
+    pub total_count: usize,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct SavePlaylistRequest {
     pub playlist: crate::model::Playlist,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct AppendPlaylistTracksRequest {
+    pub playlist_id: uuid::Uuid,
+    pub start_position: usize,
+    pub tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub is_final: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]

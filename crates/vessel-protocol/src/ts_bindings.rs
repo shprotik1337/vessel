@@ -57,6 +57,7 @@ pub fn render_contracts_ts() -> String {
         export_decl::<ipc::CloudSyncResult>(),
         export_decl::<ipc::StorageStats>(),
         export_decl::<ipc::TrackTime>(),
+        export_decl::<ipc::LikesImportProgressPayload>(),
         export_decl::<ipc::CacheProgressPayload>(),
         export_decl::<ipc::DownloadBatchResult>(),
         export_decl::<ipc::RoomCurrentState>(),

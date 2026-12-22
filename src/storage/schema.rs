@@ -3,7 +3,7 @@ use rusqlite::Connection;
 
 /// Текущая версия схемы клиентской БД `library.sqlite3`.
 /// Увеличивать строго вместе с добавлением нового идемпотентного шага миграции `migrate_to_vN`.
-pub const CURRENT_SCHEMA_VERSION: i64 = 6;
+pub const CURRENT_SCHEMA_VERSION: i64 = 7;
 
 fn current_schema_version(connection: &Connection) -> i64 {
     connection
@@ -171,6 +171,16 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
             CREATE INDEX IF NOT EXISTS idx_pending_artist_deletions_user
                 ON pending_artist_deletions(user_id);
 
+            CREATE TABLE IF NOT EXISTS pending_library_imports (
+                user_id TEXT NOT NULL,
+                provider_key TEXT NOT NULL,
+                track_json TEXT NOT NULL,
+                liked_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (user_id, provider_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_pending_library_imports_user
+                ON pending_library_imports(user_id, liked_at_ms DESC);
+
             CREATE TABLE IF NOT EXISTS local_tracks (
                 id TEXT PRIMARY KEY,
                 file_path TEXT NOT NULL UNIQUE,
@@ -291,6 +301,15 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_pending_artist_deletions_user
             ON pending_artist_deletions(user_id);
+        CREATE TABLE IF NOT EXISTS pending_library_imports (
+            user_id TEXT NOT NULL,
+            provider_key TEXT NOT NULL,
+            track_json TEXT NOT NULL,
+            liked_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (user_id, provider_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_pending_library_imports_user
+            ON pending_library_imports(user_id, liked_at_ms DESC);
         CREATE TABLE IF NOT EXISTS local_tracks (
             id TEXT PRIMARY KEY,
             file_path TEXT NOT NULL UNIQUE,
@@ -519,6 +538,26 @@ pub fn initialize_schema(connection: &Connection) -> Result<()> {
             ",
         )?;
         set_schema_version(&tx, 6)?;
+        tx.commit()?;
+    }
+
+    // Миграция v6 -> v7: очередь недоотправленных в облако импортов избранного `pending_library_imports`.
+    if version < 7 {
+        let tx = connection.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS pending_library_imports (
+                user_id TEXT NOT NULL,
+                provider_key TEXT NOT NULL,
+                track_json TEXT NOT NULL,
+                liked_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (user_id, provider_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_pending_library_imports_user
+                ON pending_library_imports(user_id, liked_at_ms DESC);
+            ",
+        )?;
+        set_schema_version(&tx, 7)?;
         tx.commit()?;
     }
 

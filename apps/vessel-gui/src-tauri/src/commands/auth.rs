@@ -53,11 +53,11 @@ async fn persist_cloud_snapshot_off_lock(
         }
         let now = now_ms();
         if let Some(tracks) = lib_tracks {
-            for track in &tracks {
-                match storage.like_track_if_gen(expected_gen, track, now) {
-                    Ok(true) => {}
-                    Ok(false) => return None,
-                    Err(_) => {}
+            match storage.sync_library_from_cloud_if_gen(expected_gen, &tracks, now) {
+                Ok(Some(_)) => {}
+                Ok(None) => return None,
+                Err(err) => {
+                    vessel_core::dlog!("[auth] persist_cloud_snapshot sync_library_from_cloud failed: {err}");
                 }
             }
         }
@@ -350,6 +350,15 @@ pub async fn auth_login(
     // СТРОГО через explicit-only клиент нового токена `resp.token` (исключает подмену
     // токеном предыдущего аккаунта A из SecretStore при переключении A -> B).
     let hydration_client = official_explicit_token_client(&resp.token).await?;
+    let pre_login_gen = vessel_core::vault_sync::current_account_generation();
+    crate::session_sync::drain_pending_library_imports(
+        &storage_clone,
+        &hydration_client,
+        &resp.token,
+        &resp.user.id,
+        pre_login_gen,
+    )
+    .await;
     let (lib_res, pl_res, settings_res, artists_res) = tokio::join!(
         hydration_client.user_library(&resp.token),
         hydration_client.user_playlists(&resp.token),
@@ -940,6 +949,23 @@ pub async fn auth_download_cloud_data(core: CoreState<'_>) -> Result<CloudSyncRe
     let client = official_client_with_secrets(secrets)
         .await?
         .with_account_generation(start_gen);
+    let active_uid = {
+        let core = lock(&core);
+        match &core.account_state {
+            AccountState::Authenticated { user_id, .. } => Some(user_id.clone()),
+            _ => None,
+        }
+    };
+    if let Some(uid) = active_uid.as_deref() {
+        crate::session_sync::drain_pending_library_imports(
+            &storage_clone,
+            &client,
+            &token,
+            uid,
+            start_gen,
+        )
+        .await;
+    }
     let (lib_res, pl_res) = tokio::join!(client.user_library(&token), client.user_playlists(&token));
     let lib = lib_res.map_err(|e| e.to_string())?;
     let pl = pl_res.map_err(|e| e.to_string())?;

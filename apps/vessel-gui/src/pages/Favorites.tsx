@@ -1,6 +1,6 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
@@ -42,15 +42,11 @@ export function Favorites() {
         // сортировка по дате просто не сработает
       }
     })();
-  }, [refresh]);
+  }, [refresh, favTracks.length]);
 
-  if (!libraryLoaded) return null;
-
-  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
-
-  const sortTracks = (tracks: TrackRef[]): TrackRef[] => {
-    if (sort === "custom") return tracks;
-    const arr = [...tracks];
+  const visible = useMemo(() => {
+    if (sort === "custom") return favTracks;
+    const arr = [...favTracks];
     const mult = dir === "asc" ? 1 : -1;
     arr.sort((a, b) => {
       switch (sort) {
@@ -67,9 +63,11 @@ export function Favorites() {
       }
     });
     return arr;
-  };
+  }, [favTracks, sort, dir, likedTimes]);
 
-  const visible = sortTracks(favTracks);
+  if (!libraryLoaded) return null;
+
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
 
   const playOne = (track: TrackRef) => {
     const idx = visible.findIndex((t) => trackKey(t) === trackKey(track));

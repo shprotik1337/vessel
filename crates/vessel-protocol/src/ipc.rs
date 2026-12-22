@@ -346,6 +346,16 @@ pub struct TrackTime {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct LikesImportProgressPayload {
+    pub provider: String,
+    pub target: String,
+    pub loaded: usize,
+    pub synced: usize,
+    pub done: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 pub struct CacheProgressPayload {
     pub completed: usize,
     pub total: usize,

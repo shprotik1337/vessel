@@ -20,6 +20,7 @@ interface ImportLikesTabProps {
   spotifyAuthOpen: boolean;
   onSpotifyLogin: () => void;
   importing: boolean;
+  importProgress?: { loaded: number; synced: number } | null;
   onImport: () => void;
   onClose: () => void;
 }
@@ -47,6 +48,7 @@ export function ImportLikesTab({
   spotifyAuthOpen,
   onSpotifyLogin,
   importing,
+  importProgress,
   onImport,
   onClose,
 }: ImportLikesTabProps) {
@@ -265,9 +267,13 @@ export function ImportLikesTab({
           }}
         >
           {importing
-            ? lang === "ru"
-              ? "Перенос..."
-              : "Transferring..."
+            ? importProgress && importProgress.loaded > 0
+              ? lang === "ru"
+                ? `Перенесено ${importProgress.loaded}…`
+                : `Transferred ${importProgress.loaded}…`
+              : lang === "ru"
+                ? "Перенос..."
+                : "Transferring..."
             : lang === "ru"
               ? "Перенести лайки"
               : "Transfer likes"}

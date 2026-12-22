@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
 
 import type {
+  LikesImportProgressPayload,
   ProgressPayload,
   RoomDetail,
   StateHistorySlice,
@@ -30,6 +31,7 @@ export interface TauriEventPayloadMap {
   "server-reconnected": unknown;
   "cache-progress": CacheProgressPayload;
   "cache-complete": CacheCompletePayload;
+  "likes-import-progress": LikesImportProgressPayload;
   "vessel:auth-window-closed": string;
   "vessel:room-updated": RoomDetail | null;
   "vessel:room-chat": Record<string, unknown>;

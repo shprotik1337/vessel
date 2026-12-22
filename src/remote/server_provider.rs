@@ -108,6 +108,16 @@ impl MusicProvider for ServerProvider {
         self.client.liked_tracks(self.kind, profile_url).await
     }
 
+    async fn liked_tracks_page(
+        &self,
+        profile_url: Option<&str>,
+        cursor: Option<&str>,
+    ) -> Result<crate::provider::LikedTracksPage> {
+        self.client
+            .liked_tracks_page(self.kind, profile_url, cursor)
+            .await
+    }
+
     async fn playback_source(&self, track: &TrackRef) -> Result<PlaybackSource> {
         self.playback_source_with_options(track, PlaybackResolveOptions::default())
             .await

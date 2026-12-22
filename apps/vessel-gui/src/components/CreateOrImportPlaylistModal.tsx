@@ -27,7 +27,7 @@ export function CreateOrImportPlaylistModal({
   onClose,
   onSuccess,
 }: CreateOrImportPlaylistModalProps) {
-  const { lang, providers } = useSession();
+  const { lang, providers, refresh } = useSession();
   const { showToast } = useToastActions();
   const { navigateTo } = useNavigation();
 
@@ -46,6 +46,7 @@ export function CreateOrImportPlaylistModal({
   const [likesPlaylistTitle, setLikesPlaylistTitle] = useState("");
   const [likesProfileUrl, setLikesProfileUrl] = useState("");
   const [spotifyAuthOpen, setSpotifyAuthOpen] = useState(false);
+  const [likesProgress, setLikesProgress] = useState<{ loaded: number; synced: number } | null>(null);
 
   const spotifyConnected = Boolean(
     providers.find((p) => p.kind === "spotify")?.has_credentials,
@@ -70,6 +71,20 @@ export function CreateOrImportPlaylistModal({
       unlisten();
     };
   }, [isOpen, spotifyAuthOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !importing) {
+      setLikesProgress(null);
+      return;
+    }
+    return subscribeTauriEvent("likes-import-progress", (payload) => {
+      if (payload.done) {
+        setLikesProgress(null);
+      } else {
+        setLikesProgress({ loaded: payload.loaded, synced: payload.synced });
+      }
+    });
+  }, [isOpen, importing]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -161,6 +176,7 @@ export function CreateOrImportPlaylistModal({
           ? likesProfileUrl.trim()
           : null;
       const count = await api.importLikes(likesProvider, likesTarget, profileArg, titleTarget);
+      await refresh().catch(() => {});
       showToast(`${t(lang, "playlists.likesImported")} ${count}`);
       onClose();
       if (likesTarget === "favorites") navigateTo("favorites");
@@ -299,6 +315,7 @@ export function CreateOrImportPlaylistModal({
                 spotifyAuthOpen={spotifyAuthOpen}
                 onSpotifyLogin={() => void handleSpotifyLogin()}
                 importing={importing}
+                importProgress={likesProgress}
                 onImport={() => void handleImportLikes()}
                 onClose={onClose}
               />

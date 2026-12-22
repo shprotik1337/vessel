@@ -8,7 +8,8 @@ use url::Url;
 use vessel_protocol::model::{PlaybackSource, Playlist, ProviderKind, SearchProvider, TrackRef};
 
 pub use vessel_protocol::protocol::{
-    ArtistProfile, CollectionItem, CollectionKind, ExternalLink, ImportedPlaylist, SearchPage,
+    ArtistProfile, CollectionItem, CollectionKind, ExternalLink, ImportedPlaylist, LikedTracksPage,
+    SearchPage,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,6 +105,23 @@ pub trait MusicProvider: Send + Sync {
     async fn liked_tracks(&self, profile_url: Option<&str>) -> Result<Vec<TrackRef>> {
         let _ = profile_url;
         Ok(Vec::new())
+    }
+
+    /// Постраничный импорт лайков пользователя с поддержкой курсора.
+    /// По умолчанию делегирует в `liked_tracks` одним куском.
+    async fn liked_tracks_page(
+        &self,
+        profile_url: Option<&str>,
+        cursor: Option<&str>,
+    ) -> Result<LikedTracksPage> {
+        if cursor.is_some() {
+            return Ok(LikedTracksPage::default());
+        }
+        let tracks = self.liked_tracks(profile_url).await?;
+        Ok(LikedTracksPage {
+            tracks,
+            next_cursor: None,
+        })
     }
 }
 

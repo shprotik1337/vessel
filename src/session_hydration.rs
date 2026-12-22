@@ -87,34 +87,37 @@ pub fn is_album_source_url(url: &url::Url) -> bool {
 }
 
 /// Мержит облачные плейлисты с локальными метаданными (`is_album`, `artist_name`)
-/// и сохраняет их в локальный `Storage`.
+/// за O(P) и сохраняет их в локальный `Storage`.
 pub fn merge_and_persist_cloud_playlists(
     mut cloud_playlists: Vec<Playlist>,
     mem_playlists: &[Playlist],
     storage: &Storage,
 ) -> Vec<Playlist> {
+    use std::collections::HashMap;
     let local_db = storage.list_playlists().unwrap_or_default();
+    let mem_by_id: HashMap<uuid::Uuid, &Playlist> =
+        mem_playlists.iter().map(|p| (p.id, p)).collect();
+    let db_by_id: HashMap<uuid::Uuid, &Playlist> =
+        local_db.iter().map(|p| (p.id, p)).collect();
+
     for p in &mut cloud_playlists {
+        let mem_local = mem_by_id.get(&p.id).copied();
+        let db_stored = db_by_id.get(&p.id).copied();
         let is_album_from_url = p
             .source_url
             .as_ref()
             .is_some_and(is_album_source_url);
-        let is_album_from_local = mem_playlists
-            .iter()
-            .find(|local| local.id == p.id)
-            .is_some_and(|local| local.is_album);
-        let is_album_from_db = local_db
-            .iter()
-            .find(|stored| stored.id == p.id)
-            .is_some_and(|stored| stored.is_album);
-        if is_album_from_url || is_album_from_local || is_album_from_db {
+        if is_album_from_url
+            || mem_local.is_some_and(|local| local.is_album)
+            || db_stored.is_some_and(|stored| stored.is_album)
+        {
             p.is_album = true;
         }
         if p.artist_name.is_none() {
-            if let Some(local) = mem_playlists.iter().find(|l| l.id == p.id) {
-                p.artist_name = local.artist_name.clone();
-            } else if let Some(stored) = local_db.iter().find(|s| s.id == p.id) {
-                p.artist_name = stored.artist_name.clone();
+            if let Some(artist) = mem_local.and_then(|l| l.artist_name.as_ref()) {
+                p.artist_name = Some(artist.clone());
+            } else if let Some(artist) = db_stored.and_then(|s| s.artist_name.as_ref()) {
+                p.artist_name = Some(artist.clone());
             }
         }
         let _ = storage.save_playlist(p);

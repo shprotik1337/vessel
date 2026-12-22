@@ -347,10 +347,27 @@ pub struct ImportPlaylistRequest {
     pub url: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct LikedTracksPage {
+    pub tracks: Vec<TrackRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LikedRequest {
     #[serde(default)]
     pub profile_url: Option<String>,
+    /// Опциональный курсор следующей страницы лайков (непрозрачный маркер позиции).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// Запросить постраничный режим (`~200–300` треков за вызов + `next_cursor`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub paged: bool,
 }
 
 /// Разрешение источника воспроизведения. `prefer_relay=true` — сервер обязан

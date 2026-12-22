@@ -177,7 +177,8 @@ fn compute_slice_hashes(core: &GuiCore) -> StateSliceHashes {
         app.queue_index.hash(&mut h);
         app.queue.len().hash(&mut h);
         for track in app.queue.iter() {
-            track.provider_key().hash(&mut h);
+            track.provider.hash(&mut h);
+            track.id.trim().hash(&mut h);
         }
         h.finish().max(1)
     };
@@ -186,7 +187,8 @@ fn compute_slice_hashes(core: &GuiCore) -> StateSliceHashes {
         let mut h = DefaultHasher::new();
         app.library.len().hash(&mut h);
         for track in app.library.iter() {
-            track.provider_key().hash(&mut h);
+            track.provider.hash(&mut h);
+            track.id.trim().hash(&mut h);
         }
         h.finish().max(1)
     };
@@ -210,7 +212,8 @@ fn compute_slice_hashes(core: &GuiCore) -> StateSliceHashes {
             pl.updated_at_ms.hash(&mut h);
             pl.tracks.len().hash(&mut h);
             for tr in pl.tracks.iter() {
-                tr.provider_key().hash(&mut h);
+                tr.provider.hash(&mut h);
+                tr.id.trim().hash(&mut h);
             }
         }
         h.finish().max(1)

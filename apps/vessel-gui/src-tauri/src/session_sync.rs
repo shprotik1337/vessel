@@ -143,12 +143,13 @@ async fn apply_hydrated_session_with_keyring(
         )
     };
 
-    // Сохраняем секреты и тяжёлые SQLite-миграции плейлистов/артистов вне `Mutex<GuiCore>` в `spawn_blocking`,
-    // проверяя `account_generation` ВНУТРИ сериализованного блока до любой записи на диск/SQLite.
+    // Сохраняем секреты и тяжёлые SQLite-миграции плейлистов/артистов/избранного вне `Mutex<GuiCore>`
+    // в `spawn_blocking`, проверяя `account_generation` ВНУТРИ сериализованного блока до любой записи.
     let user_id_for_io = payload.user_id.clone();
     let username_for_io = payload.username.clone();
     let cloud_playlists = payload.cloud_playlists;
     let cloud_artists = payload.cloud_artists;
+    let cloud_lib_tracks = payload.lib_tracks;
     let secrets_file_for_io = secrets_file.clone();
     let io_res = vessel_core::session_guard::with_vault_sync_blocking(move |guard| {
         if guard.current_generation() != start_gen {
@@ -161,16 +162,27 @@ async fn apply_hydrated_session_with_keyring(
         };
         let _ = secrets.set_named("vessel-user-username", &username_for_io);
         let _ = secrets.set_named("vessel-user-id", &user_id_for_io);
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let synced_lib = cloud_lib_tracks.map(|tracks| {
+            storage
+                .sync_library_from_cloud_if_gen(start_gen, &tracks, now_ms)
+                .ok()
+                .flatten()
+                .unwrap_or(tracks)
+        });
         let merged = cloud_playlists.map(|pl| {
             merge_and_persist_cloud_playlists(pl, &existing_playlists, &storage)
         });
         if let Some(artists) = cloud_artists {
             hydrate_followed_artists(&user_id_for_io, artists, &storage);
         }
-        Some(merged)
+        Some((synced_lib, merged))
     })
     .await;
-    let Some(merged_playlists) = io_res else {
+    let Some((synced_library, merged_playlists)) = io_res else {
         return None;
     };
 
@@ -187,7 +199,7 @@ async fn apply_hydrated_session_with_keyring(
         apply_cloud_settings(&mut core.config, s);
         core.app.config_dirty = true;
     }
-    if let Some(tracks) = payload.lib_tracks {
+    if let Some(tracks) = synced_library {
         core.app.library = tracks;
     }
     if let Some(playlists) = merged_playlists {
@@ -196,6 +208,62 @@ async fn apply_hydrated_session_with_keyring(
     core.runtime.reload_providers();
     core.invalidate_state();
     Some(secrets_file)
+}
+
+/// Доотправляет недосинхронизированные чанки импорта избранного (`pending_library_imports`)
+/// в облако ДО гидратации `GET /api/v1/user/library`, чтобы обрыв сети во время импорта
+/// никогда не приводил к потере лайков после перезапуска.
+pub(crate) async fn drain_pending_library_imports(
+    storage: &vessel_core::storage::Storage,
+    client: &vessel_core::remote::ServerClient,
+    token: &str,
+    user_id: &str,
+    start_gen: u64,
+) {
+    let chunk_max = vessel_core::protocol::USER_LIBRARY_IMPORT_CHUNK_MAX;
+    for _ in 0..50 {
+        if vessel_core::vault_sync::current_account_generation() != start_gen {
+            return;
+        }
+        let storage_read = storage.clone();
+        let uid_read = user_id.to_string();
+        let pending = match tokio::task::spawn_blocking(move || {
+            storage_read.list_pending_library_imports(&uid_read, chunk_max)
+        })
+        .await
+        {
+            Ok(Ok(rows)) => rows,
+            _ => return,
+        };
+        if pending.is_empty() {
+            return;
+        }
+        let base_liked_at_ms = pending.first().map(|(_, _, ts)| *ts);
+        let keys: Vec<String> = pending.iter().map(|(k, _, _)| k.clone()).collect();
+        let tracks: Vec<vessel_core::model::TrackRef> =
+            pending.into_iter().map(|(_, t, _)| t).collect();
+        let req = vessel_core::protocol::ImportLibraryRequest {
+            tracks,
+            base_liked_at_ms,
+        };
+        match client.user_library_import(token, &req).await {
+            Ok(_) => {
+                if vessel_core::vault_sync::current_account_generation() != start_gen {
+                    return;
+                }
+                let storage_del = storage.clone();
+                let uid_del = user_id.to_string();
+                let _ = vessel_core::storage::run_persist_job_async(move || {
+                    storage_del.remove_pending_library_imports_if_gen(start_gen, &uid_del, &keys)
+                })
+                .await;
+            }
+            Err(err) => {
+                vessel_core::dlog!("[session] drain_pending_library_imports failed: {err}");
+                return;
+            }
+        }
+    }
 }
 
 async fn restore_and_hydrate_session(
@@ -232,6 +300,23 @@ async fn restore_and_hydrate_session_with_client(
 ) -> SessionRestoreOutcome {
     match client.auth_session(token).await {
         Ok(session_resp) => {
+            // Сначала доотправляем недосинхронизированные импорты избранного, чтобы облачный снимок их уже содержал.
+            let storage_for_drain = {
+                let core = core_session.lock().unwrap_or_else(|p| p.into_inner());
+                core.storage.clone()
+            };
+            drain_pending_library_imports(
+                &storage_for_drain,
+                client,
+                token,
+                &session_resp.user.id,
+                start_gen,
+            )
+            .await;
+            if vessel_core::vault_sync::current_account_generation() != start_gen {
+                vessel_core::dlog!("[vessel] dropping stale session restore after pending library drain");
+                return SessionRestoreOutcome::Stale;
+            }
             // 4 независимых запроса гидратации выполняются параллельно через `tokio::join!`.
             let (lib_res, pl_res, settings_res, artists_res) = tokio::join!(
                 client.user_library(token),
