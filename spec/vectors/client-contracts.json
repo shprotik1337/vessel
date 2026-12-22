@@ -79,6 +79,17 @@
         ],
         "expectedProviderKey": "На устройстве:l1",
         "expectedCanonicalKey": "﻿track::artist"
+      },
+      {
+        "id": "canon-vk-music",
+        "provider": "vk_music",
+        "trackId": "-2000123_456789",
+        "title": "  Ночной Город ",
+        "artists": [
+          "Группа"
+        ],
+        "expectedProviderKey": "VK Музыка:-2000123_456789",
+        "expectedCanonicalKey": "ночной город::группа"
       }
     ],
     "playlistPrivacyUrls": [
@@ -88,8 +99,23 @@
         "expectedPrivate": true
       },
       {
+        "id": "sc-secret-pct",
+        "url": "https://soundcloud.com/user/sets/s%2dsecretToken",
+        "expectedPrivate": true
+      },
+      {
+        "id": "sc-secret-query",
+        "url": "https://soundcloud.com/user/sets/mix?secret_token=s-xyz",
+        "expectedPrivate": true
+      },
+      {
         "id": "yt-lm-lower",
         "url": "https://music.youtube.com/playlist?list=lm",
+        "expectedPrivate": true
+      },
+      {
+        "id": "yt-browse-vllm",
+        "url": "https://music.youtube.com/browse/VLLM",
         "expectedPrivate": true
       },
       {
@@ -113,9 +139,19 @@
         "expectedPrivate": true
       },
       {
-        "id": "ym-double-slash-not-3",
+        "id": "ym-likes-path",
+        "url": "https://music.yandex.ru/users/test/likes",
+        "expectedPrivate": true
+      },
+      {
+        "id": "ym-likes-pct",
+        "url": "https://music.yandex.ru/users/test/playlists/%33",
+        "expectedPrivate": true
+      },
+      {
+        "id": "ym-double-slash-is-3",
         "url": "https://music.yandex.ru/users/test/playlists//3",
-        "expectedPrivate": false
+        "expectedPrivate": true
       },
       {
         "id": "invalid-url-playlists-3",
@@ -130,6 +166,46 @@
       {
         "id": "sp-public",
         "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+        "expectedPrivate": false
+      },
+      {
+        "id": "sp-collection-private",
+        "url": "https://open.spotify.com/collection/tracks",
+        "expectedPrivate": true
+      },
+      {
+        "id": "dz-loved-private",
+        "url": "https://www.deezer.com/profile/12345/loved",
+        "expectedPrivate": true
+      },
+      {
+        "id": "vk-audios-private",
+        "url": "https://vk.com/audios12345",
+        "expectedPrivate": true
+      },
+      {
+        "id": "vk-trailing-dot-private",
+        "url": "https://vk.com./audios12345",
+        "expectedPrivate": true
+      },
+      {
+        "id": "vk-query-access-key-private",
+        "url": "https://vk.com/music/playlist/12345_67?access_key=secretKey",
+        "expectedPrivate": true
+      },
+      {
+        "id": "vk-access-key-underscore-private",
+        "url": "https://vk.com/music/playlist/12345_67_secretKey",
+        "expectedPrivate": true
+      },
+      {
+        "id": "vk-access-key-slash-private",
+        "url": "https://vk.com/music/playlist/12345_67/secretKey",
+        "expectedPrivate": true
+      },
+      {
+        "id": "vk-public-playlist",
+        "url": "https://vk.com/music/playlist/12345_67",
         "expectedPrivate": false
       }
     ],

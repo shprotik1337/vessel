@@ -46,6 +46,7 @@ function providerLabel(provider) {
     deezer: "Deezer",
     spotify: "Spotify",
     youtube_music: "YouTube Music",
+    vk_music: "VK Музыка",
     local: "На устройстве",
   };
   return map[provider];
@@ -67,7 +68,28 @@ function asciiUpper(s) {
 function isPrivateYoutubeListId(listId) {
   const upper = asciiUpper(String(listId).trim());
   if (["LM", "WL", "LL", "SE", "SS"].includes(upper)) return true;
-  return upper.startsWith("RD") || upper.startsWith("OLAK5UY_");
+  return (
+    upper.startsWith("RD") ||
+    upper.startsWith("OLAK5UY_") ||
+    upper.startsWith("FE") ||
+    upper.startsWith("MPRE")
+  );
+}
+
+function normalizeHost(hostname) {
+  return String(hostname).toLowerCase().replace(/\.+$/, "");
+}
+
+function hostMatches(host, domain) {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function decodePercentStrict(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
 }
 
 function isPrivateExternalPlaylistUrl(raw) {
@@ -75,32 +97,146 @@ function isPrivateExternalPlaylistUrl(raw) {
   if (!trimmed) return false;
   try {
     const u = new URL(trimmed);
-    const host = u.hostname.toLowerCase();
-    const lowerFull = u.toString().toLowerCase();
-    if (host.includes("soundcloud.com") && lowerFull.includes("/s-")) {
-      return true;
+    const host = normalizeHost(u.hostname);
+    const rawSegs = u.pathname.split("/").filter(Boolean);
+    const segs = [];
+    for (const seg of rawSegs) {
+      const dec = decodePercentStrict(seg);
+      if (dec === null) return true; // fail-closed on malformed percent-encoding
+      segs.push(dec);
     }
-    if (host.includes("youtube.") || host.includes("youtu.be")) {
+    const rawFrag = u.hash.startsWith("#") ? u.hash.slice(1) : u.hash;
+    const frag = decodePercentStrict(rawFrag);
+    if (frag === null) return true;
+    const fragLower = frag.toLowerCase();
+
+    if (hostMatches(host, "soundcloud.com")) {
+      if (
+        segs.some((s) => {
+          const l = s.toLowerCase();
+          return l.startsWith("s-") || l.includes("/s-");
+        })
+      ) {
+        return true;
+      }
+      for (const [k, v] of u.searchParams.entries()) {
+        if (/^secret_token$/i.test(k) && v.trim().length > 0) return true;
+      }
+      if (fragLower.includes("/s-") || fragLower.includes("secret_token")) {
+        return true;
+      }
+    }
+    if (hostMatches(host, "youtube.com") || hostMatches(host, "youtu.be")) {
       for (const [k, v] of u.searchParams.entries()) {
         if (/^list$/i.test(k) && isPrivateYoutubeListId(v)) {
           return true;
         }
       }
+      if (
+        segs.length >= 2 &&
+        segs[0].toLowerCase() === "browse" &&
+        segs[1].toUpperCase().startsWith("VL") &&
+        isPrivateYoutubeListId(segs[1].slice(2))
+      ) {
+        return true;
+      }
     }
-    if (host.includes("music.yandex.")) {
-      // Rust url::Url::path_segments() preserves empty segments ("a//b" -> ["a", "", "b"])
-      const rawPath = u.pathname.startsWith("/") ? u.pathname.slice(1) : u.pathname;
-      const segs = rawPath.split("/");
+    if (
+      hostMatches(host, "music.yandex.ru") ||
+      hostMatches(host, "music.yandex.com") ||
+      hostMatches(host, "music.yandex.by") ||
+      hostMatches(host, "music.yandex.kz")
+    ) {
       for (let i = 0; i + 1 < segs.length; i++) {
-        if (segs[i].toLowerCase() === "playlists" && segs[i + 1] === "3") {
+        if (
+          segs[i].toLowerCase() === "playlists" &&
+          segs[i + 1].replace(/^0+/, "") === "3"
+        ) {
           return true;
         }
+      }
+      if (
+        segs.length >= 3 &&
+        segs[0].toLowerCase() === "users" &&
+        segs[2].toLowerCase() === "likes"
+      ) {
+        return true;
+      }
+      const fragSegs = fragLower.split("/").filter(Boolean);
+      if (
+        fragSegs.length >= 3 &&
+        fragSegs[0] === "playlist" &&
+        fragSegs[2].replace(/^0+/, "") === "3"
+      ) {
+        return true;
+      }
+    }
+    if (hostMatches(host, "vk.com") || hostMatches(host, "vk.ru")) {
+      const firstSeg = (segs[0] || "").toLowerCase();
+      if (firstSeg.startsWith("audios") && firstSeg.length > "audios".length) {
+        return true;
+      }
+      if (
+        segs.length >= 3 &&
+        segs[0].toLowerCase() === "music" &&
+        segs[1].toLowerCase() === "playlist" &&
+        (segs.length >= 4 || segs[2].includes("/") || segs[2].split("_").length >= 3)
+      ) {
+        return true;
+      }
+      for (const [k, v] of u.searchParams.entries()) {
+        if (/^(access_key|access_hash|hash)$/i.test(k) && v.trim().length > 0) {
+          return true;
+        }
+        if (!/^(z|act)$/i.test(k)) continue;
+        const low = v.toLowerCase();
+        if (low.startsWith("audio_playlist")) {
+          const rest = low.slice("audio_playlist".length);
+          if (rest.includes("/") || rest.split("_").length >= 3) {
+            return true;
+          }
+        }
+      }
+      if (
+        fragLower.includes("access_key=") ||
+        (fragLower.includes("audio_playlist") &&
+          (() => {
+            const idx = fragLower.indexOf("audio_playlist");
+            const rest = fragLower.slice(idx + "audio_playlist".length).split(/[&#?]/)[0];
+            return rest.includes("/") || rest.split("_").length >= 3;
+          })())
+      ) {
+        return true;
+      }
+    }
+    if (host === "open.spotify.com" || host === "play.spotify.com") {
+      if ((segs[0] || "").toLowerCase() === "collection") {
+        return true;
+      }
+      for (const [k, v] of u.searchParams.entries()) {
+        if (/^pt$/i.test(k) && v.trim().length > 0) return true;
+      }
+    }
+    if (host === "deezer.com" || host === "www.deezer.com" || host === "m.deezer.com") {
+      if (segs.some((s) => s.toLowerCase() === "loved" || s.toLowerCase() === "profile")) {
+        return true;
       }
     }
     return false;
   } catch {
-    const lower = trimmed.toLowerCase();
-    return lower.includes("/s-") || lower.includes("/playlists/3");
+    const dec = decodePercentStrict(trimmed);
+    const lower = (dec ?? trimmed).toLowerCase();
+    return (
+      lower.includes("/s-") ||
+      lower.includes("/playlists/3") ||
+      lower.includes("/likes") ||
+      lower.includes("audios") ||
+      lower.includes("audio_playlist") ||
+      lower.includes("access_key=") ||
+      lower.includes("secret_token=") ||
+      lower.includes("list=lm") ||
+      lower.includes("browse/vllm")
+    );
   }
 }
 
@@ -274,19 +410,33 @@ const canonicalCases = [
   { id: "canon-reversed-differs", provider: "spotify", trackId: "abd", title: "Track", artists: ["Second  Artist", "First Artist"], expectedProviderKey: providerKey("spotify", "abd"), expectedCanonicalKey: canonicalKey("Track", ["Second  Artist", "First Artist"]) },
   { id: "canon-empty-artists", provider: "youtube_music", trackId: "yt1", title: "Instrumental", artists: [], expectedProviderKey: providerKey("youtube_music", "yt1"), expectedCanonicalKey: canonicalKey("Instrumental", []) },
   { id: "canon-bom-preserved", provider: "local", trackId: "l1", title: "\uFEFFTrack", artists: ["Artist"], expectedProviderKey: providerKey("local", "l1"), expectedCanonicalKey: canonicalKey("\uFEFFTrack", ["Artist"]) },
+  { id: "canon-vk-music", provider: "vk_music", trackId: "-2000123_456789", title: "  Ночной Город ", artists: ["Группа"], expectedProviderKey: providerKey("vk_music", "-2000123_456789"), expectedCanonicalKey: canonicalKey("  Ночной Город ", ["Группа"]) },
 ];
 
 const privacyUrlCases = [
   { id: "sc-secret", url: "https://soundcloud.com/user/sets/mix/s-secretToken", expectedPrivate: isPrivateExternalPlaylistUrl("https://soundcloud.com/user/sets/mix/s-secretToken") },
+  { id: "sc-secret-pct", url: "https://soundcloud.com/user/sets/s%2dsecretToken", expectedPrivate: isPrivateExternalPlaylistUrl("https://soundcloud.com/user/sets/s%2dsecretToken") },
+  { id: "sc-secret-query", url: "https://soundcloud.com/user/sets/mix?secret_token=s-xyz", expectedPrivate: isPrivateExternalPlaylistUrl("https://soundcloud.com/user/sets/mix?secret_token=s-xyz") },
   { id: "yt-lm-lower", url: "https://music.youtube.com/playlist?list=lm", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=lm") },
+  { id: "yt-browse-vllm", url: "https://music.youtube.com/browse/VLLM", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/browse/VLLM") },
   { id: "yt-rd-mix", url: "https://music.youtube.com/playlist?list=RDAMVMabc", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=RDAMVMabc") },
   { id: "yt-olak-album", url: "https://music.youtube.com/playlist?list=OLAK5UY_xyz", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=OLAK5UY_xyz") },
   { id: "yt-sharp-s-ascii-only", url: "https://music.youtube.com/playlist?list=ß", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.youtube.com/playlist?list=ß") },
   { id: "ym-likes-3", url: "https://music.yandex.ru/users/test/playlists/3", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/3") },
-  { id: "ym-double-slash-not-3", url: "https://music.yandex.ru/users/test/playlists//3", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists//3") },
+  { id: "ym-likes-path", url: "https://music.yandex.ru/users/test/likes", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/likes") },
+  { id: "ym-likes-pct", url: "https://music.yandex.ru/users/test/playlists/%33", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/%33") },
+  { id: "ym-double-slash-is-3", url: "https://music.yandex.ru/users/test/playlists//3", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists//3") },
   { id: "invalid-url-playlists-3", url: "not-a-valid-url/playlists/3", expectedPrivate: isPrivateExternalPlaylistUrl("not-a-valid-url/playlists/3") },
   { id: "ym-public-1003", url: "https://music.yandex.ru/users/test/playlists/1003", expectedPrivate: isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/test/playlists/1003") },
   { id: "sp-public", url: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", expectedPrivate: isPrivateExternalPlaylistUrl("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M") },
+  { id: "sp-collection-private", url: "https://open.spotify.com/collection/tracks", expectedPrivate: isPrivateExternalPlaylistUrl("https://open.spotify.com/collection/tracks") },
+  { id: "dz-loved-private", url: "https://www.deezer.com/profile/12345/loved", expectedPrivate: isPrivateExternalPlaylistUrl("https://www.deezer.com/profile/12345/loved") },
+  { id: "vk-audios-private", url: "https://vk.com/audios12345", expectedPrivate: isPrivateExternalPlaylistUrl("https://vk.com/audios12345") },
+  { id: "vk-trailing-dot-private", url: "https://vk.com./audios12345", expectedPrivate: isPrivateExternalPlaylistUrl("https://vk.com./audios12345") },
+  { id: "vk-query-access-key-private", url: "https://vk.com/music/playlist/12345_67?access_key=secretKey", expectedPrivate: isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67?access_key=secretKey") },
+  { id: "vk-access-key-underscore-private", url: "https://vk.com/music/playlist/12345_67_secretKey", expectedPrivate: isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67_secretKey") },
+  { id: "vk-access-key-slash-private", url: "https://vk.com/music/playlist/12345_67/secretKey", expectedPrivate: isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67/secretKey") },
+  { id: "vk-public-playlist", url: "https://vk.com/music/playlist/12345_67", expectedPrivate: isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67") },
 ];
 
 const privacyTitleCases = [

@@ -5,6 +5,11 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import {
+  isPrivateExternalPlaylistUrl,
+  isShareableExternalPlaylistUrl,
+} from "../apps/vessel-gui/src/lib/playlistUrl.ts";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VECTOR_PATH = path.join(__dirname, "vectors", "client-contracts.json");
 
@@ -34,19 +39,34 @@ assert.equal(canonMap["canon-multi"].expectedCanonicalKey, "track::first artist|
 assert.notEqual(canonMap["canon-reversed-differs"].expectedCanonicalKey, canonMap["canon-multi"].expectedCanonicalKey);
 assert.equal(canonMap["canon-empty-artists"].expectedCanonicalKey, "instrumental::");
 assert.equal(canonMap["canon-bom-preserved"].expectedCanonicalKey, "\uFEFFtrack::artist");
+assert.equal(canonMap["canon-vk-music"].expectedProviderKey, "VK Музыка:-2000123_456789");
+assert.equal(canonMap["canon-vk-music"].expectedCanonicalKey, "ночной город::группа");
 
 const privUrls = Object.fromEntries(doc.vectors.playlistPrivacyUrls.map((x) => [x.id, x.expectedPrivate]));
 assert.deepEqual(privUrls, {
   "sc-secret": true,
+  "sc-secret-pct": true,
+  "sc-secret-query": true,
   "yt-lm-lower": true,
+  "yt-browse-vllm": true,
   "yt-rd-mix": true,
   "yt-olak-album": true,
   "yt-sharp-s-ascii-only": false,
   "ym-likes-3": true,
-  "ym-double-slash-not-3": false,
+  "ym-likes-path": true,
+  "ym-likes-pct": true,
+  "ym-double-slash-is-3": true,
   "invalid-url-playlists-3": true,
   "ym-public-1003": false,
   "sp-public": false,
+  "sp-collection-private": true,
+  "dz-loved-private": true,
+  "vk-audios-private": true,
+  "vk-trailing-dot-private": true,
+  "vk-query-access-key-private": true,
+  "vk-access-key-underscore-private": true,
+  "vk-access-key-slash-private": true,
+  "vk-public-playlist": false,
 });
 
 const privTitles = Object.fromEntries(doc.vectors.playlistPrivacyTitles.map((x) => [x.id, x.expectedPrivate]));
@@ -110,5 +130,35 @@ assert.equal(proto["proto-blockwidths-filtered"].detectedForbiddenInRaw, true);
 assert.deepEqual(proto["proto-blockwidths-filtered"].filteredKeys, ["wave"]);
 assert.equal(proto["proto-blockwidths-clean"].detectedForbiddenInRaw, false);
 assert.deepEqual(proto["proto-blockwidths-clean"].filteredKeys, ["wave"]);
+
+// Прямая сверка реального TS-модуля playlistUrl.ts с векторами и граничными кейсами C-PRIV-01
+for (const vec of doc.vectors.playlistPrivacyUrls) {
+  assert.equal(
+    isPrivateExternalPlaylistUrl(vec.url),
+    vec.expectedPrivate,
+    `TS playlistUrl.ts drift on vector ${vec.id} (${vec.url})`,
+  );
+}
+for (const [url, expectedPrivate, expectedShareable] of [
+  ["https://music.yandex.uz/playlists/3", true, false],
+  ["https://music.yandex.uz/users/alice/playlists/3", true, false],
+  ["https://music.yandex.com.tr/users/alice/likes", true, false],
+  ["https://music.yandex.uz/users/alice/playlists/1001", false, true],
+  ["https://music.yandex.ru/users/alice/playlists/3%20", true, false],
+  ["https://music.yandex.ru/users/alice/playlists/%2533", true, false],
+  ["https://soundcloud.com/user/sets/s%252dsecretToken", true, false],
+  ["https://open.spotify.com/intl-ru/collection/tracks", true, false],
+  ["https://vk.com/audios", true, false],
+  ["https://vk.com/audio", true, false],
+  ["https://vk.com/music/playlist/12345_67#access_hash=secret", true, false],
+  ["https://vk.com/music/playlist/12345_67#a=audio_playlist1_2&b=audio_playlist1_2_secret", true, false],
+  ["https://m.youtube.com/playlist?LIST=PL123456", false, true],
+  ["https://vk.com/music/playlist/+12345_67", false, false],
+  ["https://vk.com/music/playlist/999999999999999999999_1", false, false],
+  ["https://music.yandex.ru/users/test/li%E2%84%AAes", false, false],
+]) {
+  assert.equal(isPrivateExternalPlaylistUrl(url), expectedPrivate, `TS isPrivate mismatch for ${url}`);
+  assert.equal(isShareableExternalPlaylistUrl(url), expectedShareable, `TS isShareable mismatch for ${url}`);
+}
 
 console.log("OK: all client contract vector assertions passed.");

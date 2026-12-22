@@ -3,6 +3,17 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-21 (`v1.9.3` — Спринт E1: усиление `C-PRIV-01` и единый контракт приватности URL)
+- **C-PRIV-01 (`playlistPrivacyUrls`):** `is_private_external_playlist_url` и `is_shareable_external_playlist_url` в `crates/vessel-protocol/src/model.rs`, `apps/vessel-gui/src/lib/playlistUrl.ts` и `spec/generate-vectors.mjs` приведены к единой строгой нормализации: снятие хвостовой точки хоста, строгое percent-декодирование сегментов и фрагментов (fail-closed `true` на битом `%`-кодировании), закрытие обходов `/browse/VLLM`, `music.yandex.*/users/*/likes`, `#playlist/*/3`, `playlists//3`, `playlists/%33`, VK `?access_key=` / `vk.com.`, SoundCloud `?secret_token=`, Spotify `/collection/` & `?pt=`, Deezer `/loved` & `/profile/`; внешние импорты переведены в default-private по белому списку `is_shareable_external_playlist_url`.
+
+## 2026-12-19 (`v1.9.3` — Спринт A3: `ts-rs` кодогенерация, устойчивость версий API/WS, `ProviderDescriptor`)
+- **C10 (`Rust ↔ TS` через `ts-rs`):** канонические модели и DTO из `crates/vessel-protocol` получили опциональный derive `ts_rs::TS` (`feature = "ts-bindings"`); `apps/vessel-gui/src/api/generated/contracts.ts` генерируется детерминированно тестом `generated_ts_contracts_are_up_to_date` (подключён в `tools/check.ps1`), ручные дубли DTO удалены из `apps/vessel-gui/src/api/types.ts` и `commands/workshop.ts`.
+- **C3 / C6 / C7 / C8 (эволюция версий протокола):** добавлены `#[serde(other)] Unknown` для `UserRole`, `SubscriptionStatus`, `WorkshopKind` и `RoomWsServerMsg`; добавлен типизированный `CommunityWsServerMsg` для `/api/v1/community/ws`; в `ServerInfo` (`/api/v1/capabilities`) добавлено поле `min_client_version: Option<String>` и helper `check_server_compatibility()`; в `ImportedPlaylist` добавлено явное поле `is_album: bool`.
+
+## 2026-12-18 (`v1.9.3` — аудит безопасности, приватности и надёжности)
+- **C-PRIV-01 (`playlistPrivacyUrls` / `vk_music`):** добавлены golden-векторы `vk_music` (`canon-vk-music`, `vk-audios-private`, `vk-access-key-underscore-private`, `vk-access-key-slash-private`, `vk-public-playlist`) в `spec/generate-vectors.mjs`, `spec/vectors/client-contracts.json` и `tests/spec_contracts.rs`. Ссылки VK с секретным `access_key` и `/audios*` строго считаются приватными; `is_public = false` теперь блокирует отправку в Чарты и для внешних плейлистов.
+- **Обложки плейлистов:** единый лимит `data:image/*` выровнен до `512 KiB` на клиенте (`commands/library.rs`) и сервере (`storage/mod.rs`).
+
 ## 2026-12-17 (`v1.8.10` / VK Музыка)
 - **C1 / C3 / C10 (`ProviderKind::VkMusic`):** добавлен нативный серверный провайдер `vk_music` (`ProviderKind::VkMusic`, `SearchProvider::VkMusic`, `UserCredentials::vk_token`, CDN-хосты обложек `userapi.com` и `vkuserphoto.net` в `is_allowed_image_host`). Импорт лайков («Моей музыки») идёт через `POST /api/v1/providers/vk_music/liked` с `profile_url` (юзернейм/ссылка профиля ВК) без входа пользователя в свой аккаунт; импорт плейлистов — через стандартный `POST /api/v1/providers/vk_music/playlists/import`.
 
