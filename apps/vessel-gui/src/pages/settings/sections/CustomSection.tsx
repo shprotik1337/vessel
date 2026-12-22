@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { useApp } from "../../../store";
+import { useEffect, useRef, useState } from "react";
+import { useNavigation, useSession, useToastActions } from "../../../store";
 import {
   useCustomization,
   buildCursorDataUrl,
@@ -15,11 +14,12 @@ import {
   type ImageLibraryItem,
   type SavedCustomPreset,
 } from "../../../customization";
-import { IconBackground, IconDisc } from "../../../components/Icons";
 import { TextInputModal } from "../../../components/Modal";
 import * as api from "../../../api/commands";
 import { resolveArtworkUrl } from "../../../lib/utils";
 import { applyScaleAndFont } from "../../workshop/workshopApply";
+import { CustomActiveSlotsCard, fileBaseName } from "./custom/CustomActiveSlotsCard";
+import { CustomContextMenu, type CustomContextMenuAnchor } from "./custom/CustomContextMenu";
 import styles from "./CustomSection.module.css";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
@@ -31,53 +31,15 @@ interface CustomSectionProps {
   onFontSelect: (font: string) => void;
 }
 
-interface ContextMenuAnchor {
-  x: number;
-  y: number;
-  kind: "file" | "preset";
-  file?: ImageLibraryItem;
-  preset?: SavedCustomPreset;
-}
-
-function IconPlus() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-      <line x1="12" y1="5" x2="12" y2="19" />
-      <line x1="5" y1="12" x2="19" y2="12" />
-    </svg>
-  );
-}
-
-function IconCloseX() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-      <line x1="6" y1="6" x2="18" y2="18" />
-      <line x1="18" y1="6" x2="6" y2="18" />
-    </svg>
-  );
-}
-
-function fileBaseName(pathOrUrl: string | null | undefined, fallback: string): string {
-  if (!pathOrUrl) return fallback;
-  try {
-    const u = new URL(pathOrUrl);
-    const f = u.searchParams.get("file");
-    if (f) {
-      const parts = f.split(/[/\\]/);
-      return parts[parts.length - 1] || fallback;
-    }
-  } catch {}
-  const parts = pathOrUrl.split(/[/\\]/);
-  return parts[parts.length - 1] || fallback;
-}
-
 export function CustomSection({
   scale,
   selectedFont,
   onScale,
   onFontSelect,
 }: CustomSectionProps) {
-  const { lang, showToast, navigateTo, closeSettings } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
+  const { navigateTo, closeSettings } = useNavigation();
   const ru = lang === "ru";
   const {
     config,
@@ -97,9 +59,7 @@ export function CustomSection({
   const [urlModalOpen, setUrlModalOpen] = useState(false);
   const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
   const [renamePresetTarget, setRenamePresetTarget] = useState<SavedCustomPreset | null>(null);
-  const [ctxMenu, setCtxMenu] = useState<ContextMenuAnchor | null>(null);
-  const [ctxPos, setCtxPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
-  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const [ctxMenu, setCtxMenu] = useState<CustomContextMenuAnchor | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -107,42 +67,6 @@ export function CustomSection({
     window.addEventListener(SAVED_PRESETS_EVENT, sync);
     return () => window.removeEventListener(SAVED_PRESETS_EVENT, sync);
   }, []);
-
-  useLayoutEffect(() => {
-    if (!ctxMenu || !ctxMenuRef.current) return;
-    const rect = ctxMenuRef.current.getBoundingClientRect();
-    const pad = 12;
-    const left = Math.max(pad, Math.min(ctxMenu.x, window.innerWidth - rect.width - pad));
-    const top =
-      ctxMenu.y + rect.height + pad > window.innerHeight
-        ? Math.max(pad, ctxMenu.y - rect.height)
-        : Math.max(pad, ctxMenu.y);
-    setCtxPos({ left, top });
-  }, [ctxMenu]);
-
-  useEffect(() => {
-    if (!ctxMenu) return;
-    const close = () => setCtxMenu(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        close();
-      }
-    };
-    const onMouseDown = (e: MouseEvent) => {
-      if (ctxMenuRef.current && !ctxMenuRef.current.contains(e.target as Node)) {
-        close();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onMouseDown, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("mousedown", onMouseDown, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [ctxMenu]);
 
   const applyAsCursor = async (url: string) => {
     try {
@@ -323,12 +247,6 @@ export function CustomSection({
     return `${ru ? "Стоит" : "Active"}: ${roles.join(", ")}`;
   };
 
-  const wallpaperUrl = resolveArtworkUrl(savedTheme.wallpaperData);
-  const customArtUrl = resolveArtworkUrl(savedTheme.customTrackArt);
-  const cursorPreviewUrl = resolveArtworkUrl(savedTheme.customCursorSourceUrl) || savedTheme.customCursor || undefined;
-  const thumbPreviewUrl = resolveArtworkUrl(savedTheme.customThumb);
-  const artMode = savedTheme.customTrackArtMode === "missing_only" ? "missing_only" : "always";
-
   return (
     <div className={styles.wrap}>
       <div className="sett-page-header" style={{ marginBottom: 0 }}>
@@ -340,213 +258,28 @@ export function CustomSection({
         </p>
       </div>
 
-      {/* Активные слоты */}
-      <div className={styles.slotsCard}>
-        {/* Фон + Размытие / Затемнение */}
-        <div className={styles.slotRow}>
-          <div
-            className={styles.slotThumb}
-            onClick={() => void pickFileAndRegister("wallpaper")}
-            title={ru ? "Выбрать фон" : "Choose wallpaper"}
-          >
-            {wallpaperUrl ? <img src={wallpaperUrl} alt="" /> : <IconBackground size={20} />}
-          </div>
-          <div className={styles.slotBody}>
-            {wallpaperUrl ? (
-              <div className={styles.inlineSliders}>
-                <div className={styles.inlineSlider}>
-                  <div className={styles.inlineSliderFill} style={{ width: `${(savedTheme.wallpaperBlur / 40) * 100}%` }} />
-                  <span className={styles.inlineSliderLabel}>{ru ? "Размытие" : "Blur"}</span>
-                  <span className={styles.inlineSliderVal}>{savedTheme.wallpaperBlur}px</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={40}
-                    value={savedTheme.wallpaperBlur}
-                    className={styles.inlineRange}
-                    onChange={(e) => updateThemeDirectly({ wallpaperBlur: Number(e.target.value) })}
-                  />
-                </div>
-                <div className={styles.inlineSlider}>
-                  <div className={styles.inlineSliderFill} style={{ width: `${(savedTheme.wallpaperDim / 90) * 100}%` }} />
-                  <span className={styles.inlineSliderLabel}>{ru ? "Затемнение" : "Dim"}</span>
-                  <span className={styles.inlineSliderVal}>{savedTheme.wallpaperDim}%</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={90}
-                    value={savedTheme.wallpaperDim}
-                    className={styles.inlineRange}
-                    onChange={(e) => updateThemeDirectly({ wallpaperDim: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className={styles.slotTitle}>{ru ? "Фон приложения" : "App Wallpaper"}</div>
-                <div className={styles.slotSub}>
-                  {ru ? "Картинка или GIF на задний план" : "Image or GIF background"}
-                </div>
-              </>
-            )}
-          </div>
-          <button
-            type="button"
-            className={styles.slotActionBtn}
-            onClick={() => {
-              if (wallpaperUrl) {
-                setWallpaperData(null);
-                showToast(ru ? "Фон сброшен" : "Wallpaper cleared");
-              } else {
-                void pickFileAndRegister("wallpaper");
-              }
-            }}
-            title={wallpaperUrl ? (ru ? "Убрать фон" : "Clear wallpaper") : (ru ? "Выбрать файл" : "Choose file")}
-          >
-            {wallpaperUrl ? <IconCloseX /> : <IconPlus />}
-          </button>
-        </div>
-
-        {/* Обложка трека + Режим */}
-        <div className={styles.slotRow} style={{ alignItems: customArtUrl ? "flex-start" : "center" }}>
-          <div
-            className={styles.slotThumb}
-            onClick={() => void pickFileAndRegister("artwork")}
-            title={ru ? "Выбрать обложку" : "Choose artwork"}
-          >
-            {customArtUrl ? <img src={customArtUrl} alt="" /> : <IconDisc size={20} />}
-          </div>
-          <div className={styles.slotBody}>
-            <div className={styles.slotTitle}>{ru ? "Обложка" : "Track Artwork"}</div>
-            <div className={styles.slotSub}>
-              {customArtUrl
-                ? fileBaseName(savedTheme.customTrackArt, ru ? "Пользовательская обложка" : "Custom artwork")
-                : (ru ? "Заменить обложку трека в плеере" : "Replace track artwork in player")}
-            </div>
-            {customArtUrl && (
-              <div className={styles.modeBlock}>
-                <div className={styles.slotSub}>
-                  {ru ? "Ставить на все треки или только без обложки" : "Apply to all tracks or missing artwork only"}
-                </div>
-                <div className={styles.modePills}>
-                  <button
-                    type="button"
-                    className={`${styles.modePill} ${artMode === "always" ? styles.modePillActive : ""}`}
-                    onClick={() => updateThemeDirectly({ customTrackArtMode: "always" })}
-                  >
-                    {ru ? "Всегда" : "Always"}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.modePill} ${artMode === "missing_only" ? styles.modePillActive : ""}`}
-                    onClick={() => updateThemeDirectly({ customTrackArtMode: "missing_only" })}
-                  >
-                    {ru ? "Если нет обложки" : "If missing"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            className={styles.slotActionBtn}
-            onClick={() => {
-              if (customArtUrl) {
-                setCustomTrackArt(null);
-                showToast(ru ? "Обложка сброшена" : "Track artwork reset");
-              } else {
-                void pickFileAndRegister("artwork");
-              }
-            }}
-            title={customArtUrl ? (ru ? "Убрать обложку" : "Clear artwork") : (ru ? "Выбрать файл" : "Choose file")}
-          >
-            {customArtUrl ? <IconCloseX /> : <IconPlus />}
-          </button>
-        </div>
-
-        {/* Курсор */}
-        <div className={styles.slotRow}>
-          <div
-            className={`${styles.slotThumb} ${styles.slotThumbContain}`}
-            onClick={() => void pickFileAndRegister("cursor")}
-            title={ru ? "Выбрать курсор" : "Choose cursor"}
-          >
-            {cursorPreviewUrl ? (
-              <img src={cursorPreviewUrl} alt="" />
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 3l14 9-7 1.5L9 20 5 3z" />
-              </svg>
-            )}
-          </div>
-          <div className={styles.slotBody}>
-            <div className={styles.slotTitle}>{ru ? "Курсор" : "Cursor"}</div>
-            <div className={styles.slotSub}>
-              {savedTheme.customCursor
-                ? fileBaseName(savedTheme.customCursorSourceUrl, ru ? "Кастомный курсор активен" : "Custom cursor active")
-                : (ru ? "Вместо указателя мыши" : "Replaces mouse pointer")}
-            </div>
-          </div>
-          <button
-            type="button"
-            className={styles.slotActionBtn}
-            onClick={() => {
-              if (savedTheme.customCursor) {
-                updateThemeDirectly({ customCursor: null, customCursorSourceUrl: null });
-                showToast(ru ? "Курсор сброшен" : "Cursor reset");
-              } else {
-                void pickFileAndRegister("cursor");
-              }
-            }}
-            title={savedTheme.customCursor ? (ru ? "Сбросить курсор" : "Reset cursor") : (ru ? "Выбрать файл" : "Choose file")}
-          >
-            {savedTheme.customCursor ? <IconCloseX /> : <IconPlus />}
-          </button>
-        </div>
-
-        {/* Ползунок */}
-        <div className={styles.slotRow}>
-          <div
-            className={`${styles.slotThumb} ${styles.slotThumbContain}`}
-            onClick={() => void pickFileAndRegister("thumb")}
-            title={ru ? "Выбрать ползунок" : "Choose slider thumb"}
-          >
-            {thumbPreviewUrl ? (
-              <img src={thumbPreviewUrl} alt="" />
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="4" y1="8" x2="20" y2="8" />
-                <circle cx="14" cy="8" r="2.5" />
-                <line x1="4" y1="16" x2="20" y2="16" />
-                <circle cx="9" cy="16" r="2.5" />
-              </svg>
-            )}
-          </div>
-          <div className={styles.slotBody}>
-            <div className={styles.slotTitle}>{ru ? "Ползунок" : "Slider Thumb"}</div>
-            <div className={styles.slotSub}>
-              {thumbPreviewUrl
-                ? fileBaseName(savedTheme.customThumb, ru ? "Кастомный ползунок активен" : "Custom slider active")
-                : (ru ? "На бегунке ползунков" : "Shown on progress and volume sliders")}
-            </div>
-          </div>
-          <button
-            type="button"
-            className={styles.slotActionBtn}
-            onClick={() => {
-              if (thumbPreviewUrl) {
-                updateThemeDirectly({ customThumb: null });
-                showToast(ru ? "Ползунок сброшен" : "Slider thumb reset");
-              } else {
-                void pickFileAndRegister("thumb");
-              }
-            }}
-            title={thumbPreviewUrl ? (ru ? "Сбросить ползунок" : "Reset slider thumb") : (ru ? "Выбрать файл" : "Choose file")}
-          >
-            {thumbPreviewUrl ? <IconCloseX /> : <IconPlus />}
-          </button>
-        </div>
-      </div>
+      <CustomActiveSlotsCard
+        ru={ru}
+        savedTheme={savedTheme}
+        onPickSlot={(slot) => void pickFileAndRegister(slot)}
+        onUpdateTheme={updateThemeDirectly}
+        onClearWallpaper={() => {
+          setWallpaperData(null);
+          showToast(ru ? "Фон сброшен" : "Wallpaper cleared");
+        }}
+        onClearArtwork={() => {
+          setCustomTrackArt(null);
+          showToast(ru ? "Обложка сброшена" : "Track artwork reset");
+        }}
+        onClearCursor={() => {
+          updateThemeDirectly({ customCursor: null, customCursorSourceUrl: null });
+          showToast(ru ? "Курсор сброшен" : "Cursor reset");
+        }}
+        onClearThumb={() => {
+          updateThemeDirectly({ customThumb: null });
+          showToast(ru ? "Ползунок сброшен" : "Slider thumb reset");
+        }}
+      />
 
       {/* Ваши файлы */}
       <section>
@@ -600,7 +333,7 @@ export function CustomSection({
         )}
       </section>
 
-      {/* Пресеты (свои + скачанные из Мастерской) */}
+      {/* Пресеты */}
       <section>
         <div className={styles.sectionHead}>
           <span className={styles.sectionTitle}>{ru ? "Пресеты" : "Presets"}</span>
@@ -682,171 +415,42 @@ export function CustomSection({
         )}
       </section>
 
-      {/* Портальное стеклянное контекстное меню для файлов и пресетов (div.mini-ctx-item как в MiniContextMenu) */}
-      {ctxMenu &&
-        createPortal(
-          <div
-            ref={ctxMenuRef}
-            className="mini-ctx-menu show"
-            style={{
-              left: ctxPos.left,
-              top: ctxPos.top,
-              width: "auto",
-              minWidth: 224,
-              zIndex: 99999,
-            }}
-          >
-            {ctxMenu.kind === "file" && ctxMenu.file && (
-              <>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    updateThemeDirectly({ skin: null, wallpaperData: ctxMenu.file!.url });
-                    setCtxMenu(null);
-                    showToast(ru ? "Поставлено на фон" : "Set as wallpaper");
-                  }}
-                >
-                  <span>{ru ? "Поставить как Фон" : "Set as Wallpaper"}</span>
-                </div>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    setCustomTrackArt(ctxMenu.file!.url);
-                    setCtxMenu(null);
-                    showToast(ru ? "Поставлено как обложка" : "Set as Track Artwork");
-                  }}
-                >
-                  <span>{ru ? "Поставить как Обложку" : "Set as Artwork"}</span>
-                </div>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    const url = ctxMenu.file!.url;
-                    setCtxMenu(null);
-                    void applyAsCursor(url);
-                  }}
-                >
-                  <span>{ru ? "Поставить как Курсор" : "Set as Cursor"}</span>
-                </div>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    const url = ctxMenu.file!.url;
-                    setCtxMenu(null);
-                    applyAsThumb(url);
-                  }}
-                >
-                  <span>{ru ? "Поставить на Ползунок" : "Set as Slider Thumb"}</span>
-                </div>
-                <div className="mini-ctx-sep" />
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item danger"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    const target = ctxMenu.file!;
-                    if (savedTheme.wallpaperData === target.url) setWallpaperData(null);
-                    if (savedTheme.customTrackArt === target.url) setCustomTrackArt(null);
-                    if (savedTheme.customCursorSourceUrl === target.url) {
-                      updateThemeDirectly({ customCursor: null, customCursorSourceUrl: null });
-                    }
-                    if (savedTheme.customThumb === target.url) {
-                      updateThemeDirectly({ customThumb: null });
-                    }
-                    removeFromImageLibrary(target.id);
-                    setCtxMenu(null);
-                    showToast(ru ? "Файл удалён из списка" : "File removed");
-                  }}
-                >
-                  <span>{ru ? "Удалить файл" : "Remove file"}</span>
-                </div>
-              </>
-            )}
-
-            {ctxMenu.kind === "preset" && ctxMenu.preset && (
-              <>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    handleApplySavedPreset(ctxMenu.preset!);
-                    setCtxMenu(null);
-                  }}
-                >
-                  <span>{ru ? "Применить" : "Apply"}</span>
-                </div>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    const target = ctxMenu.preset!;
-                    setCtxMenu(null);
-                    openPublishForPreset(target);
-                  }}
-                >
-                  <span>{ru ? "Опубликовать в Мастерскую" : "Publish to Workshop"}</span>
-                </div>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    setRenamePresetTarget(ctxMenu.preset!);
-                    setCtxMenu(null);
-                  }}
-                >
-                  <span>{ru ? "Переименовать" : "Rename"}</span>
-                </div>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    handleExportPreset(ctxMenu.preset!);
-                    setCtxMenu(null);
-                  }}
-                >
-                  <span>{ru ? "Экспорт JSON" : "Export JSON"}</span>
-                </div>
-                <div className="mini-ctx-sep" />
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  className="mini-ctx-item danger"
-                  style={{ whiteSpace: "nowrap" }}
-                  onClick={() => {
-                    setSavedPresets(deleteSavedCustomPreset(ctxMenu.preset!.id));
-                    if (activePresetId === ctxMenu.preset!.id) setActivePresetId(null);
-                    setCtxMenu(null);
-                    showToast(ru ? "Пресет удалён" : "Preset deleted");
-                  }}
-                >
-                  <span>{ru ? "Удалить пресет" : "Delete preset"}</span>
-                </div>
-              </>
-            )}
-          </div>,
-          document.body,
-        )}
+      <CustomContextMenu
+        ru={ru}
+        anchor={ctxMenu}
+        onClose={() => setCtxMenu(null)}
+        onSetWallpaper={(url) => {
+          updateThemeDirectly({ skin: null, wallpaperData: url });
+          showToast(ru ? "Поставлено на фон" : "Set as wallpaper");
+        }}
+        onSetArtwork={(url) => {
+          setCustomTrackArt(url);
+          showToast(ru ? "Поставлено как обложка" : "Set as Track Artwork");
+        }}
+        onSetCursor={(url) => void applyAsCursor(url)}
+        onSetThumb={applyAsThumb}
+        onRemoveFile={(target) => {
+          if (savedTheme.wallpaperData === target.url) setWallpaperData(null);
+          if (savedTheme.customTrackArt === target.url) setCustomTrackArt(null);
+          if (savedTheme.customCursorSourceUrl === target.url) {
+            updateThemeDirectly({ customCursor: null, customCursorSourceUrl: null });
+          }
+          if (savedTheme.customThumb === target.url) {
+            updateThemeDirectly({ customThumb: null });
+          }
+          removeFromImageLibrary(target.id);
+          showToast(ru ? "Файл удалён из списка" : "File removed");
+        }}
+        onApplyPreset={handleApplySavedPreset}
+        onPublishPreset={openPublishForPreset}
+        onRenamePreset={setRenamePresetTarget}
+        onExportPreset={handleExportPreset}
+        onDeletePreset={(target) => {
+          setSavedPresets(deleteSavedCustomPreset(target.id));
+          if (activePresetId === target.id) setActivePresetId(null);
+          showToast(ru ? "Пресет удалён" : "Preset deleted");
+        }}
+      />
 
       {urlModalOpen && (
         <TextInputModal

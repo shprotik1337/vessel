@@ -68,6 +68,7 @@ pub async fn generate_wave(
                 | ProviderKind::Spotify
                 | ProviderKind::Deezer
                 | ProviderKind::YouTubeMusic
+                | ProviderKind::VkMusic
         );
     let candidate_target = if native_related {
         if request.preview {

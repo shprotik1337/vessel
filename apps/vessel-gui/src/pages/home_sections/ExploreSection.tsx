@@ -1,8 +1,13 @@
-import { useState, useEffect, useRef } from "react";
-import { useApp, type NavigationStore } from "../../store";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLibrary, usePlaybackState, useSession, useToastActions, type NavigationStore } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
-import { onAppEvent } from "../../lib/appEvents";
+import {
+  HOME_EXPLORE_STORAGE_KEY,
+  queryKeys,
+  vesselQueryClient,
+} from "../../lib/queryClient";
 import { isCacheableExploreResult } from "../../lib/homeCacheGuard";
 import * as api from "../../api/commands";
 import type { CollectionItem, Playlist, TrackRef } from "../../api/types";
@@ -27,18 +32,18 @@ interface ExploreArtistItem {
   weight?: number;
 }
 
-const EXPLORE_STORAGE_KEY = "vessel_home_explore_v1";
+const EXPLORE_STORAGE_KEY = HOME_EXPLORE_STORAGE_KEY;
 const EXPLORE_TTL_MS = 4 * 60 * 60 * 1000;
 
-let cachedExploreAlbums: ExploreAlbumItem[] | null = null;
-let cachedExploreArtists: ExploreArtistItem[] | null = null;
-let cachedExploreProvidersKey: string | null = null;
-let cachedExploreAccountKey: string | null = null;
+interface ExploreData {
+  albums: ExploreAlbumItem[];
+  artists: ExploreArtistItem[];
+}
 
 function readPersistedExplore(
   accountKey: string,
   providersKey: string,
-): { albums: ExploreAlbumItem[]; artists: ExploreArtistItem[] } | null {
+): { data: ExploreData; ts: number } | null {
   try {
     const raw = localStorage.getItem(EXPLORE_STORAGE_KEY);
     if (!raw) return null;
@@ -55,7 +60,10 @@ function readPersistedExplore(
     ) {
       return null;
     }
-    return { albums: parsed.albums, artists: parsed.artists };
+    return {
+      data: { albums: parsed.albums, artists: parsed.artists },
+      ts: parsed.ts,
+    };
   } catch {
     return null;
   }
@@ -70,19 +78,16 @@ function writePersistedExplore(
   try {
     localStorage.setItem(
       EXPLORE_STORAGE_KEY,
-      JSON.stringify({ accountKey, providersKey, albums, artists, ts: Date.now() })
+      JSON.stringify({ accountKey, providersKey, albums, artists, ts: Date.now() }),
     );
   } catch {}
 }
 
 export function clearExploreCache() {
-  cachedExploreAlbums = null;
-  cachedExploreArtists = null;
-  cachedExploreProvidersKey = null;
-  cachedExploreAccountKey = null;
   try {
     localStorage.removeItem(EXPLORE_STORAGE_KEY);
   } catch {}
+  void vesselQueryClient.invalidateQueries({ queryKey: queryKeys.exploreAll() });
 }
 
 export function ExploreBlockContent({
@@ -96,139 +101,60 @@ export function ExploreBlockContent({
   navigateTo: NavigationStore["navigateTo"];
   lang: Lang;
 }) {
-  const { state, playTracks, showToast, setExternalPlaylist } = useApp();
-  const isOffline = Boolean(state?.server_offline);
-  const [realAlbums, setRealAlbums] = useState<ExploreAlbumItem[]>(() => cachedExploreAlbums || []);
-  const [artistsQuadrant, setArtistsQuadrant] = useState<ExploreArtistItem[]>(() => cachedExploreArtists || []);
+  const { serverOffline: isOffline, accountState } = useSession();
+  const { library, playlists, setExternalPlaylist } = useLibrary();
+  const { playTracks } = usePlaybackState();
+  const { showToast } = useToastActions();
   const [artistAvatars] = useState<Record<string, string>>(() => ({ ...globalArtistAvatars }));
-  const [loadingExplore, setLoadingExplore] = useState(() => !cachedExploreAlbums && !cachedExploreArtists);
-  const [providers, setProviders] = useState<string | null>(() => cachedExploreProvidersKey);
-  const [reloadTick, setReloadTick] = useState(0);
-  const inFlightRef = useRef(false);
   const accountKey =
-    state?.account_state?.kind === "authenticated"
-      ? state.account_state.user_id
-      : state?.account_state?.kind || "signed_out";
+    accountState?.kind === "authenticated"
+      ? accountState.user_id
+      : accountState?.kind || "signed_out";
 
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .getRecommendationProviders()
-      .then((p) => {
-        if (!cancelled) setProviders(p || "all");
-      })
-      .catch(() => {
-        if (!cancelled) setProviders("all");
-      });
+  const totalPlaylistTracks = playlists.reduce((acc, p) => acc + (p.tracks?.length || 0), 0);
+  const hasTasteProfile = library.length > 0 || totalPlaylistTracks > 0;
 
-    const offProviders = onAppEvent("vessel:providers-changed", (detail) => {
-      clearExploreCache();
-      setRealAlbums([]);
-      setArtistsQuadrant([]);
-      setLoadingExplore(true);
-      setProviders(detail || "all");
-    });
-    const offAccount = onAppEvent("vessel:account-changed", () => {
-      clearExploreCache();
-      setRealAlbums([]);
-      setArtistsQuadrant([]);
-      setLoadingExplore(false);
-    });
-    const offReconnected = onAppEvent("vessel:server-reconnected", () => {
-      clearExploreCache();
-      setRealAlbums([]);
-      setArtistsQuadrant([]);
-      setLoadingExplore(true);
-      setReloadTick((t) => t + 1);
-    });
+  const providersQuery = useQuery<string>({
+    queryKey: queryKeys.recProviders(),
+    staleTime: 10 * 60_000,
+    queryFn: () => api.getRecommendationProviders().then((p) => p || "all").catch(() => "all"),
+  });
+  const providers = providersQuery.data ?? null;
 
-    return () => {
-      cancelled = true;
-      offProviders();
-      offAccount();
-      offReconnected();
-    };
-  }, []);
+  const persisted = providers ? readPersistedExplore(accountKey, providers) : null;
 
-  useEffect(() => {
-    if (providers === null) return;
-    let cancelled = false;
-    const providersChanged = cachedExploreProvidersKey !== null && cachedExploreProvidersKey !== providers;
-    const accountChanged = cachedExploreAccountKey !== null && cachedExploreAccountKey !== accountKey;
-    if (providersChanged || accountChanged) {
-      cachedExploreAlbums = null;
-      cachedExploreArtists = null;
-      cachedExploreProvidersKey = null;
-      cachedExploreAccountKey = null;
-    }
-    if (cachedExploreAlbums && cachedExploreArtists && !providersChanged && !accountChanged) {
-      setRealAlbums(cachedExploreAlbums);
-      setArtistsQuadrant(cachedExploreArtists);
-      setLoadingExplore(false);
-      return;
-    }
-
-    const persisted = readPersistedExplore(accountKey, providers);
-    if (persisted) {
-      cachedExploreAlbums = persisted.albums;
-      cachedExploreArtists = persisted.artists;
-      cachedExploreProvidersKey = providers;
-      cachedExploreAccountKey = accountKey;
-      setRealAlbums(persisted.albums);
-      setArtistsQuadrant(persisted.artists);
-      setLoadingExplore(false);
-      return;
-    }
-
-    if (isOffline) {
-      setLoadingExplore(false);
-      return;
-    }
-
-    if (inFlightRef.current) return;
-
-    inFlightRef.current = true;
-    setLoadingExplore(true);
-
-    void (async () => {
-      try {
-        const content = await api.getExploreContent(providersChanged, providers || undefined);
-        if (!cancelled) {
-          const nextAlbums = content.albums && content.albums.length > 0 ? content.albums : [];
-          const nextArtists =
-            content.artists && content.artists.length > 0
-              ? content.artists.map((item) => ({
-                  name: item.title,
-                  provider: item.provider,
-                  avatarUrl: item.artwork_url,
-                  weight: 1,
-                }))
-              : [];
-          setRealAlbums(nextAlbums);
-          setArtistsQuadrant(nextArtists);
-          if (isCacheableExploreResult(nextAlbums, nextArtists, isOffline)) {
-            cachedExploreAlbums = nextAlbums;
-            cachedExploreArtists = nextArtists;
-            cachedExploreProvidersKey = providers;
-            cachedExploreAccountKey = accountKey;
-            writePersistedExplore(accountKey, providers, nextAlbums, nextArtists);
-          }
-        }
-      } catch (e) {
-        console.warn("Explore content error:", e);
-      } finally {
-        inFlightRef.current = false;
-        if (!cancelled) {
-          setLoadingExplore(false);
-        }
+  const exploreQuery = useQuery<ExploreData>({
+    queryKey: queryKeys.explore(accountKey, providers ?? "all"),
+    enabled: providers !== null && hasTasteProfile && !isOffline,
+    staleTime: EXPLORE_TTL_MS,
+    initialData: persisted?.data,
+    initialDataUpdatedAt: persisted?.ts,
+    queryFn: async () => {
+      const content = await api.getExploreContent(false, providers || undefined);
+      const nextAlbums = content.albums && content.albums.length > 0 ? content.albums : [];
+      const nextArtists =
+        content.artists && content.artists.length > 0
+          ? content.artists.map((item) => ({
+              name: item.title,
+              provider: item.provider,
+              avatarUrl: item.artwork_url,
+              weight: 1,
+            }))
+          : [];
+      if (isCacheableExploreResult(nextAlbums, nextArtists, isOffline)) {
+        writePersistedExplore(accountKey, providers ?? "all", nextAlbums, nextArtists);
       }
-    })();
+      return { albums: nextAlbums, artists: nextArtists };
+    },
+  });
 
-    return () => {
-      cancelled = true;
-      inFlightRef.current = false;
-    };
-  }, [providers, accountKey, isOffline, reloadTick]);
+  const realAlbums = exploreQuery.data?.albums ?? persisted?.data.albums ?? [];
+  const artistsQuadrant = exploreQuery.data?.artists ?? persisted?.data.artists ?? [];
+  const loadingExplore =
+    (providersQuery.isLoading || exploreQuery.isLoading) &&
+    realAlbums.length === 0 &&
+    artistsQuadrant.length === 0 &&
+    !isOffline;
 
   const handlePlayRealAlbum = async (alb: ExploreAlbumItem) => {
     try {
@@ -318,6 +244,7 @@ export function ExploreBlockContent({
       cover_url: coverUrl,
       source_url: sourceUrl,
       is_album: true,
+      is_public: false,
       artist_name: alb.artist || alb.artist_name || tracks[0]?.artists?.[0] || null,
     };
   };
@@ -360,7 +287,7 @@ export function ExploreBlockContent({
       try {
         const searchRes = await api.search(`${alb.title}`, undefined);
         const tracks = (searchRes?.tracks || []).filter((t: TrackRef) =>
-          alb.provider ? t.provider === alb.provider : true
+          alb.provider && alb.provider !== "spotify" ? t.provider === alb.provider : true
         );
         if (tracks.length > 0) {
           const pl = makeExternalAlbumPlaylist(
@@ -391,9 +318,6 @@ export function ExploreBlockContent({
       showToast(String(e), true);
     }
   };
-
-  const totalPlaylistTracks = state?.playlists?.reduce((acc, p) => acc + (p.tracks?.length || 0), 0) ?? 0;
-  const hasTasteProfile = (state?.library?.length ?? 0) > 0 || totalPlaylistTracks > 0;
 
   if (!hasTasteProfile) {
     return (

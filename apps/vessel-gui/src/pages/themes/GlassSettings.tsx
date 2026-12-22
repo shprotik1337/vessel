@@ -1,9 +1,9 @@
-import { useApp } from "../../store";
+import { useSession } from "../../store";
 import { useCustomization } from "../../customization";
 
 /** Прозрачность и стекло палитр Dark, Light и Custom. */
 export function GlassSettings() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const { savedTheme, updateThemeDirectly } = useCustomization();
   const ru = lang === "ru";
 

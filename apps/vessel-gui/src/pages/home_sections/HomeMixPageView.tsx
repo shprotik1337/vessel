@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useApp } from "../../store";
+import { useLibrary, useNavigation, usePlaybackState, useToastActions } from "../../store";
 import { PageAmbientBackdrop } from "../../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { PlaylistCover } from "../../components/PlaylistCover";
@@ -21,20 +21,14 @@ export function HomeMixPageView({
 }: {
   mix: MixItem;
   onBack: () => void;
-  lang: any;
+  lang: import("../../i18n").Lang;
   nowKey: string | null;
   isLive?: boolean;
 }) {
-  const {
-    state,
-    playTracks,
-    smartShuffle,
-    showToast,
-    refresh,
-    setActiveMixContext,
-    navigateTo,
-    cacheProgress,
-  } = useApp();
+  const { player, playTracks, smartShuffle, setActiveMixContext } = usePlaybackState();
+  const { playlists, cacheProgress } = useLibrary();
+  const { navigateTo } = useNavigation();
+  const { showToast } = useToastActions();
 
   const [sort, setSort] = useState<SortMode>("custom");
   const [dir, setDir] = useState<SortDir>("desc");
@@ -42,7 +36,7 @@ export function HomeMixPageView({
   const [savingPlaylist, setSavingPlaylist] = useState(false);
 
   const isSaved = Boolean(
-    state?.playlists.some((p) => p.title.toLowerCase() === mix.title.toLowerCase()),
+    playlists.some((p) => p.title.toLowerCase() === mix.title.toLowerCase()),
   );
 
   useEffect(() => {
@@ -102,7 +96,7 @@ export function HomeMixPageView({
 
   const shufflePlay = async () => {
     if (visible.length === 0) return;
-    if (!state?.player.shuffle && !smartShuffle) {
+    if (!player?.shuffle && !smartShuffle) {
       try {
         await api.setShuffle(true);
       } catch {}
@@ -122,7 +116,6 @@ export function HomeMixPageView({
       for (const track of mix.tracks) {
         await api.addToPlaylist(pl.id, track);
       }
-      await refresh();
       showToast(lang === "ru" ? "Микс сохранён в ваши плейлисты!" : "Mix saved to your playlists!");
     } catch (e) {
       showToast(String(e), true);

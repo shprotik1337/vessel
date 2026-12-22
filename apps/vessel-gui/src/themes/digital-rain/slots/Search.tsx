@@ -1,12 +1,12 @@
 import { useMemo } from "react";
-import { useApp } from "../../../store";
+import { useLibrary, useSession } from "../../../store";
 import { artistLabel, trackKey } from "../../../lib/utils";
 import { recentTracks } from "../../shared/recent";
 import type { ThemeSlotProps } from "../../slots";
 
 /** Вопрос над строкой. Как только начали искать, он уходит. */
 export function SearchHead({ query }: ThemeSlotProps["search.masthead"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   if (query.trim()) return null;
   return <p className="dr-ask">{lang === "ru" ? "Что ты ищешь?" : "What are you looking for?"}</p>;
 }
@@ -19,8 +19,8 @@ const RECENT_LIMIT = 6;
 
 /** Без запроса: последние записи из истории. Строка ищет их исполнителя. */
 export function RecentIndex({ onSearch }: ThemeSlotProps["search.recent"]) {
-  const { state, lang } = useApp();
-  const history = state?.history;
+  const { history } = useLibrary();
+  const { lang } = useSession();
   const recent = useMemo(() => recentTracks(history ?? [], RECENT_LIMIT), [history]);
   if (recent.length === 0) return null;
   const ru = lang === "ru";

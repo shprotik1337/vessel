@@ -5,9 +5,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { subscribeTauriEvent } from "../api/events";
 
-import type { ProgressPayload } from "../api/types";
 import type { PlaybackProgress } from "./storeTypes";
 
 const INITIAL_PROGRESS: PlaybackProgress = {
@@ -37,24 +36,19 @@ export function PlaybackProgressProvider({ children }: { children: ReactNode }) 
   const [progress, setProgress] = useState<PlaybackProgress>(INITIAL_PROGRESS);
 
   useEffect(() => {
-    let cancelled = false;
-    let unlistenFn: (() => void) | null = null;
-    void listen<ProgressPayload>("progress", (event) => {
-      latestPlaybackProgress = event.payload;
-      if (!cancelled) {
-        setProgress(event.payload);
-      }
-    }).then((unlisten) => {
-      if (cancelled) {
-        unlisten();
-      } else {
-        unlistenFn = unlisten;
+    const unsubProgress = subscribeTauriEvent("progress", (payload) => {
+      latestPlaybackProgress = payload;
+      setProgress(payload);
+    });
+    const unsubPlayback = subscribeTauriEvent("state:playback", (slice) => {
+      if (slice.player?.status === "stopped" && !slice.now_playing) {
+        latestPlaybackProgress = INITIAL_PROGRESS;
+        setProgress(INITIAL_PROGRESS);
       }
     });
-
     return () => {
-      cancelled = true;
-      if (unlistenFn) unlistenFn();
+      unsubProgress();
+      unsubPlayback();
     };
   }, []);
 

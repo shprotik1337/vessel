@@ -5,8 +5,6 @@ use std::{
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::storage::Storage;
 
@@ -14,61 +12,8 @@ use crate::storage::Storage;
 // Profile
 // ---------------------------------------------------------------------------
 
-pub const FORMAT_VERSION: u32 = 1;
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum AccountState {
-    #[serde(alias = "guest")]
-    SignedOut,
-    Restoring,
-    Authenticated { username: String, user_id: String },
-}
-
-impl Default for AccountState {
-    fn default() -> Self {
-        Self::SignedOut
-    }
-}
-
-impl AccountState {
-    pub fn is_authenticated(&self) -> bool {
-        matches!(self, AccountState::Authenticated { .. })
-    }
-
-    pub fn username(&self) -> Option<&str> {
-        match self {
-            AccountState::Authenticated { username, .. } => Some(username),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct UserProfile {
-    pub id: Uuid,
-    pub display_name: String,
-    pub created_at_ms: i64,
-    pub updated_at_ms: i64,
-    pub format_version: u32,
-}
-
-impl UserProfile {
-    pub fn new(display_name: impl Into<String>) -> Self {
-        let now = now_ms();
-        Self {
-            id: Uuid::new_v4(),
-            display_name: display_name.into(),
-            created_at_ms: now,
-            updated_at_ms: now,
-            format_version: FORMAT_VERSION,
-        }
-    }
-
-    pub fn touch(&mut self) {
-        self.updated_at_ms = now_ms();
-    }
-}
+pub const FORMAT_VERSION: u32 = vessel_protocol::ipc::USER_PROFILE_FORMAT_VERSION;
+pub use vessel_protocol::ipc::{AccountState, UserProfile};
 
 // ---------------------------------------------------------------------------
 // User — a single user directory with profile + storage
@@ -95,10 +40,33 @@ impl User {
     }
 
     pub fn save_profile(&self) -> Result<()> {
+        use std::io::Write;
+
         let json = serde_json::to_string_pretty(&self.profile)
             .context("Не удалось сериализовать профиль")?;
         let path = self.profile_path();
-        fs::write(&path, &json).with_context(|| format!("Не удалось сохранить {}", path.display()))
+        ensure_not_symlink(&path)?;
+        let tmp_path = self
+            .dir
+            .join(format!("profile.json.tmp-{}", uuid::Uuid::new_v4().simple()));
+        let mut tmp_file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)
+            .with_context(|| format!("Не удалось создать временный {}", tmp_path.display()))?;
+        if let Err(err) = tmp_file
+            .write_all(json.as_bytes())
+            .and_then(|_| tmp_file.sync_all())
+        {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err).with_context(|| format!("Не удалось записать {}", tmp_path.display()));
+        }
+        drop(tmp_file);
+        if let Err(err) = crate::fs_util::replace_file_atomic(&tmp_path, &path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err).with_context(|| format!("Не удалось сохранить {}", path.display()));
+        }
+        Ok(())
     }
 
     pub fn backup(&self) -> Result<PathBuf> {
@@ -106,7 +74,8 @@ impl User {
         fs::create_dir_all(&backups_dir)
             .with_context(|| format!("Не удалось создать {}", backups_dir.display()))?;
         let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
-        let backup_path = backups_dir.join(format!("library_{timestamp}.sqlite3"));
+        let unique = &uuid::Uuid::new_v4().simple().to_string()[..8];
+        let backup_path = backups_dir.join(format!("library_{timestamp}_{unique}.sqlite3"));
         self.storage
             .vacuum_into(&backup_path)
             .with_context(|| format!("Не удалось создать backup {}", backup_path.display()))?;
@@ -157,11 +126,45 @@ impl UserManager {
         let dir = users_dir.join("default");
         fs::create_dir_all(&dir)?;
         let profile = UserProfile::new("Default");
-        // Если есть старая БД на миграцию — кладём её в нового пользователя до инициализации
+        // Если есть старая БД на миграцию — создаём консистентный снимок через VACUUM INTO
+        // (включает нечекпоинченные данные из -wal/-shm), с фолбэком на копирование всех WAL-файлов.
         if let Some(old_db) = migrate_from {
-            if old_db.exists() {
-                fs::copy(&old_db, dir.join("library.sqlite3"))
-                    .context("Не удалось скопировать существующую БД")?;
+            if fs::symlink_metadata(&old_db)
+                .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_file())
+            {
+                let target_db = dir.join("library.sqlite3");
+                let vacuum_ok = rusqlite::Connection::open_with_flags(
+                    &old_db,
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+                )
+                .or_else(|_| {
+                    rusqlite::Connection::open_with_flags(
+                        &old_db,
+                        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                    )
+                })
+                .and_then(|conn| {
+                    conn.execute("VACUUM INTO ?1", rusqlite::params![target_db.to_string_lossy().as_ref()])
+                })
+                .is_ok();
+                if !vacuum_ok {
+                    let _ = fs::remove_file(&target_db);
+                    fs::copy(&old_db, &target_db)
+                        .context("Не удалось скопировать существующую БД")?;
+                    for suffix in ["-wal", "-shm"] {
+                        let mut src_extra = old_db.as_os_str().to_os_string();
+                        src_extra.push(suffix);
+                        let src_extra = PathBuf::from(src_extra);
+                        if fs::symlink_metadata(&src_extra)
+                            .is_ok_and(|m| !m.file_type().is_symlink() && m.is_file())
+                        {
+                            let mut dst_extra = target_db.as_os_str().to_os_string();
+                            dst_extra.push(suffix);
+                            fs::copy(&src_extra, PathBuf::from(dst_extra))
+                                .with_context(|| format!("Не удалось скопировать {suffix} БД"))?;
+                        }
+                    }
+                }
             }
         }
         let user = User::open(dir.clone(), profile, history_limit)?;
@@ -199,15 +202,26 @@ impl UserManager {
             }
         }
         dirs.sort_by_key(|p| {
-            fs::metadata(p.join("profile.json"))
-                .and_then(|m| m.modified())
-                .ok()
+            std::cmp::Reverse(
+                fs::metadata(p.join("profile.json"))
+                    .and_then(|m| m.modified())
+                    .ok(),
+            )
         });
         Ok(dirs)
     }
 
     pub fn load_profile(user_dir: &Path) -> Result<UserProfile> {
+        const MAX_PROFILE_BYTES: u64 = 256 * 1024;
         let path = user_dir.join("profile.json");
+        let meta = fs::symlink_metadata(&path)
+            .with_context(|| format!("Не удалось проверить {}", path.display()))?;
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            anyhow::bail!("profile.json должен быть обычным файлом");
+        }
+        if meta.len() > MAX_PROFILE_BYTES {
+            anyhow::bail!("profile.json превышает допустимый размер (256 КиБ)");
+        }
         let source = fs::read_to_string(&path)
             .with_context(|| format!("Не удалось прочитать {}", path.display()))?;
         let profile: UserProfile =
@@ -366,10 +380,42 @@ impl UserManager {
         }
         let dest = destination.join(safe_folder_name(&self.active_user.profile.display_name));
         ensure_not_symlink(&dest)?;
-        if dest.exists() {
-            anyhow::bail!("{} уже существует, экспорт отменён", dest.display());
+        match fs::create_dir(&dest) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                anyhow::bail!("{} уже существует, экспорт отменён", dest.display());
+            }
+            Err(err) => {
+                return Err(err).with_context(|| {
+                    format!("не удалось создать каталог экспорта {}", dest.display())
+                });
+            }
         }
-        copy_dir(&self.active_user.dir, &dest)?;
+        let mut copied_bytes = 0u64;
+        let mut copied_files = 0usize;
+        if let Err(err) = copy_dir_bounded(
+            &self.active_user.dir,
+            &dest,
+            0,
+            &mut copied_bytes,
+            &mut copied_files,
+            true,
+        )
+            .and_then(|_| {
+                self.active_user
+                    .storage
+                    .vacuum_into(&dest.join("library.sqlite3"))
+                    .with_context(|| {
+                        format!(
+                            "не удалось создать консистентный снимок БД {}",
+                            dest.join("library.sqlite3").display()
+                        )
+                    })
+            })
+        {
+            let _ = fs::remove_dir_all(&dest);
+            return Err(err);
+        }
         Ok(dest)
     }
 
@@ -384,18 +430,45 @@ impl UserManager {
             anyhow::bail!("profile.json должен быть обычным файлом (символические ссылки запрещены)");
         }
         let profile = Self::load_profile(source)?;
+        let canonical_source = fs::canonicalize(source)
+            .context("не удалось канонизировать исходный каталог импорта")?;
+        let canonical_users_dir = fs::canonicalize(&self.users_dir)
+            .context("не удалось канонизировать каталог профилей")?;
+        if canonical_users_dir.starts_with(&canonical_source) {
+            anyhow::bail!("нельзя импортировать каталог, содержащий папку профилей Vessel");
+        }
         let dest = self.users_dir.join(safe_folder_name(&profile.display_name));
         ensure_not_symlink(&dest)?;
-        if dest.exists() {
-            anyhow::bail!(
-                "Пользователь «{}» уже существует, импорт отменён",
-                profile.display_name
-            );
+        match fs::create_dir(&dest) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                anyhow::bail!(
+                    "Пользователь «{}» уже существует, импорт отменён",
+                    profile.display_name
+                );
+            }
+            Err(err) => {
+                return Err(err).with_context(|| {
+                    format!("Не удалось создать папку профиля {}", dest.display())
+                });
+            }
         }
-        copy_dir(source, &dest)?;
-        let profile = Self::load_profile(&dest)?;
-        self.active_user = User::open(dest, profile, self.history_limit)?;
-        Ok(&self.active_user)
+        if let Err(err) = copy_dir(source, &dest) {
+            let _ = fs::remove_dir_all(&dest);
+            return Err(err);
+        }
+        let opened = Self::load_profile(&dest)
+            .and_then(|profile| User::open(dest.clone(), profile, self.history_limit));
+        match opened {
+            Ok(user) => {
+                self.active_user = user;
+                Ok(&self.active_user)
+            }
+            Err(err) => {
+                let _ = fs::remove_dir_all(&dest);
+                Err(err)
+            }
+        }
     }
 }
 
@@ -405,7 +478,7 @@ fn is_single_normal_segment(name: &str) -> bool {
         || name.ends_with('.')
         || name.contains(['/', '\\', '\0', ':'])
         || name.chars().any(|c| c.is_control())
-        || crate::provider::download::is_windows_reserved_device_name(name)
+        || crate::fs_util::is_windows_reserved_device_name(name)
     {
         return false;
     }
@@ -492,7 +565,7 @@ fn safe_folder_name(name: &str) -> String {
         sanitized = trimmed;
     }
     if !is_single_normal_segment(&sanitized)
-        || crate::provider::download::is_windows_reserved_device_name(&sanitized)
+        || crate::fs_util::is_windows_reserved_device_name(&sanitized)
     {
         "user".to_string()
     } else {
@@ -502,10 +575,12 @@ fn safe_folder_name(name: &str) -> String {
 
 const MAX_COPY_DEPTH: usize = 16;
 const MAX_COPY_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_COPY_FILES: usize = 512;
 
 fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
     let mut copied_bytes = 0u64;
-    copy_dir_bounded(src, dst, 0, &mut copied_bytes)
+    let mut copied_files = 0usize;
+    copy_dir_bounded(src, dst, 0, &mut copied_bytes, &mut copied_files, false)
 }
 
 fn copy_dir_bounded(
@@ -513,6 +588,8 @@ fn copy_dir_bounded(
     dst: &Path,
     depth: usize,
     copied_bytes: &mut u64,
+    copied_files: &mut usize,
+    skip_root_sqlite: bool,
 ) -> Result<()> {
     if depth > MAX_COPY_DEPTH {
         anyhow::bail!("превышена максимальная глубина каталогов при копировании профиля");
@@ -525,6 +602,15 @@ fn copy_dir_bounded(
     for entry in fs::read_dir(src)? {
         let entry = entry?;
         let name = entry.file_name();
+        if skip_root_sqlite && depth == 0 {
+            let name_lower = name.to_string_lossy().to_ascii_lowercase();
+            if matches!(
+                name_lower.as_str(),
+                "library.sqlite3" | "library.sqlite3-wal" | "library.sqlite3-shm"
+            ) {
+                continue;
+            }
+        }
         let src_path = entry.path();
         let meta = fs::symlink_metadata(&src_path)?;
         if meta.file_type().is_symlink() {
@@ -532,8 +618,12 @@ fn copy_dir_bounded(
         }
         let dst_path = dst.join(&name);
         if meta.is_dir() {
-            copy_dir_bounded(&src_path, &dst_path, depth + 1, copied_bytes)?;
+            copy_dir_bounded(&src_path, &dst_path, depth + 1, copied_bytes, copied_files, false)?;
         } else if meta.is_file() {
+            *copied_files = copied_files.saturating_add(1);
+            if *copied_files > MAX_COPY_FILES {
+                anyhow::bail!("превышено максимальное число файлов в профиле ({MAX_COPY_FILES})");
+            }
             *copied_bytes = copied_bytes.saturating_add(meta.len());
             if *copied_bytes > MAX_COPY_TOTAL_BYTES {
                 anyhow::bail!("превышен максимальный размер копируемого профиля (512 МиБ)");
@@ -542,13 +632,6 @@ fn copy_dir_bounded(
         }
     }
     Ok(())
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -736,5 +819,51 @@ mod tests {
         let inside = manager.active_user().dir.join("backups");
         fs::create_dir_all(&inside).unwrap();
         assert!(manager.export_user(&inside).is_err());
+    }
+
+    #[test]
+    fn c1_migrate_preserves_wal_and_discover_picks_newest_profile() {
+        let temp = tempfile::tempdir().unwrap();
+        let legacy_dir = temp.path().join("legacy");
+        fs::create_dir_all(&legacy_dir).unwrap();
+        let legacy_db = legacy_dir.join("library.sqlite3");
+
+        // Создаём WAL-базу с незачекпоинченной записью (остаётся в -wal при открытом соединении).
+        let conn = rusqlite::Connection::open(&legacy_db).unwrap();
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+             INSERT INTO kv (k, v) VALUES ('wal_key', 'wal_value');",
+        )
+        .unwrap();
+
+        let migrated_users_dir = temp.path().join("migrated_users");
+        let migrated_mgr =
+            UserManager::open(migrated_users_dir.clone(), 1000, Some(legacy_db)).unwrap();
+        let migrated_db = migrated_mgr.active_user().dir.join("library.sqlite3");
+        drop(migrated_mgr);
+        drop(conn);
+
+        let migrated_conn = rusqlite::Connection::open(&migrated_db).unwrap();
+        let val: String = migrated_conn
+            .query_row("SELECT v FROM kv WHERE k = 'wal_key'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(val, "wal_value");
+
+        // Проверяем, что при открытии без preferred_user выбирается самый свежий профиль (mtime desc).
+        let udir = users_dir(&temp);
+        let mut manager = UserManager::open(udir.clone(), 1000, None).unwrap();
+        let _ = manager.create_user("newer_profile").unwrap();
+        let newer_id = manager.active_user().profile.id;
+        // Обновляем profile.json у newer_profile позже Default, чтобы гарантировать разный mtime.
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let newer_profile_path = manager.active_user().profile_path();
+        let raw = fs::read(&newer_profile_path).unwrap();
+        fs::write(&newer_profile_path, raw).unwrap();
+        drop(manager);
+
+        let reopened = UserManager::open(udir, 1000, None).unwrap();
+        assert_eq!(reopened.active_user().profile.id, newer_id);
     }
 }

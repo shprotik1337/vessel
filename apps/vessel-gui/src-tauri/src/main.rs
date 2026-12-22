@@ -5,7 +5,7 @@
 mod single_instance {
     use std::ptr::null_mut;
 
-    extern "system" {
+    unsafe extern "system" {
         fn CreateMutexW(
             lpMutexAttributes: *mut std::ffi::c_void,
             bInitialOwner: i32,

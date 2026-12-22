@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { longDate, minuteCount, totalMinutes } from "../../shared/text";
 import type { ThemeSlotProps } from "../../slots";
 
@@ -6,7 +6,7 @@ const WEEK_MS = 7 * 86_400_000;
 
 /** Сводка медиатеки: четыре настоящих счётчика в одной рамке. */
 export function LibrarySummary({ favorites, playlists, albums, artistCount }: ThemeSlotProps["library.summary"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const items: [string, number][] = [
     [ru ? "Любимые" : "Favourites", favorites.length],
@@ -28,14 +28,14 @@ export function LibrarySummary({ favorites, playlists, albums, artistCount }: Th
 
 /** Метка на обложке: запись появилась на этой неделе. */
 export function LibraryEntry({ playlist }: ThemeSlotProps["library.entry"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   if (Date.now() - playlist.created_at_ms >= WEEK_MS) return null;
   return <span className="dr-fresh">{lang === "ru" ? "Новое" : "New"}</span>;
 }
 
 /** Список: длительность и дата последнего изменения. */
 export function LibraryRecord({ playlist }: ThemeSlotProps["library.record"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const minutes = totalMinutes(playlist.tracks);
   return (

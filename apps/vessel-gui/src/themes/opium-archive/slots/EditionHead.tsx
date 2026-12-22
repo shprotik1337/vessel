@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { Lang } from "../../../i18n";
 import type { EditionInfo } from "../../slots";
 import { longDate } from "../../shared/text";
@@ -24,7 +24,7 @@ const PLATE: Partial<Record<EditionInfo["kind"], string>> = {
 
 /** Шапка издания: лист в дыму за обложкой, вид списка и дата. */
 export function EditionHead({ kind, id, title, updatedAtMs }: EditionInfo) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   return (
     <div

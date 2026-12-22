@@ -30,7 +30,7 @@
   left: 50%;
   height: 104%;
   aspect-ratio: 1;
-  background-image: url("./assets/moon.webp") !important;
+  background-image: url("./assets/moon.webp");
   filter: brightness(0.7);
   translate: -50%;
 }
@@ -40,7 +40,7 @@
   left: 50%;
   height: 190%;
   aspect-ratio: 620 / 988;
-  background-image: url("./assets/dom.webp") !important;
+  background-image: url("./assets/dom.webp");
   translate: -50%;
 }
 
@@ -49,7 +49,7 @@
   left: 5%;
   height: 160%;
   aspect-ratio: 620 / 1420;
-  background-image: url("./assets/monk.webp") !important;
+  background-image: url("./assets/monk.webp");
 }
 
 .oa-preview-monk-right {
@@ -63,7 +63,7 @@
   right: 20%;
   width: 17%;
   aspect-ratio: 560 / 500;
-  background-image: url("./assets/crow-2.webp") !important;
+  background-image: url("./assets/crow-2.webp");
 }
 
 .oa-preview span {

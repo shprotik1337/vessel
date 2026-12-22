@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { HotkeyActionId, HotkeyScope } from "./actions";
 import { DEFAULT_HOTKEY_SETTINGS, bindCombo, sanitizeHotkeySettings, type HotkeySettings } from "./bindings";
+import { STORAGE_KEYS } from "../lib/storageKeys";
 
-const STORAGE_KEY = "vessel_hotkeys_v1";
+const STORAGE_KEY = STORAGE_KEYS.HOTKEYS;
 
 interface HotkeyState {
   settings: HotkeySettings;

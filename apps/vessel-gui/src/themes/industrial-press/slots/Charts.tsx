@@ -1,10 +1,10 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { issueNumber, longDate, pad } from "../edition";
 import { useToday } from "../../shared/useToday";
 
 /** Шапка «Музыкальной прессы»: выпуск, дата и время последнего обновления чартов. */
 export function ChartsMasthead({ updatedAtMs }: { updatedAtMs: number }) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const today = useToday();
   const updated =
@@ -47,7 +47,7 @@ export function ChartEntryNote({
   rankDelta?: number | null;
   playCount: number;
 }) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const plays = compact(playCount, ru);
   const up = (rankDelta ?? 0) > 0;

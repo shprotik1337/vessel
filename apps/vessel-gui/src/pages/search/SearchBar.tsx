@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { PlatformIcon } from "../../components/PlatformIcon";
 import { ThemeSlot } from "../../themes/ThemeSlot";
-import type { Lang } from "../../i18n";
+import { t, type Lang } from "../../i18n";
 import {
   IconDiscTab,
   IconMusicTab,
@@ -104,11 +104,11 @@ export function SearchBar({
     SEARCH_PLATFORMS.find((p) => p.key === provider) || SEARCH_PLATFORMS[0];
 
   const categoryTabs: { id: SearchCategory; label: string; icon: React.ReactNode }[] = [
-    { id: "all", label: "Все", icon: <IconSearchTab /> },
-    { id: "tracks", label: "Треки", icon: <IconMusicTab /> },
-    { id: "playlists", label: "Плейлисты", icon: <IconPlaylistTab /> },
-    { id: "albums", label: "Альбомы", icon: <IconDiscTab /> },
-    { id: "artists", label: "Артисты", icon: <IconUserTab /> },
+    { id: "all", label: t(lang, "search.all"), icon: <IconSearchTab /> },
+    { id: "tracks", label: t(lang, "search.tracks"), icon: <IconMusicTab /> },
+    { id: "playlists", label: t(lang, "search.playlists"), icon: <IconPlaylistTab /> },
+    { id: "albums", label: t(lang, "search.albums"), icon: <IconDiscTab /> },
+    { id: "artists", label: t(lang, "search.artists"), icon: <IconUserTab /> },
   ];
 
   return (

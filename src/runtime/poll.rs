@@ -8,25 +8,6 @@ impl Runtime {
         let mut actions = Vec::new();
         while let Ok(message) = self.receiver.try_recv() {
             match message {
-                RuntimeMessage::SearchFinished {
-                    generation,
-                    query,
-                    tracks,
-                    failures,
-                } if generation == self.search_generation => {
-                    actions.push(Action::SearchFinished {
-                        query,
-                        tracks,
-                        failures,
-                    });
-                }
-                RuntimeMessage::ControlSearchFinished {
-                    generation,
-                    tracks,
-                    failures,
-                } if generation == self.control_search_generation => {
-                    actions.push(Action::ControlSearchFinished { tracks, failures });
-                }
                 RuntimeMessage::PlaybackReady {
                     generation,
                     source,
@@ -46,10 +27,14 @@ impl Runtime {
                         self.current_track = Some(replaced.clone());
                     }
                     if let Some(notice) = video_only_notice {
-                        actions.push(Action::PlaybackNotice(notice));
+                        actions.push(Action::PlaybackNotice {
+                            generation,
+                            message: notice,
+                        });
                     }
                     if let Some(replaced) = replaced_track {
                         actions.push(Action::TrackReplaced {
+                            generation,
                             new_track: replaced,
                         });
                     }
@@ -65,18 +50,19 @@ impl Runtime {
                             self.auto_cache_task = Some(tokio::spawn(async move {
                                 // Даём прелоадеру плеера 3 сек на буферизацию без гонки за RelayLimiter.
                                 tokio::time::sleep(Duration::from_secs(3)).await;
-                                let _ = crate::provider::cache::download_track_to_cache(
+                                let _ = crate::media::cache::download_track_to_cache(
                                     &cache_track,
                                     &cache_source,
                                 )
                                 .await;
                             }));
                         }
-                        audio.play(source);
+                        audio.play_for_generation(generation, source);
                     } else {
-                        actions.push(Action::PlaybackFailed(
-                            "в системе не найден аудиовыход".to_string(),
-                        ));
+                        actions.push(Action::PlaybackFailed {
+                            generation,
+                            error: "в системе не найден аудиовыход".to_string(),
+                        });
                     }
                 }
                 RuntimeMessage::PlaybackRecovered {
@@ -90,13 +76,13 @@ impl Runtime {
                         resume_ms
                     );
                     if let Some(audio) = &self.audio {
-                        audio.play_at(source, resume_ms);
+                        audio.play_at_for_generation(generation, source, resume_ms);
                     }
                 }
                 RuntimeMessage::PlaybackNotice { generation, message }
                     if generation == self.playback_generation =>
                 {
-                    actions.push(Action::PlaybackNotice(message));
+                    actions.push(Action::PlaybackNotice { generation, message });
                 }
                 RuntimeMessage::PlaybackFailed { generation, error }
                     if generation == self.playback_generation =>
@@ -105,66 +91,37 @@ impl Runtime {
                         "[Playback][{}] playback failed: {error}",
                         self.playback_session_id
                     );
+                    self.record_current_with_error(false, true, true);
                     self.current_track = None;
                     self.current_track_started = false;
-                    actions.push(Action::PlaybackFailed(error));
-                }
-                RuntimeMessage::WaveFinished {
-                    generation,
-                    tracks,
-                    failures,
-                } if generation == self.wave_generation => {
-                    actions.push(Action::WaveFinished { tracks, failures });
-                }
-                RuntimeMessage::ControlWaveFinished {
-                    generation,
-                    tracks,
-                    failures,
-                } if generation == self.control_wave_generation => {
-                    actions.push(Action::ControlWaveFinished { tracks, failures });
-                }
-                RuntimeMessage::PlaylistImported { generation, result }
-                    if generation == self.import_generation =>
-                {
-                    actions.push(Action::PlaylistImported(result));
-                }
-                RuntimeMessage::SoundCloudChecked { generation, access }
-                    if generation == self.onboarding_generation =>
-                {
-                    actions.push(Action::SoundCloudChecked(access));
-                }
-                RuntimeMessage::ZapretPlanned { generation, result }
-                    if generation == self.onboarding_generation =>
-                {
-                    actions.push(Action::ZapretPlanned(result));
-                }
-                RuntimeMessage::ZapretApplied { generation, result }
-                    if generation == self.onboarding_generation =>
-                {
-                    actions.push(Action::ZapretApplied(result));
+                    actions.push(Action::PlaybackFailed { generation, error });
                 }
                 // Устаревшие playback-результаты не имеют права менять
                 // состояние нового воспроизведения — только лог
                 RuntimeMessage::PlaybackReady { generation, .. }
                 | RuntimeMessage::PlaybackRecovered { generation, .. }
+                | RuntimeMessage::PlaybackNotice { generation, .. }
                 | RuntimeMessage::PlaybackFailed { generation, .. } => {
                     crate::dlog!(
                         "[Playback][{}] stale session result ignored (gen {generation})",
                         self.playback_session_id
                     );
                 }
-                _ => {}
             }
         }
         let mut audio_events = Vec::new();
         if let Some(audio) = &self.audio {
-            while let Some(event) = audio.try_event() {
-                audio_events.push(event);
+            while let Some((ev_pb_gen, event)) = audio.try_event_with_playback_gen() {
+                if ev_pb_gen == self.playback_generation || ev_pb_gen == u64::MAX {
+                    audio_events.push((ev_pb_gen, event));
+                }
             }
             let status = audio.status();
-            if self.last_audio_status.as_ref() != Some(&status) {
+            if status.playback_generation == self.playback_generation
+                && self.last_audio_status.as_ref() != Some(&status)
+            {
                 actions.push(Action::AudioProgress {
-                    generation: self.playback_generation,
+                    generation: status.playback_generation,
                     position_ms: status.position_ms,
                     buffered_ms: status.buffered_ms,
                     duration_ms: status.duration_ms,
@@ -172,47 +129,107 @@ impl Runtime {
                 self.last_audio_status = Some(status);
             }
         }
-        for event in audio_events {
+        for (ev_pb_gen, event) in audio_events {
             match &event {
                 crate::audio::AudioEvent::Playing => {
+                    self.stream_recovery_attempts = 0;
                     self.telemetry_tracker.on_playing();
-                    if !self.current_track_started && self.current_track.is_some() {
+                    if !self.current_track_started
+                        && let Some(track) = self.current_track.clone()
+                    {
                         let played_at = SystemTime::now()
                             .duration_since(SystemTime::UNIX_EPOCH)
-                            .map(|d| d.as_millis() as i64)
+                            .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
                             .unwrap_or_default();
+                        self.current_track_started_at_ms = Some(played_at);
                         let storage = self.storage.clone();
-                        let track = self.current_track.clone().unwrap();
-                        std::thread::spawn(move || {
-                            if let Err(error) = storage.record_history(&HistoryEntry {
-                                track,
-                                played_at_ms: played_at,
-                                completed: false,
-                                skipped: false,
-                            }) {
+                        let expected_gen = crate::session_guard::current_account_generation();
+                        crate::storage::enqueue_persist_job(move || {
+                            if let Err(error) = storage.record_history_if_gen(
+                                expected_gen,
+                                &HistoryEntry {
+                                    track,
+                                    played_at_ms: played_at,
+                                    completed: false,
+                                    skipped: false,
+                                },
+                            ) {
                                 crate::dlog!("[vessel] record_history error: {error}");
                             }
                         });
                     }
                     self.current_track_started = true;
                 }
-                crate::audio::AudioEvent::Paused => {
+                crate::audio::AudioEvent::Paused
+                | crate::audio::AudioEvent::Buffering
+                | crate::audio::AudioEvent::Stopped => {
                     self.telemetry_tracker.on_paused();
                 }
                 crate::audio::AudioEvent::Ended => self.record_current_with_error(true, false, false),
-                crate::audio::AudioEvent::Failed(err_msg) => {
-                    if self.try_recover_expired_stream(err_msg) {
-                        actions.push(Action::Audio(crate::audio::AudioEvent::Buffering));
+                crate::audio::AudioEvent::Failed(audio_err) => {
+                    if self.try_recover_expired_stream(audio_err) {
+                        self.telemetry_tracker.on_paused();
+                        actions.push(Action::Audio {
+                            generation: ev_pb_gen,
+                            event: crate::audio::AudioEvent::Buffering,
+                        });
                         continue;
                     }
-                    self.record_current_with_error(false, true, true);
+                    let is_streaming_cache_fallback = audio_err.is_local_cache()
+                        && self
+                            .current_track
+                            .as_ref()
+                            .is_some_and(|t| t.provider != crate::model::ProviderKind::Local);
+                    if is_streaming_cache_fallback {
+                        // Не записываем ложный Error/skip: App сейчас прозрачно перезапустит трек онлайн.
+                        self.telemetry_tracker.on_paused();
+                    } else {
+                        self.record_current_with_error(false, true, true);
+                    }
                 }
                 crate::audio::AudioEvent::OutputFailed(_) => {
                     self.record_current_with_error(false, true, true);
+                    if let Some(task) = self.playback_task.take() {
+                        task.abort();
+                    }
+                    self.last_audio_status = None;
+                    self.current_track = None;
+                    self.current_track_started = false;
+                    // Пытаемся автоматически восстановить CPAL-поток (с сохранением живой громкости,
+                    // поколения воспроизведения и DSP/EQ-настроек), чтобы отключение наушников
+                    // или сброс WASAPI не требовали перезапуска приложения.
+                    let live_vol = self
+                        .audio
+                        .as_ref()
+                        .map(|a| a.status().volume_percent)
+                        .unwrap_or(self.config.volume_percent);
+                    let recovered = crate::audio::AudioEngine::new(
+                        self.config.audio_output.as_deref(),
+                        live_vol,
+                    )
+                    .or_else(|_| crate::audio::AudioEngine::new(None, live_vol));
+                    match recovered {
+                        Ok(new_audio) => {
+                            if let Some(prev) = self.audio.as_ref() {
+                                new_audio.copy_effects_from(prev);
+                            }
+                            // reset_for_generation синхронизирует поколение без эмиссии AudioEvent::Stopped,
+                            // чтобы не перебить статус Error и текст ошибки на следующем тике.
+                            new_audio.reset_for_generation(self.playback_generation);
+                            crate::dlog!("[audio] CPAL output stream recovered after OutputFailed");
+                            self.audio = Some(new_audio);
+                        }
+                        Err(err) => {
+                            crate::dlog!("[audio] CPAL recovery failed after OutputFailed: {err}");
+                            self.audio = None;
+                        }
+                    }
                 }
-                _ => {}
             }
-            actions.push(Action::Audio(event));
+            actions.push(Action::Audio {
+                generation: ev_pb_gen,
+                event,
+            });
         }
         actions
     }

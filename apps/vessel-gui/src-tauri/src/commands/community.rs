@@ -6,7 +6,7 @@ use vessel_core::{
     model::TrackRef,
     protocol::{
         CommunityOverviewResponse, CommunityUserProfileResponse, CommunityUsersSearchResponse,
-        CreateRoomRequest, JoinRoomRequest, RoomChatMessage, RoomDetail, RoomResponse,
+        CreateRoomRequest, JoinRoomRequest, RoomChatMessage, RoomResponse,
         RoomTrackSuggestion, RoomUpdateSettingsRequest, RoomWsClientMsg, SendFriendRequestBody,
     },
 };
@@ -98,11 +98,7 @@ pub async fn community_friends_remove(
         .map_err(|e| e.to_string())
 }
 
-#[derive(serde::Serialize)]
-pub struct RoomCurrentState {
-    pub room: Option<RoomDetail>,
-    pub clock_offset_ms: i64,
-}
+pub use vessel_core::ipc::RoomCurrentState;
 
 #[tauri::command]
 pub async fn community_room_current(

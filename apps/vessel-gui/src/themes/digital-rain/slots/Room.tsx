@@ -1,10 +1,10 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { artistLabel } from "../../../lib/utils";
 import type { ThemeSlotProps } from "../../slots";
 
 /** Кто ведёт комнату и с какого времени она открыта. */
 export function RoomBill({ room }: ThemeSlotProps["room.bill"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const opened = new Date(room.created_at_ms).toLocaleTimeString(ru ? "ru-RU" : "en-US", {
     hour: "2-digit",

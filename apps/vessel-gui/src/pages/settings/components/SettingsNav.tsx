@@ -1,5 +1,5 @@
 ﻿import { useMemo } from "react";
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { PlatformIcon } from "../../../components/PlatformIcon";
 import {
   IconSearch,
@@ -118,7 +118,7 @@ export function SettingsNav({
   searchQuery,
   setSearchQuery,
 }: SettingsNavProps) {
-  const { lang } = useApp();
+  const { lang } = useSession();
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 

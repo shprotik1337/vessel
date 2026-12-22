@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { EditionInfo } from "../../slots";
 import { catalogueNumber, editionNumber, issueNumber, longDate, minuteCount, recordCount } from "../edition";
 import { useToday } from "../../shared/useToday";
@@ -45,7 +45,7 @@ export function EditionHead({
   createdAtMs,
   updatedAtMs,
 }: EditionInfo) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const today = useToday();
 

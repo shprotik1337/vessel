@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent } from "react";
-import { useApp } from "../../../store";
+import { usePlaybackState, useSession, useWave } from "../../../store";
 import { resolveArtworkUrl, safeCssUrl } from "../../../lib/utils";
 import { CodeTitle } from "../components/CodeTitle";
 import { takePill, usePill } from "../pill";
@@ -10,10 +10,12 @@ import { sendRipple } from "../ripple";
  * Красная настраивает волну на новое, синяя — на знакомое. Выбор расходится по дождю.
  */
 export function Scene() {
-  const { state, lang, applyWaveTuning, waveStyleClusterId, waveLanguage } = useApp();
+  const { nowPlaying } = usePlaybackState();
+  const { lang } = useSession();
+  const { applyWaveTuning, waveStyleClusterId, waveLanguage } = useWave();
   const pill = usePill();
   const ru = lang === "ru";
-  const cover = resolveArtworkUrl(state?.now_playing?.artwork_url);
+  const cover = resolveArtworkUrl(nowPlaying?.artwork_url);
 
   const take = (id: "red" | "blue") => (e: MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.firstElementChild!.getBoundingClientRect();

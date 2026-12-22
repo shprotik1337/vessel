@@ -6,7 +6,7 @@
   }
 
   .vessel-charts-section :not(svg, svg *) {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .vessel-charts-section .vessel-charts-title {

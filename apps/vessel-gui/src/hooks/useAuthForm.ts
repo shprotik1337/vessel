@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import * as api from "../api/commands";
 import type { CaptchaChallenge } from "../api/types";
 import { formatAuthError } from "../components/auth/authUtils";
@@ -27,26 +27,52 @@ export function useAuthForm({
   const [loginNeedsCaptcha, setLoginNeedsCaptcha] = useState(requireCaptchaForLogin);
   const [challenge, setChallenge] = useState<CaptchaChallenge | null>(null);
   const [captchaLoading, setCaptchaLoading] = useState(false);
+  const [captchaError, setCaptchaError] = useState<string | null>(null);
   const [selectedClicks, setSelectedClicks] = useState<number[]>([]);
+
+  const mountedRef = useRef(true);
+  const submittingRef = useRef(false);
+  const captchaAttemptedRef = useRef(false);
+  const captchaReqIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const captchaVisible = mode === "register" || loginNeedsCaptcha;
 
   const fetchCaptcha = useCallback(async () => {
+    const reqId = ++captchaReqIdRef.current;
+    captchaAttemptedRef.current = true;
     setCaptchaLoading(true);
+    setCaptchaError(null);
     setSelectedClicks([]);
     try {
       const next = await api.authGetCaptcha();
+      if (!mountedRef.current || captchaReqIdRef.current !== reqId) return;
       setChallenge(next);
     } catch (err) {
       console.error("Captcha load error", err);
+      if (!mountedRef.current || captchaReqIdRef.current !== reqId) return;
       setChallenge(null);
+      setCaptchaError("Не удалось загрузить проверку безопасности");
     } finally {
-      setCaptchaLoading(false);
+      if (mountedRef.current && captchaReqIdRef.current === reqId) {
+        setCaptchaLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (captchaVisible && !challenge && !captchaLoading) {
+    if (!captchaVisible) {
+      captchaAttemptedRef.current = false;
+      setCaptchaError(null);
+      return;
+    }
+    if (!challenge && !captchaLoading && !captchaAttemptedRef.current) {
       void fetchCaptcha();
     }
   }, [captchaVisible, challenge, captchaLoading, fetchCaptcha]);
@@ -67,24 +93,28 @@ export function useAuthForm({
     setShowPassword((prev) => !prev);
   }, []);
 
-  const handleSymbolClick = useCallback((itemId: number) => {
-    setSelectedClicks((prev) => {
-      const existing = prev.indexOf(itemId);
-      if (existing !== -1) {
-        return prev.filter((id) => id !== itemId);
-      }
-      if (prev.length >= CAPTCHA_TARGET_COUNT) {
-        return prev;
-      }
-      return [...prev, itemId];
-    });
-  }, []);
+  const requiredClicks = challenge?.targets?.length || CAPTCHA_TARGET_COUNT;
+
+  const handleSymbolClick = useCallback(
+    (itemId: number) => {
+      setSelectedClicks((prev) => {
+        const existing = prev.indexOf(itemId);
+        if (existing !== -1) {
+          return prev.filter((id) => id !== itemId);
+        }
+        if (prev.length >= requiredClicks) {
+          return prev;
+        }
+        return [...prev, itemId];
+      });
+    },
+    [requiredClicks],
+  );
 
   const handleResetClicks = useCallback(() => {
     setSelectedClicks([]);
   }, []);
 
-  const requiredClicks = challenge?.targets?.length || CAPTCHA_TARGET_COUNT;
   const isCaptchaSolved =
     !captchaVisible || (challenge !== null && selectedClicks.length === requiredClicks);
 
@@ -96,6 +126,7 @@ export function useAuthForm({
 
   const handleSubmit = async (e?: React.FormEvent): Promise<boolean> => {
     if (e) e.preventDefault();
+    if (submittingRef.current) return false;
     setErrorMsg(null);
 
     const cleanUsername = username.trim().replace(/^@+/, "");
@@ -125,6 +156,7 @@ export function useAuthForm({
       }
     }
 
+    submittingRef.current = true;
     setLoading(true);
     let consumedCaptcha = false;
     try {
@@ -133,14 +165,14 @@ export function useAuthForm({
         const res = await api.authRegister({
           username: cleanUsername,
           password,
-          captcha_id: challenge?.id,
+          captcha_id: challenge?.id ?? "",
           captcha_clicks: selectedClicks,
         });
         const cleanNickname = nickname.trim();
         if (cleanNickname) {
           await api.authUpdateProfile({ display_name: cleanNickname }).catch(() => {});
         }
-        setPassword("");
+        if (mountedRef.current) setPassword("");
         onSuccess(res.has_local_data, true);
       } else {
         const sendCaptcha = loginNeedsCaptcha && challenge !== null;
@@ -152,13 +184,14 @@ export function useAuthForm({
             ? { captcha_id: challenge.id, captcha_clicks: selectedClicks }
             : {}),
         });
-        setPassword("");
+        if (mountedRef.current) setPassword("");
         onSuccess(res.has_local_data, false);
       }
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Auth error", err);
-      const raw = String(err?.message ?? err ?? "").toLowerCase();
+      if (!mountedRef.current) return false;
+      const raw = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
       if (
         mode === "login" &&
         (raw.includes("капч") || raw.includes("captcha") || raw.includes("проверка безопасности"))
@@ -173,7 +206,8 @@ export function useAuthForm({
       onError?.(msg);
       return false;
     } finally {
-      setLoading(false);
+      submittingRef.current = false;
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -197,6 +231,7 @@ export function useAuthForm({
     handleSubmit,
     captchaVisible,
     captchaLoading,
+    captchaError,
     challenge,
     selectedClicks,
     fetchCaptcha,

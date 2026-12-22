@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useApp } from "../../../store";
+import { useLibrary, useSession } from "../../../store";
 import { artistLabel, trackKey } from "../../../lib/utils";
 import { archiveRef, pad } from "../edition";
 import { recentTracks } from "../../shared/recent";
@@ -32,8 +32,8 @@ const RECENT_LIMIT = 6;
 
 /** Последние прослушанные записи. Карточка ищет в архиве выбранного исполнителя. */
 export function RecentlyIndexed({ onSearch }: { onSearch: (query: string) => void }) {
-  const { state, lang } = useApp();
-  const history = state?.history;
+  const { history } = useLibrary();
+  const { lang } = useSession();
   const recent = useMemo(() => recentTracks(history ?? [], RECENT_LIMIT), [history]);
 
   if (recent.length === 0) return null;

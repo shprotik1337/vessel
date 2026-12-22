@@ -4,9 +4,9 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AccountEntitlements } from "../api/types";
 import * as api from "../api/commands";
 import { onAppEvent } from "../lib/appEvents";
@@ -19,6 +19,8 @@ export interface AccountSubscriptionContextValue {
 
 const AccountSubscriptionContext = createContext<AccountSubscriptionContextValue | null>(null);
 
+export const ACCOUNT_ENTITLEMENTS_QUERY_KEY = ["account-entitlements"] as const;
+
 export function AccountSubscriptionProvider({
   isAuthenticated,
   serverOffline,
@@ -30,39 +32,28 @@ export function AccountSubscriptionProvider({
   userId: string | null;
   children: ReactNode;
 }) {
-  const [entitlements, setEntitlements] = useState<AccountEntitlements | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
+  const queryClient = useQueryClient();
+  const enabled = isAuthenticated && !serverOffline && Boolean(userId);
+
+  const query = useQuery<AccountEntitlements | null>({
+    queryKey: [...ACCOUNT_ENTITLEMENTS_QUERY_KEY, userId ?? "signed-out"],
+    queryFn: async () => api.getAccountEntitlements(),
+    enabled,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    retry: 1,
+  });
 
   const refreshEntitlements = useCallback(async () => {
-    if (!isAuthenticated || serverOffline) {
-      return;
-    }
-    setLoading(true);
-    try {
-      const next = await api.getAccountEntitlements();
-      setEntitlements(next);
-    } catch {
-      // keep previous state or null on transient failure
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, serverOffline]);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setEntitlements(null);
-      setLoading(false);
-      return;
-    }
-    if (!serverOffline) {
-      void refreshEntitlements();
-    }
-  }, [isAuthenticated, serverOffline, userId, refreshEntitlements]);
+    if (!enabled) return;
+    await queryClient.invalidateQueries({
+      queryKey: [...ACCOUNT_ENTITLEMENTS_QUERY_KEY, userId ?? "signed-out"],
+    });
+  }, [enabled, queryClient, userId]);
 
   useEffect(() => {
     const offAccount = onAppEvent("vessel:account-changed", () => {
-      setEntitlements(null);
-      setLoading(false);
+      queryClient.removeQueries({ queryKey: ACCOUNT_ENTITLEMENTS_QUERY_KEY });
     });
     const offReconnected = onAppEvent("vessel:server-reconnected", () => {
       void refreshEntitlements();
@@ -71,7 +62,10 @@ export function AccountSubscriptionProvider({
       offAccount();
       offReconnected();
     };
-  }, [refreshEntitlements]);
+  }, [queryClient, refreshEntitlements]);
+
+  const entitlements = isAuthenticated ? (query.data ?? null) : null;
+  const loading = enabled && query.isFetching;
 
   const value = useMemo<AccountSubscriptionContextValue>(
     () => ({

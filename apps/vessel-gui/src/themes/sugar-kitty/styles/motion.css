@@ -124,7 +124,7 @@
   .player-main-card:has(.np-play-btn[aria-label="Pause"]) .np-seek-fill,
   .fs-left:has(.fs-play-btn[aria-label="Pause"]) .fs-seek-bar .fill,
   .room-fs-page:has(.np-play-btn[aria-label="Pause"]) .room-progress-fill {
-    background-size: 22.07px 100% !important;
+    background-size: 22.07px 100%;
     animation: sk-stripes 0.9s linear infinite;
   }
 

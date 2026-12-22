@@ -1,9 +1,14 @@
 import type {
-  FullState,
+  AccountState,
+  HistoryEntry,
+  ImageProxyConfig,
   PlaybackCollectionContext,
+  PlayerState,
   Playlist,
+  ProviderStatus,
   RoomDetail,
   TrackRef,
+  UserProfile,
 } from "../api/types";
 import type { AccountChangeReason } from "../lib/utils";
 import type { Lang } from "../i18n";
@@ -131,21 +136,23 @@ export interface WaveStore {
   excludeTrackFromTaste: (track: TrackRef) => Promise<void>;
 }
 
-export interface PlayerCoreStore {
-  state: FullState | null;
-  favoriteKeysSet: Set<string>;
-  cacheProgress: CacheProgressPayload | null;
-  playlists: Playlist[];
-  lang: Lang;
+export interface PlaybackStateStore {
+  playbackLoaded: boolean;
+  player: PlayerState | null;
+  nowPlaying: TrackRef | null;
+  queue: TrackRef[];
+  queueIndex: number | null;
+  volumePercent: number;
+  statusMessage: string;
+  hasEverPlayed: boolean;
+  setHasEverPlayed: React.Dispatch<React.SetStateAction<boolean>>;
   activeMixContext: MixContext | null;
   setActiveMixContext: (ctx: MixContext | null) => void;
-  externalPlaylist: Playlist | null;
-  setExternalPlaylist: (pl: Playlist | null) => void;
-  expandQueueTracks: (count?: number, force?: boolean) => Promise<TrackRef[]>;
-  playNextTrack: () => Promise<void>;
   smartShuffle: boolean;
   setSmartShuffle: (val: boolean) => void;
   smartTrackKeys: Set<string>;
+  expandQueueTracks: (count?: number, force?: boolean) => Promise<TrackRef[]>;
+  playNextTrack: () => Promise<void>;
   toggleShuffle: () => Promise<void>;
   toggleSmartShuffle: () => Promise<void>;
   cycleShuffleMode: () => Promise<void>;
@@ -155,9 +162,37 @@ export interface PlayerCoreStore {
     forceNewQueue?: boolean,
     opts?: PlayTracksOptions,
   ) => Promise<void>;
+}
+
+export interface LibraryStore {
+  libraryLoaded: boolean;
+  library: TrackRef[];
+  playlists: Playlist[];
+  history: HistoryEntry[];
+  favoriteKeysSet: Set<string>;
+  externalPlaylist: Playlist | null;
+  setExternalPlaylist: (pl: Playlist | null) => void;
+  cacheProgress: CacheProgressPayload | null;
+}
+
+export interface SessionStore {
+  sessionLoaded: boolean;
+  lang: Lang;
+  providers: ProviderStatus[];
+  soundcloudEnabled: boolean;
+  yandexEnabled: boolean;
+  deezerEnabled: boolean;
+  spotifyEnabled: boolean;
+  youtubeMusicEnabled: boolean;
+  vkMusicEnabled: boolean;
+  userProfile: UserProfile | null;
+  accountState: AccountState | null;
+  serverOffline: boolean;
+  needsUserSelection: boolean;
+  waveSource: string;
+  imageProxy: ImageProxyConfig | null;
+  discordRpc: boolean;
   refresh: () => Promise<void>;
-  hasEverPlayed: boolean;
-  setHasEverPlayed: React.Dispatch<React.SetStateAction<boolean>>;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   openAuthModal: () => void;
@@ -166,9 +201,10 @@ export interface PlayerCoreStore {
   setIsMigrationModalOpen: (open: boolean) => void;
   logoutAccount: (skipBackendCall?: boolean) => Promise<void>;
   resetSessionCaches: (reason?: AccountChangeReason) => void;
-  syncCloudSettings: () => Promise<void>;
+  syncCloudSettings: (forceAuthenticated?: boolean) => Promise<void>;
+}
+
+export interface RoomStore {
   activeRoom: RoomDetail | null;
   setActiveRoom: React.Dispatch<React.SetStateAction<RoomDetail | null>>;
 }
-
-export type AppStore = ToastStore & NavigationStore & WaveStore & PlayerCoreStore;

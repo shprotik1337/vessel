@@ -4,20 +4,20 @@
  */
 :root[data-theme="industrial-press"]:not(#_) {
   .equalizer-popover {
-    border: 18px solid transparent !important;
-    border-radius: 0 !important;
-    border-image: var(--ip-frame-screws) 36 / 40px stretch !important;
-    padding: 4px 6px 8px !important;
+    border: 18px solid transparent;
+    border-radius: 0;
+    border-image: var(--ip-frame-screws) 36 / 40px stretch;
+    padding: 4px 6px 8px;
     background:
       radial-gradient(120% 60% at 24% 0, rgba(245, 244, 244, 0.09), transparent 60%) border-box,
-      #0c0d0e border-box !important;
+      #0c0d0e border-box;
     /* Корпус вокруг панели */
     box-shadow:
       0 0 0 1px #030405,
       0 0 0 8px #232426,
       0 0 0 9px #454748,
-      0 24px 60px rgba(0, 0, 0, 0.75) !important;
-    backdrop-filter: none !important;
+      0 24px 60px rgba(0, 0, 0, 0.75);
+    backdrop-filter: none;
     scrollbar-width: thin;
     scrollbar-color: var(--ip-silver-dark) transparent;
   }
@@ -202,7 +202,7 @@
   .eq-bar label,
   .eq-bar > div:first-child > div:first-child,
   .eq-speed > div:first-child span {
-    display: none !important;
+    display: none;
   }
 
   .eq-speed > div:first-child {
@@ -212,67 +212,67 @@
   }
 
   .eq-speed > div:first-child button {
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
   }
 
   /* Клавиши */
   .eq-chip,
   .eq-bar button {
-    border: 1px solid #040506 !important;
-    border-radius: 3px !important;
-    background: linear-gradient(#272829, #161819) !important;
-    box-shadow: inset 0 1px 0 rgba(242, 241, 241, 0.14), 0 2px 0 #040506 !important;
-    color: #cccccc !important;
-    font-family: var(--ip-label) !important;
-    font-size: 12.5px !important;
+    border: 1px solid #040506;
+    border-radius: 3px;
+    background: linear-gradient(#272829, #161819);
+    box-shadow: inset 0 1px 0 rgba(242, 241, 241, 0.14), 0 2px 0 #040506;
+    color: #cccccc;
+    font-family: var(--ip-label);
+    font-size: 12.5px;
     font-stretch: 75%;
-    font-weight: 600 !important;
+    font-weight: 600;
     letter-spacing: 0.03em;
   }
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: linear-gradient(#323334, #1e2021) !important;
-    color: var(--ip-bone) !important;
+    background: linear-gradient(#323334, #1e2021);
+    color: var(--ip-bone);
   }
 
   .eq-chip.is-active {
-    background: linear-gradient(#c3c5c6, #949596) !important;
-    box-shadow: inset 0 1px 3px rgba(36, 38, 39, 0.6), 0 0 12px rgba(173, 175, 176, 0.28) !important;
-    color: #131415 !important;
+    background: linear-gradient(#c3c5c6, #949596);
+    box-shadow: inset 0 1px 3px rgba(36, 38, 39, 0.6), 0 0 12px rgba(173, 175, 176, 0.28);
+    color: #131415;
     translate: 0 1px;
   }
 
   .eq-tabs {
-    gap: 18px !important;
-    grid-template-columns: repeat(4, auto) !important;
+    gap: 18px;
+    grid-template-columns: repeat(4, auto);
     justify-content: center;
-    padding: 0 !important;
-    border-radius: 0 !important;
-    background: none !important;
+    padding: 0;
+    border-radius: 0;
+    background: none;
   }
 
   .eq-tab {
     padding: 0;
-    border-bottom: 2px solid transparent !important;
-    border-radius: 0 !important;
-    background: none !important;
-    box-shadow: none !important;
-    color: var(--ip-gray) !important;
-    font-family: var(--ip-label) !important;
-    font-size: 13px !important;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--ip-gray);
+    font-family: var(--ip-label);
+    font-size: 13px;
     font-stretch: 75%;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
   .eq-tab:hover {
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
   }
 
   .eq-tab.is-active {
-    border-bottom-color: var(--ip-silver-light) !important;
-    color: var(--ip-silver-light) !important;
+    border-bottom-color: var(--ip-silver-light);
+    color: var(--ip-silver-light);
   }
 
   /* Шкала: матовое стекло с лампой за ним */

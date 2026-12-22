@@ -1,98 +1,21 @@
 use crate::{
     config::AppConfig,
-    credentials::load_secret,
     model::ProviderKind,
-    protocol::UserCredentials,
-    provider::{
-        ProviderRegistry,
-        remote::{ServerClient, ServerProvider},
-    },
-    secrets::{SecretKey, SecretStore},
+    provider::ProviderRegistry,
+    remote::{ServerClient, ServerProvider},
+    secrets::SecretStore,
 };
 
 pub use crate::credentials::{collect_credentials, collect_credentials_for_target};
-
-#[cfg(feature = "server-providers")]
-use crate::provider::{
-    MusicProvider, deezer::DeezerProvider, soundcloud::SoundCloudProvider,
-    spotify::SpotifyProvider, vk::VkMusicProvider, yandex::YandexProvider,
-    youtube::YouTubeMusicProvider,
-};
 
 pub struct ProviderSetup {
     pub registry: ProviderRegistry,
     pub notices: Vec<String>,
 }
 
-/// Собирает одного провайдера из учётных данных (для Vessel Server: каждый
-/// запрос строит провайдера из credentials клиента, свои аккаунты сервер не
-/// хранит). YouTube Music работает и анонимно; SoundCloud может работать с
-/// публичным client_id (если его нет в credentials — ошибка, серверная
-/// обёртка подставит автообнаруженный ключ).
-#[cfg(feature = "server-providers")]
-pub fn build_provider(
-    kind: ProviderKind,
-    creds: &UserCredentials,
-    config: &AppConfig,
-) -> anyhow::Result<Box<dyn MusicProvider>> {
-    let provider: Box<dyn MusicProvider> = match kind {
-        ProviderKind::SoundCloud => Box::new(SoundCloudProvider::with_oauth(
-            creds.soundcloud_client_id.clone().unwrap_or_default(),
-            creds.soundcloud_oauth_token.clone(),
-        )?),
-        ProviderKind::YandexMusic => Box::new(YandexProvider::new(
-            creds.yandex_token.clone().ok_or_else(|| {
-                anyhow::anyhow!("Yandex Music: не передан OAuth-токен пользователя")
-            })?,
-        )?),
-        ProviderKind::Deezer => Box::new(DeezerProvider::with_optional_arl(
-            creds.deezer_arl.as_deref(),
-        )?),
-        ProviderKind::Spotify => Box::new(SpotifyProvider::with_proxy(
-            creds
-                .spotify_sp_dc
-                .clone()
-                .ok_or_else(|| anyhow::anyhow!("Spotify: не передан sp_dc пользователя"))?,
-            config.spotify_proxy.as_deref(),
-        )?),
-        ProviderKind::YouTubeMusic => {
-            let mut provider = YouTubeMusicProvider::new()?;
-            if let Some(cookie) = creds
-                .youtube_cookie
-                .clone()
-                .filter(|v| !v.trim().is_empty())
-            {
-                provider.set_cookie(Some(cookie));
-            }
-            if let Some(refresh) = creds
-                .youtube_oauth_refresh
-                .clone()
-                .filter(|v| !v.trim().is_empty())
-            {
-                provider.set_oauth_refresh(Some(refresh));
-            }
-            if let Some(potoken_url) = youtube_potoken_url(config) {
-                provider.set_potoken_provider(Some(potoken_url));
-            }
-            Box::new(provider)
-        }
-        ProviderKind::VkMusic => Box::new(VkMusicProvider::with_proxy(
-            creds
-                .vk_token
-                .clone()
-                .ok_or_else(|| anyhow::anyhow!("VK Музыка: гостевой пул сервера временно недоступен"))?,
-            config.vk_proxy.as_deref(),
-        )?),
-        ProviderKind::Local => {
-            anyhow::bail!("Локальные файлы воспроизводятся напрямую без сетевого провайдера")
-        }
-    };
-    Ok(provider)
-}
-
 /// Строит клиентский реестр провайдеров.
 /// В режиме `server-only` (`allow_remote = true`) регистрируются ТОЛЬКО удалённые
-/// провайдеры официального сервера (RU/EU failover) — локальные парсеры не создаются.
+/// провайдеры официального сервера (RU/PL/EU failover) — локальные парсеры не создаются.
 pub fn build_registry(
     config: &AppConfig,
     secrets: &SecretStore,
@@ -102,85 +25,12 @@ pub fn build_registry(
     let mut notices = Vec::new();
 
     if !allow_remote {
-        #[cfg(feature = "server-providers")]
-        register_local_providers(&mut registry, config, secrets, &mut notices);
-        #[cfg(not(feature = "server-providers"))]
         let _ = (config, secrets, &mut notices);
         return ProviderSetup { registry, notices };
     }
 
     register_official_server_providers(&mut registry, config, secrets, &mut notices);
     ProviderSetup { registry, notices }
-}
-
-#[cfg(feature = "server-providers")]
-fn register_local_providers(
-    registry: &mut ProviderRegistry,
-    config: &AppConfig,
-    secrets: &SecretStore,
-    notices: &mut Vec<String>,
-) {
-    if is_local_provider_enabled(config, ProviderKind::SoundCloud) {
-        let soundcloud_key = config
-            .soundcloud_client_id_override
-            .clone()
-            .or_else(|| load_secret(secrets, SecretKey::SoundCloudClientIdOverride, notices))
-            .or_else(|| load_secret(secrets, SecretKey::SoundCloudClientId, notices))
-            .unwrap_or_default();
-        let oauth_token = load_secret(secrets, SecretKey::SoundCloudOAuthToken, notices)
-            .filter(|value| !value.trim().is_empty());
-        match SoundCloudProvider::with_oauth(soundcloud_key, oauth_token) {
-            Ok(provider) => registry.register(provider),
-            Err(error) => notices.push(format!("SoundCloud не настроен: {error}")),
-        }
-    }
-
-    if config.yandex_enabled
-        && let Some(token) =
-            load_secret(secrets, SecretKey::YandexToken, notices).filter(|v| !v.trim().is_empty())
-    {
-        match YandexProvider::new(token) {
-            Ok(provider) => registry.register(provider),
-            Err(error) => notices.push(format!("Yandex Music не настроен: {error}")),
-        }
-    }
-
-    if config.deezer_enabled {
-        let arl = load_secret(secrets, SecretKey::DeezerArl, notices)
-            .filter(|value| !value.trim().is_empty());
-        match DeezerProvider::with_optional_arl(arl.as_deref()) {
-            Ok(provider) => registry.register(provider),
-            Err(error) => notices.push(format!("Deezer не настроен: {error}")),
-        }
-    }
-
-    if config.spotify_enabled
-        && let Some(sp_dc) =
-            load_secret(secrets, SecretKey::SpotifySpDc, notices).filter(|v| !v.trim().is_empty())
-    {
-        match SpotifyProvider::with_proxy(sp_dc, config.spotify_proxy.as_deref()) {
-            Ok(provider) => registry.register(provider),
-            Err(error) => notices.push(format!("Spotify не настроен: {error}")),
-        }
-    }
-
-    if config.youtube_music_enabled {
-        match YouTubeMusicProvider::new() {
-            Ok(provider) => {
-                if let Some(cookie) = youtube_cookie(secrets, notices) {
-                    provider.set_cookie(Some(cookie));
-                }
-                if let Some(refresh) = youtube_refresh(secrets, notices) {
-                    provider.set_oauth_refresh(Some(refresh));
-                }
-                if let Some(potoken_url) = youtube_potoken_url(config) {
-                    provider.set_potoken_provider(Some(potoken_url));
-                }
-                registry.register(provider);
-            }
-            Err(error) => notices.push(format!("YouTube Music не настроен: {error}")),
-        }
-    }
 }
 
 fn spotify_preferred_source(config: &AppConfig, kind: ProviderKind) -> Option<String> {
@@ -196,19 +46,7 @@ fn spotify_preferred_source(config: &AppConfig, kind: ProviderKind) -> Option<St
     }
 }
 
-#[cfg(feature = "server-providers")]
-fn is_local_provider_enabled(config: &AppConfig, kind: ProviderKind) -> bool {
-    match kind {
-        ProviderKind::SoundCloud => config.soundcloud_enabled,
-        ProviderKind::YandexMusic => config.yandex_enabled,
-        ProviderKind::Deezer => config.deezer_enabled,
-        ProviderKind::Spotify => config.spotify_enabled,
-        ProviderKind::YouTubeMusic => config.youtube_music_enabled,
-        ProviderKind::VkMusic | ProviderKind::Local => false,
-    }
-}
-
-/// Подключает все 5 стриминг-провайдеров строго через официальный Vessel Server
+/// Подключает все 6 стриминг-провайдеров строго через официальный Vessel Server
 /// (не отсекая старые *_enabled = false флаги из конфига v1.8.3).
 fn register_official_server_providers(
     registry: &mut ProviderRegistry,
@@ -233,14 +71,7 @@ fn register_official_server_providers(
         return;
     };
 
-    for kind in [
-        ProviderKind::SoundCloud,
-        ProviderKind::YandexMusic,
-        ProviderKind::Deezer,
-        ProviderKind::Spotify,
-        ProviderKind::YouTubeMusic,
-        ProviderKind::VkMusic,
-    ] {
+    for &kind in ProviderKind::STREAMING {
         let preferred = spotify_preferred_source(config, kind);
         registry.register(ServerProvider::with_preferred_source(
             kind,
@@ -250,33 +81,10 @@ fn register_official_server_providers(
     }
 }
 
-/// Cookie YouTube из SecretStore (даёт полные стримы и поиск с серверных IP).
-#[cfg(feature = "server-providers")]
-fn youtube_cookie(secrets: &SecretStore, notices: &mut Vec<String>) -> Option<String> {
-    load_secret(secrets, SecretKey::YouTubeCookie, notices).filter(|value| !value.trim().is_empty())
-}
-
-/// OAuth refresh_token YouTube из SecretStore (для стримов после перезапуска).
-#[cfg(feature = "server-providers")]
-fn youtube_refresh(secrets: &SecretStore, notices: &mut Vec<String>) -> Option<String> {
-    load_secret(secrets, SecretKey::YouTubeOAuthRefresh, notices)
-        .filter(|value| !value.trim().is_empty())
-}
-
-/// URL potoken-провайдера (bgutil-совместимый HTTP API) из конфига.
-#[cfg(feature = "server-providers")]
-fn youtube_potoken_url(config: &AppConfig) -> Option<String> {
-    config
-        .youtube_potoken_provider
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secrets::SecretKey;
 
     fn official_test_config() -> AppConfig {
         AppConfig {
@@ -288,27 +96,6 @@ mod tests {
             provider_routing: std::collections::BTreeMap::new(),
             ..AppConfig::default()
         }
-    }
-
-    #[cfg(feature = "server-providers")]
-    #[test]
-    fn disabled_providers_ignore_even_existing_secrets() {
-        let temp = tempfile::tempdir().unwrap();
-        let secrets = SecretStore::new(temp.path().join("secrets.json"));
-        secrets
-            .set(SecretKey::SoundCloudClientId, "public-key")
-            .unwrap();
-        secrets.set(SecretKey::YandexToken, "oauth-token").unwrap();
-        let config = AppConfig {
-            soundcloud_enabled: false,
-            yandex_enabled: false,
-            ..official_test_config()
-        };
-
-        let setup = build_registry(&config, &secrets, false);
-
-        assert!(setup.registry.get(ProviderKind::SoundCloud).is_none());
-        assert!(setup.registry.get(ProviderKind::YandexMusic).is_none());
     }
 
     #[test]

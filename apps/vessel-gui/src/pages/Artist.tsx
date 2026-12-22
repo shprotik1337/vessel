@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { ArtistBioModal } from "../components/ArtistBioModal";
 import { trackKey } from "../lib/utils";
@@ -23,7 +23,11 @@ interface ArtistProps {
 }
 
 export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
-  const { state, playTracks, showToast, goBack, navigateTo, refresh, lang, setExternalPlaylist } = useApp();
+  const { nowPlaying, playTracks } = usePlaybackState();
+  const { playlists, setExternalPlaylist } = useLibrary();
+  const { lang } = useSession();
+  const { goBack, navigateTo } = useNavigation();
+  const { showToast } = useToastActions();
   const [bioModalOpen, setBioModalOpen] = useState(false);
   const [showAllPopular, setShowAllPopular] = useState(false);
   const [preview, setPreview] = useState<{
@@ -31,6 +35,15 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     loading: boolean;
     provider: string | null;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const releaseReqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const {
     profile,
@@ -50,10 +63,10 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     artistAmbientUrl,
     handleToggleTasteExclude,
     handleToggleFollow,
-  } = useArtistData({ artist, provider, artistId, mode, state, lang, showToast });
+  } = useArtistData({ artist, provider, artistId, mode, lang, showToast });
 
-  const nowKey = state?.now_playing ? trackKey(state.now_playing) : null;
-  const isOwned = (url: string) => state?.playlists.some((p) => p.source_url === url) ?? false;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
+  const isOwned = (url: string) => playlists.some((p) => p.source_url === url);
 
   const playPopular = (track: TrackRef) => {
     const idx = popular.findIndex((tr) => trackKey(tr) === trackKey(track));
@@ -61,28 +74,25 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
   };
 
   async function openReleasePreview(release: CollectionItem) {
-    if (release.web_url) {
-      try {
-        const pl = await api.previewPlaylistUrl(release.web_url);
-        if (pl && pl.tracks && pl.tracks.length > 0) {
-          sanitizeArtistTracks(pl.tracks, profile?.name, profile?.releases, profile?.avatar_url);
-          pl.is_album = true;
-          setExternalPlaylist(pl);
-          navigateTo("playlist", { playlistId: "external" });
-          return;
-        }
-      } catch (err) {
-        showToast(String(err), true);
+    const webUrl = release.web_url?.trim();
+    if (!webUrl) {
+      showToast(lang === "ru" ? "Ссылка на релиз недоступна" : "Release link unavailable", true);
+      return;
+    }
+    const reqId = ++releaseReqRef.current;
+    try {
+      const pl = await api.previewPlaylistUrl(webUrl);
+      if (!mountedRef.current || releaseReqRef.current !== reqId) return;
+      if (pl && pl.tracks && pl.tracks.length > 0) {
+        sanitizeArtistTracks(pl.tracks, profile?.name, profile?.releases, profile?.avatar_url);
+        pl.is_album = true;
+        setExternalPlaylist(pl);
+        navigateTo("playlist", { playlistId: "external" });
         return;
       }
-    }
-    setPreview({ playlist: null, loading: true, provider: release.provider });
-    try {
-      const pl = await api.previewPlaylistUrl(release.web_url);
-      sanitizeArtistTracks(pl.tracks, profile?.name, profile?.releases, profile?.avatar_url);
-      pl.is_album = true;
-      setPreview({ playlist: pl, loading: false, provider: release.provider });
+      setPreview({ playlist: pl ?? null, loading: false, provider: release.provider });
     } catch (err) {
+      if (!mountedRef.current || releaseReqRef.current !== reqId) return;
       showToast(String(err), true);
       setPreview(null);
     }
@@ -93,7 +103,6 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     const pl = preview.playlist;
     try {
       await api.saveImportedPlaylist(pl);
-      await refresh();
       showToast(`Добавлено: ${pl.title} (${pl.tracks.length} треков)`);
       setPreview(null);
     } catch (err) {

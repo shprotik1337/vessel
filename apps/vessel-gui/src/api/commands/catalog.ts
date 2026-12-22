@@ -15,6 +15,7 @@ import type {
   ExcludeTrackResponse,
   PlatformChartsResponse,
   PublicPlaylistResponse,
+  ResolvedArtistProfile,
   UserStatsResponse,
   UserTasteResponse,
 } from "../types";
@@ -29,6 +30,18 @@ export async function searchCollections(
   provider?: string,
 ): Promise<CollectionItem[]> {
   return invokeCommand<CollectionItem[]>("search_collections", { query, kind, provider });
+}
+
+export async function resolveArtistProfile(
+  artist: string,
+  provider?: string | null,
+  artistId?: string | null,
+): Promise<ResolvedArtistProfile> {
+  return invokeCommand<ResolvedArtistProfile>("resolve_artist_profile", {
+    artist,
+    provider: provider ?? null,
+    artistId: artistId ?? null,
+  });
 }
 
 export async function artistProfile(
@@ -140,8 +153,14 @@ export async function applySmartShuffle(
   currentQueue: TrackRef[],
   currentIndex: number,
   providers?: string,
+  commitQueue?: boolean,
 ): Promise<SmartShuffleResult> {
-  return invokeCommand<SmartShuffleResult>("apply_smart_shuffle", { currentQueue, currentIndex, providers });
+  return invokeCommand<SmartShuffleResult>("apply_smart_shuffle", {
+    currentQueue,
+    currentIndex,
+    providers,
+    commitQueue,
+  });
 }
 
 export async function reportNowPlaying(track: TrackRef): Promise<void> {

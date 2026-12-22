@@ -1,7 +1,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
-use super::codec::{decode_track, encode_track};
+use super::codec::{decode_track_opt, encode_track};
 use crate::model::TrackRef;
 
 pub struct LocalTracksRepository;
@@ -14,7 +14,9 @@ impl LocalTracksRepository {
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
         let mut out = Vec::new();
         for row in rows {
-            out.push(decode_track(&row?)?);
+            if let Some(track) = decode_track_opt(&row?) {
+                out.push(track);
+            }
         }
         Ok(out)
     }

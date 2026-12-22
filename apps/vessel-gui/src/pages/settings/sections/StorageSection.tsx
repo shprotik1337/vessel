@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useApp } from "../../../store";
+import { useSession, useToastActions } from "../../../store";
 import { IconAudio, IconBackground, IconFileText } from "../../../components/Icons";
 import * as api from "../../../api/commands";
 import type { StorageStats } from "../../../api/types";
@@ -28,7 +28,8 @@ export function StorageSection({
   cacheDir,
   onOpenDirModal,
 }: StorageSectionProps) {
-  const { lang, showToast } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
 
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [dataDir, setDataDir] = useState("");

@@ -1,9 +1,9 @@
 import type { ThemeSlotProps } from "../../slots";
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 
 /** Чарты: огонёк и время последнего обновления, если оно известно. */
 export function ChartsStatus({ updatedAtMs }: ThemeSlotProps["charts.masthead"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   if (updatedAtMs <= 0) return null;
   const ru = lang === "ru";
   const time = new Date(updatedAtMs).toLocaleTimeString(ru ? "ru-RU" : "en-US", {
@@ -20,7 +20,7 @@ export function ChartsStatus({ updatedAtMs }: ThemeSlotProps["charts.masthead"])
 
 /** Сдвиг позиции: зелёная стрелка вверх, красная вниз. */
 export function ChartEntryNote({ rankDelta }: ThemeSlotProps["charts.entry"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   if (!rankDelta) return null;
   const ru = lang === "ru";
   const up = rankDelta > 0;

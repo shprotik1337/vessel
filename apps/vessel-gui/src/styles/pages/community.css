@@ -134,8 +134,8 @@
   animation: miniCtxIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-[data-theme-mode="light"] .comm-friends-popover,
-[data-theme-mode="light"] .comm-create-popover {
+:root[data-theme-mode="light"]:not([data-theme]) .comm-friends-popover,
+:root[data-theme-mode="light"]:not([data-theme]) .comm-create-popover {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 

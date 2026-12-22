@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { useApp } from "../store";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { subscribeTauriEvent } from "../api/events";
+import { useNavigation, useRoom, useSession, useToastActions } from "../store";
 import * as api from "../api/commands";
-import { onAppEvent } from "../lib/appEvents";
+import { queryKeys } from "../lib/queryClient";
 import type {
   CommunityOverviewResponse,
   CommunityUser,
@@ -14,35 +15,27 @@ import { CommunityRoomsSection } from "./community/CommunityRoomsSection";
 import { CommunityListenersSection } from "./community/CommunityListenersSection";
 import { CommunityFriendsSection } from "./community/CommunityFriendsSection";
 
-let cachedCommunityOverview: {
-  userId: string | null;
-  data: CommunityOverviewResponse;
-} | null = null;
-
 export function Community() {
-  const {
-    state,
-    lang,
-    navigateTo,
-    showToast,
-    openAuthModal,
-    activeRoom,
-    setActiveRoom,
-  } = useApp();
+  const { accountState, serverOffline: isOffline, lang, openAuthModal } = useSession();
+  const { navigateTo } = useNavigation();
+  const { showToast } = useToastActions();
+  const { activeRoom, setActiveRoom } = useRoom();
+  const queryClient = useQueryClient();
 
-  const isAuth = state?.account_state.kind === "authenticated";
-  const isOffline = Boolean(state?.server_offline);
+  const isAuth = accountState?.kind === "authenticated";
   const myUserId =
-    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+    accountState?.kind === "authenticated" ? accountState.user_id : null;
 
-  const initialOverview =
-    cachedCommunityOverview && cachedCommunityOverview.userId === myUserId
-      ? cachedCommunityOverview.data
-      : null;
-  const [overview, setOverview] = useState<CommunityOverviewResponse | null>(initialOverview);
-  const hasOverviewRef = useRef(Boolean(initialOverview));
-  hasOverviewRef.current = Boolean(overview);
-  const [loading, setLoading] = useState(!initialOverview);
+  const overviewQuery = useQuery<CommunityOverviewResponse>({
+    queryKey: queryKeys.communityOverview(myUserId),
+    enabled: !isOffline,
+    staleTime: 30_000,
+    refetchInterval: isOffline ? false : 60_000,
+    queryFn: () => api.communityOverview(),
+  });
+
+  const overview = overviewQuery.data ?? null;
+  const loading = overviewQuery.isLoading && !overview;
   const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
 
   // Join by code inline input
@@ -75,67 +68,38 @@ export function Community() {
   } | null>(null);
   const codeInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    if (overview?.my_room !== undefined) {
+      setActiveRoom(overview.my_room ?? null);
+    }
+  }, [overview?.my_room, setActiveRoom]);
+
+  useEffect(() => {
+    if (overviewQuery.isError && !overview && overviewQuery.error) {
+      showToast(String(overviewQuery.error), true);
+    }
+  }, [overviewQuery.isError, overviewQuery.error, overview, showToast]);
+
   const loadOverview = useCallback(
-    async (silent = false) => {
-      if (isOffline) {
-        if (!silent) setLoading(false);
-        return;
-      }
-      if (!silent) setLoading(true);
-      try {
-        const data = await api.communityOverview();
-        cachedCommunityOverview = { userId: myUserId, data };
-        setOverview(data);
-        if (data.my_room !== undefined) {
-          setActiveRoom(data.my_room ?? null);
-        }
-      } catch (err) {
-        if (!silent) {
-          showToast(String(err), true);
-        }
-      } finally {
-        if (!silent) setLoading(false);
-      }
+    async (_silent = false) => {
+      if (isOffline) return;
+      await queryClient.invalidateQueries({ queryKey: queryKeys.communityOverview(myUserId) });
     },
-    [setActiveRoom, showToast, isOffline, myUserId],
+    [queryClient, isOffline, myUserId],
   );
 
   useEffect(() => {
-    const offReconnected = onAppEvent("vessel:server-reconnected", () => {
-      void loadOverview(hasOverviewRef.current);
-    });
+    if (isOffline) return;
 
-    if (isOffline) {
-      setLoading(false);
-      return () => {
-        offReconnected();
-      };
-    }
-
-    if (cachedCommunityOverview && cachedCommunityOverview.userId !== myUserId) {
-      cachedCommunityOverview = null;
-      setOverview(null);
-    }
-    const hasFreshCache =
-      cachedCommunityOverview !== null && cachedCommunityOverview.userId === myUserId;
-    void loadOverview(hasFreshCache);
-
-    // Обновляем по push-событию от сервера (`vessel:community-updated`),
-    // при возврате окна в фокус и редким 60s safety-fallback только пока окно видимо
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         void loadOverview(true);
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
-    const safetyTimer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadOverview(true);
-      }
-    }, 60_000);
 
     let debounceTimer: number | null = null;
-    const unlisten = listen<string>("vessel:community-updated", () => {
+    const unlisten = subscribeTauriEvent("vessel:community-updated", () => {
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
@@ -145,15 +109,13 @@ export function Community() {
       }, 220);
     });
     return () => {
-      offReconnected();
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.clearInterval(safetyTimer);
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
-      void unlisten.then((fn) => fn());
+      unlisten();
     };
-  }, [loadOverview, isAuth, isOffline]);
+  }, [loadOverview, isOffline]);
 
   useEffect(() => {
     if (codeOpen) {
@@ -244,15 +206,23 @@ export function Community() {
 
   useEffect(() => {
     if (!friendsPopoverOpen || !isAuth) return;
+    let cancelled = false;
     const t = window.setTimeout(() => {
       setSearchingUsers(true);
       void api
         .communityFriendsSearch(friendSearchQuery)
-        .then((res) => setFriendSearchResults(res.users || []))
+        .then((res) => {
+          if (!cancelled) setFriendSearchResults(res.users || []);
+        })
         .catch(() => {})
-        .finally(() => setSearchingUsers(false));
+        .finally(() => {
+          if (!cancelled) setSearchingUsers(false);
+        });
     }, 200);
-    return () => window.clearTimeout(t);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
   }, [friendsPopoverOpen, friendSearchQuery, isAuth]);
 
   const currentRoom: RoomDetail | null = activeRoom ?? overview?.my_room ?? null;

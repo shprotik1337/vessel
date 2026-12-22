@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../../../store";
+import { useNavigation, useSession, useToastActions } from "../../../store";
 import { IconDevice } from "../../../components/Icons";
 import * as api from "../../../api/commands";
 import { resolveFontFamily } from "../../../lib/utils";
+import { STORAGE_KEYS } from "../../../lib/storageKeys";
 import { useCustomization } from "../../../customization";
 import { THEME_LIBRARY } from "../../../themes/registry";
 import { CustomPalettes } from "../../themes/CustomPalettes";
@@ -36,7 +37,9 @@ export function AppearanceSection({
   selectedFont,
   onFontSelect,
 }: AppearanceSectionProps) {
-  const { lang, refresh, showToast, navigateTo, closeSettings } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
+  const { navigateTo, closeSettings } = useNavigation();
 
   const { savedTheme, setThemeMode, setThemeSkin } = useCustomization();
   const { applySlot } = useCustomSlot();
@@ -69,7 +72,6 @@ export function AppearanceSection({
     if (newLang === lang) return;
     try {
       await api.setLanguage(newLang);
-      await refresh();
       showToast(newLang === "ru" ? "Язык переключен на русский" : "Language switched to English");
     } catch (e) {
       showToast(String(e), true);
@@ -264,7 +266,7 @@ export function AppearanceSection({
               className="sett-btn-secondary"
               onClick={() => {
                 try {
-                  sessionStorage.setItem("vessel_workshop_initial_tab", "premium");
+                  sessionStorage.setItem(STORAGE_KEYS.WORKSHOP_INITIAL_TAB, "premium");
                 } catch {}
                 closeSettings();
                 navigateTo("workshop");

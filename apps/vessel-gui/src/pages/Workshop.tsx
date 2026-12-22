@@ -1,12 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useApp } from "../store";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
+import { useNavigation, useSession, useToastActions } from "../store";
+import { queryKeys } from "../lib/queryClient";
+import { STORAGE_KEYS } from "../lib/storageKeys";
+import { onAppEvent } from "../lib/appEvents";
 import {
   useCustomization,
   removeSavedPresetByWorkshopId,
   upsertSavedCustomPreset,
+  type CustomizationConfig,
 } from "../customization";
+import { notifySettingsDirty } from "../customization/useCustomizationSync";
 import * as api from "../api/commands";
-import type { WorkshopItem, WorkshopKind, WorkshopSort } from "../api/commands/workshop";
+import type { WorkshopItem, WorkshopKind, WorkshopListResponse, WorkshopSort } from "../api/commands/workshop";
 import { Themes } from "./Themes";
 import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "../customization";
 import {
@@ -32,91 +43,22 @@ type KindFilter = "all" | "premium" | WorkshopKind | "installed";
 const PAGE_SIZE = 24;
 const CACHE_TTL_MS = 45_000;
 
-interface WorkshopCacheEntry {
-  items: WorkshopItem[];
-  hasMore: boolean;
-  ts: number;
-}
-
-const workshopListCache = new Map<string, WorkshopCacheEntry>();
-
-function cacheKeyOf(kind: Exclude<KindFilter, "premium">, sort: WorkshopSort, q: string): string {
-  return `${kind}|${sort}|${q.toLowerCase()}`;
-}
-
-function sortWorkshopItems(items: WorkshopItem[], sort: WorkshopSort): WorkshopItem[] {
-  const copy = [...items];
-  if (sort === "newest") {
-    copy.sort((a, b) => b.created_at_ms - a.created_at_ms);
-  } else {
-    copy.sort((a, b) => b.downloads_count - a.downloads_count || b.created_at_ms - a.created_at_ms);
-  }
-  return copy;
-}
-
-function tryDeriveFromFullCache(
-  kind: Exclude<KindFilter, "premium">,
-  sort: WorkshopSort,
-  q: string,
-): WorkshopCacheEntry | null {
-  const now = Date.now();
-  const exact = workshopListCache.get(cacheKeyOf(kind, sort, q));
-  if (exact && now - exact.ts < CACHE_TTL_MS) {
-    return exact;
-  }
-  if (q) return null;
-
-  for (const baseSort of ["popular", "newest", "downloads"] as const) {
-    const full = workshopListCache.get(cacheKeyOf("all", baseSort, ""));
-    if (!full || full.hasMore || now - full.ts >= CACHE_TTL_MS) continue;
-    const filtered = full.items.filter((it) => {
-      if (kind === "all") return true;
-      if (kind === "installed") return it.installed;
-      return it.kind === kind;
-    });
-    return {
-      items: sortWorkshopItems(filtered, sort),
-      hasMore: false,
-      ts: full.ts,
-    };
-  }
-  return null;
-}
-
-function patchWorkshopCacheItem(
-  itemId: string,
-  patch: Partial<WorkshopItem>,
-  removeOnUninstallFromInstalledTab = true,
-): void {
-  for (const [key, entry] of workshopListCache.entries()) {
-    const isInstalledBucket = key.startsWith("installed|");
-    const nextItems = entry.items
-      .map((it) => (it.id === itemId ? { ...it, ...patch } : it))
-      .filter((it) => !(removeOnUninstallFromInstalledTab && isInstalledBucket && !it.installed));
-    workshopListCache.set(key, { ...entry, items: nextItems });
-  }
-}
-
-function removeWorkshopCacheItem(itemId: string): void {
-  for (const [key, entry] of workshopListCache.entries()) {
-    workshopListCache.set(key, {
-      ...entry,
-      items: entry.items.filter((it) => it.id !== itemId),
-    });
-  }
-}
+type WorkshopInfiniteData = InfiniteData<WorkshopListResponse, number>;
 
 export function Workshop() {
-  const { state, lang, showToast, openSettings } = useApp();
+  const { accountState, lang } = useSession();
+  const { showToast } = useToastActions();
+  const { openSettings } = useNavigation();
+  const queryClient = useQueryClient();
   const { savedConfig, replaceConfig } = useCustomization();
   const ru = lang === "ru";
-  const isAuth = state?.account_state?.kind === "authenticated";
+  const isAuth = accountState?.kind === "authenticated";
 
   const [kindFilter, setKindFilter] = useState<KindFilter>(() => {
     try {
-      const initial = sessionStorage.getItem("vessel_workshop_initial_tab");
+      const initial = sessionStorage.getItem(STORAGE_KEYS.WORKSHOP_INITIAL_TAB);
       if (initial === "premium") {
-        sessionStorage.removeItem("vessel_workshop_initial_tab");
+        sessionStorage.removeItem(STORAGE_KEYS.WORKSHOP_INITIAL_TAB);
         return "premium";
       }
     } catch {}
@@ -125,21 +67,23 @@ export function Workshop() {
   const [sort, setSort] = useState<WorkshopSort>("popular");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-
-  const [items, setItems] = useState<WorkshopItem[]>(() => {
-    const cached = tryDeriveFromFullCache("all", "popular", "");
-    return cached ? cached.items : [];
-  });
-  const [hasMore, setHasMore] = useState(() => {
-    const cached = tryDeriveFromFullCache("all", "popular", "");
-    return cached ? cached.hasMore : false;
-  });
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(() =>
-    Boolean(tryDeriveFromFullCache("all", "popular", "")),
-  );
-  const [isFetching, setIsFetching] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [busyItemIds, setBusyItemIds] = useState<Set<string>>(() => new Set());
+  const addBusyItem = useCallback((id: string) => {
+    setBusyItemIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+  const removeBusyItem = useCallback((id: string) => {
+    setBusyItemIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
 
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishMounted, setPublishMounted] = useState(false);
@@ -148,15 +92,22 @@ export function Workshop() {
   const [detailItem, setDetailItem] = useState<WorkshopItem | null>(null);
 
   const [previewItem, setPreviewItem] = useState<WorkshopItem | null>(null);
+  const previewItemRef = useRef<WorkshopItem | null>(null);
+  previewItemRef.current = previewItem;
   const lastPreviewItemRef = useRef<WorkshopItem | null>(null);
   if (previewItem) lastPreviewItemRef.current = previewItem;
   const shownPreviewItem = previewItem ?? lastPreviewItemRef.current;
 
   const previewBackupRef = useRef<WorkshopLocalSnapshot | null>(null);
+  const mountedRef = useRef(true);
+  const accountGenRef = useRef(0);
+  const previewReqIdRef = useRef(0);
+  // Превью отменено во время загрузки → его finally не снимет busy; освобождаем явно.
+  const previewBusyIdRef = useRef<string | null>(null);
+  const savedConfigRef = useRef(savedConfig);
+  savedConfigRef.current = savedConfig;
   const replaceConfigRef = useRef(replaceConfig);
   replaceConfigRef.current = replaceConfig;
-  const requestSeqRef = useRef(0);
-  const prevAuthRef = useRef(isAuth);
 
   // Плавное открытие/закрытие панели публикации с отложенным размонтированием
   useEffect(() => {
@@ -181,13 +132,6 @@ export function Workshop() {
   }, [publishOpen]);
 
   useEffect(() => {
-    if (prevAuthRef.current !== isAuth) {
-      prevAuthRef.current = isAuth;
-      workshopListCache.clear();
-    }
-  }, [isAuth]);
-
-  useEffect(() => {
     try {
       const pendingPresetId = sessionStorage.getItem(WORKSHOP_PENDING_PUBLISH_PRESET_KEY);
       if (pendingPresetId) {
@@ -207,7 +151,38 @@ export function Workshop() {
   }, [searchInput]);
 
   useEffect(() => {
+    const clearStalePreview = () => {
+      previewReqIdRef.current += 1;
+      previewBackupRef.current = null;
+      const busyId = previewBusyIdRef.current;
+      previewBusyIdRef.current = null;
+      if (mountedRef.current) {
+        setPreviewItem(null);
+        if (busyId) removeBusyItem(busyId);
+      }
+    };
+    const clearOnAccountChange = () => {
+      accountGenRef.current += 1;
+      clearStalePreview();
+      try {
+        localStorage.removeItem(STORAGE_KEYS.WORKSHOP_BACKUP);
+        localStorage.removeItem(STORAGE_KEYS.WORKSHOP_INSTALLED);
+      } catch {}
+      if (mountedRef.current) setDetailItem(null);
+    };
+    const offCloud = onAppEvent("vessel:cloud-settings-synced", clearStalePreview);
+    const offAcct = onAppEvent("vessel:account-changed", clearOnAccountChange);
     return () => {
+      offCloud();
+      offAcct();
+    };
+  }, [removeBusyItem]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      previewReqIdRef.current += 1;
       if (previewBackupRef.current) {
         restoreLocalSnapshot(previewBackupRef.current, replaceConfigRef.current, false);
         previewBackupRef.current = null;
@@ -215,86 +190,154 @@ export function Workshop() {
     };
   }, []);
 
-  const fetchItems = useCallback(
-    async (offset: number, append: boolean, forceNetwork = false) => {
-      if (kindFilter === "premium") return;
-
-      if (!append && !forceNetwork) {
-        const cached = tryDeriveFromFullCache(kindFilter, sort, debouncedQuery);
-        if (cached) {
-          requestSeqRef.current += 1;
-          setItems(cached.items);
-          setHasMore(cached.hasMore);
-          setHasLoadedOnce(true);
-          setIsFetching(false);
-          return;
-        }
-      }
-
-      const seq = ++requestSeqRef.current;
-      if (append) setLoadingMore(true);
-      else setIsFetching(true);
-
-      try {
-        const resp = await api.workshopList({
-          kind: kindFilter === "all" || kindFilter === "installed" ? "all" : kindFilter,
-          sort,
-          q: debouncedQuery || undefined,
-          installed: kindFilter === "installed",
-          limit: PAGE_SIZE,
-          offset,
-        });
-        if (seq !== requestSeqRef.current) return;
-
-        setItems((prev) => {
-          const next = append ? [...prev, ...resp.items] : resp.items;
-          workshopListCache.set(cacheKeyOf(kindFilter, sort, debouncedQuery), {
-            items: next,
-            hasMore: resp.has_more,
-            ts: Date.now(),
-          });
-          return next;
-        });
-        setHasMore(resp.has_more);
-        setHasLoadedOnce(true);
-      } catch (err) {
-        if (seq !== requestSeqRef.current) return;
-        showToast(String(err), true);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          if (append) setLoadingMore(false);
-          else setIsFetching(false);
-        }
-      }
+  const workshopQuery = useInfiniteQuery({
+    queryKey: queryKeys.workshopList({
+      kind: kindFilter,
+      sort,
+      q: debouncedQuery,
+      isAuth,
+    }),
+    enabled: kindFilter !== "premium",
+    initialPageParam: 0,
+    staleTime: CACHE_TTL_MS,
+    placeholderData: keepPreviousData,
+    queryFn: ({ pageParam }) =>
+      api.workshopList({
+        kind:
+          kindFilter === "all" || kindFilter === "installed" || kindFilter === "premium"
+            ? "all"
+            : kindFilter,
+        sort,
+        q: debouncedQuery || undefined,
+        installed: kindFilter === "installed",
+        limit: PAGE_SIZE,
+        offset: pageParam,
+      }),
+    getNextPageParam: (lastPage, allPages) => {
+      if (!lastPage.has_more) return undefined;
+      return allPages.reduce((sum, page) => sum + page.items.length, 0);
     },
-    [kindFilter, sort, debouncedQuery, showToast],
-  );
+  });
 
   useEffect(() => {
-    void fetchItems(0, false);
-  }, [fetchItems]);
+    if (workshopQuery.isError && workshopQuery.error) {
+      showToast(String(workshopQuery.error), true);
+    }
+  }, [workshopQuery.isError, workshopQuery.error, showToast]);
+
+  const items = useMemo(
+    () => workshopQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [workshopQuery.data],
+  );
+  const hasMore = Boolean(workshopQuery.hasNextPage);
+  const hasLoadedOnce = workshopQuery.data !== undefined;
+  const isFetching = workshopQuery.isFetching && !workshopQuery.isFetchingNextPage;
+  const loadingMore = workshopQuery.isFetchingNextPage;
+
+  const patchWorkshopCaches = useCallback(
+    (itemId: string, patch: Partial<WorkshopItem>, removeOnUninstall = true) => {
+      queryClient.setQueriesData<WorkshopInfiniteData>(
+        { queryKey: queryKeys.workshopAll() },
+        (old) => {
+          if (!old) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              items: page.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)),
+            })),
+          };
+        },
+      );
+      if (removeOnUninstall && patch.installed === false) {
+        queryClient.setQueriesData<WorkshopInfiniteData>(
+          { queryKey: ["workshop", "installed"] },
+          (old) => {
+            if (!old) return old;
+            return {
+              ...old,
+              pages: old.pages.map((page) => ({
+                ...page,
+                items: page.items.filter((it) => it.id !== itemId),
+              })),
+            };
+          },
+        );
+      }
+    },
+    [queryClient],
+  );
+
+  const removeFromWorkshopCaches = useCallback(
+    (itemId: string) => {
+      queryClient.setQueriesData<WorkshopInfiniteData>(
+        { queryKey: queryKeys.workshopAll() },
+        (old) => {
+          if (!old) return old;
+          return {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((it) => it.id !== itemId),
+            })),
+          };
+        },
+      );
+    },
+    [queryClient],
+  );
 
   const cancelPreview = useCallback(() => {
+    previewReqIdRef.current += 1;
     if (previewBackupRef.current) {
       restoreLocalSnapshot(previewBackupRef.current, replaceConfig, false);
       previewBackupRef.current = null;
     }
+    const busyId = previewBusyIdRef.current;
+    previewBusyIdRef.current = null;
+    if (busyId) removeBusyItem(busyId);
     setPreviewItem(null);
-  }, [replaceConfig]);
+  }, [removeBusyItem, replaceConfig]);
 
   const handlePreview = async (item: WorkshopItem) => {
-    setBusyItemId(item.id);
+    const prevPreviewBusyId = previewBusyIdRef.current;
+    const reqId = ++previewReqIdRef.current;
+    previewBusyIdRef.current = item.id;
+    if (prevPreviewBusyId && prevPreviewBusyId !== item.id) {
+      removeBusyItem(prevPreviewBusyId);
+    }
+    addBusyItem(item.id);
+    const wasFirstPreview = !previewBackupRef.current;
     try {
-      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : savedConfig;
-      if (!previewBackupRef.current) {
-        previewBackupRef.current = captureLocalSnapshot(savedConfig);
+      const liveSaved = savedConfigRef.current;
+      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : liveSaved;
+      if (wasFirstPreview) {
+        previewBackupRef.current = captureLocalSnapshot(liveSaved);
+      } else if (previewBackupRef.current) {
+        // При переключении на другое превью сбрасываем EQ предыдущей примерки к исходному снапшоту
+        restoreLocalSnapshot(previewBackupRef.current, replaceConfigRef.current, false);
       }
-      await applyWorkshopItem(item, baseConfig, replaceConfig, { preview: true });
+      await applyWorkshopItem(item, baseConfig, replaceConfigRef.current, {
+        preview: true,
+        isCancelled: () => !mountedRef.current || previewReqIdRef.current !== reqId,
+      });
+      if (!mountedRef.current || previewReqIdRef.current !== reqId) {
+        return;
+      }
       setPreviewItem(item);
     } catch (err) {
-      showToast(String(err), true);
+      if (previewReqIdRef.current === reqId) {
+        previewBackupRef.current = null;
+        if (mountedRef.current) {
+          setPreviewItem(null);
+          showToast(String(err), true);
+        }
+      }
     } finally {
-      setBusyItemId(null);
+      if (mountedRef.current && previewReqIdRef.current === reqId) {
+        if (previewBusyIdRef.current === item.id) previewBusyIdRef.current = null;
+        removeBusyItem(item.id);
+      }
     }
   };
 
@@ -306,15 +349,84 @@ export function Workshop() {
       );
       return;
     }
-    setBusyItemId(item.id);
+    const startAccountGen = accountGenRef.current;
+    const prevPreviewBusyId = previewBusyIdRef.current;
+    previewReqIdRef.current += 1;
+    previewBusyIdRef.current = null;
+    if (prevPreviewBusyId && prevPreviewBusyId !== item.id) {
+      removeBusyItem(prevPreviewBusyId);
+    }
+    addBusyItem(item.id);
     try {
-      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : savedConfig;
-      saveBackupIfMissing(baseConfig);
+      const liveSaved = savedConfigRef.current;
+      const hadPreviewBackup = Boolean(previewBackupRef.current);
+      const baseConfig = previewBackupRef.current ? previewBackupRef.current.config : liveSaved;
+      const preInstallSnapshot = previewBackupRef.current ?? captureLocalSnapshot(baseConfig);
+      const alreadyInstalled = Boolean(item.installed);
 
-      const meta = await applyWorkshopItem(item, baseConfig, replaceConfig, { preview: false });
+      // Сначала подтверждаем установку на сервере, чтобы при 503/403/404 не скачивать ассеты и не мутировать локальный конфиг.
       const res = await api.workshopInstall(item.id);
+      if (accountGenRef.current !== startAccountGen) {
+        return;
+      }
+      if (!mountedRef.current) {
+        if (!alreadyInstalled) {
+          void api.workshopUninstall(item.id).catch(() => {});
+        }
+        return;
+      }
+
+      let mutated = false;
+      let meta;
+      try {
+        saveBackupIfMissing(baseConfig);
+        meta = await applyWorkshopItem(item, baseConfig, replaceConfigRef.current, {
+          preview: false,
+          isCancelled: () => !mountedRef.current || accountGenRef.current !== startAccountGen,
+          onBeforeMutate: () => {
+            mutated = true;
+          },
+        });
+      } catch (localErr) {
+        if (accountGenRef.current !== startAccountGen) {
+          return;
+        }
+        // Откатываем локальное состояние (с persist только если мутация уже началась),
+        // сбрасываем баннер примерки и компенсируем серверный счётчик.
+        if (mountedRef.current) {
+          if (mutated) {
+            restoreLocalSnapshot(preInstallSnapshot, replaceConfigRef.current, true);
+          } else if (hadPreviewBackup && previewBackupRef.current) {
+            restoreLocalSnapshot(previewBackupRef.current, replaceConfigRef.current, false);
+          }
+          previewBackupRef.current = null;
+          setPreviewItem(null);
+        }
+        if (Object.keys(loadLocalInstalledMeta()).length === 0) {
+          clearBackupSnapshot();
+        }
+        if (!alreadyInstalled) {
+          void api.workshopUninstall(item.id).catch(() => {});
+        }
+        throw localErr;
+      }
+      if (accountGenRef.current !== startAccountGen) {
+        return;
+      }
+      if (!mountedRef.current) {
+        // `applyWorkshopItem` уже отменил запись при unmount; не перетираем возможные более поздние правки.
+        if (Object.keys(loadLocalInstalledMeta()).length === 0) {
+          clearBackupSnapshot();
+        }
+        if (!alreadyInstalled) {
+          void api.workshopUninstall(item.id).catch(() => {});
+        }
+        return;
+      }
 
       const localMap = loadLocalInstalledMeta();
+      const existingPrevSnapshot = alreadyInstalled ? localMap[item.id]?.previousSnapshot : undefined;
+      meta.previousSnapshot = existingPrevSnapshot ?? preInstallSnapshot;
       localMap[item.id] = meta;
       saveLocalInstalledMeta(localMap);
 
@@ -339,122 +451,258 @@ export function Workshop() {
       }
 
       previewBackupRef.current = null;
-      setPreviewItem(null);
+      if (mountedRef.current) {
+        setPreviewItem(null);
+      }
 
-      patchWorkshopCacheItem(item.id, {
+      patchWorkshopCaches(item.id, {
         installed: res.installed,
         downloads_count: res.downloads_count,
       });
-      // Инвалидируем отдельный кэш вкладки "installed", если он был заполнен не из полного списка
-      for (const key of Array.from(workshopListCache.keys())) {
-        if (key.startsWith("installed|")) workshopListCache.delete(key);
-      }
+      void queryClient.invalidateQueries({ queryKey: ["workshop", "installed"] });
 
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === item.id
-            ? { ...it, installed: res.installed, downloads_count: res.downloads_count }
-            : it,
-        ),
-      );
-      setDetailItem((prev) =>
-        prev && prev.id === item.id
-          ? { ...prev, installed: res.installed, downloads_count: res.downloads_count }
-          : prev,
-      );
-      showToast(ru ? `Установлено: ${item.title}` : `Installed: ${item.title}`);
+      if (mountedRef.current) {
+        setDetailItem((prev) =>
+          prev && prev.id === item.id
+            ? { ...prev, installed: res.installed, downloads_count: res.downloads_count }
+            : prev,
+        );
+        showToast(ru ? `Установлено: ${item.title}` : `Installed: ${item.title}`);
+      }
     } catch (err) {
-      showToast(String(err), true);
+      if (mountedRef.current && accountGenRef.current === startAccountGen) {
+        showToast(String(err), true);
+      }
     } finally {
-      setBusyItemId(null);
+      if (mountedRef.current) {
+        removeBusyItem(item.id);
+      }
+    }
+  };
+
+  const cleanupLocalItemState = async (
+    item: WorkshopItem,
+    restoredBaseConfig?: CustomizationConfig,
+    isStale?: () => boolean,
+  ) => {
+    const localMap = loadLocalInstalledMeta();
+    const meta = localMap[item.id];
+    delete localMap[item.id];
+    saveLocalInstalledMeta(localMap);
+
+    let liveConfig = restoredBaseConfig ?? savedConfigRef.current;
+    if (previewBackupRef.current && meta) {
+      const prevPreviewBusyId = previewBusyIdRef.current;
+      previewReqIdRef.current += 1;
+      previewBusyIdRef.current = null;
+      if (prevPreviewBusyId && prevPreviewBusyId !== item.id && mountedRef.current) {
+        removeBusyItem(prevPreviewBusyId);
+      }
+      liveConfig = restoreLocalSnapshot(previewBackupRef.current, replaceConfigRef.current, false);
+      previewBackupRef.current = null;
+      if (mountedRef.current) setPreviewItem(null);
+    }
+
+    if (meta?.eqPresetId) {
+      removeWorkshopEqPreset(meta.eqPresetId, meta.previousSnapshot?.equalizer);
+    }
+    if (item.kind === "preset") {
+      removeSavedPresetByWorkshopId(item.id);
+    }
+
+    // 1. Сначала откатываем активный конфиг и фиксируем его в Rust, чтобы `referenced_names` освободил медиафайлы!
+    if (item.kind === "preset" || item.kind === "wallpaper") {
+      const liveTheme = liveConfig.theme;
+      const appliedTheme = meta?.appliedConfig?.theme;
+      const currentMatchesItem =
+        !appliedTheme
+          ? false
+          : item.kind === "wallpaper"
+            ? liveTheme.wallpaperData === appliedTheme.wallpaperData && Boolean(appliedTheme.wallpaperData)
+            : liveTheme.accentColor === appliedTheme.accentColor &&
+              liveTheme.appBgColor === appliedTheme.appBgColor &&
+              liveTheme.cardBgColor === appliedTheme.cardBgColor &&
+              liveTheme.wallpaperData === appliedTheme.wallpaperData &&
+              liveTheme.customTrackArt === appliedTheme.customTrackArt;
+      if (currentMatchesItem) {
+        const rollbackTarget = meta?.previousSnapshot ?? loadBackupSnapshot();
+        if (rollbackTarget) {
+          const sanitizedRollback = restoreLocalSnapshot(
+            rollbackTarget,
+            replaceConfigRef.current,
+            true,
+            { skipSaveCustomizationIpc: true },
+          );
+          await api.saveCustomization(sanitizedRollback).catch(() => {});
+          if (isStale?.()) return;
+          notifySettingsDirty();
+        }
+      }
+    }
+    if (isStale?.()) return;
+    if (Object.keys(localMap).length === 0) {
+      clearBackupSnapshot();
+    }
+
+    // 2. Теперь удаляем с диска все неиспользуемые медиа этой работы (обои + extra_media).
+    const candidateMediaIds = new Set<string>();
+    if (meta?.wallpaperMediaId) candidateMediaIds.add(meta.wallpaperMediaId);
+    for (const extraId of meta?.extraMediaIds ?? []) {
+      candidateMediaIds.add(extraId);
+    }
+    const remainingUsedMedia = new Set<string>();
+    const collectSnapshotMediaIds = (snap: WorkshopLocalSnapshot | null | undefined) => {
+      if (!snap?.config) return;
+      const serialized = JSON.stringify(snap.config);
+      for (const candidate of candidateMediaIds) {
+        if (candidate && serialized.includes(candidate)) {
+          remainingUsedMedia.add(candidate);
+        }
+      }
+    };
+    for (const entry of Object.values(localMap)) {
+      if (entry.wallpaperMediaId) remainingUsedMedia.add(entry.wallpaperMediaId);
+      for (const extraId of entry.extraMediaIds ?? []) {
+        remainingUsedMedia.add(extraId);
+      }
+      collectSnapshotMediaIds(entry.previousSnapshot);
+    }
+    collectSnapshotMediaIds(loadBackupSnapshot());
+    for (const mediaId of candidateMediaIds) {
+      if (!remainingUsedMedia.has(mediaId)) {
+        void api.workshopRemoveLocalWallpaper(mediaId).catch(() => {});
+      }
     }
   };
 
   const handleUninstall = async (item: WorkshopItem) => {
     if (!isAuth) return;
-    setBusyItemId(item.id);
+    const startAccountGen = accountGenRef.current;
+    addBusyItem(item.id);
     try {
       const res = await api.workshopUninstall(item.id);
-      const localMap = loadLocalInstalledMeta();
-      const meta = localMap[item.id];
-      delete localMap[item.id];
-      saveLocalInstalledMeta(localMap);
+      if (accountGenRef.current !== startAccountGen) {
+        return;
+      }
 
-      if (meta?.eqPresetId) {
-        removeWorkshopEqPreset(meta.eqPresetId);
-      }
-      if (item.kind === "preset") {
-        removeSavedPresetByWorkshopId(item.id);
-      }
-      if (meta?.wallpaperMediaId) {
-        const stillUsed = Object.values(localMap).some(
-          (entry) => entry.wallpaperMediaId === meta.wallpaperMediaId,
-        );
-        if (!stillUsed) {
-          void api.workshopRemoveLocalWallpaper(meta.wallpaperMediaId).catch(() => {});
+      // Отменяем активную примерку только после успешного серверного uninstall,
+      // чтобы сетевой/серверный сбой не сбрасывал текущую примерку пользователя.
+      let restoredBaseConfig: CustomizationConfig | undefined;
+      if (previewBackupRef.current) {
+        const prevPreviewBusyId = previewBusyIdRef.current;
+        previewReqIdRef.current += 1;
+        previewBusyIdRef.current = null;
+        if (prevPreviewBusyId && prevPreviewBusyId !== item.id && mountedRef.current) {
+          removeBusyItem(prevPreviewBusyId);
+        }
+        restoredBaseConfig = restoreLocalSnapshot(previewBackupRef.current, replaceConfigRef.current, false);
+        previewBackupRef.current = null;
+        if (mountedRef.current) setPreviewItem(null);
+      } else if (previewBusyIdRef.current) {
+        const prevPreviewBusyId = previewBusyIdRef.current;
+        previewReqIdRef.current += 1;
+        previewBusyIdRef.current = null;
+        if (prevPreviewBusyId !== item.id && mountedRef.current) {
+          removeBusyItem(prevPreviewBusyId);
         }
       }
 
-      if (item.kind === "preset" || item.kind === "wallpaper") {
-        const backup = loadBackupSnapshot();
-        if (backup) {
-          restoreLocalSnapshot(backup, replaceConfig, true);
-          if (Object.keys(localMap).length === 0) {
-            clearBackupSnapshot();
-          }
-        }
+      await cleanupLocalItemState(
+        item,
+        restoredBaseConfig,
+        () => accountGenRef.current !== startAccountGen,
+      );
+      if (accountGenRef.current !== startAccountGen) {
+        return;
       }
 
-      patchWorkshopCacheItem(item.id, {
+      patchWorkshopCaches(item.id, {
         installed: res.installed,
         downloads_count: res.downloads_count,
       });
 
-      setItems((prev) => {
-        const updated = prev.map((it) =>
-          it.id === item.id
-            ? { ...it, installed: res.installed, downloads_count: res.downloads_count }
-            : it,
+      if (mountedRef.current) {
+        setDetailItem((prev) =>
+          prev && prev.id === item.id
+            ? { ...prev, installed: res.installed, downloads_count: res.downloads_count }
+            : prev,
         );
-        return kindFilter === "installed" ? updated.filter((it) => it.installed) : updated;
-      });
-      setDetailItem((prev) =>
-        prev && prev.id === item.id
-          ? { ...prev, installed: res.installed, downloads_count: res.downloads_count }
-          : prev,
-      );
-      showToast(ru ? `Убрано: ${item.title}` : `Removed: ${item.title}`);
+        showToast(ru ? `Убрано: ${item.title}` : `Removed: ${item.title}`);
+      }
     } catch (err) {
-      showToast(String(err), true);
+      if (mountedRef.current && accountGenRef.current === startAccountGen) {
+        showToast(String(err), true);
+      }
     } finally {
-      setBusyItemId(null);
+      if (mountedRef.current) {
+        removeBusyItem(item.id);
+      }
     }
   };
 
   const handleDelete = async (item: WorkshopItem) => {
-    setBusyItemId(item.id);
+    const startAccountGen = accountGenRef.current;
+    addBusyItem(item.id);
     try {
       await api.workshopDelete(item.id);
-      removeWorkshopCacheItem(item.id);
-      setItems((prev) => prev.filter((it) => it.id !== item.id));
-      setDetailItem(null);
-      showToast(ru ? "Публикация удалена" : "Item deleted");
+      if (accountGenRef.current !== startAccountGen) {
+        return;
+      }
+      let restoredBaseConfig: CustomizationConfig | undefined;
+      if (
+        previewBusyIdRef.current === item.id ||
+        (previewItemRef.current?.id === item.id && previewBackupRef.current)
+      ) {
+        previewReqIdRef.current += 1;
+        if (previewBusyIdRef.current === item.id) {
+          previewBusyIdRef.current = null;
+        }
+        if (previewBackupRef.current) {
+          restoredBaseConfig = restoreLocalSnapshot(previewBackupRef.current, replaceConfigRef.current, false);
+          previewBackupRef.current = null;
+        }
+        if (mountedRef.current) setPreviewItem(null);
+      }
+      await cleanupLocalItemState(
+        item,
+        restoredBaseConfig,
+        () => accountGenRef.current !== startAccountGen,
+      );
+      if (accountGenRef.current !== startAccountGen) {
+        return;
+      }
+      removeFromWorkshopCaches(item.id);
+      if (mountedRef.current) {
+        setDetailItem((prev) => (prev?.id === item.id ? null : prev));
+        showToast(ru ? "Публикация удалена" : "Item deleted");
+      }
     } catch (err) {
-      showToast(String(err), true);
+      if (mountedRef.current && accountGenRef.current === startAccountGen) {
+        showToast(String(err), true);
+      }
     } finally {
-      setBusyItemId(null);
+      if (mountedRef.current) {
+        removeBusyItem(item.id);
+      }
     }
   };
 
   const handleReport = async (item: WorkshopItem, reason: string) => {
-    setBusyItemId(item.id);
+    const startAccountGen = accountGenRef.current;
+    addBusyItem(item.id);
     try {
       await api.workshopReport(item.id, reason);
-      showToast(ru ? "Жалоба отправлена" : "Report submitted");
+      if (mountedRef.current && accountGenRef.current === startAccountGen) {
+        showToast(ru ? "Жалоба отправлена" : "Report submitted");
+      }
     } catch (err) {
-      showToast(String(err), true);
+      if (mountedRef.current && accountGenRef.current === startAccountGen) {
+        showToast(String(err), true);
+      }
     } finally {
-      setBusyItemId(null);
+      if (mountedRef.current) {
+        removeBusyItem(item.id);
+      }
     }
   };
 
@@ -554,13 +802,7 @@ export function Workshop() {
               initialPresetId={publishInitialPresetId}
               onOpenCustomSettings={openSettings}
               onPublished={(created) => {
-                workshopListCache.clear();
-                setItems((prev) => {
-                  if (kindFilter === "all" || kindFilter === created.kind) {
-                    return [created, ...prev.filter((it) => it.id !== created.id)];
-                  }
-                  return prev;
-                });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.workshopAll() });
                 setPublishOpen(false);
                 setPublishInitialPresetId(null);
                 if (kindFilter === "premium") setKindFilter("all");
@@ -581,7 +823,12 @@ export function Workshop() {
                 key={opt.id}
                 type="button"
                 className={`${styles.pill} ${kindFilter === opt.id ? styles.pillActive : ""}`}
-                onClick={() => setKindFilter(opt.id)}
+                onClick={() => {
+                  if (opt.id === "premium" && (previewItemRef.current || previewBackupRef.current)) {
+                    cancelPreview();
+                  }
+                  setKindFilter(opt.id);
+                }}
               >
                 {opt.label}
               </button>
@@ -628,13 +875,18 @@ export function Workshop() {
                 </span>
               </div>
               <div className={styles.previewBarActions}>
-                <button type="button" className={styles.btnSecondary} onClick={cancelPreview}>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  disabled={busyItemIds.size > 0}
+                  onClick={cancelPreview}
+                >
                   {ru ? "Отмена" : "Cancel"}
                 </button>
                 <button
                   type="button"
                   className={styles.btnPrimary}
-                  disabled={busyItemId === shownPreviewItem.id}
+                  disabled={busyItemIds.has(shownPreviewItem.id)}
                   onClick={() => void handleInstall(shownPreviewItem)}
                 >
                   {ru ? "Установить" : "Install"}
@@ -676,7 +928,7 @@ export function Workshop() {
           <>
             <div className={`${styles.grid} ${isFetching ? styles.gridFetching : ""}`}>
               {items.map((item, idx) => {
-                const isBusy = busyItemId === item.id;
+                const isBusy = busyItemIds.has(item.id);
                 return (
                   <article
                     key={item.id}
@@ -747,7 +999,7 @@ export function Workshop() {
                   type="button"
                   className={styles.btnSecondary}
                   disabled={loadingMore}
-                  onClick={() => void fetchItems(items.length, true, true)}
+                  onClick={() => void workshopQuery.fetchNextPage()}
                 >
                   {loadingMore ? (ru ? "Загрузка..." : "Loading...") : (ru ? "Показать ещё" : "Load more")}
                 </button>
@@ -761,7 +1013,7 @@ export function Workshop() {
         <WorkshopDetailModal
           item={detailItem}
           lang={lang}
-          busy={busyItemId === detailItem.id}
+          busy={busyItemIds.has(detailItem.id)}
           onClose={() => setDetailItem(null)}
           onPreview={(it) => void handlePreview(it)}
           onInstall={(it) => void handleInstall(it)}

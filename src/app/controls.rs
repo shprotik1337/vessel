@@ -7,28 +7,20 @@ use crate::{
 
 impl App {
     pub fn control_play(&mut self, track: TrackRef) {
-        self.bump_playback_generation();
-        self.failed_cache_fallbacks.clear();
-        if let Some(index) = self
+        let index = if let Some(index) = self
             .queue
             .iter()
             .position(|current| current.provider_key() == track.provider_key())
         {
-            self.queue_index = Some(index);
+            index
         } else {
             self.queue.push(track.clone());
             if let Some(orig) = &mut self.unshuffled_queue {
-                orig.push(track.clone());
+                orig.push(track);
             }
-            self.queue_index = Some(self.queue.len() - 1);
-        }
-        self.now_playing = Some(track.clone());
-        self.player.position_ms = 0;
-        self.player.buffered_ms = 0;
-        self.player.duration_ms = track.duration_ms.unwrap_or_default();
-        self.player.status = PlaybackStatus::Buffering;
-        self.queue_dirty = true;
-        self.effects.push(AppEffect::Play(Box::new(track)));
+            self.queue.len() - 1
+        };
+        self.start_track_at(index, true);
     }
 
     pub fn control_queue_add(&mut self, track: TrackRef) -> usize {
@@ -41,14 +33,14 @@ impl App {
     }
 
     pub fn control_queue_clear(&mut self) {
-        self.bump_playback_generation();
+        let generation = self.bump_playback_generation();
         self.queue.clear();
         self.unshuffled_queue = None;
         self.queue_index = None;
         self.now_playing = None;
         self.player.status = PlaybackStatus::Stopped;
         self.queue_dirty = true;
-        self.effects.push(AppEffect::Stop);
+        self.effects.push(AppEffect::Stop { generation });
     }
 
     pub fn control_pause(&mut self) -> Result<(), String> {
@@ -69,10 +61,14 @@ impl App {
             PlaybackStatus::Stopped | PlaybackStatus::Error
         ) {
             // После Stop/Error перезапускаем сессию с нуля (retry для ERROR)
+            let generation = self.bump_playback_generation();
             self.player.position_ms = 0;
             self.player.buffered_ms = 0;
             self.player.status = PlaybackStatus::Buffering;
-            self.effects.push(AppEffect::Play(Box::new(track)));
+            self.effects.push(AppEffect::Play {
+                track: Box::new(track),
+                generation,
+            });
         } else {
             self.player.status = PlaybackStatus::Playing;
             self.effects.push(AppEffect::Resume);
@@ -100,9 +96,9 @@ impl App {
     }
 
     pub fn control_stop(&mut self) {
-        self.bump_playback_generation();
+        let generation = self.bump_playback_generation();
         self.player.status = PlaybackStatus::Stopped;
-        self.effects.push(AppEffect::Stop);
+        self.effects.push(AppEffect::Stop { generation });
     }
 
     // ── Управление очередью ────────────────────────────────────────────────
@@ -130,13 +126,13 @@ impl App {
             }
             0
         } else {
-            self.bump_playback_generation();
+            let generation = self.bump_playback_generation();
             self.player.status = PlaybackStatus::Stopped;
-            self.effects.push(AppEffect::Stop);
+            self.effects.push(AppEffect::Stop { generation });
             return;
         };
 
-        self.set_queue_track(next);
+        self.start_track_at(next, true);
     }
 
     pub(super) fn previous_track(&mut self) {
@@ -156,25 +152,30 @@ impl App {
         } else {
             0
         };
-        self.set_queue_track(previous);
+        self.start_track_at(previous, true);
     }
 
-    pub(super) fn set_queue_track(&mut self, index: usize) {
-        self.bump_playback_generation();
+    /// Единая точка запуска трека из очереди: обновляет `generation`, состояние плеера,
+    /// сбрасывает `failed_cache_fallbacks` (и `consecutive_playback_failures` при ручном запуске).
+    pub(super) fn start_track_at(&mut self, index: usize, reset_failures: bool) {
+        let Some(track) = self.queue.get(index).cloned() else {
+            return;
+        };
+        let generation = self.bump_playback_generation();
         self.failed_cache_fallbacks.clear();
+        if reset_failures {
+            self.consecutive_playback_failures = 0;
+        }
         self.queue_index = Some(index);
-        self.now_playing = self.queue.get(index).cloned();
         self.player.position_ms = 0;
         self.player.buffered_ms = 0;
-        self.player.duration_ms = self
-            .now_playing
-            .as_ref()
-            .and_then(|t| t.duration_ms)
-            .unwrap_or_default();
+        self.player.duration_ms = track.duration_ms.unwrap_or_default();
+        self.now_playing = Some(track.clone());
         self.player.status = PlaybackStatus::Buffering;
         self.queue_dirty = true;
-        if let Some(track) = self.now_playing.clone() {
-            self.effects.push(AppEffect::Play(Box::new(track)));
-        }
+        self.effects.push(AppEffect::Play {
+            track: Box::new(track),
+            generation,
+        });
     }
 }

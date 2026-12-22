@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from "../../lib/storageKeys";
+
 export type LyricsSyncMode = "word" | "line";
 export type LyricsTextStyle = "default" | "cinema" | "shift" | "blur";
 export type LyricsAnimation = "off" | "wave" | "blur" | "flip3d" | "bounce" | "drift";
@@ -22,8 +24,8 @@ export const DEFAULT_LYRICS_TYPOGRAPHY: LyricsTypography = {
   animation: "wave",
 };
 
-const LYRICS_TYPO_KEY = "vessel_lyrics_typography";
-const LYRICS_OFFSETS_KEY = "vessel_lyrics_offsets_v1";
+const LYRICS_TYPO_KEY = STORAGE_KEYS.LYRICS_TYPOGRAPHY;
+const LYRICS_OFFSETS_KEY = STORAGE_KEYS.LYRICS_OFFSETS;
 export const LYRICS_SETTINGS_EVENT = "vessel-lyrics-settings-changed";
 export const LYRICS_OFFSET_MIN_MS = -5000;
 export const LYRICS_OFFSET_MAX_MS = 5000;

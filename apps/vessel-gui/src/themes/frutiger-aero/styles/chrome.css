@@ -30,28 +30,28 @@
   /* Панель — полоса тёмного стекла с бликом вдоль всей длины */
   .sidebar:not(.island-dock),
   .island-dock-wrap .sidebar.island-dock {
-    border: none !important;
+    border: none;
     background:
       radial-gradient(120% 130px at 50% 100%, rgba(70, 214, 250, 0.6), transparent),
       linear-gradient(90deg, rgba(214, 242, 255, 0.62) 0, rgba(138, 194, 222, 0.42) 44%, rgba(8, 60, 96, 0.1) 50%, rgba(6, 52, 86, 0.35)),
-      linear-gradient(#2c7da8, #0f4a72 60%, #0c5a86) !important;
-    backdrop-filter: none !important;
-    box-shadow: inset 0 0 0 1px rgba(205, 240, 255, 0.5), 0 0 0 1px #0a3a5c, 0 4px 18px rgba(0, 50, 88, 0.4) !important;
+      linear-gradient(#2c7da8, #0f4a72 60%, #0c5a86);
+    backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px rgba(205, 240, 255, 0.5), 0 0 0 1px #0a3a5c, 0 4px 18px rgba(0, 50, 88, 0.4);
   }
 
   .sidebar:is(.dock-top, .dock-bottom, .island-dock):not(.rail-sidebar) {
     background:
       radial-gradient(50% 80% at 50% 115%, rgba(70, 214, 250, 0.6), transparent),
       linear-gradient(rgba(214, 242, 255, 0.62) 0, rgba(138, 194, 222, 0.42) 46%, rgba(8, 60, 96, 0.1) 50%, rgba(6, 52, 86, 0.3)),
-      #14557f !important;
+      #14557f;
   }
 
   .nav-item.icon-only,
   .nav-item.top-nav-item,
   .island-nav-item {
-    border-radius: 50% !important;
-    color: #fff !important;
-    transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease !important;
+    border-radius: 50%;
+    color: #fff;
+    transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease;
   }
 
   :is(.nav-item, .island-nav-item) svg {
@@ -66,28 +66,28 @@
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover {
-    background: radial-gradient(circle at 50% 100%, rgba(160, 244, 255, 0.85), rgba(255, 255, 255, 0.22) 70%) !important;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75) !important;
+    background: radial-gradient(circle at 50% 100%, rgba(160, 244, 255, 0.85), rgba(255, 255, 255, 0.22) 70%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
     transform: none;
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):active {
-    transform: scale(0.93) !important;
+    transform: scale(0.93);
   }
 
   /* Открытый раздел — синяя стеклянная кнопка в светлом кольце */
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
-    background: var(--fa-gel-blue) !important;
+    background: var(--fa-gel-blue);
     box-shadow:
       inset 0 2px 2px rgba(255, 255, 255, 0.75),
       0 0 0 1px #063a66,
       0 0 0 3px rgba(222, 246, 255, 0.95),
-      0 0 16px rgba(70, 214, 250, 0.9) !important;
+      0 0 16px rgba(70, 214, 250, 0.9);
   }
 
   :is(.nav-item, .island-nav-item) :is(.nav-item-icon, .island-nav-icon),
   :is(.nav-item, .island-nav-item) :is(.nav-item-icon, .island-nav-icon) svg {
-    color: inherit !important;
+    color: inherit;
   }
 
   .server-offline-banner {

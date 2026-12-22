@@ -59,7 +59,7 @@
   }
 
   .search-pill-input:focus-visible {
-    outline: none !important;
+    outline: none;
   }
 
   .search-pill-input::placeholder {
@@ -113,7 +113,7 @@
   .search-page.mode-hero .search-cat-pills-zone,
   .search-page.mode-hero .search-interactive-group:is(:hover, :focus-within) .search-cat-pills-zone {
     max-height: none;
-    margin: 0 !important;
+    margin: 0;
     overflow: visible;
     opacity: 1;
     pointer-events: auto;
@@ -123,13 +123,13 @@
   .search-cat-pills,
   .search-page.mode-hero .search-cat-pills {
     gap: 8px;
-    margin: 16px 0 0 !important;
+    margin: 16px 0 0;
   }
 
   .search-cat-pill {
     height: 38px;
     padding: 0 16px 3px;
-    border: none !important;
+    border: none;
     border-radius: 14px;
     background: var(--sk-plum);
     box-shadow: inset 0 -3px 0 rgba(18, 7, 13, 0.45);
@@ -146,10 +146,10 @@
   }
 
   .search-cat-pill.active {
-    background: var(--sk-hot) !important;
-    box-shadow: inset 0 -3px 0 var(--sk-syrup), 0 0 18px rgba(255, 79, 154, 0.5) !important;
-    color: #fff !important;
-    font-weight: 800 !important;
+    background: var(--sk-hot);
+    box-shadow: inset 0 -3px 0 var(--sk-syrup), 0 0 18px rgba(255, 79, 154, 0.5);
+    color: #fff;
+    font-weight: 800;
   }
 
   .sk-count {
@@ -323,10 +323,10 @@
   .search-collection-card {
     width: 160px;
     min-width: 160px;
-    padding: 0 !important;
+    padding: 0;
     border-radius: 0;
-    background: none !important;
-    box-shadow: none !important;
+    background: none;
+    box-shadow: none;
   }
 
   .search-collection-sub {

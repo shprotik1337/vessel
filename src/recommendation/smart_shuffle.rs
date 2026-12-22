@@ -67,11 +67,27 @@ pub async fn apply_smart_shuffle(
 
         // Fallback к библиотеке, если онлайн-провайдеры ничего не вернули
         if recommendations.is_empty() {
-            if let Ok(mut lib) = storage.library_tracks() {
+            let allowed_filter: Option<Vec<crate::model::ProviderKind>> = provider_filter
+                .filter(|f| !f.trim().is_empty() && !f.eq_ignore_ascii_case("all"))
+                .map(|f| {
+                    f.split(',')
+                        .filter_map(|part| crate::model::ProviderKind::parse(part.trim()))
+                        .collect()
+                });
+            let storage_c = storage.clone();
+            if let Ok(Ok(mut lib)) = tokio::task::spawn_blocking(move || storage_c.library_tracks()).await {
                 crate::util::shuffle_slice(&mut lib);
                 let mut seen_lib = HashSet::new();
                 for mut t in lib {
-                    if t.provider == crate::model::ProviderKind::Spotify {
+                    if t.provider == crate::model::ProviderKind::Spotify
+                        || t.provider == crate::model::ProviderKind::Local
+                    {
+                        continue;
+                    }
+                    if let Some(ref allowed) = allowed_filter
+                        && !allowed.is_empty()
+                        && !allowed.contains(&t.provider)
+                    {
                         continue;
                     }
                     let sk = track_semantic_key(&t);
@@ -111,9 +127,8 @@ pub async fn apply_smart_shuffle(
     let mut unplayed_shuffled = unplayed_user_tracks;
     crate::util::shuffle_slice(&mut unplayed_shuffled);
 
-    // Рассчитываем количество рекомендаций так, чтобы покрыть ВСЮ несыгранную очередь
-    // с шагом 3:1 без искусственного потолка в 20 треков!
-    let rec_count = ((unplayed_shuffled.len() + 2) / 3).max(4);
+    // Рассчитываем количество рекомендаций (шаг 3:1 с жёстким потолком 40, чтобы не перегружать провайдеров)
+    let rec_count = ((unplayed_shuffled.len() + 2) / 3).clamp(4, 40);
     let context = QueueContext {
         current_track: current_track.clone(),
         recent_played: current_queue[..=current_index]
@@ -135,18 +150,36 @@ pub async fn apply_smart_shuffle(
 
     // Fallback: если онлайн-рекомендации не вернулись, берем треки со схожим вайбом из фонотеки
     if recommendations.is_empty() {
-        if let Ok(mut lib) = storage.library_tracks() {
+        let allowed_filter: Option<Vec<crate::model::ProviderKind>> = provider_filter
+            .filter(|f| !f.trim().is_empty() && !f.eq_ignore_ascii_case("all"))
+            .map(|f| {
+                f.split(',')
+                    .filter_map(|part| crate::model::ProviderKind::parse(part.trim()))
+                    .collect()
+            });
+        let storage_c = storage.clone();
+        if let Ok(Ok(mut lib)) = tokio::task::spawn_blocking(move || storage_c.library_tracks()).await {
             crate::util::shuffle_slice(&mut lib);
+            let unplayed_keys: HashSet<String> = unplayed_shuffled
+                .iter()
+                .map(track_semantic_key)
+                .collect();
             let mut seen_lib = HashSet::new();
             for mut t in lib {
-                if t.provider == crate::model::ProviderKind::Spotify {
+                if t.provider == crate::model::ProviderKind::Spotify
+                    || t.provider == crate::model::ProviderKind::Local
+                {
+                    continue;
+                }
+                if let Some(ref allowed) = allowed_filter
+                    && !allowed.is_empty()
+                    && !allowed.contains(&t.provider)
+                {
                     continue;
                 }
                 let sk = track_semantic_key(&t);
                 if seen_lib.insert(sk.clone())
-                    && !unplayed_shuffled
-                        .iter()
-                        .any(|u| track_semantic_key(u) == sk)
+                    && !unplayed_keys.contains(&sk)
                     && Some(&t) != current_track.as_ref()
                 {
                     t.origin = crate::model::TrackOrigin::SmartShuffle;

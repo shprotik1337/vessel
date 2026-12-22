@@ -5,6 +5,9 @@ import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
 const THEME_VARS_STYLE_ID = "vessel-theme-vars";
 const LAYOUT_VARS_STYLE_ID = "vessel-layout-vars";
 
+const prevThemeVars = new Map<string, string>();
+const prevLayoutVars = new Map<string, string>();
+
 function isNeutralDarkHex(hex: string): boolean {
   const clean = (hex || "").trim().replace(/^#/, "");
   if (clean.length !== 6) return false;
@@ -15,20 +18,120 @@ function isNeutralDarkHex(hex: string): boolean {
   return Math.max(r, g, b) <= 28 && Math.max(r, g, b) - Math.min(r, g, b) <= 8;
 }
 
-function getOrCreateStyleElement(id: string): HTMLStyleElement {
+function getOrCreateLayeredRootRule(id: string): {
+  el: HTMLStyleElement;
+  rule: CSSStyleRule | null;
+  created: boolean;
+} {
   let el = document.getElementById(id) as HTMLStyleElement | null;
+  let created = false;
   if (!el) {
     el = document.createElement("style");
     el.id = id;
+    el.textContent = "@layer tokens { :root {} }";
     document.head.appendChild(el);
+    created = true;
+  }
+  try {
+    const sheet = el.sheet;
+    const layerRule = sheet?.cssRules?.[0] as CSSGroupingRule | undefined;
+    const rootRule = layerRule?.cssRules?.[0] as CSSStyleRule | undefined;
+    if (rootRule && rootRule.style) {
+      return { el, rule: rootRule, created };
+    }
+  } catch {
+    // jsdom или окружения без поддержки CSSLayerBlockRule — безопасный fallback ниже
+  }
+  return { el, rule: null, created };
+}
+
+function sanitizeCssPropValue(value: string): string {
+  // Сохраняем `;` внутри кавычек (например `url("data:image/png;base64,...")`),
+  // но вырезаем любые неэкранированные `;`, `{`, `}` вне строк и переводы строк.
+  let out = "";
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === "\r" || ch === "\n") continue;
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < value.length) {
+        i += 1;
+        out += value[i];
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === ";" || ch === "{" || ch === "}") continue;
+    out += ch;
+  }
+  return out;
+}
+
+function applyVarsToLayeredStyle(
+  id: string,
+  entries: Array<[string, string]>,
+  cache: Map<string, string>,
+): HTMLStyleElement {
+  const { el, rule, created } = getOrCreateLayeredRootRule(id);
+  if (created) {
+    // Если <style> был удалён из DOM и пересоздан, сбрасываем кэш, чтобы заново прописать все токены.
+    cache.clear();
+  }
+  if (rule) {
+    const nextKeys = new Set<string>();
+    for (const [name, rawValue] of entries) {
+      const value = sanitizeCssPropValue(rawValue);
+      nextKeys.add(name);
+      if (cache.get(name) !== value) {
+        rule.style.setProperty(name, value);
+        cache.set(name, value);
+      }
+    }
+    for (const oldKey of Array.from(cache.keys())) {
+      if (!nextKeys.has(oldKey)) {
+        rule.style.removeProperty(oldKey);
+        cache.delete(oldKey);
+      }
+    }
+    return el;
+  }
+  // Fallback (jsdom / тесты): обновляем только при реальном изменении значений
+  const safeEntries: Array<[string, string]> = [];
+  for (const [k, rawValue] of entries) {
+    if (!/^(--[a-zA-Z0-9_-]+|color-scheme)$/.test(k)) continue;
+    safeEntries.push([k, sanitizeCssPropValue(rawValue)]);
+  }
+  let changed = created || safeEntries.length !== cache.size;
+  if (!changed) {
+    for (const [k, v] of safeEntries) {
+      if (cache.get(k) !== v) {
+        changed = true;
+        break;
+      }
+    }
+  }
+  if (changed) {
+    cache.clear();
+    const lines: string[] = [];
+    for (const [k, v] of safeEntries) {
+      cache.set(k, v);
+      lines.push(`    ${k}: ${v};`);
+    }
+    el.textContent = `@layer tokens {\n  :root {\n${lines.join("\n")}\n  }\n}\n`;
   }
   return el;
 }
 
 /**
  * Обновляет динамические layout-метрики (`--sidebar-width`, `--player-height`, `--safe-area-bottom`)
- * в отдельном `<style id="vessel-layout-vars">` внутри `@layer tokens` (после `vessel-theme-vars`),
- * чтобы `App.tsx` и `cssVariables.ts` не конфликтовали через inline-атрибут `style` на `:root`.
+ * точечно через CSSOM `setProperty` внутри `@layer tokens` без перепарсивания `<style>`.
  */
 export function applyLayoutMetrics(metrics: {
   sidebarWidth: number;
@@ -36,13 +139,20 @@ export function applyLayoutMetrics(metrics: {
   safeAreaBottom: number;
 }): void {
   if (typeof document === "undefined") return;
-  const el = getOrCreateStyleElement(LAYOUT_VARS_STYLE_ID);
-  el.textContent = `@layer tokens {\n  :root {\n    --sidebar-width: ${metrics.sidebarWidth}px;\n    --player-height: ${metrics.playerHeight}px;\n    --safe-area-bottom: ${metrics.safeAreaBottom}px;\n  }\n}\n`;
+  applyVarsToLayeredStyle(
+    LAYOUT_VARS_STYLE_ID,
+    [
+      ["--sidebar-width", `${metrics.sidebarWidth}px`],
+      ["--player-height", `${metrics.playerHeight}px`],
+      ["--safe-area-bottom", `${metrics.safeAreaBottom}px`],
+    ],
+    prevLayoutVars,
+  );
 }
 
 /**
- * Injects dynamic CSS variables into `<style id="vessel-theme-vars">` inside `@layer tokens`
- * so unlayered premium skin `tokens.css` override them cleanly without `!important`.
+ * Точечно обновляет CSS-переменные темы через CSSOM `setProperty` внутри `@layer tokens`
+ * (0 полного перепарсивания `<style>` на 60fps слайдерах; приоритет строго ниже `@layer themes`).
  */
 export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   if (typeof document === "undefined") return;
@@ -54,9 +164,9 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
 
   root.setAttribute("data-theme-mode", isLight ? "light" : "dark");
 
-  const decls: string[] = [];
+  const entries: Array<[string, string]> = [];
   const setVar = (name: string, value: string) => {
-    decls.push(`    ${name}: ${value};`);
+    entries.push([name, value]);
   };
 
   setVar("color-scheme", isLight ? "light" : "dark");
@@ -283,11 +393,16 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
     root.classList.remove("vessel-custom-thumb");
   }
 
-  const themeEl = getOrCreateStyleElement(THEME_VARS_STYLE_ID);
-  themeEl.textContent = `@layer tokens {\n  :root {\n${decls.join("\n")}\n  }\n}\n`;
-  // Ensure layout-vars always stays AFTER theme-vars in <head> so runtime layout overrides win
+  const themeEl = applyVarsToLayeredStyle(THEME_VARS_STYLE_ID, entries, prevThemeVars);
+  // Ensure layout-vars always stays AFTER theme-vars in <head> so runtime layout overrides win.
+  // Переприсоединение <style> в DOM сбрасывает CSSOM-правила (textContent пустой) — сразу переприменяем кэшированные метрики.
   const layoutEl = document.getElementById(LAYOUT_VARS_STYLE_ID);
   if (layoutEl && layoutEl.compareDocumentPosition(themeEl) & Node.DOCUMENT_POSITION_FOLLOWING) {
+    const savedLayoutEntries = Array.from(prevLayoutVars.entries());
     document.head.appendChild(layoutEl);
+    prevLayoutVars.clear();
+    if (savedLayoutEntries.length > 0) {
+      applyVarsToLayeredStyle(LAYOUT_VARS_STYLE_ID, savedLayoutEntries, prevLayoutVars);
+    }
   }
 }

@@ -16,7 +16,7 @@
         #555758 21px,
         #3f4041 31px,
         #242627 44px
-      ) !important;
+      );
   }
 
   .room-fs-backdrop > :not(.room-fs-scrim) {
@@ -51,7 +51,7 @@
     height: 40px;
     margin-right: 10px;
     padding: 0 14px;
-    border-radius: 0 !important;
+    border-radius: 0;
     background: var(--ip-paper-sheet);
     box-shadow: inset 0 0 0 3px var(--ip-ink), inset 0 0 0 5px var(--ip-paper), inset 0 0 0 6px var(--ip-ink), 0 8px 18px rgba(0, 0, 0, 0.45);
     color: var(--ip-ink);
@@ -86,7 +86,7 @@
   .room-fs-art {
     border: 9px solid #cececd;
     border-bottom-width: 26px;
-    border-radius: 1px !important;
+    border-radius: 1px;
     box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55);
     box-sizing: content-box;
     rotate: -2deg;
@@ -124,11 +124,11 @@
   /* Предложения и очередь лежат на тёмной доске, чтобы складки не спорили с текстом */
   .room-fs-block,
   .room-fs-below > :not(.room-fs-block) {
-    padding: 16px 18px !important;
-    border-radius: 3px !important;
-    background: rgba(28, 30, 31, 0.86) !important;
-    box-shadow: inset 0 0 0 1px rgba(185, 188, 188, 0.32) !important;
-    backdrop-filter: none !important;
+    padding: 16px 18px;
+    border-radius: 3px;
+    background: rgba(28, 30, 31, 0.86);
+    box-shadow: inset 0 0 0 1px rgba(185, 188, 188, 0.32);
+    backdrop-filter: none;
   }
 
   .room-fs-subhead {
@@ -278,11 +278,11 @@
   }
 
   .room-fs-members-col .room-fs-subhead {
-    font-family: var(--ip-label) !important;
+    font-family: var(--ip-label);
     font-size: 13px;
     font-stretch: 75%;
-    font-weight: 600 !important;
-    letter-spacing: 0.04em !important;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
@@ -327,7 +327,7 @@
     min-width: 310px;
     height: 132px;
     padding: 15px calc(var(--stub) + 14px) 13px 20px;
-    border-radius: 2px !important;
+    border-radius: 2px;
     background: var(--ip-paper-sheet);
     filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
     mask:

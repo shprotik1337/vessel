@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import {
   CollectionContextMenu,
   type CollectionMenuTarget,
@@ -8,6 +8,7 @@ import {
 import { CreateOrImportPlaylistModal } from "../components/CreateOrImportPlaylistModal";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { buildCollectionPlaybackOptions } from "../lib/utils";
+import { STORAGE_KEYS } from "../lib/storageKeys";
 import { t } from "../i18n";
 import * as api from "../api/commands";
 import type { FollowedArtist, Playlist } from "../api/types";
@@ -23,12 +24,15 @@ type LibraryTab = "all" | "playlists" | "albums" | "artists";
 type ViewMode = "grid" | "list";
 
 export function Library() {
-  const { state, navigateTo, showToast, refresh, playTracks, smartShuffle, cacheProgress, lang } =
-    useApp();
+  const { player, playTracks, smartShuffle } = usePlaybackState();
+  const { libraryLoaded, library, playlists, cacheProgress } = useLibrary();
+  const { accountState, lang } = useSession();
+  const { navigateTo } = useNavigation();
+  const { showToast } = useToastActions();
   const [activeTab, setActiveTab] = useState<LibraryTab>("all");
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
-      return (localStorage.getItem("vessel_library_view_mode") as ViewMode) || "grid";
+      return (localStorage.getItem(STORAGE_KEYS.LIBRARY_VIEW_MODE) as ViewMode) || "grid";
     } catch {
       return "grid";
     }
@@ -49,15 +53,15 @@ export function Library() {
   const selectViewMode = (next: ViewMode) => {
     setViewMode(next);
     try {
-      localStorage.setItem("vessel_library_view_mode", next);
+      localStorage.setItem(STORAGE_KEYS.LIBRARY_VIEW_MODE, next);
     } catch {}
   };
 
   const accountKey =
-    state?.account_state?.kind === "authenticated"
-      ? state.account_state.user_id
-      : state?.account_state?.kind ?? "signed_out";
-  const playlistsCount = state?.playlists.length ?? 0;
+    accountState?.kind === "authenticated"
+      ? accountState.user_id
+      : accountState?.kind ?? "signed_out";
+  const playlistsCount = playlists.length;
 
   // Загружаем подписки, скачанные и локальные файлы при смене аккаунта (без лишних IPC при каждом лайке)
   useEffect(() => {
@@ -108,11 +112,10 @@ export function Library() {
     };
   }, [accountKey, playlistsCount]);
 
-  const playlists = state?.playlists ?? [];
   const userPlaylists = useMemo(() => playlists.filter((p) => !p.is_album), [playlists]);
   const savedAlbums = useMemo(() => playlists.filter((p) => Boolean(p.is_album)), [playlists]);
 
-  if (!state) return null;
+  if (!libraryLoaded) return null;
 
   const openCollectionMenu = (e: React.MouseEvent, playlist: Playlist) => {
     e.preventDefault();
@@ -134,7 +137,7 @@ export function Library() {
 
   const handleShuffleCollection = async (pl: Playlist) => {
     if (pl.tracks.length === 0) return;
-    if (!state.player.shuffle && !smartShuffle) {
+    if (!player?.shuffle && !smartShuffle) {
       await api.setShuffle(true).catch(() => {});
     }
     void playTracks(pl.tracks, Math.floor(Math.random() * pl.tracks.length), true, {
@@ -149,7 +152,6 @@ export function Library() {
       for (const track of pl.tracks) {
         await api.addToQueue(track);
       }
-      await refresh();
       showToast(
         lang === "ru"
           ? `Добавлено в очередь: ${pl.tracks.length}`
@@ -164,6 +166,7 @@ export function Library() {
     const artist = (pl.artist_name || pl.tracks[0]?.artists?.[0] || "").trim();
     if (!artist) return;
     const provider = pl.tracks[0]?.provider;
+    if (provider === "local") return;
     navigateTo("artist", { artist, provider });
   };
 
@@ -229,12 +232,12 @@ export function Library() {
     try {
       const tracks =
         id === "favorites"
-          ? state.library
+          ? library
           : id === "downloads"
             ? await api.getDownloadedTracks()
             : await api.getLocalTracks();
       if (tracks.length === 0) return;
-      if (shuffle && !state.player.shuffle && !smartShuffle) {
+      if (shuffle && !player?.shuffle && !smartShuffle) {
         await api.setShuffle(true).catch(() => {});
       }
       const start = shuffle ? Math.floor(Math.random() * tracks.length) : 0;
@@ -254,7 +257,6 @@ export function Library() {
     }
     try {
       await api.renamePlaylist(renameTarget.id, trimmed);
-      await refresh();
       setRenameTarget(null);
       showToast(`${t(lang, "common.renamed")} ${trimmed}`);
     } catch (error) {
@@ -267,7 +269,6 @@ export function Library() {
     const trimmed = nextDesc.trim();
     try {
       await api.setPlaylistDescription(descTarget.id, trimmed);
-      await refresh();
       setDescTarget(null);
       showToast(
         trimmed
@@ -287,7 +288,6 @@ export function Library() {
     if (!coverTarget) return;
     try {
       await api.setPlaylistCover(coverTarget.id, coverUrl);
-      await refresh();
       setCoverTarget(null);
       showToast(coverUrl ? t(lang, "playlist.coverUpdated") : t(lang, "playlist.coverReset"));
     } catch (error) {
@@ -299,7 +299,6 @@ export function Library() {
     if (!deleteTarget) return;
     try {
       await api.deletePlaylist(deleteTarget.id);
-      await refresh();
       showToast(`${t(lang, "common.deleted")} ${deleteTarget.title}`);
       setDeleteTarget(null);
     } catch (error) {
@@ -308,7 +307,7 @@ export function Library() {
   };
 
   const systemCards = buildLibrarySystemCards(lang, {
-    favorites: state.library.length,
+    favorites: library.length,
     downloads: downloadedCount,
     local: localCount,
   });
@@ -381,7 +380,7 @@ export function Library() {
         </h1>
         <ThemeSlot
           name="library.summary"
-          favorites={state.library}
+          favorites={library}
           playlists={userPlaylists}
           albums={savedAlbums}
           artistCount={followedArtists.length}

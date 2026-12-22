@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useApp } from "../../store";
+import { useSession, useToastActions } from "../../store";
 import {
   DARK_THEME_PRESET,
   LIGHT_THEME_PRESET,
@@ -22,7 +22,8 @@ interface CustomPalettesProps {
 
 /** Сохранённые палитры Custom и редактор новой. */
 export function CustomPalettes({ editorOpen, onEditorOpenChange, onApplySlot }: CustomPalettesProps) {
-  const { lang, showToast } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
   const { savedTheme, activeThemeId, userPresets, saveToUserSlot, deleteUserSlot } = useCustomization();
 
   const defaultName = lang === "ru" ? "Моя тема" : "My Theme";

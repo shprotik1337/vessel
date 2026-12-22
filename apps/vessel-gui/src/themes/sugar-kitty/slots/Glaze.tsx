@@ -1,10 +1,10 @@
-import { useApp } from "../../../store";
+import { usePlaybackState } from "../../../store";
 
 /** Главная: глазурь стекает с потолка кондитерской. Пока играет музыка, героиня в пачке. */
 export function Glaze() {
-  const { state } = useApp();
+  const { player } = usePlaybackState();
   return (
-    <div className="sk-shop" data-playing={state?.player.status === "playing" || undefined} aria-hidden="true">
+    <div className="sk-shop" data-playing={player?.status === "playing" || undefined} aria-hidden="true">
       <i className="sk-glaze" />
       <i className="sk-sticker sk-shop-berry" />
       <i className="sk-sticker sk-shop-flower" />

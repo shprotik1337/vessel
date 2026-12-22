@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     credentials::CredentialKind,
     protocol::UserProviderCredentialItem,
-    provider::remote::{ServerClient, VaultTransportError},
+    remote::{ServerClient, VaultTransportError},
     secrets::{SecretKey, SecretStore},
     user::AccountState,
 };
@@ -478,14 +478,13 @@ fn test_conflict_policy_same_version_different_content_flags_conflict() {
 
     apply_server_credential_to_local(user_id, &item, &secrets);
 
-    // Локальное значение не затерто
-    assert_eq!(secrets.get_named(&ns_key).unwrap().as_deref(), Some("local_divergent_cookie"));
-    // Конфликт зарегистрирован
-    let conflict_key = format!("vessel:account:{user_id}:conflict:spotify");
+    // Локальное значение не затерто и не тратятся лишние write-only conflict:* ключи в secrets.json
     assert_eq!(
-        secrets.get_named(&conflict_key).unwrap().as_deref(),
-        Some("divergent_content_same_version")
+        secrets.get_named(&ns_key).unwrap().as_deref(),
+        Some("local_divergent_cookie")
     );
+    let conflict_key = format!("vessel:account:{user_id}:conflict:spotify");
+    assert_eq!(secrets.get_named(&conflict_key).unwrap(), None);
 }
 
 #[tokio::test]
@@ -738,4 +737,189 @@ async fn test_multi_device_clean_device_hydration_and_logout_isolation() {
     );
 
     server_handle.abort();
+}
+
+#[tokio::test]
+async fn c4_sync_delete_spotify_sp_dc_also_clears_oauth_refresh_token() {
+    let temp = tempfile::tempdir().unwrap();
+    let secrets = SecretStore::file_only_isolated(temp.path().join("secrets.json"));
+    let user_id = "usr_sp_cleanup";
+    let account = AccountState::Authenticated {
+        username: "spuser".to_string(),
+        user_id: user_id.to_string(),
+    };
+
+    secrets.set(SecretKey::SpotifySpDc, "sp_dc_val").unwrap();
+    secrets
+        .set(SecretKey::SpotifyOAuthRefreshToken, "sp_refresh_val")
+        .unwrap();
+    secrets
+        .set_named(
+            &account_secret_key(user_id, SecretKey::SpotifySpDc.name()),
+            "sp_dc_val",
+        )
+        .unwrap();
+    secrets
+        .set_named(
+            &account_secret_key(user_id, SecretKey::SpotifyOAuthRefreshToken.name()),
+            "sp_refresh_val",
+        )
+        .unwrap();
+
+    // Офлайн-удаление (client = None) всё равно обязано стереть оба локальных секрета Spotify.
+    let _ = sync_delete_credential(
+        None,
+        None,
+        &account,
+        CredentialKind::SpotifySpDc,
+        &secrets,
+    )
+    .await;
+
+    assert_eq!(secrets.get(SecretKey::SpotifySpDc).unwrap(), None);
+    assert_eq!(
+        secrets.get(SecretKey::SpotifyOAuthRefreshToken).unwrap(),
+        None
+    );
+    assert_eq!(
+        secrets
+            .get_named(&account_secret_key(user_id, SecretKey::SpotifyOAuthRefreshToken.name()))
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn d1_vault_sync_blocking_clear_locked_does_not_deadlock_and_clears_stale_refresh() {
+    use crate::protocol::{AuthResponse, UserInfo};
+    use crate::secrets::{SECRET_USER_REFRESH, SECRET_USER_SESSION};
+
+    let temp = tempfile::tempdir().unwrap();
+    let secrets = SecretStore::file_only_isolated(temp.path().join("secrets.json"));
+    let user_a = "usr_a_deadlock_test";
+    secrets.set(SecretKey::SpotifySpDc, "sp_a").unwrap();
+    secrets
+        .set_named(&account_secret_key(user_a, SecretKey::SpotifySpDc.name()), "sp_a")
+        .unwrap();
+    secrets
+        .set_named(SECRET_USER_REFRESH, "vsl_ref_old_a")
+        .unwrap();
+
+    let resp_legacy_b = AuthResponse {
+        token: "vsl_legacy_b".to_string(),
+        access_token: None,
+        refresh_token: None,
+        access_expires_at_ms: None,
+        session_id: None,
+        user: UserInfo {
+            id: "usr_b".to_string(),
+            username: "bob".to_string(),
+            display_name: Some("Bob".to_string()),
+            avatar_url: None,
+            banner_url: None,
+            bio: None,
+            status: None,
+            created_at_ms: 1,
+        },
+    };
+
+    // На старом коде вызов `clear_account_local_secrets` внутри `with_vault_sync_blocking`
+    // давал 100% вечный self-deadlock VAULT_SYNC_LOCK. С Type-State `clear_account_local_secrets_locked`
+    // это завершается мгновенно и физически не может захватить лок повторно.
+    let secrets_bg = secrets.clone();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        with_vault_sync_blocking(move |guard| {
+            let _new_gen = next_account_generation_locked(guard);
+            clear_account_local_secrets_locked(guard, user_a, &secrets_bg);
+            secrets_bg.save_auth_response(&resp_legacy_b).unwrap();
+        }),
+    )
+    .await
+    .expect("with_vault_sync_blocking + clear_account_local_secrets_locked must NOT deadlock");
+
+    assert_eq!(secrets.get(SecretKey::SpotifySpDc).unwrap(), None);
+    assert_eq!(
+        secrets.get_named(SECRET_USER_SESSION).unwrap().as_deref(),
+        Some("vsl_legacy_b")
+    );
+    // При refresh_token == None старый refresh-токен аккаунта A обязан быть удалён.
+    assert_eq!(secrets.get_named(SECRET_USER_REFRESH).unwrap(), None);
+}
+
+#[tokio::test]
+async fn d1_soundcloud_removed_client_id_is_cleared_and_pending_save_protects_offline_edit() {
+    let temp = tempfile::tempdir().unwrap();
+    let secrets = SecretStore::file_only_isolated(temp.path().join("secrets.json"));
+    let user_id = "usr_sc_d1";
+
+    // У пользователя локально был и oauth_token, и client_id.
+    secrets
+        .set_named(
+            &account_secret_key(user_id, SecretKey::SoundCloudOAuthToken.name()),
+            "sc_oauth_1",
+        )
+        .unwrap();
+    secrets
+        .set_named(
+            &account_secret_key(user_id, SecretKey::SoundCloudClientIdOverride.name()),
+            "sc_cid_old",
+        )
+        .unwrap();
+    secrets
+        .set(SecretKey::SoundCloudClientIdOverride, "sc_cid_old")
+        .unwrap();
+    secrets
+        .set_named(&account_version_key(user_id, "soundcloud"), "1")
+        .unwrap();
+
+    // На сервере v2 client_id удалён (остался только oauth_token).
+    let item = crate::protocol::UserProviderCredentialItem {
+        provider_kind: "soundcloud".to_string(),
+        payload: serde_json::json!({ "oauth_token": "sc_oauth_2" }),
+        version: 2,
+        updated_at_ms: 2_000,
+    };
+    apply_server_credential_to_local(user_id, &item, &secrets);
+
+    assert_eq!(
+        secrets.get(SecretKey::SoundCloudOAuthToken).unwrap().as_deref(),
+        Some("sc_oauth_2")
+    );
+    assert_eq!(
+        secrets.get(SecretKey::SoundCloudClientIdOverride).unwrap(),
+        None,
+        "удалённый на сервере client_id обязан очищаться локально"
+    );
+    assert_eq!(
+        secrets
+            .get_named(&account_secret_key(
+                user_id,
+                SecretKey::SoundCloudClientIdOverride.name()
+            ))
+            .unwrap(),
+        None
+    );
+
+    // Офлайн-сохранение должно выставлять `pending_save`, чтобы не потеряться.
+    let account = AccountState::Authenticated {
+        username: "scuser".to_string(),
+        user_id: user_id.to_string(),
+    };
+    let _ = sync_save_credential(
+        None,
+        None,
+        &account,
+        CredentialKind::DeezerArl,
+        "offline_arl",
+        &secrets,
+    )
+    .await;
+    assert_eq!(
+        secrets
+            .get_named(&account_pending_save_key(user_id, "deezer"))
+            .unwrap()
+            .as_deref(),
+        Some("1")
+    );
 }

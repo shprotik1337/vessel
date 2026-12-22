@@ -112,7 +112,7 @@
 
   .vessel-chart-art,
   .vessel-chart-art * {
-    border-radius: 50% !important;
+    border-radius: 50%;
   }
 
   .vessel-chart-meta {

@@ -155,7 +155,11 @@ impl WaveSettings {
         self.anti_repeat_hours = self.anti_repeat_hours.clamp(1, 168);
         self.max_plays = self.max_plays.clamp(1, 20);
         self.play_window_days = self.play_window_days.clamp(1, 90);
-        self.novelty = self.novelty.clamp(0.0, 1.0);
+        self.novelty = if self.novelty.is_finite() {
+            self.novelty.clamp(0.0, 1.0)
+        } else {
+            0.35
+        };
         self.max_artist_streak = self.max_artist_streak.clamp(1, 4);
         self.language_rotation = normalize_languages(self.language_rotation);
         self

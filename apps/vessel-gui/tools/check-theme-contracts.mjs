@@ -66,8 +66,8 @@ function extractSelectorClasses(cssText) {
       const header = buf.trim();
       buf = "";
       if (!header || header.startsWith("@")) continue;
-      // Вытаскиваем `.class-name` из селектора (исключая десятичные числа и псевдоэлементы)
-      const re = /(?:^|[\s,+~>()\[\]&:*])\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g;
+      // Вытаскиваем `.class-name` из селектора (включая составные `.a.b`, исключая десятичные числа)
+      const re = /(?<![0-9])\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g;
       let m;
       while ((m = re.exec(header)) !== null) {
         classes.add(m[1]);
@@ -81,20 +81,19 @@ function extractSelectorClasses(cssText) {
   return classes;
 }
 
-// 1. Собираем корпус всех не-темовых исходников (TS/TSX/CSS/HTML) для проверки наличия классов
-const nonThemeFiles = [
-  ...collectFiles(srcDir, (name, full) => {
-    const rel = path.relative(srcDir, full).replace(/\\/g, "/");
-    if (rel.startsWith("themes/")) return false;
-    return (
-      name.endsWith(".ts") ||
-      name.endsWith(".tsx") ||
-      name.endsWith(".css")
-    );
-  }),
-];
+// 1. Собираем корпус РЕАЛЬНЫХ классов (из CSS-селекторов и className/class/classList в TSX/TS/HTML),
+// а не произвольных идентификаторов переменных/комментариев.
+const nonThemeCssFiles = collectFiles(srcDir, (name, full) => {
+  const rel = path.relative(srcDir, full).replace(/\\/g, "/");
+  return !rel.startsWith("themes/") && name.endsWith(".css");
+});
+const nonThemeCodeFiles = collectFiles(srcDir, (name, full) => {
+  const rel = path.relative(srcDir, full).replace(/\\/g, "/");
+  if (rel.startsWith("themes/")) return false;
+  return name.endsWith(".ts") || name.endsWith(".tsx");
+});
 const indexHtml = path.join(guiRoot, "index.html");
-if (fs.existsSync(indexHtml)) nonThemeFiles.push(indexHtml);
+if (fs.existsSync(indexHtml)) nonThemeCodeFiles.push(indexHtml);
 
 // Также учитываем классы из src/themes/ThemeSlot.tsx и общих превью вне конкретных скинов
 const sharedThemeFiles = collectFiles(themesDir, (name, full) => {
@@ -102,14 +101,86 @@ const sharedThemeFiles = collectFiles(themesDir, (name, full) => {
   return !rel.includes("/styles/") && (name.endsWith(".tsx") || name.endsWith(".ts"));
 });
 
-const tokenCorpus = new Set();
-const identRe = /[a-zA-Z_-][a-zA-Z0-9_-]*/g;
+function extractRealClassesFromCode(text) {
+  const out = new Set();
+  const addTokens = (raw) => {
+    for (const tok of raw.split(/\s+/)) {
+      if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(tok)) {
+        out.add(tok);
+      }
+    }
+  };
+  // Статические className="..." / class="..."
+  for (const m of text.matchAll(/\bclass(?:Name)?\s*=\s*["']([^"']+)["']/g)) {
+    addTokens(m[1]);
+  }
+  // Динамические className={...} с корректным подсчётом вложенных фигурных скобок
+  const cnRe = /\bclassName\s*=\s*\{/g;
+  let cnMatch;
+  while ((cnMatch = cnRe.exec(text)) !== null) {
+    let i = cnMatch.index + cnMatch[0].length;
+    let depth = 1;
+    let inStr = null;
+    while (i < text.length && depth > 0) {
+      const ch = text[i];
+      if (inStr) {
+        if (ch === "\\" && i + 1 < text.length) {
+          i += 2;
+          continue;
+        }
+        if (inStr === "`" && ch === "$" && text[i + 1] === "{") {
+          // Template interpolation inside backtick
+          depth += 1;
+          i += 2;
+          continue;
+        }
+        if (ch === inStr) inStr = null;
+      } else if (ch === '"' || ch === "'" || ch === "`") {
+        inStr = ch;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+      }
+      i += 1;
+    }
+    const expr = text.slice(cnMatch.index + cnMatch[0].length, i - 1);
+    for (const s of expr.matchAll(/["']([^"']+)["']/g)) {
+      addTokens(s[1]);
+    }
+    for (const t of expr.matchAll(/`([^`]*)`/g)) {
+      const stripped = t[1].replace(/\$\{[^}]*\}/g, " ");
+      addTokens(stripped);
+    }
+  }
+  // classList.add/remove/toggle/contains("...")
+  for (const m of text.matchAll(/classList\.(?:add|remove|toggle|contains)\s*\(([^)]+)\)/g)) {
+    for (const s of m[1].matchAll(/["']([^"']+)["']/g)) {
+      addTokens(s[1]);
+    }
+  }
+  // querySelector / closest(".foo")
+  for (const m of text.matchAll(/(?:querySelector(?:All)?|closest|matches)\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+    for (const c of m[1].matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)) {
+      out.add(c[1]);
+    }
+  }
+  return out;
+}
 
-for (const file of [...nonThemeFiles, ...sharedThemeFiles]) {
+const realClassCorpus = new Set();
+
+for (const cssFile of nonThemeCssFiles) {
+  const css = fs.readFileSync(cssFile, "utf8");
+  for (const cls of extractSelectorClasses(css)) {
+    realClassCorpus.add(cls);
+  }
+}
+
+for (const file of [...nonThemeCodeFiles, ...sharedThemeFiles]) {
   const text = fs.readFileSync(file, "utf8");
-  let m;
-  while ((m = identRe.exec(text)) !== null) {
-    tokenCorpus.add(m[0]);
+  for (const cls of extractRealClassesFromCode(text)) {
+    realClassCorpus.add(cls);
   }
 }
 
@@ -130,7 +201,7 @@ for (const file of skinCssFiles) {
   for (const cls of classes) {
     if (PRIVATE_THEME_PREFIXES.some((p) => cls.startsWith(p))) continue;
     checkedCount += 1;
-    if (tokenCorpus.has(cls)) continue;
+    if (realClassCorpus.has(cls)) continue;
     if (DYNAMIC_CLASS_PREFIXES.some((p) => cls.startsWith(p))) continue;
 
     if (!missing.has(cls)) missing.set(cls, new Set());

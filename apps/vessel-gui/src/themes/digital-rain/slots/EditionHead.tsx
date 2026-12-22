@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { Lang } from "../../../i18n";
 import { longDate } from "../../shared/text";
 import type { EditionInfo } from "../../slots";
@@ -14,7 +14,7 @@ const NOTE: Partial<Record<EditionInfo["kind"], Record<Lang, string>>> = {
 
 /** Строка над названием списка и признаки, по которым шапка выбирает вид. */
 export function EditionHead({ kind, title, updatedAtMs }: EditionInfo) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const note =
     NOTE[kind]?.[lang] ??

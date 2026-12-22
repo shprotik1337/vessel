@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 
 use anyhow::{Context, Result};
@@ -110,45 +111,7 @@ fn default_auto_cache() -> bool {
     true
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DiscordStatusFormat {
-    Artist,
-    Title,
-    ArtistTitle,
-    TitleArtist,
-    #[default]
-    #[serde(alias = "custom")]
-    App,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[serde(default)]
-pub struct DiscordRpcSettings {
-    pub status_format: DiscordStatusFormat,
-    pub show_time: bool,
-    pub show_artwork: bool,
-    pub custom_artwork_url: String,
-    pub show_small_icon: bool,
-    pub show_paused: bool,
-    pub show_room: bool,
-    pub show_download_button: bool,
-}
-
-impl Default for DiscordRpcSettings {
-    fn default() -> Self {
-        Self {
-            status_format: DiscordStatusFormat::App,
-            show_time: true,
-            show_artwork: true,
-            custom_artwork_url: String::new(),
-            show_small_icon: true,
-            show_paused: true,
-            show_room: true,
-            show_download_button: true,
-        }
-    }
-}
+pub use vessel_protocol::ipc::{DiscordRpcSettings, DiscordStatusFormat};
 
 fn default_discord_rpc() -> bool {
     true
@@ -251,29 +214,117 @@ impl AppConfig {
         }
         let source = fs::read_to_string(&paths.config_file)
             .with_context(|| format!("Не удалось прочитать {}", paths.config_file.display()))?;
-        toml::from_str(&source).context("Настройки повреждены")
+        let mut config: Self = toml::from_str(&source).context("Настройки повреждены")?;
+        config.user_presets = config
+            .user_presets
+            .take()
+            .map(decode_user_presets_from_toml);
+        Ok(config)
     }
 
     pub fn save(&self, paths: &AppPaths) -> Result<()> {
+        static CONFIG_SAVE_LOCK: std::sync::OnceLock<std::sync::Mutex<()>> =
+            std::sync::OnceLock::new();
+        let _guard = CONFIG_SAVE_LOCK
+            .get_or_init(|| std::sync::Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         paths.ensure()?;
+        if let Ok(meta) = fs::symlink_metadata(&paths.config_file) {
+            if meta.file_type().is_symlink() {
+                anyhow::bail!(
+                    "Отказано в записи конфигурации по символической ссылке: {}",
+                    paths.config_file.display()
+                );
+            }
+        }
         let mut clean = self.clone();
         clean.customization = clean.customization.take().and_then(sanitize_json_for_toml);
-        clean.user_presets = clean.user_presets.take().and_then(sanitize_json_for_toml);
+        clean.user_presets = clean
+            .user_presets
+            .take()
+            .and_then(encode_user_presets_for_toml);
         let source = toml::to_string_pretty(&clean).context("Не удалось собрать настройки")?;
-        let tmp_path = paths.config_file.with_extension("toml.tmp");
-        fs::write(&tmp_path, &source)
-            .with_context(|| format!("Не удалось записать {}", tmp_path.display()))?;
-        if fs::rename(&tmp_path, &paths.config_file).is_err() {
-            let _ = fs::remove_file(&tmp_path);
-            fs::write(&paths.config_file, source)
-                .with_context(|| format!("Не удалось сохранить {}", paths.config_file.display()))?;
+        let unique_tmp = paths.config_file.with_extension(format!(
+            "toml.{}.{}.tmp",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        {
+            use std::io::Write;
+            let mut file = fs::File::create(&unique_tmp)
+                .with_context(|| format!("Не удалось создать {}", unique_tmp.display()))?;
+            file.write_all(source.as_bytes())
+                .with_context(|| format!("Не удалось записать {}", unique_tmp.display()))?;
+            file.sync_all()
+                .with_context(|| format!("Не удалось синхронизировать {}", unique_tmp.display()))?;
+        }
+        if let Err(err) = crate::fs_util::replace_file_atomic(&unique_tmp, &paths.config_file) {
+            let _ = fs::remove_file(&unique_tmp);
+            return Err(err)
+                .with_context(|| format!("Не удалось сохранить {}", paths.config_file.display()));
         }
         Ok(())
     }
 
-    pub fn normalized(mut self) -> Self {
+    pub fn is_provider_enabled(&self, kind: crate::model::ProviderKind) -> bool {
+        use crate::model::ProviderKind;
+        match kind {
+            ProviderKind::SoundCloud => self.soundcloud_enabled,
+            ProviderKind::YandexMusic => self.yandex_enabled,
+            ProviderKind::Deezer => self.deezer_enabled,
+            ProviderKind::Spotify => self.spotify_enabled,
+            ProviderKind::YouTubeMusic => self.youtube_music_enabled,
+            ProviderKind::VkMusic => self.vk_music_enabled,
+            ProviderKind::Local => true,
+        }
+    }
+
+    pub fn set_provider_enabled(&mut self, kind: crate::model::ProviderKind, enabled: bool) {
+        use crate::model::ProviderKind;
+        match kind {
+            ProviderKind::SoundCloud => self.soundcloud_enabled = enabled,
+            ProviderKind::YandexMusic => self.yandex_enabled = enabled,
+            ProviderKind::Deezer => self.deezer_enabled = enabled,
+            ProviderKind::Spotify => self.spotify_enabled = enabled,
+            ProviderKind::YouTubeMusic => self.youtube_music_enabled = enabled,
+            ProviderKind::VkMusic => self.vk_music_enabled = enabled,
+            ProviderKind::Local => {}
+        }
+    }
+
+    pub fn provider_enabled_map(&self) -> BTreeMap<crate::model::ProviderKind, bool> {
+        crate::model::ProviderKind::STREAMING
+            .iter()
+            .map(|&kind| (kind, self.is_provider_enabled(kind)))
+            .collect()
+    }
+
+    /// Сбрасывает все привязанные к аккаунту настройки при выходе или смене пользователя,
+    /// сохраняя аппаратные/системные предпочтения устройства (аудиовыход, пути, хоткеи).
+    pub fn reset_account_preferences(&mut self) {
+        let def = Self::default();
+        self.customization = None;
+        self.user_presets = None;
+        self.recommendation_providers = None;
+        self.include_playlists_in_recommendations = def.include_playlists_in_recommendations;
+        self.excluded_recommendation_playlist_ids.clear();
+        self.history_limit = def.history_limit;
+        self.wave_source = None;
+        self.wave_providers = None;
+    }
+
+    pub fn normalized(self) -> Self {
+        self.normalized_with_mode(ConfigMode::ClientOfficialOnly)
+    }
+
+    pub fn normalized_with_mode(mut self, mode: ConfigMode) -> Self {
         self.customization = self.customization.take().and_then(sanitize_json_for_toml);
-        self.user_presets = self.user_presets.take().and_then(sanitize_json_for_toml);
+        self.user_presets = self
+            .user_presets
+            .take()
+            .map(decode_user_presets_from_toml)
+            .and_then(sanitize_user_presets_json);
         // юзер может вписать 9000 fps, но железо не обязано участвовать в этом перформансе 🤡
         self.volume_percent = self.volume_percent.min(100);
         self.cover_cache_mb = self.cover_cache_mb.clamp(16, 1024);
@@ -327,10 +378,9 @@ impl AppConfig {
             self.vessel_servers.clear();
             self.provider_routing.clear();
         }
-        // В клиентском server-only режиме обнуляем серверные overrides и восстанавливаем все 5 платформ,
+        // В клиентском server-only режиме обнуляем серверные overrides и восстанавливаем все 6 платформ,
         // если в старом config.toml от v1.8.3 остались *_enabled = false после выхода из аккаунта.
-        #[cfg(not(feature = "server-providers"))]
-        {
+        if mode == ConfigMode::ClientOfficialOnly {
             self.soundcloud_enabled = true;
             self.yandex_enabled = true;
             self.deezer_enabled = true;
@@ -345,31 +395,228 @@ impl AppConfig {
     }
 }
 
+/// Режим нормализации `AppConfig` (без поведенческой условной компиляции `#[cfg]`, ADR-0018).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigMode {
+    /// Десктопный server-only клиент: все 6 платформ активны, серверные прокси-поля очищены.
+    ClientOfficialOnly,
+    /// Серверный режим: сохраняет серверные прокси/potoken overrides.
+    ServerDirect,
+}
+
 fn default_history_limit() -> usize {
     2000
 }
 
+const MAX_TOML_JSON_DEPTH: usize = 32;
+
 /// Удаляет `null`-значения из произвольного JSON перед сериализацией в TOML,
-/// так как формат TOML не поддерживает тип `null`.
+/// так как формат TOML не поддерживает тип `null`, с защитой от переполнения стека.
 pub fn sanitize_json_for_toml(value: serde_json::Value) -> Option<serde_json::Value> {
+    sanitize_json_for_toml_depth(value, 0)
+}
+
+fn sanitize_json_for_toml_depth(
+    value: serde_json::Value,
+    depth: usize,
+) -> Option<serde_json::Value> {
+    if depth >= MAX_TOML_JSON_DEPTH {
+        return None;
+    }
     match value {
         serde_json::Value::Null => None,
         serde_json::Value::Array(items) => {
             let cleaned: Vec<serde_json::Value> = items
                 .into_iter()
-                .filter_map(sanitize_json_for_toml)
+                .filter_map(|v| sanitize_json_for_toml_depth(v, depth + 1))
                 .collect();
             Some(serde_json::Value::Array(cleaned))
         }
         serde_json::Value::Object(map) => {
             let mut cleaned = serde_json::Map::new();
             for (k, v) in map {
-                if let Some(clean_v) = sanitize_json_for_toml(v) {
+                if let Some(clean_v) = sanitize_json_for_toml_depth(v, depth + 1) {
                     cleaned.insert(k, clean_v);
                 }
             }
             Some(serde_json::Value::Object(cleaned))
         }
         other => Some(other),
+    }
+}
+
+const EMPTY_PRESET_SLOT_KEY: &str = "__vessel_empty_slot";
+
+fn is_empty_preset_slot_sentinel(value: &serde_json::Value) -> bool {
+    matches!(
+        value,
+        serde_json::Value::Object(map)
+            if map.len() == 1
+                && map.get(EMPTY_PRESET_SLOT_KEY) == Some(&serde_json::Value::Bool(true))
+    )
+}
+
+fn empty_preset_slot_sentinel() -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    map.insert(
+        EMPTY_PRESET_SLOT_KEY.to_string(),
+        serde_json::Value::Bool(true),
+    );
+    serde_json::Value::Object(map)
+}
+
+/// Очищает `user_presets` от вложенных `null` для совместимости с TOML,
+/// сохраняя `null`-элементы верхнего уровня массива (точные индексы слотов 0..=2).
+pub fn sanitize_user_presets_json(value: serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::Array(items) => {
+            let cleaned = items
+                .into_iter()
+                .map(|item| {
+                    if item.is_null() || is_empty_preset_slot_sentinel(&item) {
+                        serde_json::Value::Null
+                    } else {
+                        sanitize_json_for_toml_depth(item, 1).unwrap_or(serde_json::Value::Null)
+                    }
+                })
+                .collect();
+            Some(serde_json::Value::Array(cleaned))
+        }
+        other => sanitize_json_for_toml(other),
+    }
+}
+
+/// Кодирует `null`-слоты `user_presets` в служебную таблицу-сентинел для сохранения в TOML,
+/// чтобы пустые слоты не сдвигались влево после перезапуска.
+fn encode_user_presets_for_toml(value: serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::Array(items) => {
+            let encoded = items
+                .into_iter()
+                .map(|item| {
+                    if item.is_null() || is_empty_preset_slot_sentinel(&item) {
+                        empty_preset_slot_sentinel()
+                    } else {
+                        sanitize_json_for_toml_depth(item, 1)
+                            .unwrap_or_else(empty_preset_slot_sentinel)
+                    }
+                })
+                .collect();
+            Some(serde_json::Value::Array(encoded))
+        }
+        other => sanitize_json_for_toml(other),
+    }
+}
+
+/// Восстанавливает `null` в пустых слотах `user_presets`, прочитанных из TOML.
+fn decode_user_presets_from_toml(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Array(items) => {
+            let decoded = items
+                .into_iter()
+                .map(|item| {
+                    if is_empty_preset_slot_sentinel(&item) {
+                        serde_json::Value::Null
+                    } else {
+                        item
+                    }
+                })
+                .collect();
+            serde_json::Value::Array(decoded)
+        }
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod user_presets_tests {
+    use super::*;
+
+    #[test]
+    fn sparse_user_presets_roundtrip_preserves_slot_indices() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_roots(
+            temp.path().join("config"),
+            temp.path().join("data"),
+            temp.path().join("cache"),
+        );
+
+        let slot2 = serde_json::json!({
+            "id": "user_slot_2",
+            "name": "Slot 2",
+            "wallpaperData": null,
+            "customTrackArt": null
+        });
+        let config = AppConfig {
+            user_presets: Some(serde_json::json!([null, slot2, null])),
+            ..AppConfig::default()
+        };
+        config.save(&paths).unwrap();
+        let loaded = AppConfig::load(&paths).unwrap();
+        let presets = loaded.user_presets.as_ref().unwrap();
+        let arr = presets.as_array().unwrap();
+        assert_eq!(arr.len(), 3);
+        assert!(arr[0].is_null());
+        assert_eq!(arr[1]["id"], "user_slot_2");
+        assert!(arr[1].get(EMPTY_PRESET_SLOT_KEY).is_none());
+        assert!(arr[2].is_null());
+
+        let normalized = loaded.normalized();
+        let norm_arr = normalized.user_presets.unwrap();
+        let norm_arr = norm_arr.as_array().unwrap();
+        assert_eq!(norm_arr.len(), 3);
+        assert!(norm_arr[0].is_null());
+        assert_eq!(norm_arr[1]["id"], "user_slot_2");
+        assert!(norm_arr[2].is_null());
+    }
+
+    #[test]
+    fn all_empty_and_gap_user_presets_roundtrip() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_roots(
+            temp.path().join("config"),
+            temp.path().join("data"),
+            temp.path().join("cache"),
+        );
+
+        for input in [
+            serde_json::json!([null, null, null]),
+            serde_json::json!([
+                { "id": "user_slot_1", "name": "One" },
+                null,
+                { "id": "user_slot_3", "name": "Three" }
+            ]),
+        ] {
+            let config = AppConfig {
+                user_presets: Some(input.clone()),
+                ..AppConfig::default()
+            };
+            config.save(&paths).unwrap();
+            let loaded = AppConfig::load(&paths).unwrap();
+            assert_eq!(loaded.user_presets, Some(input));
+        }
+    }
+
+    #[test]
+    fn legacy_user_presets_without_sentinel_load_unchanged() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_roots(
+            temp.path().join("config"),
+            temp.path().join("data"),
+            temp.path().join("cache"),
+        );
+        paths.ensure().unwrap();
+        fs::write(
+            &paths.config_file,
+            "[[user_presets]]\nid = \"legacy-1\"\nname = \"Legacy\"\n",
+        )
+        .unwrap();
+        let loaded = AppConfig::load(&paths).unwrap();
+        assert_eq!(
+            loaded.user_presets,
+            Some(serde_json::json!([{ "id": "legacy-1", "name": "Legacy" }]))
+        );
     }
 }

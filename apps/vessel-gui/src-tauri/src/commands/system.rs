@@ -1,4 +1,3 @@
-use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use super::common::{
@@ -7,43 +6,61 @@ use super::common::{
 };
 
 #[tauri::command]
-pub async fn reset_settings(core: CoreState<'_>) -> Result<(), String> {
-    let mut core = lock(&core);
-    let defaults = vessel_core::config::AppConfig::default();
-    core.config.volume_percent = defaults.volume_percent;
-    core.config.global_hotkeys_enabled = false;
-    core.config.auto_fallback = defaults.auto_fallback;
-    core.config.auto_cache = defaults.auto_cache;
-    core.config.customization = None;
-    core.config.user_presets = None;
-    core.runtime.set_auto_fallback(defaults.auto_fallback);
-    core.runtime.set_auto_cache(defaults.auto_cache);
-    core.app.player.volume_percent = defaults.volume_percent;
-    core.app
-        .gui_dispatch(vessel_core::effect::AppEffect::SetVolume(
-            defaults.volume_percent,
-        ));
-    core.app.config_dirty = true;
+pub async fn reset_settings(app: AppHandle, core: CoreState<'_>) -> Result<(), String> {
+    {
+        let mut core = lock(&core);
+        let defaults = vessel_core::config::AppConfig::default();
+        core.config.volume_percent = defaults.volume_percent;
+        core.config.global_hotkeys_enabled = false;
+        core.config.hotkeys = defaults.hotkeys.clone();
+        core.config.auto_fallback = defaults.auto_fallback;
+        core.config.auto_cache = defaults.auto_cache;
+        core.config.customization = None;
+        core.config.user_presets = None;
+        core.runtime.set_auto_fallback(defaults.auto_fallback);
+        core.runtime.set_auto_cache(defaults.auto_cache);
+        core.app.player.volume_percent = defaults.volume_percent;
+        core.app.global_hotkeys_enabled = false;
+        core.app.hotkeys = defaults.hotkeys;
+        core.app
+            .gui_dispatch(vessel_core::effect::AppEffect::SetVolume(
+                defaults.volume_percent,
+            ));
+        core.app.config_dirty = true;
+    }
+    // Немедленно снимаем системные глобальные хоткеи, чтобы они не оставались активными в OS.
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        crate::global_hotkeys::replace(&app, Vec::new())
+    })
+    .await;
     Ok(())
 }
 
 #[tauri::command]
 pub async fn reset_data(core: CoreState<'_>) -> Result<(), String> {
-    let mut core = lock(&core);
-    core.storage.clear_all().map_err(|e| e.to_string())?;
-    core.app.control_stop();
-    core.app.gui_clear_history();
-    core.app.queue.clear();
-    core.app.unshuffled_queue = None;
-    core.app.queue_index = None;
-    core.app.now_playing = None;
-    core.app.library.clear();
-    core.app.playlists.clear();
-    core.config.customization = None;
-    core.config.user_presets = None;
-    core.app.queue_dirty = true;
-    core.app.playlists_dirty = true;
-    core.app.config_dirty = true;
+    let (reset_gen, storage) = {
+        let mut core = lock(&core);
+        let reset_gen = vessel_core::vault_sync::next_account_generation();
+        core.app.gui_reset_session();
+        let stop_effects = core.app.take_effects();
+        let _ = core.runtime.dispatch(stop_effects);
+        core.runtime.clear_playback_context();
+        crate::image_proxy::clear_image_cache();
+        core.config.reset_account_preferences();
+        core.app.config_dirty = true;
+        core.invalidate_state();
+        (reset_gen, core.storage.clone())
+    };
+    // Выполняем очистку строго в FIFO-очереди `vessel-persist` и только если аккаунт не сменился.
+    vessel_core::storage::run_persist_job_async(move || {
+        if vessel_core::vault_sync::current_account_generation() != reset_gen {
+            return Ok(());
+        }
+        storage.clear_all()
+    })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -76,9 +93,6 @@ pub async fn get_discord_rpc(core: CoreState<'_>) -> Result<bool, String> {
 pub async fn set_discord_rpc(core: CoreState<'_>, enabled: bool) -> Result<(), String> {
     let mut core = lock(&core);
     core.config.discord_rpc = enabled;
-    core.config
-        .save(&core.paths)
-        .map_err(|e| format!("{e:#}"))?;
     core.app.config_dirty = true;
     Ok(())
 }
@@ -127,9 +141,6 @@ pub async fn set_discord_rpc_settings(
 
     let mut core = lock(&core);
     core.config.discord_rpc_settings = settings.clone();
-    core.config
-        .save(&core.paths)
-        .map_err(|e| format!("{e:#}"))?;
     core.app.config_dirty = true;
     Ok(settings)
 }
@@ -224,20 +235,24 @@ pub async fn open_app_folder(
         }
     };
 
-    let raw = target_dir.to_string_lossy();
-    if raw.starts_with(r"\\") || raw.starts_with("//") {
-        return Err("Сетевые UNC-пути запрещены".to_string());
-    }
-    if !target_dir.exists() {
-        std::fs::create_dir_all(&target_dir)
-            .map_err(|e| format!("Не удалось создать папку: {e}"))?;
-    }
-    let meta = std::fs::symlink_metadata(&target_dir)
-        .map_err(|e| format!("Не удалось проверить папку: {e}"))?;
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err("Целевой путь не является безопасной директорией".to_string());
-    }
-    let canon = std::fs::canonicalize(&target_dir).unwrap_or(target_dir);
+    let canon = tauri::async_runtime::spawn_blocking(move || -> Result<PathBuf, String> {
+        let raw = target_dir.to_string_lossy();
+        if raw.starts_with(r"\\") || raw.starts_with("//") {
+            return Err("Сетевые UNC-пути запрещены".to_string());
+        }
+        if !target_dir.exists() {
+            std::fs::create_dir_all(&target_dir)
+                .map_err(|e| format!("Не удалось создать папку: {e}"))?;
+        }
+        let meta = std::fs::symlink_metadata(&target_dir)
+            .map_err(|e| format!("Не удалось проверить папку: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err("Целевой путь не является безопасной директорией".to_string());
+        }
+        Ok(std::fs::canonicalize(&target_dir).unwrap_or(target_dir))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     app.opener()
         .open_path(canon.display().to_string(), None::<String>)
         .map_err(|e| e.to_string())
@@ -307,21 +322,7 @@ pub fn sweep_stale_update_staging_dirs(cache_dir: &std::path::Path) {
 }
 
 fn is_allowed_github_redirect_url(url: &url::Url) -> bool {
-    if url.scheme() != "https"
-        || url.port().is_some()
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        return false;
-    }
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    let h = host.trim_end_matches('.').to_ascii_lowercase();
-    h == "github.com"
-        || h == "objects.githubusercontent.com"
-        || h == "release-assets.githubusercontent.com"
-        || h.ends_with(".githubusercontent.com")
+    vessel_core::updater::is_allowed_github_redirect_url(url)
 }
 
 async fn download_verified_installer_to_private_dir<F>(
@@ -364,7 +365,7 @@ where
     }
 
     // shared_download_client() использует Policy::none() (каждый редирект проверяем вручную).
-    let client = vessel_core::provider::download::shared_download_client();
+    let client = vessel_core::media::download::shared_download_client();
     let user_agent = format!("Vessel-Desktop-Updater/{}", vessel_core::APP_VERSION);
     let mut current = url::Url::parse(download_url)
         .map_err(|_| "некорректный URL релиза".to_string())?;
@@ -499,35 +500,58 @@ where
     Ok(final_path)
 }
 
+struct VerifiedUpdateCacheEntry {
+    info: vessel_core::updater::VerifiedUpdateInfo,
+    verified_at: std::time::Instant,
+}
+
+const VERIFIED_UPDATE_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+static UPDATE_INSTALL_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+struct InstallInFlightGuard;
+impl Drop for InstallInFlightGuard {
+    fn drop(&mut self) {
+        UPDATE_INSTALL_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
 static VERIFIED_UPDATE_CACHE: std::sync::OnceLock<
-    std::sync::Mutex<Option<vessel_core::updater::VerifiedUpdateInfo>>,
+    std::sync::Mutex<Option<VerifiedUpdateCacheEntry>>,
 > = std::sync::OnceLock::new();
 
 fn verified_update_cache(
-) -> &'static std::sync::Mutex<Option<vessel_core::updater::VerifiedUpdateInfo>> {
+) -> &'static std::sync::Mutex<Option<VerifiedUpdateCacheEntry>> {
     VERIFIED_UPDATE_CACHE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
-#[derive(Serialize, Clone)]
-pub struct UpdateProgressPayload {
-    pub downloaded: u64,
-    pub total: Option<u64>,
-    pub percent: Option<f32>,
-    pub stage: String,
-}
+pub use vessel_core::ipc::UpdateProgressPayload;
 
 #[tauri::command]
 pub async fn check_app_update() -> Result<Option<vessel_core::updater::VerifiedUpdateInfo>, String> {
-    let info = vessel_core::updater::check_for_verified_update(env!("CARGO_PKG_VERSION"))
-        .await
-        .map_err(|e| format!("{e:#}"))?;
-    if let Ok(mut guard) = verified_update_cache().lock() {
-        *guard = info
-            .as_ref()
-            .filter(|u| u.has_update && u.signature_verified)
-            .cloned();
+    let result = vessel_core::updater::check_for_verified_update(env!("CARGO_PKG_VERSION")).await;
+    match result {
+        Ok(info) => {
+            if let Ok(mut guard) = verified_update_cache().lock() {
+                *guard = info
+                    .as_ref()
+                    .filter(|u| u.has_update && u.signature_verified)
+                    .cloned()
+                    .map(|info| VerifiedUpdateCacheEntry {
+                        info,
+                        verified_at: std::time::Instant::now(),
+                    });
+            }
+            Ok(info)
+        }
+        Err(e) => {
+            // При неуспешной повторной проверке очищаем устаревший кэш, чтобы не ставить отозванный релиз.
+            if let Ok(mut guard) = verified_update_cache().lock() {
+                *guard = None;
+            }
+            Err(format!("{e:#}"))
+        }
     }
-    Ok(info)
 }
 
 #[tauri::command]
@@ -538,19 +562,44 @@ pub async fn install_verified_update(
     installer_name: String,
     expected_sha256: String,
 ) -> Result<(), String> {
-    // Доверяем ТОЛЬКО релизу, подтверждённому Ed25519-подписью на стороне Rust в `check_app_update`.
+    if UPDATE_INSTALL_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .is_err()
+    {
+        return Err("Установка обновления уже выполняется".to_string());
+    }
+    let _install_guard = InstallInFlightGuard;
+
+    // Доверяем ТОЛЬКО релизу, подтверждённому Ed25519-подписью на стороне Rust в `check_app_update` (TTL 15 мин).
+    // Кэш очищается только ПОСЛЕ успешного запуска установщика, чтобы при сетевом сбое можно было повторить попытку.
     let verified = {
-        let guard = verified_update_cache()
+        let mut guard = verified_update_cache()
             .lock()
             .unwrap_or_else(|p| p.into_inner());
-        guard
-            .clone()
-            .filter(|u| u.has_update && u.signature_verified)
-            .ok_or_else(|| {
+        let is_valid = guard.as_ref().is_some_and(|e| {
+            e.info.has_update
+                && e.info.signature_verified
+                && e.verified_at.elapsed() <= VERIFIED_UPDATE_TTL
+        });
+        if !is_valid {
+            *guard = None;
+            return Err(
                 "Обновление заблокировано: сначала выполните проверку обновлений с подтверждением подписи Ed25519"
-                    .to_string()
-            })?
+                    .to_string(),
+            );
+        }
+        guard.as_ref().unwrap().info.clone()
     };
+
+    if vessel_core::updater::compare_semver(&verified.latest_version, env!("CARGO_PKG_VERSION")) <= 0
+    {
+        return Err("Обновление заблокировано: версия релиза не новее установленной".to_string());
+    }
 
     if download_url.trim() != verified.download_url
         || installer_name.trim() != verified.installer_name
@@ -592,7 +641,8 @@ pub async fn install_verified_update(
                     None
                 }
             });
-            let _ = app_for_progress.emit(
+            let _ = app_for_progress.emit_to(
+                "main",
                 "vessel://update-progress",
                 UpdateProgressPayload {
                     downloaded,
@@ -609,7 +659,8 @@ pub async fn install_verified_update(
     )
     .await?;
 
-    let _ = app.emit(
+    let _ = app.emit_to(
+        "main",
         "vessel://update-progress",
         UpdateProgressPayload {
             downloaded: 0,
@@ -619,9 +670,72 @@ pub async fn install_verified_update(
         },
     );
 
-    std::process::Command::new(&verified_path)
-        .spawn()
-        .map_err(|e| format!("Не удалось запустить проверенный установщик: {e}"))?;
+    // Повторная проверка целостности прямо перед запуском с удержанием read-only хэндла
+    // (`FILE_SHARE_READ` без права записи/удаления на Windows) до завершения `Command::spawn()`
+    // — полностью закрывает TOCTOU-окно подмены `.exe` между проверкой SHA-256 и `CreateProcessW`.
+    let _locked_handle = {
+        let meta = std::fs::symlink_metadata(&verified_path)
+            .map_err(|e| format!("Проверенный установщик недоступен: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            return Err("Обновление заблокировано: установщик не является обычным файлом".to_string());
+        }
+        let check_path = verified_path.clone();
+        let expected_hex = verified.installer_sha256.clone();
+        tauri::async_runtime::spawn_blocking(move || -> Result<std::fs::File, String> {
+            use sha2::Digest;
+            use std::io::Read;
+            let mut opts = std::fs::OpenOptions::new();
+            opts.read(true);
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                // FILE_SHARE_READ (0x1) разрешает чтение/выполнение CreateProcessW,
+                // запрещая запись и удаление; FILE_FLAG_OPEN_REPARSE_POINT (0x00200000) не следует по симлинкам.
+                opts.share_mode(0x0000_0001).custom_flags(0x0020_0000);
+            }
+            let mut file = opts
+                .open(&check_path)
+                .map_err(|e| format!("Не удалось перепроверить установщик: {e}"))?;
+            let mut magic = [0u8; 2];
+            file.read_exact(&mut magic)
+                .map_err(|e| format!("Не удалось прочитать заголовок установщика: {e}"))?;
+            if &magic != b"MZ" {
+                return Err("Обновление заблокировано: некорректный заголовок установщика".to_string());
+            }
+            let mut hasher = sha2::Sha256::new();
+            hasher.update(magic);
+            let mut buf = [0u8; 64 * 1024];
+            loop {
+                let n = file
+                    .read(&mut buf)
+                    .map_err(|e| format!("Ошибка чтения установщика: {e}"))?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+            }
+            let actual = hex::encode(hasher.finalize());
+            if !actual.eq_ignore_ascii_case(expected_hex.trim()) {
+                return Err("Обновление заблокировано: SHA-256 файла изменился перед запуском".to_string());
+            }
+            Ok(file)
+        })
+        .await
+        .map_err(|e| format!("Ошибка проверки установщика: {e}"))??
+    };
+
+    if let Err(e) = std::process::Command::new(&verified_path).spawn() {
+        drop(_locked_handle);
+        if let Some(staging_dir) = verified_path.parent() {
+            let _ = std::fs::remove_dir_all(staging_dir);
+        }
+        return Err(format!("Не удалось запустить проверенный установщик: {e}"));
+    }
+    drop(_locked_handle);
+
+    if let Ok(mut guard) = verified_update_cache().lock() {
+        *guard = None;
+    }
 
     tokio::time::sleep(std::time::Duration::from_millis(350)).await;
     app.exit(0);
@@ -704,9 +818,14 @@ pub async fn save_custom_wallpaper(
     if detect_safe_raster_mime(&bytes).is_none() {
         return Err("Файл обоев не является корректным растровым изображением".to_string());
     }
-    let wallpapers_dir = {
+    let (wallpapers_dir, referenced_names) = {
         let core = lock(&core);
-        core.paths.data_dir.join("wallpapers")
+        let dir = core.paths.data_dir.join("wallpapers");
+        let refs = collect_referenced_wallpaper_names(
+            core.config.customization.as_ref(),
+            core.config.user_presets.as_ref(),
+        );
+        (dir, refs)
     };
     tokio::fs::create_dir_all(&wallpapers_dir)
         .await
@@ -724,13 +843,118 @@ pub async fn save_custom_wallpaper(
     );
     let target_path = wallpapers_dir.join(&file_stem);
 
-    tokio::fs::write(&target_path, &bytes)
+    let tmp_path = wallpapers_dir.join(format!(".part-{}", uuid::Uuid::new_v4().simple()));
+    tokio::fs::write(&tmp_path, &bytes)
         .await
         .map_err(|e| format!("Не удалось сохранить файл обоев: {e}"))?;
+    if let Err(e) = tokio::fs::rename(&tmp_path, &target_path).await {
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        return Err(format!("Не удалось сохранить файл обоев: {e}"));
+    }
+
+    // Фоновая уборка старых неиспользуемых пользовательских обоев (защита от утечки диска в <data_dir>/wallpapers/).
+    let dir_for_gc = wallpapers_dir.clone();
+    let keep_stem = file_stem.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        prune_unused_wallpapers(&dir_for_gc, &keep_stem, &referenced_names);
+    });
 
     let path_str = target_path.to_string_lossy().to_string();
     let encoded_path = url::form_urlencoded::byte_serialize(path_str.as_bytes()).collect::<String>();
     Ok(format!("http://vessel-img.localhost/?file={encoded_path}"))
+}
+
+pub(crate) fn collect_referenced_wallpaper_names(
+    customization: Option<&serde_json::Value>,
+    user_presets: Option<&serde_json::Value>,
+) -> std::collections::HashSet<String> {
+    fn walk_json(v: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
+        match v {
+            serde_json::Value::String(s) => {
+                if s.contains("wallpapers") {
+                    if let Ok(parsed) = url::Url::parse(s) {
+                        if let Some((_, f)) = parsed.query_pairs().find(|(k, _)| k == "file") {
+                            if let Some(name) = std::path::Path::new(f.as_ref())
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                            {
+                                out.insert(name.to_ascii_lowercase());
+                            }
+                        }
+                    }
+                    if let Some(name) = std::path::Path::new(s)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                    {
+                        out.insert(name.to_ascii_lowercase());
+                    }
+                }
+            }
+            serde_json::Value::Array(arr) => {
+                for item in arr {
+                    walk_json(item, out);
+                }
+            }
+            serde_json::Value::Object(map) => {
+                for item in map.values() {
+                    walk_json(item, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut names = std::collections::HashSet::new();
+    if let Some(c) = customization {
+        walk_json(c, &mut names);
+    }
+    if let Some(p) = user_presets {
+        walk_json(p, &mut names);
+    }
+    names
+}
+
+/// Удаляет устаревшие неиспользуемые файлы `wallpaper_*` / `custom_*` из `<data_dir>/wallpapers/`,
+/// оставляя текущий файл, все файлы, на которые ссылается кастомизация/пресеты, и 6 последних запасных.
+pub(crate) fn prune_unused_wallpapers(
+    wallpapers_dir: &std::path::Path,
+    keep_file_name: &str,
+    referenced_names: &std::collections::HashSet<String>,
+) {
+    const KEEP_RECENT_UNREFERENCED: usize = 6;
+    let Ok(entries) = std::fs::read_dir(wallpapers_dir) else {
+        return;
+    };
+    let mut unreferenced: Vec<(std::time::SystemTime, std::path::PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !(name.starts_with("wallpaper_") || name.starts_with("custom_")) {
+            continue;
+        }
+        let lower_name = name.to_ascii_lowercase();
+        if lower_name == keep_file_name.to_ascii_lowercase()
+            || referenced_names.contains(&lower_name)
+        {
+            continue;
+        }
+        let modified = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        unreferenced.push((modified, p));
+    }
+    if unreferenced.len() <= KEEP_RECENT_UNREFERENCED {
+        return;
+    }
+    unreferenced.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, stale) in unreferenced.into_iter().skip(KEEP_RECENT_UNREFERENCED) {
+        let _ = std::fs::remove_file(stale);
+    }
 }
 
 /// Получить сохраненную конфигурацию кастомизации из config.toml
@@ -761,7 +985,7 @@ pub async fn save_customization(
     let mut core = lock(&core);
     core.config.customization = vessel_core::config::sanitize_json_for_toml(customization);
     if let Some(presets) = user_presets {
-        core.config.user_presets = vessel_core::config::sanitize_json_for_toml(presets);
+        core.config.user_presets = vessel_core::config::sanitize_user_presets_json(presets);
     }
     core.app.config_dirty = true;
     Ok(())

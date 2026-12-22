@@ -35,7 +35,7 @@
   }
 
   & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
-    outline: 2px solid #1b96e8 !important;
+    outline: 2px solid #1b96e8;
     outline-offset: 2px;
   }
 
@@ -52,29 +52,29 @@
       radial-gradient(60vw 46vh at 88% -6%, rgba(255, 255, 255, 0.85), transparent 70%),
       linear-gradient(rgba(188, 230, 252, 0.62), rgba(233, 248, 255, 0.78) 46%, rgba(242, 255, 226, 0.5) 88%),
       url("../assets/field.webp") 50% 100% / cover no-repeat,
-      #dff3fd !important;
+      #dff3fd;
   }
 
   /* Небо видно на всех страницах; цвет обложки остаётся лёгким рассветом сверху */
   .app,
   .app-main,
   .content {
-    background: transparent !important;
+    background: transparent;
   }
 
   .page-ambient-layer-img,
   .page-ambient-layer-palette,
   .app-ambient-backdrop {
-    filter: blur(80px) saturate(1.5) brightness(1.35) !important;
+    filter: blur(80px) saturate(1.5) brightness(1.35);
   }
 
   .page-ambient-layer-img.visible,
   .app-ambient-backdrop {
-    opacity: 0.22 !important;
+    opacity: 0.22;
   }
 
   .page-ambient-layer-theme {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .page-ambient-grain {

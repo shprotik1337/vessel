@@ -19,28 +19,28 @@
   }
 
   .sidebar:not(.island-dock) {
-    background: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   /* «Круглую» и «остров» выбрал пользователь: панель остаётся отдельной */
   .sidebar.style-round,
   .island-dock-wrap .sidebar.island-dock {
-    border: 2px solid var(--sk-icing) !important;
-    background: var(--sk-plum) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    border: 2px solid var(--sk-icing);
+    background: var(--sk-plum);
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .nav-item.icon-only,
   .nav-item.top-nav-item,
   .island-nav-item {
-    border-radius: 15px !important;
-    background: none !important;
-    box-shadow: none !important;
-    color: var(--sk-rose) !important;
-    transition: color 0.2s ease, scale 0.3s var(--sk-boing) !important;
+    border-radius: 15px;
+    background: none;
+    box-shadow: none;
+    color: var(--sk-rose);
+    transition: color 0.2s ease, scale 0.3s var(--sk-boing);
   }
 
   .nav-item.top-nav-item {
@@ -51,11 +51,11 @@
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item) .nav-item-icon {
-    color: inherit !important;
+    color: inherit;
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover {
-    color: #fff !important;
+    color: #fff;
     transform: none;
   }
 
@@ -68,8 +68,8 @@
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
-    background: var(--sk-hot) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    color: #fff;
     animation: sk-pop 0.45s var(--sk-boing);
   }
 

@@ -238,7 +238,7 @@
   }
 
   .library-card-cover-wrap > div:first-child {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
 
@@ -419,7 +419,7 @@
   .library-list-thumb > div,
   .library-list-system-thumb,
   .library-list-avatar {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .library-list-system-thumb {

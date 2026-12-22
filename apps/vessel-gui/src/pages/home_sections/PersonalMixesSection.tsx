@@ -1,143 +1,58 @@
-import { useState, useEffect } from "react";
-import { useApp } from "../../store";
+import { useQuery } from "@tanstack/react-query";
+import { useLibrary, usePlaybackState, useSession, useToastActions } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import type { MixItem } from "../../api/types";
 import { isCacheablePersonalMixes } from "../../lib/homeCacheGuard";
+import { queryKeys, vesselQueryClient } from "../../lib/queryClient";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
-let cachedPersonalMixes: MixItem[] | null = null;
-let cachedRecProvidersKey: string | null = null;
-let cachedMixesAccountKey: string | null = null;
-
 export function clearPersonalMixesCache() {
-  cachedPersonalMixes = null;
-  cachedRecProvidersKey = null;
-  cachedMixesAccountKey = null;
+  void vesselQueryClient.invalidateQueries({ queryKey: queryKeys.personalMixesAll() });
 }
 
 export function MixesBlockContent({
   lang,
   onOpenMix,
 }: {
-  lang: any;
+  lang: import("../../i18n").Lang;
   onOpenMix: (mix: MixItem) => void;
 }) {
-  const { state, playTracks, showToast, setActiveMixContext } = useApp();
-  const isOffline = Boolean(state?.server_offline);
-  const [reloadTick, setReloadTick] = useState(0);
+  const { serverOffline: isOffline, accountState } = useSession();
+  const { library, playlists } = useLibrary();
+  const { playTracks, setActiveMixContext } = usePlaybackState();
+  const { showToast } = useToastActions();
   const accountKey =
-    state?.account_state?.kind === "authenticated"
-      ? state.account_state.user_id
-      : state?.account_state?.kind || "signed_out";
-  const [mixes, setMixes] = useState<MixItem[]>(() =>
-    cachedMixesAccountKey === accountKey && cachedPersonalMixes ? cachedPersonalMixes : []
-  );
-  const [recProviders, setRecProviders] = useState<string | null>(() => cachedRecProvidersKey);
-  const [loadingMixes, setLoadingMixes] = useState(
-    () => cachedMixesAccountKey !== accountKey || !cachedPersonalMixes || cachedPersonalMixes.length === 0
-  );
+    accountState?.kind === "authenticated"
+      ? accountState.user_id
+      : accountState?.kind || "signed_out";
 
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .getRecommendationProviders()
-      .then((p) => {
-        if (!cancelled) setRecProviders(p || "all");
-      })
-      .catch(() => {
-        if (!cancelled) setRecProviders("all");
-      });
+  const totalPlaylistTracks = playlists.reduce((acc, p) => acc + (p.tracks?.length || 0), 0);
+  const hasTasteProfile = library.length > 0 || totalPlaylistTracks > 0;
 
-    const onProvidersChanged = (e: any) => {
-      cachedPersonalMixes = null;
-      cachedRecProvidersKey = null;
-      setMixes([]);
-      setLoadingMixes(true);
-      setRecProviders(e.detail || "all");
-    };
-    const onAccountChanged = () => {
-      cachedPersonalMixes = null;
-      cachedRecProvidersKey = null;
-      cachedMixesAccountKey = null;
-      setMixes([]);
-      setLoadingMixes(false);
-    };
-    const onServerReconnected = () => {
-      cachedPersonalMixes = null;
-      cachedRecProvidersKey = null;
-      cachedMixesAccountKey = null;
-      setMixes([]);
-      setLoadingMixes(true);
-      setReloadTick((t) => t + 1);
-    };
-    window.addEventListener("vessel:providers-changed", onProvidersChanged);
-    window.addEventListener("vessel:account-changed", onAccountChanged);
-    window.addEventListener("vessel:server-reconnected", onServerReconnected);
+  const providersQuery = useQuery<string>({
+    queryKey: queryKeys.recProviders(),
+    staleTime: 10 * 60_000,
+    queryFn: () => api.getRecommendationProviders().then((p) => p || "all").catch(() => "all"),
+  });
+  const recProviders = providersQuery.data ?? null;
 
-    return () => {
-      cancelled = true;
-      window.removeEventListener("vessel:providers-changed", onProvidersChanged);
-      window.removeEventListener("vessel:account-changed", onAccountChanged);
-      window.removeEventListener("vessel:server-reconnected", onServerReconnected);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (recProviders === null) return;
-    let cancelled = false;
-    const providersChanged = cachedRecProvidersKey !== null && cachedRecProvidersKey !== recProviders;
-    const accountChanged = cachedMixesAccountKey !== null && cachedMixesAccountKey !== accountKey;
-    if (providersChanged || accountChanged) {
-      cachedPersonalMixes = null;
-      cachedMixesAccountKey = null;
-    }
-    if (cachedPersonalMixes && cachedPersonalMixes.length > 0 && !providersChanged && !accountChanged) {
-      setMixes(cachedPersonalMixes);
-      setLoadingMixes(false);
-      return;
-    }
-    if (isOffline) {
-      setLoadingMixes(false);
-      return;
-    }
-    setLoadingMixes(true);
-
-    void (async () => {
-      const libraryTracks = state?.library ?? [];
-      const totalPlaylistTracks = state?.playlists?.reduce((acc, p) => acc + (p.tracks?.length || 0), 0) ?? 0;
-      if (libraryTracks.length === 0 && totalPlaylistTracks === 0) {
-        if (!cancelled) {
-          setMixes([]);
-          setLoadingMixes(false);
-        }
-        return;
+  const mixesQuery = useQuery<MixItem[]>({
+    queryKey: queryKeys.personalMixes(accountKey, recProviders ?? "all", hasTasteProfile),
+    enabled: recProviders !== null && hasTasteProfile && !isOffline,
+    staleTime: 15 * 60_000,
+    queryFn: async () => {
+      const res = await api.getPersonalMixes(false, recProviders || undefined);
+      if (!isCacheablePersonalMixes(res, isOffline)) {
+        return res;
       }
+      return res;
+    },
+  });
 
-      try {
-        const force = providersChanged;
-        const res = await api.getPersonalMixes(force, recProviders || undefined);
-        if (!cancelled) {
-          if (isCacheablePersonalMixes(res, isOffline)) {
-            cachedPersonalMixes = res;
-            cachedRecProvidersKey = recProviders;
-            cachedMixesAccountKey = accountKey;
-          }
-          setMixes(res);
-          setLoadingMixes(false);
-        }
-      } catch (err) {
-        console.warn("Personal mixes error:", err);
-        if (!cancelled) {
-          setLoadingMixes(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [state?.library?.length, state?.playlists?.length, recProviders, accountKey, isOffline, reloadTick]);
+  const mixes = mixesQuery.data ?? [];
+  const loadingMixes =
+    (providersQuery.isLoading || mixesQuery.isLoading) && mixes.length === 0 && !isOffline;
 
   const handlePlayMix = (mix: MixItem) => {
     if (mix.tracks.length === 0) {
@@ -151,9 +66,6 @@ export function MixesBlockContent({
   const handleOpenMixItem = (mix: MixItem) => {
     onOpenMix?.(mix);
   };
-
-  const totalPlaylistTracks = state?.playlists?.reduce((acc, p) => acc + (p.tracks?.length || 0), 0) ?? 0;
-  const hasTasteProfile = (state?.library?.length ?? 0) > 0 || totalPlaylistTracks > 0;
 
   if (!hasTasteProfile) {
     return (

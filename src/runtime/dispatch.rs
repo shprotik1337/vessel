@@ -1,26 +1,13 @@
 use std::time::SystemTime;
 
-use super::{
-    Runtime,
-    onboarding::{spawn_soundcloud_probe, spawn_zapret_apply, spawn_zapret_plan},
-};
-use crate::{action::Action, audio::AudioEngine, effect::AppEffect};
+use super::Runtime;
+use crate::{action::Action, effect::AppEffect};
 
 impl Runtime {
     pub fn dispatch(&mut self, effects: Vec<AppEffect>) -> Vec<Action> {
         let mut actions = Vec::new();
         for effect in effects {
             match effect {
-                AppEffect::Search {
-                    query,
-                    provider,
-                    immediate,
-                } => self.start_search(query, provider, immediate, &mut actions),
-                AppEffect::ControlSearch { query, provider } => {
-                    self.start_control_search(query, provider)
-                }
-                AppEffect::GenerateWave => self.start_wave(&mut actions),
-                AppEffect::ControlWave => self.start_control_wave(&mut actions),
                 AppEffect::SetLiked { track, liked } => {
                     let result = self.set_liked(&track, liked);
                     if result.is_ok() {
@@ -28,7 +15,18 @@ impl Runtime {
                             .duration_since(SystemTime::UNIX_EPOCH)
                             .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
                             .unwrap_or_default();
-                        let coll = self.telemetry_tracker.collection.as_ref();
+                        let is_current_track = self.current_track.as_ref().is_some_and(|cur| {
+                            cur.provider == track.provider && cur.id == track.id
+                        });
+                        let (context, wave_session_id, coll) = if is_current_track {
+                            (
+                                self.telemetry_tracker.context,
+                                self.telemetry_tracker.wave_session_id.clone(),
+                                self.telemetry_tracker.collection.as_ref(),
+                            )
+                        } else {
+                            (crate::protocol::TelemetryContext::default(), None, None)
+                        };
                         let event = crate::protocol::TelemetryEventPayload {
                             event_id: uuid::Uuid::new_v4().to_string(),
                             track: (*track).clone(),
@@ -37,11 +35,11 @@ impl Runtime {
                             } else {
                                 crate::protocol::TelemetryOutcome::Unlike
                             },
-                            context: self.telemetry_tracker.context,
+                            context,
                             active_played_ms: 0,
                             duration_ms: track.duration_ms,
                             occurred_at_ms,
-                            wave_session_id: self.telemetry_tracker.wave_session_id.clone(),
+                            wave_session_id,
                             context_playlist_id: coll.and_then(|c| c.playlist_id.clone()),
                             context_playlist_url: coll.and_then(|c| c.playlist_url.clone()),
                             context_playlist_title: coll.and_then(|c| c.title.clone()),
@@ -50,8 +48,9 @@ impl Runtime {
                             context_is_album: coll.map(|c| c.is_album),
                         };
                         let storage = self.storage.clone();
-                        std::thread::spawn(move || {
-                            let _ = storage.enqueue_telemetry(&event);
+                        let expected_gen = crate::session_guard::current_account_generation();
+                        crate::storage::enqueue_persist_job(move || {
+                            let _ = storage.enqueue_telemetry_if_gen(expected_gen, &event);
                         });
                     }
                     actions.push(Action::LikeSaved {
@@ -60,51 +59,33 @@ impl Runtime {
                         liked,
                     });
                 }
-                AppEffect::ImportPlaylist(source) => self.start_import(source),
-                AppEffect::SaveCredential { kind, value } => {
-                    actions.push(Action::CredentialSaved {
-                        kind,
-                        result: self.save_credential(kind, &value),
-                    });
+                AppEffect::Play { track, generation } => {
+                    self.start_playback_with_cache_flag(*track, generation, true, &mut actions)
                 }
-                AppEffect::ProbeSoundCloud => {
-                    self.start_onboarding_task(|sender, generation| {
-                        spawn_soundcloud_probe(sender, generation)
-                    });
-                }
-                AppEffect::PlanZapret(path) => {
-                    self.start_onboarding_task(|sender, generation| {
-                        spawn_zapret_plan(sender, generation, path)
-                    });
-                }
-                AppEffect::ApplyZapret(plan) => {
-                    self.start_onboarding_task(|sender, generation| {
-                        spawn_zapret_apply(sender, generation, *plan)
-                    });
-                }
-                AppEffect::SelectAudioOutput {
-                    output,
-                    volume_percent,
-                } => match AudioEngine::new(output.as_deref(), volume_percent) {
-                    Ok(audio) => {
-                        if let Some(prev) = &self.audio {
-                            audio.copy_effects_from(prev);
+                AppEffect::PlayWithoutCache { track, generation } => {
+                    // Сначала освобождаем файловый дескриптор в AudioEngine, чтобы на Windows
+                    // удаление битого локального кэша прошло успешно, и выносим удаление с диска
+                    // в фоновый persist-воркер (не блокируя Mutex<GuiCore>).
+                    if let Some(audio) = &self.audio {
+                        audio.reset_for_generation(generation);
+                    }
+                    let corrupt_track = (*track).clone();
+                    crate::storage::enqueue_persist_job(move || {
+                        // Не спим на `vessel-persist`, если кэш-файла нет вообще;
+                        // если файл есть, но ещё удерживается потоком декодера на Windows — делаем короткие повторы.
+                        for attempt in 0..5 {
+                            if crate::media::cache::cached_track_path(&corrupt_track).is_none() {
+                                break;
+                            }
+                            if crate::media::cache::delete_cached_track(&corrupt_track) {
+                                break;
+                            }
+                            if attempt + 1 < 5 {
+                                std::thread::sleep(std::time::Duration::from_millis(60));
+                            }
                         }
-                        let name = audio.status().output_name;
-                        self.audio = Some(audio);
-                        self.last_audio_status = None;
-                        actions.push(Action::AudioOutputChanged(Ok(name)));
-                    }
-                    Err(error) => {
-                        actions.push(Action::AudioOutputChanged(Err(error.to_string())));
-                    }
-                },
-                AppEffect::Play(track) => {
-                    self.start_playback_with_cache_flag(*track, true, &mut actions)
-                }
-                AppEffect::PlayWithoutCache(track) => {
-                    crate::provider::cache::delete_cached_track(&track);
-                    self.start_playback_with_cache_flag(*track, false, &mut actions)
+                    });
+                    self.start_playback_with_cache_flag(*track, generation, false, &mut actions)
                 }
                 AppEffect::Pause => {
                     self.telemetry_tracker.on_paused();
@@ -124,12 +105,16 @@ impl Runtime {
                     if let Some(audio) = &self.audio
                         && let Err(error) = audio.seek_to(position_ms)
                         && !error
-                            .to_string()
-                            .contains("сейчас ничего не воспроизводится")
+                            .downcast_ref::<crate::audio::AudioError>()
+                            .is_some_and(|e| e.kind == crate::audio::AudioErrorKind::NotPlaying)
                     {
-                        // «Нечего мотать» ( buffering/резолв нового трека) —
+                        // «Нечего мотать» (buffering/резолв нового трека) —
                         // не фейлим воспроизведение, просто игнорируем seek
-                        actions.push(Action::PlaybackFailed(error.to_string()));
+                        self.record_current_with_error(false, true, true);
+                        actions.push(Action::PlaybackFailed {
+                            generation: self.playback_generation,
+                            error: error.to_string(),
+                        });
                     }
                 }
                 AppEffect::SetVolume(volume) => {
@@ -137,11 +122,11 @@ impl Runtime {
                         audio.set_volume(volume);
                     }
                 }
-                AppEffect::Stop => {
+                AppEffect::Stop { generation } => {
                     self.record_current(false, true);
-                    self.cancel_playback();
+                    self.cancel_playback(generation);
                     if let Some(audio) = &self.audio {
-                        audio.stop();
+                        audio.stop_for_generation(generation);
                     }
                 }
             }

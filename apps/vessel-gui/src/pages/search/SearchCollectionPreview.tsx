@@ -161,11 +161,11 @@ export function SearchCollectionPreview({
                     </button>
                     {sortOpen && (
                       <div className="sort-dropdown-menu">
-                        {[
+                        {([
                           { mode: "custom", label: t(lang, "artist.customOrder") },
                           { mode: "title", label: t(lang, "artist.titleSort") },
                           { mode: "artist", label: t(lang, "artist.artistSort") },
-                        ].map((opt) => (
+                        ] as const).map((opt) => (
                           <div
                             key={opt.mode}
                             className={`sort-dropdown-item ${sort === opt.mode ? "active" : ""}`}
@@ -173,7 +173,7 @@ export function SearchCollectionPreview({
                               if (sort === opt.mode) {
                                 setDir((d) => (d === "asc" ? "desc" : "asc"));
                               } else {
-                                setSort(opt.mode as any);
+                                setSort(opt.mode);
                                 setDir("asc");
                               }
                               setSortOpen(false);

@@ -1,15 +1,16 @@
 import { useMemo } from "react";
-import { useApp } from "../../../store";
+import { useLibrary, useSession } from "../../../store";
 import { listeningIndex } from "../../shared/listening";
 import { longDate, plural } from "../../shared/text";
 
 /** Досье слушателя: сколько раз играл исполнитель, сколько записей в любимых. */
 export function ArtistHead({ artist }: { artist: string }) {
-  const { state, lang } = useApp();
+  const { history, library } = useLibrary();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const index = useMemo(
-    () => listeningIndex(state?.history ?? [], state?.library ?? [], artist),
-    [state?.history, state?.library, artist],
+    () => listeningIndex(history, library, artist),
+    [history, library, artist],
   );
   return (
     <>

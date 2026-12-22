@@ -2,29 +2,29 @@
 :root[data-theme="sugar-kitty"]:not(#_) {
   .player-main-card {
     position: relative;
-    padding: 30px 38px !important;
-    border: 4px solid var(--sk-icing) !important;
-    border-radius: 40px !important;
-    background: var(--sk-gingham), #2b1220 !important;
-    box-shadow: 0 0 34px rgba(255, 79, 154, 0.35), inset 0 0 0 4px var(--sk-ink) !important;
+    padding: 30px 38px;
+    border: 4px solid var(--sk-icing);
+    border-radius: 40px;
+    background: var(--sk-gingham), #2b1220;
+    box-shadow: 0 0 34px rgba(255, 79, 154, 0.35), inset 0 0 0 4px var(--sk-ink);
   }
 
   .np-art {
-    width: clamp(200px, 27vw, 330px) !important;
-    height: clamp(200px, 27vw, 330px) !important;
-    transform: none !important;
+    width: clamp(200px, 27vw, 330px);
+    height: clamp(200px, 27vw, 330px);
+    transform: none;
   }
 
   .np-title {
-    overflow: clip !important;
+    overflow: clip;
     overflow-clip-margin: 12px;
     padding: 2px 5px;
-    color: var(--sk-milk) !important;
+    color: var(--sk-milk);
     font-family: var(--sk-display);
-    font-size: clamp(24px, 2.75vw, 44px) !important;
-    font-weight: 800 !important;
-    letter-spacing: 0 !important;
-    line-height: 1.15 !important;
+    font-size: clamp(24px, 2.75vw, 44px);
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.15;
     paint-order: stroke fill;
     text-wrap: balance;
     -webkit-text-stroke: 9px var(--sk-hot);
@@ -33,27 +33,27 @@
   .np-artists {
     margin-top: 6px;
     padding-left: 5px;
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
     font-weight: 700;
   }
 
   .np-seek-bar,
   .np-volume-bar {
-    height: 10px !important;
-    border-radius: 9px !important;
-    background: var(--sk-ink) !important;
+    height: 10px;
+    border-radius: 9px;
+    background: var(--sk-ink);
   }
 
   .np-seek-fill,
   .np-volume-fill {
-    border-radius: 9px !important;
-    background: var(--sk-candy) !important;
+    border-radius: 9px;
+    background: var(--sk-candy);
     box-shadow: 0 0 12px rgba(255, 79, 154, 0.6);
   }
 
   .np-times {
-    color: var(--sk-blush) !important;
-    font-size: 12px !important;
+    color: var(--sk-blush);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     font-weight: 700;
   }
@@ -64,85 +64,85 @@
   }
 
   .np-play-btn {
-    width: 78px !important;
-    height: 72px !important;
+    width: 78px;
+    height: 72px;
   }
 
   .np-icon-btn,
   .np-skip-btn {
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
   }
 
   .np-icon-btn:hover,
   .np-skip-btn:hover {
-    color: #fff !important;
+    color: #fff;
   }
 
   .np-icon-btn.is-active:not(.np-heart) {
-    color: #ffe3f0 !important;
+    color: #ffe3f0;
     filter: var(--sk-tube);
   }
 
   /* Очередь */
   .player-queue-title {
-    margin-bottom: 10px !important;
-    font-size: 28px !important;
+    margin-bottom: 10px;
+    font-size: 28px;
   }
 
   .player-queue-count,
   .player-qrow-time {
-    color: var(--sk-rose) !important;
-    font-size: 12px !important;
+    color: var(--sk-rose);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     font-weight: 500;
   }
 
   .player-qrow,
   .queue-track-item {
-    border: none !important;
-    border-radius: 18px !important;
-    background: transparent !important;
+    border: none;
+    border-radius: 18px;
+    background: transparent;
   }
 
   .player-qrow:hover,
   .queue-track-item:hover {
-    background: var(--sk-plum) !important;
+    background: var(--sk-plum);
   }
 
   .player-qrow.is-current,
   .queue-track-item.current-track {
-    background: repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.3) 0 14px, rgba(255, 143, 193, 0.2) 14px 28px) !important;
-    box-shadow: inset 0 0 0 2px var(--sk-icing) !important;
+    background: repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.3) 0 14px, rgba(255, 143, 193, 0.2) 14px 28px);
+    box-shadow: inset 0 0 0 2px var(--sk-icing);
   }
 
   .player-qrow-num {
-    color: var(--text3) !important;
-    font-size: 13.5px !important;
+    color: var(--text3);
+    font-size: 13.5px;
     font-weight: 800;
   }
 
   .player-qrow-title,
   .queue-track-title {
-    font-size: 14.5px !important;
-    font-weight: 700 !important;
+    font-size: 14.5px;
+    font-weight: 700;
   }
 
   .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
   .queue-track-item.current-track .queue-track-title {
-    color: #fff !important;
+    color: #fff;
   }
 
   /* Выдвижная очередь */
   .queue-drawer {
-    border: 3px solid var(--sk-icing) !important;
-    border-radius: 32px !important;
-    background: var(--sk-doodles), var(--sk-dusk) !important;
-    box-shadow: 0 0 34px rgba(255, 79, 154, 0.35), 0 20px 60px #000 !important;
-    backdrop-filter: none !important;
+    border: 3px solid var(--sk-icing);
+    border-radius: 32px;
+    background: var(--sk-doodles), var(--sk-dusk);
+    box-shadow: 0 0 34px rgba(255, 79, 154, 0.35), 0 20px 60px #000;
+    backdrop-filter: none;
   }
 
   .queue-track-art {
-    background: var(--sk-milk) !important;
+    background: var(--sk-milk);
   }
 
   .queue-drawer-header {
@@ -150,17 +150,17 @@
   }
 
   .queue-drawer-tabs {
-    border-radius: 16px !important;
+    border-radius: 16px;
     background: var(--sk-plum);
   }
 
   .queue-drawer-tab {
-    border-radius: 13px !important;
+    border-radius: 13px;
     font-weight: 700;
   }
 
   .queue-drawer-tabs-pill {
-    border-radius: 13px !important;
+    border-radius: 13px;
     background: var(--sk-hot);
     box-shadow: none;
   }
@@ -170,6 +170,6 @@
   }
 
   .queue-origin-icon {
-    color: currentColor !important;
+    color: currentColor;
   }
 }

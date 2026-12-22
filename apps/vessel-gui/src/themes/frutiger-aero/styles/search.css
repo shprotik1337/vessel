@@ -25,7 +25,7 @@
 
   /* Фокус показывает вся строка, отдельная рамка внутри неё не нужна */
   .search-pill .search-pill-input:is(input):focus-visible {
-    outline: none !important;
+    outline: none;
   }
 
   .search-pill-input {
@@ -75,10 +75,10 @@
   }
 
   .search-cat-pill.active {
-    border-color: #0a4f8c !important;
-    background: var(--fa-gel-blue) !important;
-    box-shadow: var(--fa-gel-edge), 0 0 10px rgba(55, 180, 242, 0.7) !important;
-    color: #fff !important;
+    border-color: #0a4f8c;
+    background: var(--fa-gel-blue);
+    box-shadow: var(--fa-gel-edge), 0 0 10px rgba(55, 180, 242, 0.7);
+    color: #fff;
     text-shadow: 0 1px 1px rgba(0, 40, 80, 0.8);
   }
 

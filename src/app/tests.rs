@@ -43,7 +43,13 @@ fn queue_roundtrip_works() {
     assert_eq!(app.queue, vec![track.clone()]);
     assert_eq!(app.queue_index, Some(0));
     assert_eq!(app.now_playing, Some(track.clone()));
-    assert_eq!(app.take_effects(), vec![AppEffect::Play(Box::new(track))]);
+    assert_eq!(
+        app.take_effects(),
+        vec![AppEffect::Play {
+            track: Box::new(track),
+            generation: app.playback_generation,
+        }]
+    );
 }
 
 #[test]
@@ -143,11 +149,14 @@ fn local_cache_failure_triggers_seamless_online_fallback_without_skipping() {
     );
     let _ = app.take_effects();
 
-    // Имитируем сбой открытия локального кэш-файла
-    app.handle(Action::Audio(crate::audio::AudioEvent::Failed(
-        "локальный кэш-файл не найден: Не удается найти указанный файл. (os error 2)"
-            .to_string(),
-    )));
+    // Имитируем сбой открытия локального кэш-файла (типизированный AudioErrorKind::LocalCacheCorrupt)
+    app.handle(Action::Audio {
+        generation: app.playback_generation,
+        event: crate::audio::AudioEvent::Failed(crate::audio::AudioError::new(
+            crate::audio::AudioErrorKind::LocalCacheCorrupt,
+            "локальный кэш-файл не найден: os error 2",
+        )),
+    });
 
     // КРИТИЧНО: очередь НЕ должна была перескочить на трек B!
     assert_eq!(app.queue_index, Some(0));
@@ -161,14 +170,21 @@ fn local_cache_failure_triggers_seamless_online_fallback_without_skipping() {
     let effects = app.take_effects();
     assert_eq!(
         effects,
-        vec![AppEffect::PlayWithoutCache(Box::new(track_a.clone()))]
+        vec![AppEffect::PlayWithoutCache {
+            track: Box::new(track_a.clone()),
+            generation: app.playback_generation,
+        }]
     );
 
     // Если повторный онлайн-запуск тоже окончательно падает,
     // то бесконечный цикл не возникает — статус переходит в Error без перескока очереди
-    app.handle(Action::Audio(crate::audio::AudioEvent::Failed(
-        "сбой локального кэша: сеть недоступна".to_string(),
-    )));
+    app.handle(Action::Audio {
+        generation: app.playback_generation,
+        event: crate::audio::AudioEvent::Failed(crate::audio::AudioError::new(
+            crate::audio::AudioErrorKind::LocalCacheCorrupt,
+            "сбой локального кэша: сеть недоступна",
+        )),
+    });
     assert_eq!(app.player.status, PlaybackStatus::Error);
     assert_eq!(app.queue_index, Some(0));
     assert_eq!(
@@ -188,10 +204,21 @@ fn fast_track_switch_prevents_stale_fallback_race() {
 
     // Пользователь нажал A, а затем сразу B
     app.control_play(track_a);
+    let gen_a = app.playback_generation;
     let _ = app.take_effects();
 
     app.control_play(track_b.clone());
     let _ = app.take_effects();
+
+    // Устаревшая ошибка кэша от трека A НЕ должна затрагивать трек B или удалять кэш B!
+    app.handle(Action::Audio {
+        generation: gen_a,
+        event: crate::audio::AudioEvent::Failed(crate::audio::AudioError::new(
+            crate::audio::AudioErrorKind::LocalCacheCorrupt,
+            "stale cache error from track A",
+        )),
+    });
+    assert!(app.take_effects().is_empty());
 
     assert_eq!(
         app.now_playing.as_ref().map(|t| t.id.as_str()),
@@ -199,10 +226,45 @@ fn fast_track_switch_prevents_stale_fallback_race() {
     );
 
     // Успешный старт трека B очищает состояния fallback
-    app.handle(Action::Audio(crate::audio::AudioEvent::Playing));
+    app.handle(Action::Audio {
+        generation: app.playback_generation,
+        event: crate::audio::AudioEvent::Playing,
+    });
     assert_eq!(app.player.status, PlaybackStatus::Playing);
     assert_eq!(
         app.now_playing.as_ref().map(|t| t.id.as_str()),
         Some("track_b")
     );
+}
+
+#[test]
+fn c4_start_track_at_oob_is_noop_and_smart_shuffle_works_at_queue_end() {
+    let (_temp, mut app) = test_app();
+    let mut track_a = test_track();
+    track_a.id = "track_a".to_string();
+    let mut track_b = test_track();
+    track_b.id = "track_b".to_string();
+
+    app.gui_play_tracks(vec![track_a.clone()], 0);
+    let _ = app.take_effects();
+    let gen_before = app.playback_generation;
+    let status_before = app.player.status;
+
+    // Выход за границы очереди не должен менять generation/status или сбрасывать трек.
+    app.start_track_at(99, true);
+    assert_eq!(app.playback_generation, gen_before);
+    assert_eq!(app.player.status, status_before);
+    assert_eq!(
+        app.now_playing.as_ref().map(|t| t.id.as_str()),
+        Some("track_a")
+    );
+
+    // Smart Shuffle на последнем (единственном) треке очереди должен включить shuffle
+    // и добавить рекомендованный трек после текущего.
+    app.player.shuffle = false;
+    app.gui_apply_smart_shuffle(vec![track_b.clone()]);
+    assert!(app.player.shuffle, "smart shuffle must enable player.shuffle");
+    assert_eq!(app.queue.len(), 2);
+    assert_eq!(app.queue[1].id, "track_b");
+    assert_eq!(app.queue_index, Some(0));
 }

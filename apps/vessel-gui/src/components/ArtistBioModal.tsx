@@ -4,6 +4,15 @@ import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
 import { openExternal } from "../services/updater";
 import type { ExternalLink } from "../api/types";
 
+interface GeniusDomNode {
+  tag?: string;
+  children?: GeniusDomChild[];
+  attributes?: { href?: string };
+  data?: { api_path?: string };
+}
+
+type GeniusDomChild = string | GeniusDomNode | GeniusDomChild[] | null | undefined;
+
 interface ArtistBioModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -11,7 +20,7 @@ interface ArtistBioModalProps {
   avatarUrl?: string | null;
   headerImageUrl?: string | null;
   biography?: string | null;
-  biographyDom?: any | null;
+  biographyDom?: unknown;
   monthlyListeners?: number | null;
   socialLinks?: ExternalLink[];
   onArtistClick?: (artistName: string) => void;
@@ -34,7 +43,7 @@ function parseSafeHttpsUrl(raw: unknown): string | null {
 }
 
 function renderDomNode(
-  node: any,
+  node: unknown,
   key: string | number,
   onArtistClick?: (name: string) => void,
   depth = 0,
@@ -44,26 +53,27 @@ function renderDomNode(
   if (Array.isArray(node)) {
     return node.map((child, idx) => renderDomNode(child, `${key}-${idx}`, onArtistClick, depth + 1));
   }
-  if (typeof node === "object" && node.tag) {
-    const children = node.children ? renderDomNode(node.children, `${key}-c`, onArtistClick, depth + 1) : null;
-    if (node.tag === "p") {
+  if (typeof node === "object" && "tag" in node && typeof (node as GeniusDomNode).tag === "string") {
+    const domNode = node as GeniusDomNode;
+    const children = domNode.children ? renderDomNode(domNode.children, `${key}-c`, onArtistClick, depth + 1) : null;
+    if (domNode.tag === "p") {
       return (
         <p key={key} style={{ margin: "0 0 12px 0", lineHeight: "1.65" }}>
           {children}
         </p>
       );
     }
-    if (node.tag === "a") {
-      const href = node.attributes?.href || "";
+    if (domNode.tag === "a") {
+      const href = domNode.attributes?.href || "";
       const isArtistLink =
-        node.data?.api_path?.startsWith("/artists/") ||
+        domNode.data?.api_path?.startsWith("/artists/") ||
         href.includes("genius.com/artists/");
 
       let textContent = "";
-      if (typeof node.children?.[0] === "string") {
-        textContent = node.children[0];
-      } else if (Array.isArray(node.children)) {
-        textContent = node.children.filter((c: any) => typeof c === "string").join("");
+      if (typeof domNode.children?.[0] === "string") {
+        textContent = domNode.children[0];
+      } else if (Array.isArray(domNode.children)) {
+        textContent = domNode.children.filter((c): c is string => typeof c === "string").join("");
       }
 
       if (isArtistLink && onArtistClick && textContent) {
@@ -114,13 +124,13 @@ function renderDomNode(
         </a>
       );
     }
-    if (node.tag === "em" || node.tag === "i") {
+    if (domNode.tag === "em" || domNode.tag === "i") {
       return <em key={key}>{children}</em>;
     }
-    if (node.tag === "strong" || node.tag === "b") {
+    if (domNode.tag === "strong" || domNode.tag === "b") {
       return <strong key={key} style={{ color: "var(--text)" }}>{children}</strong>;
     }
-    if (node.tag === "blockquote") {
+    if (domNode.tag === "blockquote") {
       return (
         <blockquote
           key={key}
@@ -159,10 +169,13 @@ export function ArtistBioModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -186,7 +199,7 @@ export function ArtistBioModal({
         if (e.target === e.currentTarget) onClose();
       }}
       style={{
-        zIndex: 1000,
+        zIndex: "var(--z-dialog)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -302,10 +315,16 @@ export function ArtistBioModal({
               }}
             >
               {biographyDom ? (
-                renderDomNode(biographyDom.children || biographyDom, "bio", (artistName) => {
-                  onClose();
-                  onArtistClick?.(artistName);
-                })
+                renderDomNode(
+                  typeof biographyDom === "object" && biographyDom !== null && "children" in biographyDom
+                    ? (biographyDom as GeniusDomNode).children
+                    : biographyDom,
+                  "bio",
+                  (artistName) => {
+                    onClose();
+                    onArtistClick?.(artistName);
+                  },
+                )
               ) : biography ? (
                 <div style={{ whiteSpace: "pre-line" }}>{biography}</div>
               ) : (

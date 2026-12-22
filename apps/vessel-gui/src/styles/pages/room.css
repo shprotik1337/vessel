@@ -19,7 +19,7 @@
   flex-direction: column;
   gap: 22px;
   padding-top: 4px;
-  padding-bottom: 140px;
+  padding-bottom: var(--safe-area-bottom);
 }
 
 .room-fs-backdrop {

@@ -1,50 +1,21 @@
 import { invokeCommand } from "../invoke";
+import type {
+  WorkshopInstallResponse,
+  WorkshopItem,
+  WorkshopKind,
+  WorkshopListResponse,
+  WorkshopPublishRequest,
+  WorkshopSort,
+} from "../generated/contracts";
 
-export type WorkshopKind = "preset" | "wallpaper" | "equalizer";
-export type WorkshopSort = "popular" | "newest" | "downloads";
-
-export interface WorkshopItem {
-  id: string;
-  kind: WorkshopKind;
-  title: string;
-  description: string;
-  tags: string[];
-  author_id: string;
-  author_username: string;
-  author_display_name?: string | null;
-  author_avatar_url?: string | null;
-  preview_media_ids: string[];
-  wallpaper_media_id?: string | null;
-  payload: Record<string, unknown>;
-  downloads_count: number;
-  installed: boolean;
-  is_owner: boolean;
-  created_at_ms: number;
-  updated_at_ms: number;
-}
-
-export interface WorkshopListResponse {
-  items: WorkshopItem[];
-  total: number;
-  has_more: boolean;
-}
-
-export interface WorkshopPublishRequest {
-  kind: WorkshopKind;
-  title: string;
-  description: string;
-  tags: string[];
-  payload: Record<string, unknown>;
-  preview_data_urls: string[];
-  wallpaper_data_url?: string | null;
-  extra_media_data_urls?: Record<string, string>;
-}
-
-export interface WorkshopInstallResponse {
-  item_id: string;
-  installed: boolean;
-  downloads_count: number;
-}
+export type {
+  WorkshopInstallResponse,
+  WorkshopItem,
+  WorkshopKind,
+  WorkshopListResponse,
+  WorkshopPublishRequest,
+  WorkshopSort,
+};
 
 export function workshopMediaUrl(mediaId: string): string {
   return `http://vessel-img.localhost/?workshop_media=${encodeURIComponent(mediaId)}`;

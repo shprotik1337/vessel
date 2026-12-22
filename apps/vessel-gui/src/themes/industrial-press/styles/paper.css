@@ -11,22 +11,22 @@
   .comm-room-card,
   .room-fs-members-col,
   .ip-paper {
-    --text: var(--ip-ink) !important;
-    --text2: var(--ip-ink-2) !important;
-    --text3: var(--ip-ink-3) !important;
-    --accent: var(--ip-burgundy) !important;
-    --accent-hover: #5e1a23 !important;
-    --accent-contrast-text: var(--ip-paper-light) !important;
-    --border: var(--ip-ink-rule) !important;
-    --border2: rgba(23, 24, 26, 0.4) !important;
-    --border3: var(--ip-ink-rule-2) !important;
-    --elev: rgba(23, 24, 26, 0.08) !important;
-    --elev2: rgba(23, 24, 26, 0.12) !important;
-    --hover: rgba(23, 24, 26, 0.1) !important;
-    --card-bg: rgba(23, 24, 26, 0.07) !important;
-    --sett-surface: rgba(23, 24, 26, 0.09) !important;
-    --sett-surface-hover: rgba(23, 24, 26, 0.16) !important;
-    --sett-active-pill: rgba(23, 24, 26, 0.18) !important;
+    --text: var(--ip-ink);
+    --text2: var(--ip-ink-2);
+    --text3: var(--ip-ink-3);
+    --accent: var(--ip-burgundy);
+    --accent-hover: #5e1a23;
+    --accent-contrast-text: var(--ip-paper-light);
+    --border: var(--ip-ink-rule);
+    --border2: rgba(23, 24, 26, 0.4);
+    --border3: var(--ip-ink-rule-2);
+    --elev: rgba(23, 24, 26, 0.08);
+    --elev2: rgba(23, 24, 26, 0.12);
+    --hover: rgba(23, 24, 26, 0.1);
+    --card-bg: rgba(23, 24, 26, 0.07);
+    --sett-surface: rgba(23, 24, 26, 0.09);
+    --sett-surface-hover: rgba(23, 24, 26, 0.16);
+    --sett-active-pill: rgba(23, 24, 26, 0.18);
     --ip-rule: var(--ip-ink-rule);
     --ip-rule-2: var(--ip-ink-rule-2);
     --ip-heart: var(--ip-burgundy);

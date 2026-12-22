@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { Lang } from "../../../i18n";
 import type { EditionInfo } from "../../slots";
 import { longDate } from "../../shared/text";
@@ -15,7 +15,7 @@ const KIND: Record<EditionInfo["kind"], Record<Lang, string>> = {
 
 /** Вид списка и дата последнего изменения над названием. */
 export function EditionHead({ kind, title, updatedAtMs }: EditionInfo) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   return (
     <div className="fa-edition" data-kind={kind} data-long={title.length > 26 || undefined}>

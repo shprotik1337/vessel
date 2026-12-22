@@ -43,7 +43,6 @@ pub async fn generate_home_recommendations(
         return Ok(Vec::new());
     }
 
-    let library = storage.library_tracks().unwrap_or_default();
     let now_ms = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -55,24 +54,29 @@ pub async fn generate_home_recommendations(
         .collect();
     prov_sorted.sort();
 
-    let pool_cache_key = format!(
-        "home_candidate_pool_v5_{}_{}",
-        prov_sorted.join("_"),
-        library.len(),
-    );
-
-    // 1. Попытка взять готовый пул кандидатов из SQLite (TTL 7200 сек = 2 часа)
-    let mut candidate_pool: Vec<TrackRef> = if !force_refresh {
-        if let Ok(Some(cached_json)) = storage.get_cached_recommendation(&pool_cache_key, 7200) {
-            serde_json::from_str(&cached_json).unwrap_or_default()
-        } else {
-            Vec::new()
-        }
-    } else {
-        Vec::new()
-    };
-
-    let profile = WaveTasteProfile::build_from_storage(storage, &library, true, &[], now_ms);
+    // 1. Читаем библиотеку, кэш пула и строим профиль в одном spawn_blocking (без блокировки Tokio)
+    let storage_c = storage.clone();
+    let prov_joined = prov_sorted.join("_");
+    let (library, pool_cache_key, mut candidate_pool, profile) =
+        tokio::task::spawn_blocking(move || {
+            let library = storage_c.library_tracks().unwrap_or_default();
+            let pool_cache_key = format!("home_candidate_pool_v5_{}_{}", prov_joined, library.len());
+            let candidate_pool: Vec<TrackRef> = if !force_refresh {
+                if let Ok(Some(cached_json)) =
+                    storage_c.get_cached_recommendation(&pool_cache_key, 7200)
+                {
+                    serde_json::from_str(&cached_json).unwrap_or_default()
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+            let profile =
+                WaveTasteProfile::build_from_storage(&storage_c, &library, true, &[], now_ms);
+            (library, pool_cache_key, candidate_pool, profile)
+        })
+        .await?;
 
     // 2. Если пул кандидатов пуст или мал — собираем богатый пул (60-80 треков)
     if candidate_pool.len() < size.max(24) * 2 {
@@ -238,7 +242,9 @@ pub async fn generate_home_recommendations(
             }
         }
 
-        let results = join_all(tasks).await;
+        let results = timeout(Duration::from_secs(10), join_all(tasks))
+            .await
+            .unwrap_or_default();
         for list in results {
             for t in list {
                 let sk = track_semantic_key(&t);
@@ -290,7 +296,9 @@ pub async fn generate_home_recommendations(
                     }
                 }
             }
-            let collab_results = join_all(collab_tasks).await;
+            let collab_results = timeout(Duration::from_secs(6), join_all(collab_tasks))
+                .await
+                .unwrap_or_default();
             for list in collab_results {
                 for t in list {
                     let sk = track_semantic_key(&t);
@@ -328,7 +336,10 @@ pub async fn generate_home_recommendations(
                     });
                 }
             }
-            for list in join_all(extra_related_tasks).await {
+            for list in timeout(Duration::from_secs(6), join_all(extra_related_tasks))
+                .await
+                .unwrap_or_default()
+            {
                 for t in list {
                     let sk = track_semantic_key(&t);
                     if is_tracklike(&t)
@@ -412,10 +423,13 @@ pub async fn generate_home_recommendations(
         candidate_pool = new_candidates;
         // Сохраняем собранный пул кандидатов в SQLite (TTL 2 часа)
         if candidate_pool.len() >= 12 {
-            let _ = storage.set_cached_recommendation(
-                &pool_cache_key,
-                &serde_json::to_string(&candidate_pool)?,
-            );
+            let json = serde_json::to_string(&candidate_pool)?;
+            let storage_c = storage.clone();
+            let key_c = pool_cache_key.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = storage_c.set_cached_recommendation(&key_c, &json);
+            })
+            .await;
         }
     }
 
@@ -453,7 +467,7 @@ pub async fn generate_home_recommendations(
         })
         .collect();
 
-    scored_candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    scored_candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
 
     // Ограничиваем не более 2 треков одного артиста для отличного разнообразия
     let diversity_guard = ArtistDiversityGuard::new(2);
@@ -476,8 +490,8 @@ pub async fn generate_home_recommendations(
 }
 
 fn is_clean_rec_track(track: &TrackRef) -> bool {
-    let title = track.title.to_ascii_lowercase();
-    let artist = track.display_artist().to_ascii_lowercase();
+    let title = track.title.to_lowercase();
+    let artist = track.display_artist().to_lowercase();
     for bad in [
         "type beat",
         "[free]",

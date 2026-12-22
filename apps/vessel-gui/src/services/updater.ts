@@ -1,4 +1,5 @@
 import pkg from "../../package.json";
+import type { UpdateProgressPayload } from "../api/types";
 import {
   checkAppUpdate,
   installVerifiedUpdateCmd,
@@ -25,39 +26,10 @@ export interface UpdateInfo {
   installerSha256?: string;
 }
 
-export interface UpdateProgressEvent {
-  downloaded: number;
-  total: number | null;
-  percent: number | null;
-  stage: "downloading" | "verifying" | "launching" | string;
-}
+export type UpdateProgressEvent = UpdateProgressPayload;
 
-export function normalizeVersion(v: string): string {
-  return v.replace(/^[vV]/, "").trim();
-}
-
-export function compareVersions(v1: string, v2: string): number {
-  const norm1 = normalizeVersion(v1);
-  const norm2 = normalizeVersion(v2);
-
-  const parts1 = norm1.split(".").map((p) => {
-    const n = parseInt(p, 10);
-    return isNaN(n) ? 0 : n;
-  });
-  const parts2 = norm2.split(".").map((p) => {
-    const n = parseInt(p, 10);
-    return isNaN(n) ? 0 : n;
-  });
-
-  const maxLen = Math.max(parts1.length, parts2.length);
-  for (let i = 0; i < maxLen; i++) {
-    const val1 = parts1[i] ?? 0;
-    const val2 = parts2[i] ?? 0;
-    if (val1 > val2) return 1;
-    if (val1 < val2) return -1;
-  }
-  return 0;
-}
+import { normalizeVersion, compareVersions } from "./semver";
+export { normalizeVersion, compareVersions };
 
 export function isAllowedReleasePageUrl(url: string | undefined | null): boolean {
   if (!url) return false;

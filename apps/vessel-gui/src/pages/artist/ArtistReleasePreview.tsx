@@ -160,11 +160,11 @@ export function ArtistReleasePreview({
                     </button>
                     {sortOpen && (
                       <div className="sort-dropdown-menu">
-                        {[
+                        {([
                           { mode: "custom", label: t(lang, "artist.customOrder") },
                           { mode: "title", label: t(lang, "artist.titleSort") },
                           { mode: "artist", label: t(lang, "artist.artistSort") },
-                        ].map((opt) => (
+                        ] as const).map((opt) => (
                           <div
                             key={opt.mode}
                             className={`sort-dropdown-item ${previewSort === opt.mode ? "active" : ""}`}
@@ -172,7 +172,7 @@ export function ArtistReleasePreview({
                               if (previewSort === opt.mode) {
                                 setPreviewDir((d) => (d === "asc" ? "desc" : "asc"));
                               } else {
-                                setPreviewSort(opt.mode as any);
+                                setPreviewSort(opt.mode);
                                 setPreviewDir("asc");
                               }
                               setSortOpen(false);

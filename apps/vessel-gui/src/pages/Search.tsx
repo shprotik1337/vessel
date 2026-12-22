@@ -1,7 +1,7 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { useEffect, useRef, useState } from "react";
 
-import { useApp, useSearch } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSearch, useSession, useToastActions } from "../store";
 import { useCustomization } from "../customization";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
@@ -28,14 +28,11 @@ import searchAnim from "./search/SearchAnimations.module.css";
 export { SEARCH_PLATFORMS } from "./search/index";
 
 export function Search() {
-  const {
-    state,
-    playTracks,
-    navigateTo,
-    showToast,
-    refresh,
-    lang,
-  } = useApp();
+  const { nowPlaying, playTracks } = usePlaybackState();
+  const { library, playlists } = useLibrary();
+  const { accountState, serverOffline: isOffline, lang } = useSession();
+  const { navigateTo } = useNavigation();
+  const { showToast } = useToastActions();
   const {
     searchQuery: query,
     setSearchQuery: setQuery,
@@ -61,27 +58,13 @@ export function Search() {
     }
   }, [provider, setProvider]);
 
-  // Блокируем скролл внешнего контейнера в режиме пустого поиска (Hero), чтобы центрировать без скроллбара
-  useEffect(() => {
-    if (!hasActiveQuery) {
-      const contentEl = document.querySelector(".content") as HTMLElement | null;
-      if (contentEl) {
-        const prevOverflow = contentEl.style.overflowY;
-        const prevPadding = contentEl.style.paddingBottom;
-        contentEl.style.overflowY = "hidden";
-        contentEl.style.paddingBottom = "0px";
-        return () => {
-          contentEl.style.overflowY = prevOverflow;
-          contentEl.style.paddingBottom = prevPadding;
-        };
-      }
-    }
-  }, [hasActiveQuery]);
-
-  const isOffline = Boolean(state?.server_offline);
-
   // Рекомендации при пустом поиске
-  const { recs, recsLoading } = useSearchRecommendations(query, state);
+  const { recs, recsLoading } = useSearchRecommendations(query, {
+    accountState,
+    library,
+    playlistsCount: playlists.length,
+    serverOffline: isOffline,
+  });
 
   // Выполнение поиска с дебаунсом 300 мс
   const {
@@ -98,10 +81,11 @@ export function Search() {
 
   const [adding, setAdding] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const previewReqIdRef = useRef(0);
   const [searchPlayingKey, setSearchPlayingKey] = useState<string | null>(null);
   const [searchPlayingCover, setSearchPlayingCover] = useState<string | null>(null);
 
-  const nowKey = state?.now_playing ? trackKey(state.now_playing) : null;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
 
   const playOne = (track: TrackRef, listToUse: TrackRef[] = results) => {
     setSearchPlayingKey(trackKey(track));
@@ -114,7 +98,6 @@ export function Search() {
     setAdding(url);
     try {
       const pl = await api.importPlaylistUrl(url);
-      await refresh();
       showToast(`${t(lang, "search.added")} ${pl.title} (${pl.tracks.length} ${t(lang, "common.tracks")})`);
     } catch (err) {
       showToast(String(err), true);
@@ -124,14 +107,17 @@ export function Search() {
   };
 
   const openPreview = async (item: CollectionItem) => {
+    const reqId = ++previewReqIdRef.current;
     setPreview({ playlist: null, loading: true, provider: item.provider });
     try {
       const pl = await api.previewPlaylistUrl(item.web_url);
+      if (previewReqIdRef.current !== reqId) return;
       if (item.kind === "album") {
         pl.is_album = true;
       }
       setPreview({ playlist: pl, loading: false, provider: item.provider });
     } catch (err) {
+      if (previewReqIdRef.current !== reqId) return;
       showToast(String(err), true);
       setPreview(null);
     }
@@ -161,7 +147,10 @@ export function Search() {
     return (
       <SearchCollectionPreview
         preview={preview}
-        onClose={() => setPreview(null)}
+        onClose={() => {
+          previewReqIdRef.current += 1;
+          setPreview(null);
+        }}
         nowKey={nowKey}
         lang={lang}
         adding={adding}
@@ -182,8 +171,8 @@ export function Search() {
 
   const isPlayingFromSearch = Boolean(
     searchPlayingKey &&
-    state?.now_playing &&
-    trackKey(state.now_playing) === searchPlayingKey
+    nowPlaying &&
+    trackKey(nowPlaying) === searchPlayingKey
   );
   const searchGlowArt = isPlayingFromSearch ? searchPlayingCover : null;
   const hasAllResults =

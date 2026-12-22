@@ -1,33 +1,34 @@
+@layer components {
 /* Canonical Track Row (consolidated from legacy styles.css; VirtualTrackList step preserved) */
 .trow {
-  display: flex !important;
-  align-items: center !important;
-  gap: 14px !important;
-  height: 58px !important;
-  min-height: 58px !important;
-  padding: 0 14px !important;
-  border-radius: 10px !important;
-  border: var(--trow-border, none) !important;
-  background: var(--trow-bg, transparent) !important;
-  backdrop-filter: var(--trow-filter, none) !important;
-  -webkit-backdrop-filter: var(--trow-filter, none) !important;
-  margin-bottom: 6px !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-  cursor: pointer !important;
-  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease !important;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 58px;
+  min-height: 58px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: var(--trow-border, none);
+  background: var(--trow-bg, transparent);
+  backdrop-filter: var(--trow-filter, none);
+  -webkit-backdrop-filter: var(--trow-filter, none);
+  margin-bottom: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .trow:hover {
-  background: var(--sett-surface, rgba(255, 255, 255, 0.08)) !important;
-  border-color: var(--border, rgba(255, 255, 255, 0.12)) !important;
+  background: var(--sett-surface, rgba(255, 255, 255, 0.08));
+  border-color: var(--border, rgba(255, 255, 255, 0.12));
 }
 
 .trow.now {
-  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--trow-now-border, transparent) !important;
-  border-radius: 8px !important;
-  box-shadow: none !important;
+  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--trow-now-border, transparent);
+  border-radius: 8px;
+  box-shadow: none;
 }
 
 .trow.dim {
@@ -35,10 +36,10 @@
 }
 
 .c-idx {
-  width: 24px !important;
-  min-width: 24px !important;
-  font-size: 13px !important;
-  color: var(--text3, rgba(255, 255, 255, 0.4)) !important;
+  width: 24px;
+  min-width: 24px;
+  font-size: 13px;
+  color: var(--text3, rgba(255, 255, 255, 0.4));
   font-variant-numeric: tabular-nums;
   text-align: left;
   line-height: 1;
@@ -55,9 +56,9 @@
 }
 
 .t-art {
-  width: 48px !important;
-  height: 48px !important;
-  border-radius: 8px !important;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -70,17 +71,17 @@
 }
 
 .c-title {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 2px !important;
-  flex: 1 !important;
-  min-width: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
   margin-left: 2px;
 }
 
 .trow:hover .ttl,
 .trow.now .ttl {
-  color: var(--text, #fff) !important;
+  color: var(--text, #fff);
 }
 
 .c-album {
@@ -94,15 +95,15 @@
 }
 
 .c-src {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  width: 76px !important;
-  min-width: 76px !important;
-  max-width: 76px !important;
-  flex-shrink: 0 !important;
-  position: relative !important;
-  margin-right: 8px !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 76px;
+  min-width: 76px;
+  max-width: 76px;
+  flex-shrink: 0;
+  position: relative;
+  margin-right: 8px;
 }
 
 .c-src > span.src {
@@ -118,44 +119,45 @@
 }
 
 .c-added {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  width: 75px !important;
-  min-width: 75px !important;
-  max-width: 75px !important;
-  font-size: 12px !important;
-  color: var(--text3) !important;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-  text-align: right !important;
-  margin-right: 8px !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 75px;
+  min-width: 75px;
+  max-width: 75px;
+  font-size: 12px;
+  color: var(--text3);
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-align: right;
+  margin-right: 8px;
 }
 
 .c-time {
-  min-width: 44px !important;
-  width: 44px !important;
-  max-width: 44px !important;
-  text-align: right !important;
-  font-size: 12.5px !important;
-  color: var(--text3) !important;
+  min-width: 44px;
+  width: 44px;
+  max-width: 44px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--text3);
   font-variant-numeric: tabular-nums;
-  flex-shrink: 0 !important;
+  flex-shrink: 0;
 }
 
 .artist-view .trow {
-  position: relative !important;
-  z-index: 2 !important;
+  position: relative;
+  z-index: 2;
 }
 
 .artist-view .trow .ttl {
-  color: var(--text, #ffffff) !important;
+  color: var(--text, #ffffff);
 }
 
 .artist-view .trow .sub {
-  color: var(--text2, rgba(255, 255, 255, 0.65)) !important;
+  color: var(--text2, rgba(255, 255, 255, 0.65));
 }
 
 .artist-view .trow .c-idx {
-  color: var(--text3, rgba(255, 255, 255, 0.5)) !important;
+  color: var(--text3, rgba(255, 255, 255, 0.5));
+}
 }

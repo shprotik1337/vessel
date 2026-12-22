@@ -1,3 +1,4 @@
+@layer modes {
 /* Light mode overrides (scoped with :not([data-theme]) so light-palette skins like Frutiger Aero stay isolated) */
 :root[data-theme-mode="light"]:not([data-theme]) .app-ambient-backdrop {
   filter: blur(80px) saturate(1.55) contrast(0.72) brightness(1.56);
@@ -18,19 +19,19 @@
 :root[data-theme-mode="light"]:not([data-theme]) .app-shell .sec-title,
 :root[data-theme-mode="light"]:not([data-theme]) .app-shell .view-title,
 :root[data-theme-mode="light"]:not([data-theme]) .app-shell .big-title {
-  text-shadow: none !important;
+  text-shadow: none;
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .page-ambient-container.page-ambient-collection .page-ambient-layer-img {
-  filter: blur(40px) saturate(138%) contrast(0.84) brightness(1.32) !important;
+  filter: blur(40px) saturate(138%) contrast(0.84) brightness(1.32);
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .page-ambient-container.page-ambient-collection .page-ambient-layer-img.visible {
-  opacity: 0.48 !important;
+  opacity: 0.48;
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .page-ambient-layer-img {
-  filter: blur(90px) saturate(125%) contrast(0.78) brightness(1.42) !important;
+  filter: blur(90px) saturate(125%) contrast(0.78) brightness(1.42);
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .page-ambient-layer-img.visible {
@@ -42,7 +43,7 @@
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .page-ambient-layer-theme {
-  opacity: 0.3 !important;
+  opacity: 0.3;
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .player.style-progress-fill .pl-progress-fill-bg {
@@ -62,9 +63,9 @@
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-dominant .p-play,
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-blur .p-play,
 :root[data-theme-mode="light"]:not([data-theme]) .np-play-btn {
-  background: var(--accent, #111114) !important;
-  color: var(--accent-contrast-text, #ffffff) !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16) !important;
+  background: var(--accent, #111114);
+  color: var(--accent-contrast-text, #ffffff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .player .p-play svg,
@@ -72,8 +73,8 @@
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-dominant .p-play svg,
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-blur .p-play svg,
 :root[data-theme-mode="light"]:not([data-theme]) .np-play-btn svg {
-  color: var(--accent-contrast-text, #ffffff) !important;
-  fill: currentColor !important;
+  color: var(--accent-contrast-text, #ffffff);
+  fill: currentColor;
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .player .p-play:hover,
@@ -81,8 +82,8 @@
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-dominant .p-play:hover,
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-blur .p-play:hover,
 :root[data-theme-mode="light"]:not([data-theme]) .np-play-btn:hover {
-  background: var(--accent-hover, #27272a) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22) !important;
+  background: var(--accent-hover, #27272a);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .player .p-play:active,
@@ -90,7 +91,7 @@
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-dominant .p-play:active,
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-blur .p-play:active,
 :root[data-theme-mode="light"]:not([data-theme]) .np-play-btn:active {
-  background: var(--accent, #111114) !important;
+  background: var(--accent, #111114);
   opacity: 0.85;
 }
 
@@ -117,10 +118,11 @@
 
 :root[data-theme-mode="light"]:not([data-theme]) .sidebar {
   box-shadow: none;
-  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme-mode="light"]:not([data-theme]) .player.bg-theme {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
 }

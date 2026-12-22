@@ -167,12 +167,12 @@
   }
 
   .library-card-cover-wrap * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   :is(.library-card-cover-wrap, .library-list-thumb) > div,
   :is(.library-card-cover-wrap, .library-list-thumb) > div > div {
-    background: none !important;
+    background: none;
   }
 
   .library-card-meta {
@@ -313,7 +313,7 @@
   }
 
   .library-list-thumb * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .library-list-avatar svg {

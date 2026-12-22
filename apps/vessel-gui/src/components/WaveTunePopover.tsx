@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useApp } from "../store";
+import { useSession, useWave } from "../store";
 
 type WaveNovelty = "familiar" | "balance" | "fresh";
 
@@ -115,48 +115,75 @@ function WaveLangFlag({ id }: { id: string }) {
 }
 
 export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
+  const { lang } = useSession();
   const {
-    lang,
     waveLanguage,
     waveNovelty,
     applyWaveTuning,
-  } = useApp();
+  } = useWave();
 
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const [draftNovelty, setDraftNovelty] = useState<WaveNovelty>(waveNovelty);
   const [draftLang, setDraftLang] = useState<string>(waveLanguage);
   const [applying, setApplying] = useState(false);
 
   const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const closingRef = useRef(closing);
+  closingRef.current = closing;
+  const openSessionRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const hasCustomTune = waveNovelty !== "balance" || waveLanguage !== "any";
 
   const triggerClose = () => {
-    if (!open || closing) return;
+    if (!openRef.current || closingRef.current) return;
+    openSessionRef.current += 1;
+    closingRef.current = true;
     setClosing(true);
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      closingRef.current = false;
+      openRef.current = false;
       setClosing(false);
       setOpen(false);
     }, 140);
   };
+  const triggerCloseRef = useRef(triggerClose);
+  triggerCloseRef.current = triggerClose;
 
   const triggerToggle = () => {
-    if (open && !closing) {
+    if (openRef.current && !closingRef.current) {
       triggerClose();
     } else {
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      openSessionRef.current += 1;
+      closingRef.current = false;
+      openRef.current = true;
+      setApplying(false);
       setClosing(false);
       setOpen(true);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+      mountedRef.current = false;
+      openSessionRef.current += 1;
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -166,32 +193,47 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
     setDraftLang(waveLanguage);
   }, [open, waveNovelty, waveLanguage]);
 
-  useEffect(() => {
-    if (!open) return;
-    const updatePos = () => {
-      const rect = btnRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const popWidth = 400;
-      const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 16));
-      const top = Math.max(16, Math.min(rect.bottom + 10, window.innerHeight - 360));
-      setCoords({ top, left });
-    };
+  const updatePos = useCallback(() => {
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const popWidth = popoverRef.current?.offsetWidth || 400;
+    const popHeight = popoverRef.current?.offsetHeight || 360;
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 16));
+    const top = Math.max(40, Math.min(rect.bottom + 10, window.innerHeight - popHeight - 16));
+    setCoords((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setCoords(null);
+      return;
+    }
     updatePos();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") triggerClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        triggerCloseRef.current();
+      }
     };
     window.addEventListener("resize", updatePos);
     window.addEventListener("scroll", updatePos, true);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("resize", updatePos);
       window.removeEventListener("scroll", updatePos, true);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, updatePos]);
+
+  const hasCoords = coords !== null;
+  useLayoutEffect(() => {
+    if (!open || !hasCoords) return;
+    updatePos();
+  }, [open, hasCoords, updatePos]);
 
   const handleApply = async () => {
     if (applying) return;
+    const reqSession = openSessionRef.current;
     setApplying(true);
     try {
       await applyWaveTuning({
@@ -200,9 +242,15 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
         language: draftLang,
         autoplay: true,
       });
-      triggerClose();
+      if (mountedRef.current && openSessionRef.current === reqSession) {
+        triggerClose();
+      }
+    } catch {
+      // Errors are handled inside applyWaveTuning
     } finally {
-      setApplying(false);
+      if (mountedRef.current && openSessionRef.current === reqSession) {
+        setApplying(false);
+      }
     }
   };
 
@@ -238,7 +286,7 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
         </svg>
       </button>
 
-      {open &&
+      {open && coords !== null &&
         createPortal(
           <>
             <div
@@ -247,6 +295,7 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
               aria-hidden="true"
             />
             <div
+              ref={popoverRef}
               className={`wave-tune-popover${closing ? " closing" : ""}`}
               style={{ top: coords.top, left: coords.left }}
               onClick={(e) => e.stopPropagation()}

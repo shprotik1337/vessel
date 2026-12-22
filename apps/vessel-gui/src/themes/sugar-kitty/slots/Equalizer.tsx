@@ -1,9 +1,9 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { ThemeSlotProps } from "../../slots";
 
 /** Какой профиль стоит. Неоновый бантик горит, пока эквалайзер включён. */
 export function EqualizerHead({ enabled, flat, profile }: ThemeSlotProps["equalizer.head"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const name = flat ? (ru ? "Ровный звук" : "Flat") : profile ?? (ru ? "Своя настройка" : "Custom");
   return (

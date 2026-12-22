@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { TrackRef } from "../../api/types";
 import { t, type Lang } from "../../i18n";
 import { type useFullscreenLyrics } from "./useFullscreenLyrics";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { BraccatoLyricsView } from "./BraccatoLyricsView";
+import { ActiveLineFill, ActiveWordLine } from "../lyrics/ActiveWordLine";
 import {
   LYRICS_SETTINGS_EVENT,
   applyLyricsTypography,
@@ -34,9 +35,10 @@ export function FullscreenLyrics({
     handleUserScrollInteraction,
     handleContainerScroll,
     handleSeekToLyric,
-    lineProgress,
+    syncRef,
     curSeconds,
     playbackRate,
+    trackOffsetMs,
     activeProvider,
   } = lyrics;
 
@@ -125,49 +127,21 @@ export function FullscreenLyrics({
                   onClick={() => lyricsData.synced && void handleSeekToLyric(line.time)}
                 >
                   {effectiveSyncMode === "word" && isActive && line.words && line.words.length > 0 ? (
-                    <span className="fs-lyric-words-wrap">
-                      {line.words.map((w, wIdx) => {
-                        const wEnd =
-                          w.duration != null && w.duration > 0
-                            ? w.time + w.duration
-                            : (line.words![wIdx + 1]?.time ?? (w.time + 0.6));
-                        const wDur = Math.max(0.1, wEnd - w.time);
-                        const isWordDone = curSeconds >= wEnd;
-                        const isWordFuture = curSeconds < w.time;
-                        const wRatio = isWordDone
-                          ? 1
-                          : isWordFuture
-                          ? 0
-                          : Math.min(1, Math.max(0, (curSeconds - w.time) / wDur));
-
-                        return (
-                          <span key={wIdx}>
-                            <span
-                              className={`fs-lyric-word ${isWordDone ? "done" : isWordFuture ? "future" : "current"}`}
-                              style={
-                                {
-                                  "--word-progress": `${wRatio * 100}%`,
-                                } as React.CSSProperties
-                              }
-                            >
-                              {w.text}
-                            </span>
-                            {wIdx < line.words!.length - 1 && <span className="fs-lyric-space"> </span>}
-                          </span>
-                        );
-                      })}
-                    </span>
+                    <ActiveWordLine
+                      words={line.words}
+                      syncRef={syncRef}
+                      offsetMs={trackOffsetMs}
+                      isPlaying={playerStatus === "playing"}
+                    />
                   ) : isActive ? (
-                    <span
-                      className="fs-lyric-line-fill"
-                      style={
-                        {
-                          "--line-progress": `${(lineProgress * 100).toFixed(1)}%`,
-                        } as React.CSSProperties
-                      }
-                    >
-                      {line.text}
-                    </span>
+                    <ActiveLineFill
+                      text={line.text}
+                      startTime={line.time}
+                      endTime={lyricsData.lines[idx + 1]?.time ?? line.time + 3.8}
+                      syncRef={syncRef}
+                      offsetMs={trackOffsetMs}
+                      isPlaying={playerStatus === "playing"}
+                    />
                   ) : (
                     line.text
                   )}

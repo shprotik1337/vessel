@@ -166,7 +166,7 @@
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow: 0 16px 40px color-mix(in srgb, var(--app-bg) 70%, transparent);
-  z-index: 120;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: 2px;

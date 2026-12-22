@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useApp } from "../../../store";
+import { useNavigation, usePlaybackState, useSession, useToastActions } from "../../../store";
 import * as api from "../../../api/commands";
 import type { UserStatsResponse } from "../../../api/types";
 import { artistLabel, resolveArtworkUrl } from "../../../lib/utils";
@@ -44,7 +44,10 @@ function formatRelativeTime(tsMs: number, lang: "ru" | "en"): string {
 }
 
 export function StatsSection({ onClose }: { onClose?: () => void }) {
-  const { lang, playTracks, navigateTo, showToast } = useApp();
+  const { lang } = useSession();
+  const { playTracks } = usePlaybackState();
+  const { navigateTo } = useNavigation();
+  const { showToast } = useToastActions();
   const [period, setPeriod] = useState<StatsPeriod>("month");
   const [stats, setStats] = useState<UserStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);

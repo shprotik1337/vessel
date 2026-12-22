@@ -1,20 +1,24 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
+  useLibrary,
   useNavigation,
-  usePlaybackProgress,
-  usePlayerCore,
+  usePlaybackState,
+  useRoom,
+  useSession,
   useToastActions,
 } from "../store";
 import { useCustomization, useQueueDrawer, resolveEffectiveTrackArt } from "../customization";
-import { formatTime, isFavorite, filterValidArtists } from "../lib/utils";
+import { filterValidArtists, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import { Artwork } from "./Artwork";
 import { IconSparkle } from "./Icons";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { EqualizerPopover } from "./player/EqualizerPopover";
 import { useAudioEffectsActive } from "./player/usePlaybackRate";
-import { useInterpolatedProgress } from "./player/useInterpolatedProgress";
+import { BottomPlayerProgressFill, BottomPlayerSeekBar } from "./player/BottomPlayerBars";
+import { BottomPlayerVolume } from "./player/BottomPlayerVolume";
+import { navigateToTrackRelease } from "./player/resolveTrackRelease";
 import {
   HEART_SVG,
   SHUFFLE_SVG,
@@ -26,9 +30,7 @@ import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import type { TrackRef } from "../api/types";
-import { rememberVolumeBeforeMute, volumeAfterUnmute } from "../hotkeys/volume";
 import * as api from "../api/commands";
-
 
 const PREV_SVG = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -44,236 +46,64 @@ const NEXT_SVG = (
   </svg>
 );
 
-const VOLUME_LOW_SVG = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-    <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-  </svg>
-);
-
-const VOLUME_HIGH_SVG = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-  </svg>
-);
-
-const MUTE_SVG = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-    <line x1="23" y1="9" x2="17" y2="15" />
-    <line x1="17" y1="9" x2="23" y2="15" />
-  </svg>
-);
-
-function useBottomPlayerProgress({
-  playerStatus,
-  playerPositionMs,
-  playerDurationMs,
-  trackDurationMs,
-}: {
-  playerStatus: string | undefined;
-  playerPositionMs: number | undefined;
-  playerDurationMs: number | undefined;
-  trackDurationMs: number | null | undefined;
-}) {
-  const progress = usePlaybackProgress();
-  const durationMs = progress.duration_ms || playerDurationMs || trackDurationMs || 0;
-  const currentPosMs = progress.position_ms ?? playerPositionMs ?? 0;
-  const { posMs: interpolatedPos } = useInterpolatedProgress({
-    positionMs: currentPosMs,
-    durationMs,
-    isPlaying: playerStatus === "playing",
-    intervalMs: 60,
-  });
-
-  const activePosMs = playerStatus === "playing" ? interpolatedPos : currentPosMs;
-  const percent =
-    durationMs > 0 ? Math.min(100, Math.max(0, (activePosMs / durationMs) * 100)) : 0;
-
-  return { durationMs, activePosMs, percent };
-}
-
-function BottomPlayerProgressFill({
-  playerStatus,
-  playerPositionMs,
-  playerDurationMs,
-  trackDurationMs,
-  dragPercent,
-}: {
-  playerStatus: string | undefined;
-  playerPositionMs: number | undefined;
-  playerDurationMs: number | undefined;
-  trackDurationMs: number | null | undefined;
-  dragPercent: number | null;
-}) {
-  const { percent } = useBottomPlayerProgress({
-    playerStatus,
-    playerPositionMs,
-    playerDurationMs,
-    trackDurationMs,
-  });
-  const shownPercent = dragPercent ?? percent;
-
-  return (
-    <div
-      className="pl-progress-fill-bg"
-      style={{
-        width: `${shownPercent}%`,
-        transition: dragPercent != null ? "none" : undefined,
-      }}
-    />
-  );
-}
-
-function BottomPlayerSeekBar({
-  playerStatus,
-  playerPositionMs,
-  playerDurationMs,
-  trackDurationMs,
-  guestLocked,
-  refresh,
-  showToast,
-}: {
-  playerStatus: string | undefined;
-  playerPositionMs: number | undefined;
-  playerDurationMs: number | undefined;
-  trackDurationMs: number | null | undefined;
-  guestLocked: boolean;
-  refresh: () => Promise<void>;
-  showToast: (msg: string, isError?: boolean) => void;
-}) {
-  const seekBarRef = useRef<HTMLDivElement>(null);
-  const [dragPercent, setDragPercent] = useState<number | null>(null);
-  const { durationMs, activePosMs, percent } = useBottomPlayerProgress({
-    playerStatus,
-    playerPositionMs,
-    playerDurationMs,
-    trackDurationMs,
-  });
-  const shownPercent = dragPercent ?? percent;
-  const shownMs = dragPercent != null && durationMs > 0 ? (dragPercent / 100) * durationMs : activePosMs;
-
-  const seekFromEvent = async (clientX: number, commit: boolean) => {
-    if (!seekBarRef.current) return;
-    const rect = seekBarRef.current.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const pct = ratio * 100;
-    if (!commit) {
-      setDragPercent(pct);
-      return;
-    }
-    if (!durationMs) {
-      setDragPercent(null);
-      return;
-    }
-    const ms = Math.round(ratio * durationMs);
-    try {
-      await api.seek(ms);
-      await refresh();
-    } catch (error) {
-      showToast(String(error), true);
-    } finally {
-      setDragPercent(null);
-    }
-  };
-
-  const onSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (guestLocked) return;
-    e.preventDefault();
-    void seekFromEvent(e.clientX, false);
-    const move = (ev: PointerEvent) => {
-      ev.preventDefault();
-      void seekFromEvent(ev.clientX, false);
-    };
-    const cleanup = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-    };
-    const cancel = () => {
-      cleanup();
-      setDragPercent(null);
-    };
-    const up = async (ev: PointerEvent) => {
-      cleanup();
-      await seekFromEvent(ev.clientX, true);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-  };
-
-  return (
-    <div className="pl-progress">
-      <span className="pl-time">{formatTime(shownMs)}</span>
-      <div
-        ref={seekBarRef}
-        className="pl-bar"
-        style={guestLocked ? { cursor: "not-allowed" } : undefined}
-        onPointerDown={onSeekPointerDown}
-      >
-        <div className="fill" style={{ width: `${shownPercent}%` }} />
-        <div className="knob" style={{ left: `${shownPercent}%` }} />
-      </div>
-      <span className="pl-time">{formatTime(durationMs)}</span>
-    </div>
-  );
-}
-
 export function BottomPlayer() {
   const {
-    state,
-    refresh,
-    setExternalPlaylist,
-    lang,
+    playbackLoaded,
+    player,
+    nowPlaying: track,
+    queueIndex,
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
-    activeRoom,
-  } = usePlayerCore();
+  } = usePlaybackState();
+  const { favoriteKeysSet, setExternalPlaylist } = useLibrary();
+  const { lang, accountState, refresh } = useSession();
+  const { activeRoom } = useRoom();
   const { navigateTo, fullscreenOpen, setFullscreenOpen } = useNavigation();
   const { showToast } = useToastActions();
   const { config } = useCustomization();
   const { isQueueOpen, toggleQueue } = useQueueDrawer();
-  const volBarRef = useRef<HTMLDivElement>(null);
+  const cleanupBarDragRef = useRef<(() => void) | null>(null);
   const [dragPercent, setDragPercent] = useState<number | null>(null);
   const [isEqOpen, setIsEqOpen] = useState(false);
   const eqBtnRef = useRef<HTMLButtonElement>(null);
   const footerRef = useRef<HTMLElement>(null);
   const [ctxMenu, setCtxMenu] = useState<MiniContextMenuState | null>(null);
 
+  useEffect(() => {
+    return () => {
+      cleanupBarDragRef.current?.();
+      cleanupBarDragRef.current = null;
+    };
+  }, []);
+
   const isVertical = config.player?.position === "left" || config.player?.position === "right";
   const isProgressFill = config.player?.style === "progress_fill";
   const effectiveHeight = isProgressFill ? 66 : 68;
   const eqActive = useAudioEffectsActive();
 
-  const track = state?.now_playing ?? null;
-  const player = state?.player;
-  const fav = track && state ? isFavorite(state.library, track) : false;
-  const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const fav = track ? favoriteKeysSet.has(trackKey(track)) : false;
+  const myUserId = accountState?.kind === "authenticated" ? accountState.user_id : null;
   const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
-
   const durationMs = player?.duration_ms || track?.duration_ms || 0;
 
-  if (!state || !player) return null;
+  if (!playbackLoaded || !player) return null;
 
   const onPlayerBarPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!isProgressFill || e.button !== 0 || guestLocked) return;
     const target = e.target as HTMLElement;
     if (
       target.closest(
-        "button, a, input, .vol, .vol-bar, .pl-title-link, .pl-artist-link, .pl-art, .heart, .ctrl-btn, .p-play, .pl-actions-row, .mini-ctx-menu, .ov, .playlist-picker-card, .eq-popover, .err-banner"
+        "button, a, input, .vol, .vol-bar, .pl-title-link, .pl-artist-link, .pl-art, .heart, .ctrl-btn, .p-play, .pl-actions-row, .mini-ctx-menu, .ov, .playlist-picker-card, .eq-popover, .err-banner",
       )
     ) {
       return;
     }
     e.preventDefault();
+    cleanupBarDragRef.current?.();
     const rect = e.currentTarget.getBoundingClientRect();
     const calcRatio = (clientX: number) => Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const initRatio = calcRatio(e.clientX);
-    setDragPercent(initRatio * 100);
+    setDragPercent(calcRatio(e.clientX) * 100);
 
     const move = (ev: PointerEvent) => {
       ev.preventDefault();
@@ -283,6 +113,7 @@ export function BottomPlayer() {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
+      if (cleanupBarDragRef.current === cleanup) cleanupBarDragRef.current = null;
     };
     const cancel = () => {
       cleanup();
@@ -292,72 +123,24 @@ export function BottomPlayer() {
       cleanup();
       const finalRatio = calcRatio(ev.clientX);
       if (durationMs > 0) {
-        const ms = Math.round(finalRatio * durationMs);
         try {
-          await api.seek(ms);
-          await refresh();
+          await api.seek(Math.round(finalRatio * durationMs));
         } catch (err) {
           showToast(String(err), true);
         }
       }
       setDragPercent(null);
     };
+    cleanupBarDragRef.current = cleanup;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
-  };
-
-  const volFromEvent = (clientX: number) => {
-    if (!volBarRef.current) return;
-    const rect = volBarRef.current.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    void api
-      .setVolume(Math.round(ratio * 100))
-      .catch((error) => showToast(String(error), true));
-  };
-
-  const onVolPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    volFromEvent(e.clientX);
-  };
-
-  const onVolPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      volFromEvent(e.clientX);
-    }
-  };
-
-  const onVolPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-  };
-
-  const onVolWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const delta = e.deltaY < 0 ? 4 : -4;
-    const next = Math.min(100, Math.max(0, player.volume_percent + delta));
-    void api.setVolume(next).catch(() => {});
-  };
-
-  const onVolKeyDown = (e: React.KeyboardEvent) => {
-    let delta = 0;
-    if (e.key === "ArrowUp" || e.key === "ArrowRight") delta = 5;
-    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") delta = -5;
-    if (delta !== 0) {
-      e.preventDefault();
-      const next = Math.min(100, Math.max(0, player.volume_percent + delta));
-      void api.setVolume(next).catch(() => {});
-    }
   };
 
   const handleToggle = async () => {
     if (guestLocked) return;
     try {
       await api.togglePlayback();
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
@@ -372,7 +155,6 @@ export function BottomPlayer() {
     if (guestLocked) return;
     try {
       await api.previous();
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
@@ -382,7 +164,6 @@ export function BottomPlayer() {
     if (!track) return;
     try {
       await api.toggleFavorite(track);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
@@ -393,95 +174,15 @@ export function BottomPlayer() {
     const next = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
     try {
       await api.setRepeat(next);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
   };
 
-  const muted = player.volume_percent === 0;
-
-  const handleMute = async () => {
-    try {
-      if (!muted) {
-        rememberVolumeBeforeMute(player.volume_percent);
-        await api.setVolume(0);
-      } else {
-        await api.setVolume(volumeAfterUnmute());
-      }
-      await refresh();
-    } catch (error) {
-      showToast(String(error), true);
-    }
-  };
-
-  const handleTitleClick = async (e: React.MouseEvent) => {
+  const handleTitleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!track) return;
-
-    // 1. Прямой переход к альбому/релизу, если ссылка уже известна у трека
-    if (track.album_url) {
-      try {
-        const pl = await api.previewPlaylistUrl(track.album_url);
-        if (pl && pl.tracks && pl.tracks.length > 0) {
-          setExternalPlaylist(pl);
-          navigateTo("playlist", { playlistId: "external" });
-          return;
-        }
-      } catch (err) {
-        console.warn("Direct album preview failed:", err);
-      }
-    }
-
-    const primaryArtist = track.artists?.[0] || "";
-    const cleanTitle = track.title.replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, "").trim();
-    const query = `${cleanTitle} ${primaryArtist}`.trim();
-
-    // 2. Поиск релиза в каталоге со строгим сопоставлением названия (чужие платформы только для Spotify)
-    const isSpotifyTrack = track.provider === "spotify";
-    try {
-      const albums = await api.searchCollections(
-        query,
-        "albums",
-        isSpotifyTrack ? undefined : track.provider,
-      );
-      const normTitle = cleanTitle.toLowerCase();
-      const matched =
-        albums.find(
-          (a) => a.provider === track.provider && a.web_url && a.title.toLowerCase().includes(normTitle),
-        ) ||
-        (isSpotifyTrack
-          ? albums.find((a) => a.web_url && a.title.toLowerCase().includes(normTitle))
-          : undefined);
-
-      if (matched && matched.web_url) {
-        const pl = await api.previewPlaylistUrl(matched.web_url);
-        if (pl && pl.tracks && pl.tracks.length > 0) {
-          setExternalPlaylist(pl);
-          navigateTo("playlist", { playlistId: "external" });
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn("Release search failed:", err);
-    }
-
-    // 3. Сингл-релиз по собственной ссылке трека (работает для SoundCloud и других)
-    if (track.web_url) {
-      try {
-        const pl = await api.previewPlaylistUrl(track.web_url);
-        if (pl && pl.tracks && pl.tracks.length > 0) {
-          setExternalPlaylist(pl);
-          navigateTo("playlist", { playlistId: "external" });
-          return;
-        }
-      } catch {}
-    }
-
-    // 4. Fallback на профиль артиста
-    if (primaryArtist) {
-      navigateTo("artist", { artist: primaryArtist, provider: track.provider });
-    }
+    void navigateToTrackRelease(track, setExternalPlaylist, navigateTo);
   };
 
   const handleTrackContextMenu = (e: React.MouseEvent) => {
@@ -490,23 +191,15 @@ export function BottomPlayer() {
     e.stopPropagation();
     const isTopDock = config.player?.position === "top";
     const footerRect = footerRef.current?.getBoundingClientRect();
-    if (isTopDock) {
-      setCtxMenu({
-        track,
-        index: -1,
-        x: e.clientX,
-        y: footerRect ? footerRect.bottom + 10 : e.clientY + 10,
-        placement: "down",
-      });
-    } else {
-      setCtxMenu({
-        track,
-        index: -1,
-        x: e.clientX,
-        y: footerRect ? footerRect.top - 10 : e.clientY - 10,
-        placement: "up",
-      });
-    }
+    setCtxMenu({
+      track,
+      index: -1,
+      x: e.clientX,
+      y: isTopDock
+        ? footerRect ? footerRect.bottom + 10 : e.clientY + 10
+        : footerRect ? footerRect.top - 10 : e.clientY - 10,
+      placement: isTopDock ? "down" : "up",
+    });
   };
 
   const handleCtxPlayNext = async (targetTrack: TrackRef) => {
@@ -514,7 +207,6 @@ export function BottomPlayer() {
     try {
       await api.playNext(targetTrack);
       showToast(`${t(lang, "trackrow.playNextToast")} ${targetTrack.title}`);
-      await refresh();
     } catch (e) {
       showToast(String(e), true);
     }
@@ -522,97 +214,139 @@ export function BottomPlayer() {
 
   const playing = player.status === "playing" || player.status === "buffering";
   const failed = player.status === "error";
-  // Текст ошибки: сначала failed-статус плеера, затем последнее уведомление
-  // (Action::PlaybackNotice/PlaybackFailed), если оно относится к треку.
-  const errText = failed
-    ? `${track?.title ?? ""} — не удалось воспроизвести`
-    : null;
+  const errText = failed ? `${track?.title ?? ""} — не удалось воспроизвести` : null;
+
+  const shuffleButton = (
+    <button
+      className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
+      style={smartShuffle ? { color: "#1db954" } : undefined}
+      onClick={() => {
+        if (!guestLocked) void cycleShuffleMode();
+      }}
+      disabled={guestLocked}
+      title={
+        smartShuffle
+          ? lang === "ru"
+            ? "Умное перемешивание (включено)"
+            : "Smart Shuffle (On)"
+          : player?.shuffle
+            ? lang === "ru"
+              ? "Перемешивание (нажмите для Умного)"
+              : "Shuffle (Click for Smart)"
+            : t(lang, "bottom.shuffle")
+      }
+      aria-label="Shuffle"
+    >
+      {SHUFFLE_SVG}
+      {smartShuffle && (
+        <span className="smart-sparkle-badge">
+          <IconSparkle size={10} />
+        </span>
+      )}
+    </button>
+  );
+
+  const repeatButton = (
+    <button
+      className={`ctrl-btn ${player?.repeat === "off" ? "muted" : "active"}`}
+      onClick={handleRepeat}
+      disabled={guestLocked}
+      title={t(lang, "bottom.repeat")}
+      aria-label="Repeat"
+    >
+      {REPEAT_SVG}
+      {player?.repeat === "one" && <span className="rep-one">1</span>}
+    </button>
+  );
+
   return (
     <>
       <footer
         ref={footerRef}
         onPointerDown={onPlayerBarPointerDown}
-      className={`player ${failed ? "playback-error" : ""} ${
-        config.player?.position === "top"
-          ? "dock-top"
-          : config.player?.position === "left"
-          ? "dock-left player-vertical"
-          : config.player?.position === "right"
-          ? "dock-right player-vertical"
-          : "dock-bottom"
-      } ${
-        config.player?.style === "floating"
-          ? "floating-island"
-          : isProgressFill
-          ? "style-progress-fill floating-island"
-          : "full-dock"
-      } bg-theme`}
-      style={
-        isVertical
-          ? {
-              width: `${config.player?.height ? config.player.height * 2.8 : 240}px`,
-              minWidth: `${config.player?.height ? config.player.height * 2.8 : 240}px`,
-            }
-          : {
-              height: `${effectiveHeight}px`,
-              minHeight: `${effectiveHeight}px`,
-              maxHeight: `${effectiveHeight}px`,
-            }
-      }
-    >
-      {config.player?.style === "progress_fill" && (
-        <BottomPlayerProgressFill
-          playerStatus={player?.status}
-          playerPositionMs={player?.position_ms}
-          playerDurationMs={player?.duration_ms}
-          trackDurationMs={track?.duration_ms}
-          dragPercent={dragPercent}
-        />
-      )}
-
-
-      {errText && (
-        <div className="err-banner">
-          <span style={{ color: "var(--red)", fontWeight: 700 }}>!</span>
-          <span>{errText} — нажми ▶, чтобы повторить</span>
-        </div>
-      )}
-      <div className="pl-left">
-        {track ? (
-          <div
-            onClick={() => navigateTo("player")}
-            onContextMenu={handleTrackContextMenu}
-            style={{ cursor: "pointer", flexShrink: 0 }}
-            title={lang === "ru" ? "Открыть плеер" : "Open player"}
-          >
-            <Artwork
-              url={resolveEffectiveTrackArt(track.artwork_url, config.theme?.customTrackArt, config.theme?.customTrackArtMode)}
-              alt={track.title}
-              className="pl-art"
-              seed={track.id.length}
-            />
-          </div>
-        ) : (
-          <div className="pl-art" style={{ background: "var(--elev)" }} />
+        className={`player ${failed ? "playback-error" : ""} ${
+          config.player?.position === "top"
+            ? "dock-top"
+            : config.player?.position === "left"
+              ? "dock-left player-vertical"
+              : config.player?.position === "right"
+                ? "dock-right player-vertical"
+                : "dock-bottom"
+        } ${
+          config.player?.style === "floating"
+            ? "floating-island"
+            : isProgressFill
+              ? "style-progress-fill floating-island"
+              : "full-dock"
+        } bg-theme`}
+        style={
+          isVertical
+            ? {
+                width: `${config.player?.height ? config.player.height * 2.8 : 240}px`,
+                minWidth: `${config.player?.height ? config.player.height * 2.8 : 240}px`,
+              }
+            : {
+                height: `${effectiveHeight}px`,
+                minHeight: `${effectiveHeight}px`,
+                maxHeight: `${effectiveHeight}px`,
+              }
+        }
+      >
+        {isProgressFill && (
+          <BottomPlayerProgressFill
+            playerStatus={player?.status}
+            playerPositionMs={player?.position_ms}
+            playerDurationMs={player?.duration_ms}
+            trackDurationMs={track?.duration_ms}
+            dragPercent={dragPercent}
+          />
         )}
-        <div className="pl-meta" onContextMenu={handleTrackContextMenu}>
-          <span
-            className="ttl pl-title-link"
-            title={track?.title ?? ""}
-            onClick={handleTitleClick}
-            style={{ cursor: track ? "pointer" : "default" }}
-          >
-            {track?.title ?? t(lang, "bottom.noTrack")}
-          </span>
-          <div className="pl-sub" title={filterValidArtists(track?.artists).join(", ")}>
-            {track && (() => {
-              const valid = filterValidArtists(track.artists);
-              return valid.length > 0 ? (
-                valid.map((artist, i) => (
+
+        {errText && (
+          <div className="err-banner">
+            <span style={{ color: "var(--red)", fontWeight: 700 }}>!</span>
+            <span>{errText} — нажми ▶, чтобы повторить</span>
+          </div>
+        )}
+        <div className="pl-left">
+          {track ? (
+            <div
+              onClick={() => navigateTo("player")}
+              onContextMenu={handleTrackContextMenu}
+              style={{ cursor: "pointer", flexShrink: 0 }}
+              title={lang === "ru" ? "Открыть плеер" : "Open player"}
+            >
+              <Artwork
+                url={resolveEffectiveTrackArt(
+                  track.artwork_url,
+                  config.theme?.customTrackArt,
+                  config.theme?.customTrackArtMode,
+                )}
+                alt={track.title}
+                className="pl-art"
+                seed={track.id.length}
+              />
+            </div>
+          ) : (
+            <div className="pl-art" style={{ background: "var(--elev)" }} />
+          )}
+          <div className="pl-meta" onContextMenu={handleTrackContextMenu}>
+            <span
+              className="ttl pl-title-link"
+              title={track?.title ?? ""}
+              onClick={handleTitleClick}
+              style={{ cursor: track ? "pointer" : "default" }}
+            >
+              {track?.title ?? t(lang, "bottom.noTrack")}
+            </span>
+            <div className="pl-sub" title={filterValidArtists(track?.artists).join(", ")}>
+              {track &&
+                filterValidArtists(track.artists).map((artist, i, valid) => (
                   <span key={`${artist}-${i}`}>
                     <span
-                      className="pl-artist-link"
+                      className={track.provider !== "local" ? "pl-artist-link" : undefined}
                       onClick={(e) => {
+                        if (track.provider === "local") return;
                         e.stopPropagation();
                         navigateTo("artist", { artist, provider: track.provider });
                       }}
@@ -621,203 +355,111 @@ export function BottomPlayer() {
                     </span>
                     {i < valid.length - 1 ? ", " : ""}
                   </span>
-                ))
-              ) : null;
-            })()}
+                ))}
+            </div>
+          </div>
+          <div className="pl-actions-row">
+            <button
+              className={`heart ${fav ? "active" : ""}`}
+              onClick={handleFav}
+              title={t(lang, "bottom.favorite")}
+              aria-label="Like"
+              disabled={!track}
+            >
+              {fav ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="#ff4060" stroke="#ff4060" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+              ) : (
+                HEART_SVG
+              )}
+            </button>
           </div>
         </div>
-        <div className="pl-actions-row">
+
+        <div className="pl-center">
+          <ThemeSlot name="player.signal" playing={Boolean(track) && playing} position={track ? queueIndex : null} />
+          <div className="pl-controls">
+            {!isProgressFill && shuffleButton}
+            <button className="ctrl-btn skip-btn" onClick={handlePrev} disabled={guestLocked} title={t(lang, "bottom.previous")} aria-label="Previous">
+              {PREV_SVG}
+            </button>
+            <button className="p-play" onClick={handleToggle} disabled={guestLocked} title={t(lang, "bottom.playPause")} type="button" aria-label={playing ? "Pause" : "Play"}>
+              <MorphPlayIcon playing={playing} size={20} />
+            </button>
+            <button className="ctrl-btn skip-btn" onClick={handleNext} disabled={guestLocked} title={t(lang, "bottom.next")} aria-label="Next">
+              {NEXT_SVG}
+            </button>
+            {!isProgressFill && repeatButton}
+          </div>
+          {!isProgressFill && (
+            <BottomPlayerSeekBar
+              playerStatus={player?.status}
+              playerPositionMs={player?.position_ms}
+              playerDurationMs={player?.duration_ms}
+              trackDurationMs={track?.duration_ms}
+              guestLocked={guestLocked}
+              refresh={refresh}
+              showToast={showToast}
+            />
+          )}
+        </div>
+
+        <div className="pl-right">
+          {isProgressFill && (
+            <>
+              {shuffleButton}
+              {repeatButton}
+            </>
+          )}
+          <BottomPlayerVolume volumePercent={player.volume_percent} lang={lang} showToast={showToast} />
           <button
-            className={`heart ${fav ? "active" : ""}`}
-            onClick={handleFav}
-            title={t(lang, "bottom.favorite")}
-            aria-label="Like"
+            ref={eqBtnRef}
+            className={`ctrl-btn eq-btn ${eqActive ? "active" : "muted"}`}
+            style={eqActive ? { color: "var(--accent)" } : undefined}
+            onClick={() => setIsEqOpen((prev) => !prev)}
+            title={lang === "ru" ? "Эквалайзер" : "Equalizer"}
+            aria-label="Equalizer"
+          >
+            {EQUALIZER_SVG}
+          </button>
+          <button
+            className={`pl-fullscreen-btn ${fullscreenOpen ? "active" : ""}`}
+            onClick={() => setFullscreenOpen(!fullscreenOpen)}
+            title={t(lang, "bottom.fullscreen")}
+            aria-label="Fullscreen player"
             disabled={!track}
           >
-            {fav ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="#ff4060" stroke="#ff4060" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-              </svg>
-            ) : (
-              HEART_SVG
-            )}
+            {FULLSCREEN_SVG}
           </button>
-        </div>
-      </div>
-      <div className="pl-center">
-        <ThemeSlot
-          name="player.signal"
-          playing={Boolean(track) && playing}
-          position={track ? state.queue_index : null}
-        />
-        <div className="pl-controls">
-          {!isProgressFill && (
-            <button
-              className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
-              style={smartShuffle ? { color: "#1db954" } : undefined}
-              onClick={() => { if (!guestLocked) void cycleShuffleMode(); }}
-              disabled={guestLocked}
-              title={
-                smartShuffle
-                  ? (lang === "ru" ? "Умное перемешивание (включено)" : "Smart Shuffle (On)")
-                  : player?.shuffle
-                  ? (lang === "ru" ? "Перемешивание (нажмите для Умного)" : "Shuffle (Click for Smart)")
-                  : t(lang, "bottom.shuffle")
-              }
-              aria-label="Shuffle"
-            >
-              {SHUFFLE_SVG}
-              {smartShuffle && <span className="smart-sparkle-badge"><IconSparkle size={10} /></span>}
-            </button>
-          )}
-          <button className="ctrl-btn skip-btn" onClick={handlePrev} disabled={guestLocked} title={t(lang, "bottom.previous")} aria-label="Previous">
-            {PREV_SVG}
-          </button>
-          <button className="p-play" onClick={handleToggle} disabled={guestLocked} title={t(lang, "bottom.playPause")} type="button" aria-label={playing ? "Pause" : "Play"}>
-            <MorphPlayIcon playing={playing} size={20} />
-          </button>
-          <button className="ctrl-btn skip-btn" onClick={handleNext} disabled={guestLocked} title={t(lang, "bottom.next")} aria-label="Next">
-            {NEXT_SVG}
-          </button>
-          {!isProgressFill && (
-            <button
-              className={`ctrl-btn ${player?.repeat === "off" ? "muted" : "active"}`}
-              onClick={handleRepeat}
-              disabled={guestLocked}
-              title={t(lang, "bottom.repeat")}
-              aria-label="Repeat"
-            >
-              {REPEAT_SVG}
-              {player?.repeat === "one" && <span className="rep-one">1</span>}
-            </button>
-          )}
-        </div>
-        {!isProgressFill && (
-          <BottomPlayerSeekBar
-            playerStatus={player?.status}
-            playerPositionMs={player?.position_ms}
-            playerDurationMs={player?.duration_ms}
-            trackDurationMs={track?.duration_ms}
-            guestLocked={guestLocked}
-            refresh={refresh}
-            showToast={showToast}
-          />
-        )}
-      </div>
-      <div className="pl-right">
-        {isProgressFill && (
-          <>
-            <button
-              className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
-              style={smartShuffle ? { color: "#1db954" } : undefined}
-              onClick={() => { if (!guestLocked) void cycleShuffleMode(); }}
-              disabled={guestLocked}
-              title={
-                smartShuffle
-                  ? (lang === "ru" ? "Умное перемешивание (включено)" : "Smart Shuffle (On)")
-                  : player?.shuffle
-                  ? (lang === "ru" ? "Перемешивание (нажмите для Умного)" : "Shuffle (Click for Smart)")
-                  : t(lang, "bottom.shuffle")
-              }
-              aria-label="Shuffle"
-            >
-              {SHUFFLE_SVG}
-              {smartShuffle && <span className="smart-sparkle-badge"><IconSparkle size={10} /></span>}
-            </button>
-            <button
-              className={`ctrl-btn ${player?.repeat === "off" ? "muted" : "active"}`}
-              onClick={handleRepeat}
-              disabled={guestLocked}
-              title={t(lang, "bottom.repeat")}
-              aria-label="Repeat"
-            >
-              {REPEAT_SVG}
-              {player?.repeat === "one" && <span className="rep-one">1</span>}
-            </button>
-          </>
-        )}
-        <div className="vol" onWheel={onVolWheel} onKeyDown={onVolKeyDown} tabIndex={0}>
           <button
-            className="vol-btn"
-            onClick={handleMute}
-            title={muted ? (lang === "ru" ? "Включить звук" : "Unmute") : (lang === "ru" ? "Выключить звук" : "Mute")}
-            aria-label={muted ? "Unmute" : "Mute"}
+            className={`ctrl-btn pl-queue-btn ${isQueueOpen ? "active" : ""}`}
+            onClick={toggleQueue}
+            title={lang === "ru" ? "Очередь воспроизведения" : "Queue"}
+            aria-label="Play queue"
           >
-            {muted ? MUTE_SVG : player.volume_percent < 50 ? VOLUME_LOW_SVG : VOLUME_HIGH_SVG}
+            <div style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+            </div>
           </button>
-          <div
-            ref={volBarRef}
-            className="vol-bar"
-            onPointerDown={onVolPointerDown}
-            onPointerMove={onVolPointerMove}
-            onPointerUp={onVolPointerUp}
-          >
-            <div className="fill" style={{ width: `${player.volume_percent}%` }} />
-            <div className="knob" style={{ left: `${player.volume_percent}%` }} />
-          </div>
         </div>
-        <button
-          ref={eqBtnRef}
-          className={`ctrl-btn eq-btn ${eqActive ? "active" : "muted"}`}
-          style={eqActive ? { color: "var(--accent)" } : undefined}
-          onClick={() => setIsEqOpen((prev) => !prev)}
-          title={lang === "ru" ? "Эквалайзер" : "Equalizer"}
-          aria-label="Equalizer"
-        >
-          {EQUALIZER_SVG}
-        </button>
-        <button
-          className={`pl-fullscreen-btn ${fullscreenOpen ? "active" : ""}`}
-          onClick={() => setFullscreenOpen(!fullscreenOpen)}
-          title={t(lang, "bottom.fullscreen")}
-          aria-label="Fullscreen player"
-          disabled={!track}
-        >
-          {FULLSCREEN_SVG}
-        </button>
-        <button
-          className={`ctrl-btn pl-queue-btn ${isQueueOpen ? "active" : ""}`}
-          onClick={toggleQueue}
-          title={lang === "ru" ? "Очередь воспроизведения" : "Queue"}
-          aria-label="Play queue"
-        >
-          <div style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="8" y1="6" x2="21" y2="6" />
-              <line x1="8" y1="12" x2="21" y2="12" />
-              <line x1="8" y1="18" x2="21" y2="18" />
-              <line x1="3" y1="6" x2="3.01" y2="6" />
-              <line x1="3" y1="12" x2="3.01" y2="12" />
-              <line x1="3" y1="18" x2="3.01" y2="18" />
-            </svg>
-          </div>
-        </button>
-      </div>
-    </footer>
+      </footer>
 
-    {isEqOpen && (
-      <EqualizerPopover
+      {isEqOpen && <EqualizerPopover lang={lang} onClose={() => setIsEqOpen(false)} anchorRef={eqBtnRef} />}
+
+      <MiniContextMenu
+        menu={ctxMenu}
+        onClose={() => setCtxMenu(null)}
+        onPlayNext={(t) => void handleCtxPlayNext(t)}
         lang={lang}
-        onClose={() => setIsEqOpen(false)}
-        anchorRef={eqBtnRef}
       />
-    )}
-
-    <MiniContextMenu
-      menu={ctxMenu}
-      onClose={() => setCtxMenu(null)}
-      onPlayNext={(t) => void handleCtxPlayNext(t)}
-      lang={lang}
-    />
     </>
   );
 }

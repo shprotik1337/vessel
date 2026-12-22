@@ -2,25 +2,25 @@
 :root[data-theme="sugar-kitty"]:not(#_) {
   .mini-ctx-menu,
   .sort-dropdown-menu {
-    padding: 8px !important;
-    border: 3px solid var(--sk-icing) !important;
-    border-radius: 22px !important;
-    background: var(--sk-plum) !important;
-    box-shadow: 0 0 22px rgba(255, 79, 154, 0.35), 0 16px 40px #000 !important;
-    backdrop-filter: none !important;
+    padding: 8px;
+    border: 3px solid var(--sk-icing);
+    border-radius: 22px;
+    background: var(--sk-plum);
+    box-shadow: 0 0 22px rgba(255, 79, 154, 0.35), 0 16px 40px #000;
+    backdrop-filter: none;
   }
 
   .mini-ctx-item,
   .sort-dropdown-item {
-    border-radius: 13px !important;
-    color: var(--sk-milk) !important;
+    border-radius: 13px;
+    color: var(--sk-milk);
     font-weight: 700;
   }
 
   .mini-ctx-item:hover,
   .sort-dropdown-item:hover {
-    background: var(--sk-hot) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    color: #fff;
   }
 
   .toast {
@@ -34,7 +34,7 @@
   }
 
   .toast svg {
-    color: var(--sk-syrup) !important;
+    color: var(--sk-syrup);
   }
 
   .toast.error {
@@ -44,7 +44,7 @@
   }
 
   .toast.error svg {
-    color: #fff !important;
+    color: #fff;
   }
 
   .ov-card,
@@ -52,45 +52,45 @@
   .settings-modal-window,
   .auth-card,
   .wave-tune-popover {
-    border: 3px solid var(--sk-icing) !important;
-    border-radius: 32px !important;
-    box-shadow: 0 0 40px rgba(255, 79, 154, 0.35), 0 30px 90px #000 !important;
+    border: 3px solid var(--sk-icing);
+    border-radius: 32px;
+    box-shadow: 0 0 40px rgba(255, 79, 154, 0.35), 0 30px 90px #000;
   }
 
   .ov-card,
   .create-import-playlist-card,
   .wave-tune-popover {
-    background: var(--sk-doodles), var(--sk-dusk) !important;
-    backdrop-filter: none !important;
+    background: var(--sk-doodles), var(--sk-dusk);
+    backdrop-filter: none;
   }
 
   .ov-title,
   .vessel-dialog-title,
   .create-import-playlist-card h3 {
-    font-size: 23px !important;
+    font-size: 23px;
   }
 
   /* Вход: слева анкета, справа глазурь с героиней */
   .auth-card {
-    padding: 22px !important;
-    background: var(--sk-cloth) !important;
+    padding: 22px;
+    background: var(--sk-cloth);
   }
 
   .auth-page-root,
   .auth-left {
     background:
       linear-gradient(rgba(18, 7, 13, 0.45), rgba(18, 7, 13, 0.7)),
-      url("../assets/scene-sky.svg") 0 100% / cover no-repeat !important;
+      url("../assets/scene-sky.svg") 0 100% / cover no-repeat;
   }
 
   .auth-right {
     position: relative;
     overflow: hidden;
-    background: url("../assets/sprinkles.svg") 0 0 / 240px 200px, linear-gradient(#ffa9cf, var(--sk-icing)) !important;
+    background: url("../assets/sprinkles.svg") 0 0 / 240px 200px, linear-gradient(#ffa9cf, var(--sk-icing));
   }
 
   .auth-right > * {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .auth-right::before {
@@ -117,46 +117,46 @@
   }
 
   .form-title {
-    margin-bottom: 10px !important;
+    margin-bottom: 10px;
     padding-left: 5px;
-    font-size: 29px !important;
+    font-size: 29px;
   }
 
   .form-subtitle {
-    color: var(--sk-rose) !important;
+    color: var(--sk-rose);
   }
 
   .tab-switcher {
-    border: none !important;
-    border-radius: 16px !important;
-    background: var(--sk-plum) !important;
-    box-shadow: none !important;
+    border: none;
+    border-radius: 16px;
+    background: var(--sk-plum);
+    box-shadow: none;
   }
 
   .tab-switcher .tab-pill {
-    border-radius: 13px !important;
-    background: var(--sk-icing) !important;
-    box-shadow: none !important;
+    border-radius: 13px;
+    background: var(--sk-icing);
+    box-shadow: none;
   }
 
   .tab-switcher .tab-btn {
-    color: var(--sk-rose) !important;
+    color: var(--sk-rose);
     font-weight: 700;
   }
 
   .tab-switcher .tab-btn.is-active {
-    color: var(--sk-ink) !important;
+    color: var(--sk-ink);
   }
 
   .auth-field-input {
-    border: none !important;
-    border-radius: 16px !important;
-    background: var(--sk-plum) !important;
-    box-shadow: none !important;
-    color: var(--sk-milk) !important;
+    border: none;
+    border-radius: 16px;
+    background: var(--sk-plum);
+    box-shadow: none;
+    color: var(--sk-milk);
   }
 
   .auth-field-input:focus {
-    box-shadow: 0 0 0 3px var(--sk-icing) !important;
+    box-shadow: 0 0 0 3px var(--sk-icing);
   }
 }

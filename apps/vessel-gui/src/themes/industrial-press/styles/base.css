@@ -16,7 +16,7 @@
   }
 
   & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
-    outline: 2px solid var(--ip-silver-light) !important;
+    outline: 2px solid var(--ip-silver-light);
     outline-offset: 2px;
   }
 
@@ -28,15 +28,15 @@
   .page-ambient-layer-img,
   .page-ambient-layer-palette,
   .app-ambient-backdrop {
-    filter: blur(90px) grayscale(1) brightness(0.42) !important;
+    filter: blur(90px) grayscale(1) brightness(0.42);
   }
 
   .page-ambient-layer-img.visible {
-    opacity: 0.22 !important;
+    opacity: 0.22;
   }
 
   .page-ambient-layer-theme {
-    opacity: 0.16 !important;
+    opacity: 0.16;
   }
 
   .page-ambient-grain {
@@ -79,22 +79,22 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    border-radius: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    color: var(--ip-gray) !important;
+    border-radius: 0;
+    border: none;
+    background: transparent;
+    color: var(--ip-gray);
     font-family: var(--ip-label);
     font-stretch: 75%;
-    font-size: 13px !important;
+    font-size: 13px;
     letter-spacing: 0.04em;
-    padding-inline: 2px !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    padding-inline: 2px;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
   }
 
   /* Кнопки действий: серебро — главное, тёмная пластина — остальное, бумага — включено */
@@ -120,11 +120,11 @@
 
   .btn-pill.btn-pill-primary,
   .artist-hero-play {
-    border: none !important;
-    border-radius: 4px !important;
-    background: var(--ip-silver-plate) !important;
-    box-shadow: var(--ip-silver-shadow) !important;
-    color: var(--ip-ink) !important;
+    border: none;
+    border-radius: 4px;
+    background: var(--ip-silver-plate);
+    box-shadow: var(--ip-silver-shadow);
+    color: var(--ip-ink);
     font-weight: 700;
   }
 
@@ -135,7 +135,7 @@
   .btn-pill.btn-pill-primary:hover,
   .artist-hero-play:hover {
     filter: brightness(1.1);
-    transform: none !important;
+    transform: none;
   }
 
   .btn-pill.btn-pill-primary:active,
@@ -158,13 +158,13 @@
   /* «Любимое» — сургуч вместо неонового красного */
   :is(.heart, .fs-heart-btn).active,
   .np-heart.is-active {
-    color: var(--ip-heart) !important;
+    color: var(--ip-heart);
   }
 
   :is(.heart, .fs-heart-btn).active svg,
   .np-heart.is-active svg {
-    fill: var(--ip-heart) !important;
-    stroke: var(--ip-heart) !important;
+    fill: var(--ip-heart);
+    stroke: var(--ip-heart);
   }
 }
 

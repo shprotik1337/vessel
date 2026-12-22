@@ -2,23 +2,23 @@
 :root[data-theme="opium-archive"]:not(#_) {
   .mini-ctx-menu,
   .sort-dropdown-menu {
-    padding: 8px !important;
-    border: none !important;
-    border-radius: 26px !important;
-    background: #0d0d0d !important;
-    box-shadow: 0 0 50px 8px #000, 0 0 40px rgba(255, 255, 255, 0.12) !important;
-    backdrop-filter: none !important;
+    padding: 8px;
+    border: none;
+    border-radius: 26px;
+    background: #0d0d0d;
+    box-shadow: 0 0 50px 8px #000, 0 0 40px rgba(255, 255, 255, 0.12);
+    backdrop-filter: none;
   }
 
   .mini-ctx-item,
   .sort-dropdown-item {
-    border-radius: 99px !important;
-    color: var(--oa-white) !important;
+    border-radius: 99px;
+    color: var(--oa-white);
   }
 
   .mini-ctx-item:hover,
   .sort-dropdown-item:hover {
-    background: rgba(255, 255, 255, 0.14) !important;
+    background: rgba(255, 255, 255, 0.14);
   }
 
   .toast {
@@ -36,7 +36,7 @@
   }
 
   .toast.error svg {
-    color: var(--oa-black) !important;
+    color: var(--oa-black);
   }
 
   .ov-card,
@@ -44,42 +44,42 @@
   .settings-modal-window,
   .auth-card,
   .wave-tune-popover {
-    border: none !important;
-    border-radius: 40px !important;
-    box-shadow: 0 0 120px 20px #000, 0 0 80px rgba(255, 255, 255, 0.1) !important;
+    border: none;
+    border-radius: 40px;
+    box-shadow: 0 0 120px 20px #000, 0 0 80px rgba(255, 255, 255, 0.1);
   }
 
   .ov-card,
   .create-import-playlist-card,
   .wave-tune-popover {
-    background: #0a0a0a !important;
-    backdrop-filter: none !important;
+    background: #0a0a0a;
+    backdrop-filter: none;
   }
 
   .ov-title,
   .vessel-dialog-title,
   .create-import-playlist-card h3 {
-    font-size: 32px !important;
+    font-size: 32px;
   }
 
   /* Вход: слева анкета, справа из дыма выходит вампир */
   .auth-card {
-    padding: 26px 34px 32px !important;
-    background: none !important;
-    box-shadow: none !important;
+    padding: 26px 34px 32px;
+    background: none;
+    box-shadow: none;
   }
 
   .auth-left {
-    background: var(--oa-black) !important;
+    background: var(--oa-black);
   }
 
   .auth-right {
     position: relative;
-    background: var(--oa-black) !important;
+    background: var(--oa-black);
   }
 
   .auth-right > * {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .auth-right::before {
@@ -109,57 +109,57 @@
   }
 
   .form-title {
-    margin-bottom: 10px !important;
-    font-size: 38px !important;
+    margin-bottom: 10px;
+    font-size: 38px;
     white-space: nowrap;
   }
 
   .form-subtitle {
-    color: var(--oa-bone) !important;
+    color: var(--oa-bone);
   }
 
   .tab-switcher {
-    border: none !important;
-    border-radius: 99px !important;
-    background: #121212 !important;
-    box-shadow: none !important;
+    border: none;
+    border-radius: 99px;
+    background: #121212;
+    box-shadow: none;
   }
 
   .tab-switcher .tab-pill {
-    border-radius: 99px !important;
-    background: var(--oa-white) !important;
-    box-shadow: none !important;
+    border-radius: 99px;
+    background: var(--oa-white);
+    box-shadow: none;
   }
 
   .tab-switcher .tab-btn {
-    color: var(--oa-bone) !important;
+    color: var(--oa-bone);
   }
 
   .tab-switcher .tab-btn.is-active {
-    color: var(--oa-black) !important;
+    color: var(--oa-black);
   }
 
   .auth-field-input {
-    border: none !important;
-    border-radius: 99px !important;
-    background: #121212 !important;
-    box-shadow: none !important;
-    color: var(--oa-white) !important;
+    border: none;
+    border-radius: 99px;
+    background: #121212;
+    box-shadow: none;
+    color: var(--oa-white);
   }
 
   .auth-field-input:focus {
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34), 0 0 30px rgba(255, 255, 255, 0.16) !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34), 0 0 30px rgba(255, 255, 255, 0.16);
   }
 
   .auth-submit-btn {
-    border: none !important;
-    border-radius: 99px !important;
-    background: var(--oa-white) !important;
-    box-shadow: none !important;
-    color: var(--oa-black) !important;
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
   }
 
   .auth-submit-btn:hover {
-    box-shadow: 0 0 40px rgba(255, 255, 255, 0.4) !important;
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.4);
   }
 }

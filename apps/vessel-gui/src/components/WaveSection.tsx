@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { usePlayerCore, useWave } from "../store";
+import { usePlaybackState, useSession, useWave } from "../store";
 import { MorphPlayIcon } from "./MorphPlayIcon";
 import { WaveTuneButton } from "./WaveTunePopover";
 import { MiniContextMenu, type MiniContextMenuState } from "./MiniContextMenu";
@@ -23,7 +23,8 @@ export function WaveSection({
 }: {
   onAmbientChange?: (info: WaveAmbientInfo) => void;
 } = {}) {
-  const { state, lang, playTracks } = usePlayerCore();
+  const { player, nowPlaying, playTracks } = usePlaybackState();
+  const { lang } = useSession();
   const {
     waveTracks,
     isWaveActive,
@@ -80,15 +81,15 @@ export function WaveSection({
   const targetColor1Ref = useRef<RGB>([...FALLBACK_PALETTES[0][0]]);
   const targetColor2Ref = useRef<RGB>([...FALLBACK_PALETTES[0][1]]);
 
-  const nowKey = state?.now_playing ? trackKey(state.now_playing) : null;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
   const nowIndexInWave = useMemo(() => {
     if (!nowKey || waveTracks.length === 0) return -1;
     return waveTracks.findIndex((t) => trackKey(t) === nowKey);
   }, [nowKey, waveTracks]);
 
   const isWaveTrackCurrent = isWaveActive && nowIndexInWave >= 0;
-  const isPlayerPlaying = state?.player?.status === "playing";
-  const isPlayerBuffering = state?.player?.status === "buffering";
+  const isPlayerPlaying = player?.status === "playing";
+  const isPlayerBuffering = player?.status === "buffering";
   const isWavePlaying = isWaveTrackCurrent && (isPlayerPlaying || isPlayerBuffering);
 
   useEffect(() => {

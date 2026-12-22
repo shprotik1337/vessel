@@ -4,6 +4,7 @@ import test from "node:test";
 import { sanitizeConfig } from "../src/customization/configSanitizer.ts";
 import {
   isPrivateExternalPlaylistUrl,
+  isShareableExternalPlaylistUrl,
   resolveArtworkUrl,
   safeCssUrl,
 } from "../src/lib/utils.ts";
@@ -81,6 +82,18 @@ test("isPrivateExternalPlaylistUrl matches C-PRIV-01 rules", () => {
   assert.equal(isPrivateExternalPlaylistUrl("https://music.yandex.ru/users/foo/playlists/3"), true);
   assert.equal(isPrivateExternalPlaylistUrl("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"), false);
   assert.equal(isPrivateExternalPlaylistUrl("https://soundcloud.com/artist/sets/public-album"), false);
+  assert.equal(isPrivateExternalPlaylistUrl("https://vk.com/audios12345"), true);
+  assert.equal(isPrivateExternalPlaylistUrl("https://m.vk.ru/audios-999"), true);
+  assert.equal(isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67_secretkey"), true);
+  assert.equal(isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67/secretkey"), true);
+  assert.equal(isPrivateExternalPlaylistUrl("https://vk.ru/music?z=audio_playlist123_45/secretkey"), true);
+  assert.equal(isPrivateExternalPlaylistUrl("https://vk.com/music/playlist/12345_67"), false);
+  assert.equal(isShareableExternalPlaylistUrl("https://vk.com/music/playlist/12345_67"), true);
+  assert.equal(isShareableExternalPlaylistUrl("https://vk.com/music/playlist/12345_67_secretkey"), false);
+  assert.equal(isShareableExternalPlaylistUrl("https://vk.com/music/playlist/0_67"), false);
+  assert.equal(isShareableExternalPlaylistUrl("https://vk.ru/music?z=audio_playlist123_45"), true);
+  assert.equal(isShareableExternalPlaylistUrl("https://vk.ru/music?z=audio_playlist123_45/secretkey"), false);
+  assert.equal(isShareableExternalPlaylistUrl("https://vk.com/audios12345"), false);
 });
 
 test("roomPermissions: host and co_host can control playback; guest is locked", () => {

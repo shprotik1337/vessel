@@ -1,7 +1,5 @@
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
-
 use crate::model::TrackRef;
 
 use super::{
@@ -11,27 +9,19 @@ use super::{
     },
 };
 
-/// Многоуровневый контекст воспроизведения для Autoplay и Smart Shuffle.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct QueueContext {
-    /// Текущий играющий трек
-    pub current_track: Option<TrackRef>,
-    /// Недавно воспроизведенные треки (скользящее окно, до 10 штук)
-    pub recent_played: Vec<TrackRef>,
-    /// Оставшиеся несыгранные треки в очереди
-    pub remaining_queue: Vec<TrackRef>,
-    /// Семантические ключи треков, уже проигранных в рамках текущей сессии
-    pub session_played_keys: HashSet<String>,
-    /// Артисты или треки, пропущенные пользователем в первые 20 секунд (негативный сигнал)
-    pub feedback_skips: HashSet<String>,
-    /// Треки, залайканные пользователем в текущей сессии (наивысший позитивный сигнал)
-    pub feedback_likes: HashSet<String>,
+pub use vessel_protocol::ipc::{QueueContext, SmartShuffleResult};
+
+pub trait QueueContextExt {
+    fn extract_seed_artists(&self, limit: usize) -> Vec<String>;
+    fn extract_seed_tracks(&self, limit: usize) -> Vec<TrackRef>;
+    fn calculate_genre_vector(&self) -> WaveGenreProfile;
+    fn is_already_used(&self, track: &TrackRef) -> bool;
 }
 
-impl QueueContext {
+impl QueueContextExt for QueueContext {
     /// Извлекает наиболее релевантных сид-артистов из текущего трека и всей глубины очереди
     /// с контролируемой стохастической ротацией и разнообразием.
-    pub fn extract_seed_artists(&self, limit: usize) -> Vec<String> {
+    fn extract_seed_artists(&self, limit: usize) -> Vec<String> {
         let mut seeds = Vec::new();
         let mut seen = HashSet::new();
 
@@ -45,14 +35,15 @@ impl QueueContext {
             }
         }
 
-        // 2. Сбор потенциальных артистов из recent_played и remaining_queue
+        // 2. Сбор потенциальных артистов из recent_played и remaining_queue (O(N) через HashSet)
         let mut candidate_artists: Vec<String> = Vec::new();
+        let mut candidate_seen: HashSet<String> = HashSet::new();
         for t in self.recent_played.iter().chain(self.remaining_queue.iter()) {
             for a in &t.artists {
                 let clean = clean_artist_name(a);
                 if is_valid_artist_name(&clean)
                     && !seen.contains(&clean)
-                    && !candidate_artists.contains(&clean)
+                    && candidate_seen.insert(clean.clone())
                 {
                     candidate_artists.push(clean);
                 }
@@ -78,7 +69,7 @@ impl QueueContext {
     }
 
     /// Извлекает треки-сиды для поиска related с равномерным стохастическим охватом очереди
-    pub fn extract_seed_tracks(&self, limit: usize) -> Vec<TrackRef> {
+    fn extract_seed_tracks(&self, limit: usize) -> Vec<TrackRef> {
         let mut seeds = Vec::new();
         let mut seen_keys = HashSet::new();
         let mut seen_artists = HashSet::new();
@@ -142,7 +133,7 @@ impl QueueContext {
     }
 
     /// Вычисляет актуальный жанровый вектор контекста
-    pub fn calculate_genre_vector(&self) -> WaveGenreProfile {
+    fn calculate_genre_vector(&self) -> WaveGenreProfile {
         let mut context_tracks = Vec::new();
         if let Some(cur) = &self.current_track {
             context_tracks.push(cur.clone());
@@ -153,7 +144,7 @@ impl QueueContext {
     }
 
     /// Проверяет, был ли трек уже задействован в текущей сессии или очереди
-    pub fn is_already_used(&self, track: &TrackRef) -> bool {
+    fn is_already_used(&self, track: &TrackRef) -> bool {
         let sk = track_semantic_key(track);
         if self.session_played_keys.contains(&sk) {
             return true;
@@ -234,15 +225,6 @@ impl ArtistDiversityGuard {
             .count();
         (recent_occurrences as f64) * 0.85
     }
-}
-
-/// Результат применения Smart Shuffle интерливинга
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct SmartShuffleResult {
-    /// Новая объединенная очередь
-    pub interleaved_queue: Vec<TrackRef>,
-    /// Ключи треков, которые были внедрены рекомендациями
-    pub injected_track_keys: HashSet<String>,
 }
 
 /// Интерливер для Smart Shuffle (чередование оригиналов и рекомендаций 2:1 или 3:1).

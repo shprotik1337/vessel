@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 
-import { useApp } from "../store";
+import { useSession, useToastActions } from "../store";
 import type { UserProfile } from "../api/types";
 import { TextInputModal } from "./Modal";
 import * as api from "../api/commands";
 import { t } from "../i18n";
 
 export function UserSelector() {
-  const { showToast, refresh, lang } = useApp();
+  const { refresh, lang } = useSession();
+  const { showToast } = useToastActions();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [remember, setRemember] = useState(false);
@@ -76,7 +77,7 @@ export function UserSelector() {
               height: 48,
               borderRadius: 12,
               background: "var(--text)",
-              color: "#0B0B0C",
+              color: "var(--app-bg)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",

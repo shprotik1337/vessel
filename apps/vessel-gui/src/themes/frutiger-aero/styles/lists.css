@@ -89,29 +89,29 @@
 
   /* Таблица треков */
   .tracklist {
-    padding: 6px !important;
-    border: 1px solid #5f9dbf !important;
-    border-radius: 10px !important;
-    background: linear-gradient(rgba(255, 255, 255, 0.96), rgba(246, 252, 255, 0.93)) !important;
-    box-shadow: var(--fa-edge), var(--fa-shadow) !important;
-    backdrop-filter: none !important;
+    padding: 6px;
+    border: 1px solid #5f9dbf;
+    border-radius: 10px;
+    background: linear-gradient(rgba(255, 255, 255, 0.96), rgba(246, 252, 255, 0.93));
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+    backdrop-filter: none;
   }
 
   .trow {
-    border: 1px solid transparent !important;
+    border: 1px solid transparent;
     border-radius: 6px;
     transition: none;
   }
 
   .tracklist .trow:nth-child(even):not(.now, :hover) {
-    background: rgba(30, 150, 232, 0.06) !important;
+    background: rgba(30, 150, 232, 0.06);
   }
 
   .trow.now,
   .library-list-row.active,
   .qrow.now {
-    border-color: #58b4e0 !important;
-    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
+    border-color: #58b4e0;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
   }
 
   .trow .t-art-wrap,
@@ -129,7 +129,7 @@
   }
 
   .trow.now .ttl {
-    color: #06406e !important;
+    color: #06406e;
   }
 
   .trow .sub,

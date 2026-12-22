@@ -1,4 +1,5 @@
 import type { EqBand } from "./equalizerResponse";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 
 /** Центры полос DSP (`EARS_BANDS` в `src/audio/equalizer.rs`): по одной на октаву. */
 const EQ_BAND_FREQUENCIES = [20, 40, 80, 160, 320, 640, 1280, 2560, 5120, 10240, 20480];
@@ -333,7 +334,7 @@ export function formatEqFrequency(hz: number, lang: string): string {
   return `${(hz / 1000).toFixed(hz < 10000 ? 2 : 1)} ${ru ? "кГц" : "kHz"}`;
 }
 
-const STORAGE_KEY = "vessel_equalizer_state_v1";
+const STORAGE_KEY = STORAGE_KEYS.EQUALIZER;
 export const PLAYBACK_RATE_EVENT = "vessel-playback-rate-changed";
 
 export interface EqualizerStoredState {

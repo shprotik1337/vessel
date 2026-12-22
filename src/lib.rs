@@ -1,53 +1,57 @@
+#[cfg(feature = "desktop-client")]
 pub mod action;
+#[cfg(feature = "desktop-client")]
 pub mod app;
+#[cfg(feature = "desktop-client")]
+pub mod artist_resolver;
 pub mod audio;
+#[cfg(feature = "desktop-client")]
+pub mod catalog_domain;
+#[cfg(feature = "desktop-client")]
+pub mod community_domain;
 pub mod config;
+#[cfg(feature = "desktop-client")]
 pub mod credentials;
+#[cfg(feature = "desktop-client")]
 pub mod effect;
-pub mod importer;
-pub mod http_util;
-#[cfg(feature = "server-providers")]
-pub mod lyrics;
+#[cfg(feature = "desktop-client")]
+pub mod endpoints;
+pub use vessel_common::{fs_util, http_util, ssrf};
+#[cfg(feature = "desktop-client")]
+pub mod session_guard;
+#[cfg(feature = "desktop-client")]
+pub mod session_hydration;
 
 #[cfg(unix)]
-pub(crate) fn unix_o_nofollow_flag() -> i32 {
-    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
-    {
-        0x20000
-    }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-    {
-        0x8000
-    }
-    #[cfg(target_os = "macos")]
-    {
-        0x0100
-    }
-    #[cfg(not(any(
-        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64", target_arch = "arm")),
-        target_os = "macos"
-    )))]
-    {
-        0
-    }
-}
-pub mod model;
-pub mod onboarding;
-pub mod protocol;
-pub mod provider;
+pub(crate) use fs_util::unix_o_nofollow_flag;
+pub use vessel_protocol::{ipc, model, protocol};
+#[cfg(feature = "desktop-client")]
+pub mod media;
+pub use vessel_common::provider;
+#[cfg(feature = "desktop-client")]
 pub mod recommendation;
+#[cfg(feature = "desktop-client")]
+pub mod remote;
+#[cfg(feature = "desktop-client")]
 pub mod runtime;
+#[cfg(feature = "desktop-client")]
 pub mod secrets;
+#[cfg(feature = "desktop-client")]
 pub mod storage;
+#[cfg(feature = "desktop-client")]
 pub mod updater;
+#[cfg(feature = "desktop-client")]
 pub mod user;
 pub mod util;
+#[cfg(feature = "desktop-client")]
 pub mod vault_sync;
+#[cfg(feature = "desktop-client")]
 pub mod wave;
 
 pub const APP_NAME: &str = "vessel";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[cfg(feature = "desktop-client")]
 const MAX_LOG_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
 #[macro_export]
@@ -67,6 +71,7 @@ pub fn sanitize_log_line(msg: &str) -> String {
         .collect()
 }
 
+#[cfg(feature = "desktop-client")]
 fn open_safe_log_file(path: &std::path::Path) -> Option<std::fs::File> {
     if let Some(parent) = path.parent() {
         if std::fs::symlink_metadata(parent).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -81,7 +86,7 @@ fn open_safe_log_file(path: &std::path::Path) -> Option<std::fs::File> {
         if meta.len() > MAX_LOG_FILE_BYTES {
             let backup = path.with_extension("log.old");
             if !std::fs::symlink_metadata(&backup).is_ok_and(|m| m.file_type().is_symlink()) {
-                let _ = std::fs::rename(path, backup);
+                let _ = crate::fs_util::replace_file_atomic(path, &backup);
             }
         }
     }
@@ -111,37 +116,44 @@ pub fn log_message(msg: &str) {
     if debug_logging_enabled() {
         eprintln!("{clean}");
     }
-    use std::io::Write;
-    static LOG_FILE: std::sync::OnceLock<
-        std::sync::Mutex<Option<(std::path::PathBuf, std::fs::File)>>,
-    > = std::sync::OnceLock::new();
-    let file_lock = LOG_FILE.get_or_init(|| {
-        #[cfg(feature = "desktop-client")]
-        let path = crate::config::AppPaths::discover()
-            .map(|p| p.data_dir.join("vessel.log"))
-            .unwrap_or_else(|_| std::env::temp_dir().join("vessel.log"));
-        #[cfg(not(feature = "desktop-client"))]
-        let path = std::env::temp_dir().join("vessel.log");
-        let file = open_safe_log_file(&path).map(|f| (path, f));
-        std::sync::Mutex::new(file)
-    });
+    #[cfg(feature = "desktop-client")]
+    {
+        use std::io::Write;
+        use std::sync::{OnceLock, mpsc};
 
-    if let Ok(mut guard) = file_lock.lock() {
-        if let Some((path, file)) = guard.as_mut() {
-            if let Ok(meta) = file.metadata()
-                && meta.len() > MAX_LOG_FILE_BYTES
-            {
-                let path_clone = path.clone();
-                *guard = None;
-                if let Some(reopened) = open_safe_log_file(&path_clone) {
-                    *guard = Some((path_clone, reopened));
-                }
-            }
-        }
-        if let Some((_, file)) = guard.as_mut() {
-            let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
-            let _ = writeln!(file, "[{now}] {clean}");
-        }
+        static LOG_TX: OnceLock<mpsc::SyncSender<String>> = OnceLock::new();
+        let tx = LOG_TX.get_or_init(|| {
+            // Привязываем `vessel-common::dlog!` к тому же неблокирующему приёмнику.
+            vessel_common::set_log_sink(log_message);
+            let (tx, rx) = mpsc::sync_channel::<String>(1024);
+            let _ = std::thread::Builder::new()
+                .name("vessel-log".to_string())
+                .spawn(move || {
+                    let path = crate::config::AppPaths::discover()
+                        .map(|p| p.data_dir.join("vessel.log"))
+                        .unwrap_or_else(|_| std::env::temp_dir().join("vessel.log"));
+                    let mut file_opt = open_safe_log_file(&path);
+                    let mut lines_since_stat: u32 = 0;
+                    while let Ok(line) = rx.recv() {
+                        lines_since_stat = lines_since_stat.wrapping_add(1);
+                        if lines_since_stat % 64 == 0
+                            && let Some(ref file) = file_opt
+                            && let Ok(meta) = file.metadata()
+                            && meta.len() > MAX_LOG_FILE_BYTES
+                        {
+                            drop(file_opt.take());
+                            file_opt = open_safe_log_file(&path);
+                        }
+                        if let Some(ref mut file) = file_opt {
+                            let _ = writeln!(file, "{line}");
+                        }
+                    }
+                });
+            tx
+        });
+        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+        // Неблокирующий `try_send`: переполнение буфера отбрасывает строку вместо фриза аудио/UI/Tokio.
+        let _ = tx.try_send(format!("[{now}] {clean}"));
     }
 }
 

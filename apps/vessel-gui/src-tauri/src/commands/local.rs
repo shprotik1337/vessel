@@ -62,7 +62,7 @@ pub(crate) fn build_local_track_from_path(path: &Path, id_prefix: &str) -> Resul
     let web_url = Url::from_file_path(&canonical)
         .map_err(|_| format!("Некорректный путь к файлу: {}", canonical.display()))?;
 
-    let meta = vessel_core::provider::cache::probe_audio_metadata(&canonical);
+    let meta = vessel_core::media::cache::probe_audio_metadata(&canonical);
     let (fallback_title, fallback_artists) = parse_filename_fallback(&canonical);
 
     let title = meta.title.unwrap_or(fallback_title);
@@ -119,8 +119,14 @@ fn collect_audio_paths_recursive(input: &Path, out: &mut Vec<PathBuf>, depth: us
 
 #[tauri::command]
 pub async fn get_local_tracks(core: CoreState<'_>) -> Result<Vec<TrackRef>, String> {
-    let core = lock(&core);
-    core.storage.list_local_tracks().map_err(|e| e.to_string())
+    let storage = {
+        let core = lock(&core);
+        core.storage.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || storage.list_local_tracks())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -128,53 +134,47 @@ pub async fn add_local_track_paths(
     core: CoreState<'_>,
     paths: Vec<String>,
 ) -> Result<Vec<TrackRef>, String> {
-    let mut expanded = Vec::new();
-    let mut non_empty_count = 0usize;
-    let mut approved_count = 0usize;
-    for raw in paths {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        non_empty_count += 1;
-        let p = PathBuf::from(trimmed);
-        if !p.is_absolute() || !super::common::is_safe_local_path(&p) {
-            continue;
-        }
-        let Ok(approved_path) = super::common::verify_approved_local_track_path(trimmed) else {
-            continue;
-        };
-        approved_count += 1;
-        collect_audio_paths_recursive(&approved_path, &mut expanded, 0);
-    }
-    if non_empty_count > 0 && approved_count == 0 {
-        return Err(
-            "Доступ разрешён только к аудиофайлам, выбранным через диалог или перетащенным в окно"
-                .to_string(),
-        );
-    }
-
-    let prepared = tauri::async_runtime::spawn_blocking(move || {
-        let mut parsed = Vec::new();
-        for p in expanded {
-            if let Ok(item) = build_local_track_from_path(&p, "loc") {
-                parsed.push(item);
-            }
-        }
-        parsed
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-
     let storage = {
         let core = lock(&core);
         core.storage.clone()
     };
     let ts = now_ms();
-    for (idx, (path_str, track)) in prepared.into_iter().enumerate() {
-        let _ = storage.add_local_track(&path_str, &track, ts + idx as i64);
-    }
-    storage.list_local_tracks().map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<TrackRef>, String> {
+        let mut expanded = Vec::new();
+        let mut non_empty_count = 0usize;
+        let mut approved_count = 0usize;
+        for raw in paths {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            non_empty_count += 1;
+            let p = PathBuf::from(trimmed);
+            if !p.is_absolute() || !super::common::is_safe_local_path(&p) {
+                continue;
+            }
+            let Ok(approved_path) = super::common::verify_approved_local_track_path(trimmed) else {
+                continue;
+            };
+            approved_count += 1;
+            collect_audio_paths_recursive(&approved_path, &mut expanded, 0);
+        }
+        if non_empty_count > 0 && approved_count == 0 {
+            return Err(
+                "Доступ разрешён только к аудиофайлам, выбранным через диалог или перетащенным в окно"
+                    .to_string(),
+            );
+        }
+
+        for (idx, p) in expanded.into_iter().enumerate() {
+            if let Ok((path_str, track)) = build_local_track_from_path(&p, "loc") {
+                let _ = storage.add_local_track(&path_str, &track, ts + idx as i64);
+            }
+        }
+        storage.list_local_tracks().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -197,12 +197,15 @@ pub async fn pick_and_add_local_tracks(
     .map_err(|e| e.to_string())?;
 
     if picked.is_empty() {
-        let core = lock(&core);
-        return core.storage.list_local_tracks().map_err(|e| e.to_string());
+        return get_local_tracks(core).await;
     }
-    for p in &picked {
-        super::common::approve_local_track_path(Path::new(p));
-    }
+    let picked_to_approve = picked.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        for p in &picked_to_approve {
+            super::common::approve_local_track_path(Path::new(p));
+        }
+    })
+    .await;
     add_local_track_paths(core, picked).await
 }
 
@@ -212,8 +215,12 @@ pub async fn remove_local_track(core: CoreState<'_>, id: String) -> Result<Vec<T
         let core = lock(&core);
         core.storage.clone()
     };
-    storage
-        .remove_local_track(id.trim())
-        .map_err(|e| e.to_string())?;
-    storage.list_local_tracks().map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<TrackRef>, String> {
+        storage
+            .remove_local_track(id.trim())
+            .map_err(|e| e.to_string())?;
+        storage.list_local_tracks().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

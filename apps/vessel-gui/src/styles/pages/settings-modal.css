@@ -1,3 +1,4 @@
+@layer pages {
 .server-offline-banner {
   flex-shrink: 0;
   display: flex;
@@ -869,7 +870,7 @@
 }
 
 .sett-preview-dark {
-  background: #141416;
+  background: #000000;
 }
 
 .sett-preview-dark .sett-preview-sidebar {
@@ -1170,7 +1171,7 @@
 
 .sett-range-input {
   flex: 1;
-  accent-color: var(--accent) !important;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -1823,4 +1824,5 @@
   background: var(--sett-surface);
   border: none;
   line-height: 1.45;
+}
 }

@@ -1,7 +1,14 @@
 import { useEffect, useRef } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { subscribeTauriEvent } from "../api/events";
 import * as api from "../api/commands";
-import { getLatestPlaybackProgress, useApp } from "../store";
+import {
+  getLatestPlaybackProgress,
+  useNavigation,
+  usePlaybackState,
+  useRoom,
+  useSession,
+  useToastActions,
+} from "../store";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { useQueueDrawer } from "../customization/QueueDrawerContext";
 import { HOTKEY_ACTION_IDS, SEEK_STEP_S, actionsFor, type HotkeyActionId } from "./actions";
@@ -58,27 +65,63 @@ function globalBindings(settings: HotkeySettings): api.GlobalHotkeyBinding[] {
 
 /** Слушает горячие клавиши окна и глобальные сочетания и выполняет действия плеера. */
 export function Hotkeys() {
-  const app = useApp();
+  const { player, nowPlaying, playNextTrack, cycleShuffleMode } = usePlaybackState();
+  const { lang, accountState } = useSession();
+  const { activeRoom } = useRoom();
+  const { view, fullscreenOpen, setFullscreenOpen, isSettingsOpen, closeSettings, navigateTo } =
+    useNavigation();
+  const { showToast } = useToastActions();
   const { toggleQueue } = useQueueDrawer();
   const { settings } = useHotkeyState();
 
-  const myUserId = app.state?.account_state.kind === "authenticated" ? app.state.account_state.user_id : null;
-  const guestLocked = isRoomGuestLocked(app.activeRoom, myUserId);
+  const myUserId = accountState?.kind === "authenticated" ? accountState.user_id : null;
+  const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
 
-  const live = useRef({ app, toggleQueue, guestLocked });
-  live.current = { app, toggleQueue, guestLocked };
+  const live = useRef({
+    player,
+    nowPlaying,
+    playNextTrack,
+    cycleShuffleMode,
+    lang,
+    view,
+    fullscreenOpen,
+    setFullscreenOpen,
+    isSettingsOpen,
+    closeSettings,
+    navigateTo,
+    showToast,
+    toggleQueue,
+    guestLocked,
+  });
+  live.current = {
+    player,
+    nowPlaying,
+    playNextTrack,
+    cycleShuffleMode,
+    lang,
+    view,
+    fullscreenOpen,
+    setFullscreenOpen,
+    isSettingsOpen,
+    closeSettings,
+    navigateTo,
+    showToast,
+    toggleQueue,
+    guestLocked,
+  };
   const pendingVolume = useRef<{ value: number; at: number } | null>(null);
   const pendingSeek = useRef<{ value: number; at: number } | null>(null);
   const lastSeekAt = useRef(0);
   const runRef = useRef<(id: HotkeyActionId, repeat: boolean) => void>(() => undefined);
 
   runRef.current = (id, repeat) => {
-    const { app: store, toggleQueue: toggleDrawer, guestLocked: locked } = live.current;
+    const store = live.current;
+    const { toggleQueue: toggleDrawer, guestLocked: locked } = store;
     const now = getLatestPlaybackProgress();
-    const player = store.state?.player;
-    const track = store.state?.now_playing ?? null;
+    const player = store.player;
+    const track = store.nowPlaying;
     const fail = (error: unknown) => store.showToast(String(error), true);
-    const settle = (promise: Promise<unknown>) => void promise.then(() => store.refresh()).catch(fail);
+    const settle = (promise: Promise<unknown>) => void promise.catch(fail);
 
     const changeVolume = (sign: 1 | -1) => {
       if (!player) return;
@@ -134,8 +177,7 @@ export function Hotkeys() {
         if (!track) return;
         void api
           .toggleFavorite(track)
-          .then(async (liked) => {
-            await store.refresh();
+          .then((liked) => {
             const ru = store.lang === "ru";
             store.showToast(liked ? (ru ? "Добавлено в любимые" : "Added to liked") : ru ? "Убрано из любимых" : "Removed from liked");
           })
@@ -184,21 +226,10 @@ export function Hotkeys() {
   }, []);
 
   useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    void listen<string>("global-hotkey", (event) => {
-      const id = HOTKEY_ACTION_IDS.find((known) => known === event.payload);
+    return subscribeTauriEvent("global-hotkey", (payload) => {
+      const id = HOTKEY_ACTION_IDS.find((known) => known === payload);
       if (id && !getHotkeyState().recording) runRef.current(id, false);
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => undefined);
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+    });
   }, []);
 
   const globalKey = JSON.stringify(globalBindings(settings));

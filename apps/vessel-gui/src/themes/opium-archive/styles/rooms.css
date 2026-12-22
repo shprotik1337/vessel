@@ -5,19 +5,19 @@
   .stats-card-title,
   .comm-auth-banner-title,
   .user-prof-sec-title {
-    font-size: 42px !important;
+    font-size: 42px;
   }
 
   .stats-card .stats-card-title,
   .comm-empty-title {
-    font-size: 32px !important;
+    font-size: 32px;
   }
 
   .comm-auth-banner {
-    border: none !important;
-    border-radius: 0 !important;
-    background: linear-gradient(90deg, #000 30%, transparent), url("../assets/graves.webp") 100% 40% / cover !important;
-    box-shadow: none !important;
+    border: none;
+    border-radius: 0;
+    background: linear-gradient(90deg, #000 30%, transparent), url("../assets/graves.webp") 100% 40% / cover;
+    box-shadow: none;
     -webkit-mask: var(--oa-veil-wide);
     mask: var(--oa-veil-wide);
   }
@@ -34,11 +34,11 @@
   .comm-create-popover,
   .user-prof-section,
   .user-prof-stat-tile {
-    border: none !important;
-    border-radius: 36px !important;
-    background: #0a0a0a !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    border: none;
+    border-radius: 36px;
+    background: #0a0a0a;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   /* Панель профиля: заголовок стоит вровень с обложками строк */
@@ -51,52 +51,52 @@
   }
 
   .stats-card {
-    padding: 20px 24px !important;
+    padding: 20px 24px;
   }
 
   .comm-listeners-card {
-    background: none !important;
+    background: none;
   }
 
   .comm-friend-card,
   .comm-incoming-pill {
-    border-radius: 99px !important;
+    border-radius: 99px;
   }
 
   .comm-friend-card:hover {
-    background: #181818 !important;
+    background: #181818;
   }
 
   .comm-friends-popover,
   .comm-create-popover {
-    border-radius: 30px !important;
-    background: #0d0d0d !important;
-    box-shadow: 0 0 60px 10px #000, 0 0 50px rgba(255, 255, 255, 0.1) !important;
+    border-radius: 30px;
+    background: #0d0d0d;
+    box-shadow: 0 0 60px 10px #000, 0 0 50px rgba(255, 255, 255, 0.1);
   }
 
   .comm-listener-row,
   .stats-track-row,
   .user-prof-track-row {
-    border: none !important;
-    border-radius: 99px !important;
+    border: none;
+    border-radius: 99px;
   }
 
   :is(.comm-listener-row, .stats-track-row, .user-prof-track-row):hover {
-    background: var(--oa-breath) !important;
+    background: var(--oa-breath);
   }
 
   :is(.comm-listener-row, .stats-track-row, .user-prof-track-row) img {
-    border-radius: 50% !important;
+    border-radius: 50%;
   }
 
   .comm-listener-rank,
   .stats-rank,
   .stats-artist-rank {
-    color: var(--text3) !important;
+    color: var(--text3);
     font-family: var(--oa-serif);
-    font-size: 22px !important;
+    font-size: 22px;
     font-variant-numeric: lining-nums;
-    font-weight: 600 !important;
+    font-weight: 600;
     line-height: 1;
   }
 
@@ -107,11 +107,11 @@
   .stats-period-btn,
   .stats-artist-pill,
   .room-sugg-status {
-    border-radius: 99px !important;
+    border-radius: 99px;
   }
 
   .room-sugg-art {
-    border-radius: 50% !important;
+    border-radius: 50%;
   }
 
   .stats-artist-pill {
@@ -129,29 +129,29 @@
 
   .comm-primary-btn,
   .comm-create-confirm-btn {
-    border: none !important;
-    border-radius: 99px !important;
-    background: var(--oa-white) !important;
-    box-shadow: none !important;
-    color: var(--oa-black) !important;
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
   }
 
   .comm-ghost-btn,
   .comm-mini-btn,
   .comm-card-mini-act {
-    border: none !important;
-    border-radius: 99px !important;
-    background: #1c1c1c !important;
-    box-shadow: none !important;
-    color: var(--oa-white) !important;
+    border: none;
+    border-radius: 99px;
+    background: #1c1c1c;
+    box-shadow: none;
+    color: var(--oa-white);
   }
 
   :is(.comm-primary-btn, .comm-create-confirm-btn):hover {
-    box-shadow: var(--oa-glow) !important;
+    box-shadow: var(--oa-glow);
   }
 
   :is(.comm-ghost-btn, .comm-mini-btn, .comm-card-mini-act):hover {
-    background: #363636 !important;
+    background: #363636;
   }
 
   /* Комната — поляна в тумане */
@@ -215,7 +215,7 @@
 
   /* Внутри комнаты */
   .room-fs-scrim {
-    background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.86)), url("../assets/night.webp") 50% 40% / cover !important;
+    background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.86)), url("../assets/night.webp") 50% 40% / cover;
   }
 
   .room-fs-backdrop > :not(.room-fs-scrim) {
@@ -249,16 +249,16 @@
 
   .room-fs-art {
     border: none;
-    border-radius: 50% !important;
+    border-radius: 50%;
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6), 0 0 70px 6px rgba(255, 255, 255, 0.3);
   }
 
   .room-fs-art * {
-    border-radius: 50% !important;
+    border-radius: 50%;
   }
 
   .platform-switch-btn {
-    border-radius: 50% !important;
+    border-radius: 50%;
   }
 
   .room-progress-bar,
@@ -284,16 +284,16 @@
   .room-fs-members-col,
   .room-no-track,
   .room-fs-below > :not(.room-fs-block) {
-    border: none !important;
-    border-radius: 36px !important;
-    background: rgba(4, 4, 4, 0.82) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    border: none;
+    border-radius: 36px;
+    background: rgba(4, 4, 4, 0.82);
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .room-fs-block,
   .room-fs-below > :not(.room-fs-block) {
-    padding: 16px 22px !important;
+    padding: 16px 22px;
   }
 
   .oa-bill {
@@ -332,17 +332,17 @@
 
   /* Профиль */
   .user-prof-hero {
-    border: none !important;
-    border-radius: 40px !important;
-    box-shadow: none !important;
+    border: none;
+    border-radius: 40px;
+    box-shadow: none;
   }
 
   .user-prof-stat-val {
     font-family: var(--oa-serif);
-    font-size: 44px !important;
+    font-size: 44px;
     font-variant-numeric: lining-nums;
-    font-weight: 700 !important;
+    font-weight: 700;
     letter-spacing: 0;
-    line-height: 1 !important;
+    line-height: 1;
   }
 }

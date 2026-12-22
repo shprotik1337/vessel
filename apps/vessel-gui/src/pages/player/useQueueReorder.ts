@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import type { TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 
@@ -8,10 +8,14 @@ interface UseQueueReorderOptions {
   showToast: (msg: string, isError?: boolean) => void;
 }
 
-export function useQueueReorder({ queue, refresh, showToast }: UseQueueReorderOptions) {
+export function useQueueReorder({ queue, showToast }: UseQueueReorderOptions) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropOverIndex, setDropOverIndex] = useState<number | null>(null);
   const dragStartRef = useRef<{ index: number; startY: number; isDragging: boolean } | null>(null);
+  const dragIndexRef = useRef<number | null>(null);
+  const dropOverIndexRef = useRef<number | null>(null);
+  dragIndexRef.current = dragIndex;
+  dropOverIndexRef.current = dropOverIndex;
 
   const handleQueuePointerDown = (e: React.PointerEvent, index: number) => {
     if (e.button !== 0) return;
@@ -42,10 +46,12 @@ export function useQueueReorder({ queue, refresh, showToast }: UseQueueReorderOp
     }
   };
 
-  const handleQueuePointerUp = async () => {
-    if (dragStartRef.current?.isDragging && dragIndex !== null && dropOverIndex !== null && dragIndex !== dropOverIndex) {
-      const fromIdx = dragIndex;
-      const toIdx = dropOverIndex;
+  const handleQueuePointerUp = useCallback(async () => {
+    const curDrag = dragIndexRef.current;
+    const curDrop = dropOverIndexRef.current;
+    if (dragStartRef.current?.isDragging && curDrag !== null && curDrop !== null && curDrag !== curDrop) {
+      const fromIdx = curDrag;
+      const toIdx = curDrop;
       setDragIndex(null);
       setDropOverIndex(null);
       dragStartRef.current = null;
@@ -54,7 +60,6 @@ export function useQueueReorder({ queue, refresh, showToast }: UseQueueReorderOp
         const [moved] = nextQueue.splice(fromIdx, 1);
         nextQueue.splice(toIdx, 0, moved);
         await api.reorderQueue(nextQueue);
-        await refresh();
       } catch (err) {
         showToast(String(err), true);
       }
@@ -63,7 +68,21 @@ export function useQueueReorder({ queue, refresh, showToast }: UseQueueReorderOp
     setDragIndex(null);
     setDropOverIndex(null);
     dragStartRef.current = null;
-  };
+  }, [queue, showToast]);
+
+  useEffect(() => {
+    const onGlobalUp = () => {
+      if (dragStartRef.current) {
+        void handleQueuePointerUp();
+      }
+    };
+    window.addEventListener("pointerup", onGlobalUp);
+    window.addEventListener("pointercancel", onGlobalUp);
+    return () => {
+      window.removeEventListener("pointerup", onGlobalUp);
+      window.removeEventListener("pointercancel", onGlobalUp);
+    };
+  }, [handleQueuePointerUp]);
 
   return {
     dragIndex,

@@ -1,26 +1,26 @@
 /* Настройки, горячие клавиши и раздел «Темы»: мягкие тёмные пятна без рамок. */
 :root[data-theme="opium-archive"]:not(#_) {
   .sett-page-title {
-    margin-bottom: 10px !important;
-    font-size: 44px !important;
+    margin-bottom: 10px;
+    font-size: 44px;
   }
 
   .sett-section-title,
   .sett-section-label,
   .sett-sidebar-group-title {
-    color: var(--oa-bone) !important;
+    color: var(--oa-bone);
   }
 
   .sett-group-card,
   .sett-profile-preview-card,
   .sett-discord-preview-card {
-    border: none !important;
-    border-radius: 30px !important;
-    box-shadow: none !important;
+    border: none;
+    border-radius: 30px;
+    box-shadow: none;
   }
 
   :is(.sett-nav-item, .sett-sidebar-item) {
-    border-radius: 99px !important;
+    border-radius: 99px;
   }
 
   /* Логотипы сервисов печатаются без цвета */
@@ -29,17 +29,17 @@
   }
 
   :is(.sett-nav-item, .sett-sidebar-item):hover {
-    background: rgba(255, 255, 255, 0.07) !important;
+    background: rgba(255, 255, 255, 0.07);
   }
 
   :is(.sett-nav-item, .sett-sidebar-item).active {
-    background: rgba(255, 255, 255, 0.15) !important;
-    box-shadow: 0 0 24px rgba(255, 255, 255, 0.1) !important;
-    color: #fff !important;
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.1);
+    color: #fff;
   }
 
   .settings-modal-window :is(button, input:not([type="range"]), select, [class*="sett-dropdown-btn"]):not([class*="card"]) {
-    border-radius: 99px !important;
+    border-radius: 99px;
   }
 
   .sett-nav-search-input {
@@ -49,7 +49,7 @@
 
   .sett-slider,
   .sett-slider::before {
-    box-shadow: none !important;
+    box-shadow: none;
   }
 
   .sett-pill-switch {
@@ -96,7 +96,7 @@
   /* Горячие клавиши */
   .hotkey-card {
     border: none;
-    border-radius: 99px !important;
+    border-radius: 99px;
     background: #0d0d0d;
     box-shadow: none;
   }
@@ -148,7 +148,7 @@
   }
 
   .hotkey-clear {
-    border-radius: 50% !important;
+    border-radius: 50%;
     background: #232323;
     box-shadow: none;
     color: var(--oa-white);
@@ -164,9 +164,9 @@
   }
 
   .theme-card {
-    border: none !important;
+    border: none;
     border-radius: 36px;
-    background: #0a0a0a !important;
+    background: #0a0a0a;
     box-shadow: none;
     transition: box-shadow 0.4s ease;
   }

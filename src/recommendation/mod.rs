@@ -24,7 +24,9 @@ pub use mixes::{
     ExploreContent, MIX_THEMES, MixItem, get_or_generate_explore_content,
     get_or_generate_personal_mixes,
 };
-pub use scoring::{balance_collections, balance_providers_organic};
+pub use scoring::{
+    balance_collections, balance_providers_organic, clear_session_recommendation_memory,
+};
 pub use smart_shuffle::apply_smart_shuffle;
 
 #[cfg(test)]
@@ -74,7 +76,11 @@ pub async fn recommend(
     excluded_playlist_ids: &[String],
 ) -> RecommendationResult {
     let playlist_tracks = if include_playlists {
-        load_playlist_tracks(storage, excluded_playlist_ids)
+        let storage_c = storage.clone();
+        let excluded_c = excluded_playlist_ids.to_vec();
+        tokio::task::spawn_blocking(move || load_playlist_tracks(&storage_c, &excluded_c))
+            .await
+            .unwrap_or_default()
     } else {
         Vec::new()
     };
@@ -106,7 +112,10 @@ pub async fn recommend_from_playlist(
     size: usize,
     provider_filter: Option<&str>,
 ) -> RecommendationResult {
-    let manual_seeds = playlist_tracks(storage, playlist_id);
+    let storage_c = storage.clone();
+    let manual_seeds = tokio::task::spawn_blocking(move || playlist_tracks(&storage_c, playlist_id))
+        .await
+        .unwrap_or_default();
     let playlist_tracks = manual_seeds.clone();
     run(
         providers,
@@ -130,15 +139,8 @@ pub fn parse_provider_filter(filter: Option<&str>) -> Option<Vec<ProviderKind>> 
     }
     let mut kinds = Vec::new();
     for part in raw.split(',') {
-        let part = part.trim();
-        let kind = match part.to_ascii_lowercase().as_str() {
-            "soundcloud" | "sound_cloud" => ProviderKind::SoundCloud,
-            "yandex" | "yandex_music" => ProviderKind::YandexMusic,
-            "deezer" => ProviderKind::Deezer,
-            "spotify" => ProviderKind::Spotify,
-            "youtube_music" | "youtube" => ProviderKind::YouTubeMusic,
-            "vk_music" | "vk" => ProviderKind::VkMusic,
-            _ => continue,
+        let Some(kind) = ProviderKind::parse(part).filter(|k| k.descriptor().is_streaming) else {
+            continue;
         };
         if !kinds.contains(&kind) {
             kinds.push(kind);
@@ -162,8 +164,14 @@ async fn run(
         .map(|d| d.as_millis() as i64)
         .unwrap_or_default();
 
-    let history = storage.recent_history(10_000).unwrap_or_default();
-    let liked = storage.liked_tracks_with_time().unwrap_or_default();
+    let storage_c = storage.clone();
+    let (history, liked) = tokio::task::spawn_blocking(move || {
+        let history = storage_c.recent_history(10_000).unwrap_or_default();
+        let liked = storage_c.liked_tracks_with_time().unwrap_or_default();
+        (history, liked)
+    })
+    .await
+    .unwrap_or_default();
 
     let primary_provider = pick_primary_provider(providers);
 
@@ -177,6 +185,12 @@ async fn run(
         provider_priority.insert(0, primary_provider);
     }
     provider_priority.retain(|kind| *kind != ProviderKind::Spotify && providers.get(*kind).is_some());
+    if provider_priority.is_empty() {
+        return RecommendationResult {
+            tracks: Vec::new(),
+            failures: Vec::new(),
+        };
+    }
     if !has_explicit {
         provider_priority.sort_by_key(|kind| match kind {
             ProviderKind::SoundCloud => 0,
@@ -287,6 +301,8 @@ fn pick_primary_provider(providers: &ProviderRegistry) -> ProviderKind {
         ProviderKind::Deezer
     } else if providers.get(ProviderKind::YouTubeMusic).is_some() {
         ProviderKind::YouTubeMusic
+    } else if providers.get(ProviderKind::VkMusic).is_some() {
+        ProviderKind::VkMusic
     } else {
         ProviderKind::SoundCloud
     }

@@ -13,7 +13,7 @@ use crate::{
     model::TrackRef,
     provider::ProviderRegistry,
     storage::Storage,
-    wave::{ArtistDiversityGuard, QueueContext, is_tracklike, track_semantic_key},
+    wave::{ArtistDiversityGuard, QueueContext, QueueContextExt, is_tracklike, track_semantic_key},
 };
 
 use super::{
@@ -49,7 +49,14 @@ pub async fn generate_autoplay_chunk(
             seed_tracks.iter().map(track_semantic_key).collect();
 
         // 1. Недавняя история прослушивания (свежие предпочтения)
-        if let Ok(history) = storage.recent_history(30) {
+        let storage_c = storage.clone();
+        let (history_res, lib_res) = tokio::task::spawn_blocking(move || {
+            (storage_c.recent_history(30), storage_c.library_tracks())
+        })
+        .await
+        .unwrap_or_else(|_| (Ok(Vec::new()), Ok(Vec::new())));
+
+        if let Ok(history) = history_res {
             let mut hist_candidates: Vec<TrackRef> = history.into_iter().map(|h| h.track).collect();
             crate::util::shuffle_slice(&mut hist_candidates);
             for t in hist_candidates {
@@ -75,7 +82,7 @@ pub async fn generate_autoplay_chunk(
 
         // 2. Когорта любимых треков (библиотека)
         if (seed_tracks.len() < seed_count || seed_artists.len() < seed_count)
-            && let Ok(mut lib) = storage.library_tracks()
+            && let Ok(mut lib) = lib_res
             && !lib.is_empty()
         {
             crate::util::shuffle_slice(&mut lib);
@@ -105,6 +112,7 @@ pub async fn generate_autoplay_chunk(
     crate::util::shuffle_slice(&mut seed_artists);
     let genre_vec = context.calculate_genre_vector();
 
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let semaphore = Arc::new(Semaphore::new(10));
     let mut candidate_pool = Vec::new();
     let mut seen_candidates = HashSet::new();
@@ -119,18 +127,24 @@ pub async fn generate_autoplay_chunk(
                 let seed_clone = seed.clone();
                 let artist_clone = seed_artist.clone();
                 seed_tasks.push(async move {
-                    let _permit = sem.acquire().await;
+                    let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                        return Vec::new();
+                    };
+                    let Ok(_permit) = timeout(rem, sem.acquire()).await else {
+                        return Vec::new();
+                    };
+                    let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                        return Vec::new();
+                    };
+                    let step_timeout = rem.min(Duration::from_millis(3500));
                     if seed_clone.provider == prov_kind {
-                        timeout(
-                            Duration::from_millis(3500),
-                            provider.related(&seed_clone, 8),
-                        )
-                        .await
-                        .ok()
-                        .and_then(|r| r.ok())
-                        .unwrap_or_default()
+                        timeout(step_timeout, provider.related(&seed_clone, 8))
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok())
+                            .unwrap_or_default()
                     } else if let Some(artist) = artist_clone {
-                        timeout(Duration::from_millis(3500), provider.search(&artist, None))
+                        timeout(step_timeout, provider.search(&artist, None))
                             .await
                             .ok()
                             .and_then(|r| r.ok())
@@ -152,9 +166,17 @@ pub async fn generate_autoplay_chunk(
                 let sem = semaphore.clone();
                 let artist_clone = artist.clone();
                 artist_tasks.push(async move {
-                    let _permit = sem.acquire().await;
+                    let Some(rem_before) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                        return Vec::new();
+                    };
+                    let Ok(Ok(_permit)) = timeout(rem_before, sem.acquire()).await else {
+                        return Vec::new();
+                    };
+                    let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                        return Vec::new();
+                    };
                     timeout(
-                        Duration::from_millis(3500),
+                        rem.min(Duration::from_millis(3500)),
                         provider.search(&artist_clone, None),
                     )
                     .await
@@ -258,7 +280,7 @@ pub async fn generate_autoplay_chunk(
         })
         .collect();
 
-    scored_candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    scored_candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
 
     let mut selected_chunk = Vec::with_capacity(size);
     let mut last_artist_count = 0;
@@ -288,7 +310,8 @@ pub async fn generate_autoplay_chunk(
         }
     }
     if selected_chunk.len() < size {
-        if let Ok(mut library) = storage.library_tracks() {
+        let storage_c = storage.clone();
+        if let Ok(Ok(mut library)) = tokio::task::spawn_blocking(move || storage_c.library_tracks()).await {
             crate::util::shuffle_slice(&mut library);
             for mut track in library {
                 if !context.is_already_used(&track)

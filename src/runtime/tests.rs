@@ -1,51 +1,49 @@
-use super::*;
-use crate::{action::Action, credentials::CredentialKind, effect::AppEffect};
+use std::time::Duration;
 
-#[test]
-fn stale_runtime_message_never_reaches_app() {
+use super::*;
+use crate::credentials::CredentialKind;
+
+fn test_runtime(
+    config: AppConfig,
+    secrets: SecretStore,
+    storage: Storage,
+    playback_generation: u64,
+) -> (Runtime, mpsc::UnboundedSender<RuntimeMessage>) {
     let (sender, receiver) = mpsc::unbounded_channel();
-    let mut runtime = Runtime {
+    let runtime = Runtime {
         providers: Arc::new(ProviderRegistry::default()),
         playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
-        config: AppConfig::default(),
-        secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
+        config,
+        secrets,
         audio: None,
         sender: sender.clone(),
         receiver,
-        search_task: None,
         playback_task: None,
         auto_cache_task: None,
-        wave_task: None,
-        control_search_task: None,
-        control_wave_task: None,
-        import_task: None,
-        onboarding_task: None,
-        search_generation: 7,
-        playback_generation: 3,
+        playback_generation,
         playback_session_id: String::new(),
         playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::ZERO,
         last_audio_status: None,
         notices: Vec::new(),
-        storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
+        storage,
         current_track: None,
         current_track_started: false,
+        current_track_started_at_ms: None,
         stream_recovery_attempts: 0,
         telemetry_tracker: PlaybackTelemetryTracker::default(),
+        providers_revision: 1,
     };
-    sender
-        .send(RuntimeMessage::SearchFinished {
-            generation: 6,
-            query: "старьё".to_string(),
-            tracks: Vec::new(),
-            failures: Vec::new(),
-        })
-        .unwrap();
+    (runtime, sender)
+}
+
+#[test]
+fn stale_runtime_message_never_reaches_app() {
+    let (mut runtime, sender) = test_runtime(
+        AppConfig::default(),
+        SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
+        Storage::new(std::path::PathBuf::from("unused.sqlite3")),
+        3,
+    );
     sender
         .send(RuntimeMessage::PlaybackFailed {
             generation: 2,
@@ -53,74 +51,17 @@ fn stale_runtime_message_never_reaches_app() {
         })
         .unwrap();
     sender
-        .send(RuntimeMessage::WaveFinished {
+        .send(RuntimeMessage::PlaybackNotice {
             generation: 1,
-            tracks: Vec::new(),
-            failures: vec!["старьё".to_string()],
-        })
-        .unwrap();
-    sender
-        .send(RuntimeMessage::SoundCloudChecked {
-            generation: 1,
-            access: crate::onboarding::SoundCloudAccess::Reachable { status: 200 },
+            message: "старое уведомление".to_string(),
         })
         .unwrap();
     assert!(runtime.poll_actions().is_empty());
 }
 
 #[test]
-fn empty_search_cancels_task_and_clears_results_immediately() {
-    let (sender, receiver) = mpsc::unbounded_channel();
-    let mut runtime = Runtime {
-        providers: Arc::new(ProviderRegistry::default()),
-        playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
-        config: AppConfig::default(),
-        secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
-        audio: None,
-        sender,
-        receiver,
-        search_task: None,
-        playback_task: None,
-        auto_cache_task: None,
-        wave_task: None,
-        control_search_task: None,
-        control_wave_task: None,
-        import_task: None,
-        onboarding_task: None,
-        search_generation: 0,
-        playback_generation: 0,
-        playback_session_id: String::new(),
-        playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::from_secs(1),
-        last_audio_status: None,
-        notices: Vec::new(),
-        storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
-        current_track: None,
-        current_track_started: false,
-        stream_recovery_attempts: 0,
-        telemetry_tracker: PlaybackTelemetryTracker::default(),
-    };
-    let actions = runtime.dispatch(vec![AppEffect::Search {
-        query: String::new(),
-        provider: crate::model::SearchProvider::All,
-        immediate: false,
-    }]);
-    assert!(matches!(
-        actions.as_slice(),
-        [Action::SearchFinished { query, tracks, failures }]
-            if query.is_empty() && tracks.is_empty() && failures.is_empty()
-    ));
-}
-
-#[test]
 fn saved_credential_rebuilds_provider_without_restart() {
     let temp = tempfile::tempdir().unwrap();
-    let (sender, receiver) = mpsc::unbounded_channel();
     let mut config = AppConfig::default();
     config.vessel_servers = vec![crate::config::VesselServerConfig {
         id: crate::config::OFFICIAL_SERVER_ID.to_string(),
@@ -128,53 +69,17 @@ fn saved_credential_rebuilds_provider_without_restart() {
         url: "https://vessel.example".to_string(),
     }];
     config.soundcloud_enabled = true;
-    let mut runtime = Runtime {
-        providers: Arc::new(ProviderRegistry::default()),
-        playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
+    let (mut runtime, _sender) = test_runtime(
         config,
-        secrets: SecretStore::file_only(temp.path().join("secrets.json")),
-        audio: None,
-        sender,
-        receiver,
-        search_task: None,
-        playback_task: None,
-        auto_cache_task: None,
-        wave_task: None,
-        control_search_task: None,
-        control_wave_task: None,
-        import_task: None,
-        onboarding_task: None,
-        search_generation: 0,
-        playback_generation: 0,
-        playback_session_id: String::new(),
-        playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::ZERO,
-        last_audio_status: None,
-        notices: Vec::new(),
-        storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
-        current_track: None,
-        current_track_started: false,
-        stream_recovery_attempts: 0,
-        telemetry_tracker: PlaybackTelemetryTracker::default(),
-    };
+        SecretStore::file_only(temp.path().join("secrets.json")),
+        Storage::new(std::path::PathBuf::from("unused.sqlite3")),
+        0,
+    );
 
-    let actions = runtime.dispatch(vec![AppEffect::SaveCredential {
-        kind: CredentialKind::SoundCloudClientId,
-        value: "client-id".to_string(),
-    }]);
-
-    assert!(matches!(
-        actions.as_slice(),
-        [Action::CredentialSaved {
-            kind: CredentialKind::SoundCloudClientId,
-            result: Ok(())
-        }]
-    ));
+    assert_eq!(
+        runtime.save_credential(CredentialKind::SoundCloudClientId, "client-id"),
+        Ok(())
+    );
     assert!(
         runtime
             .providers
@@ -184,90 +89,18 @@ fn saved_credential_rebuilds_provider_without_restart() {
 }
 
 #[test]
-fn wave_without_configured_provider_finishes_instead_of_hanging() {
-    let (sender, receiver) = mpsc::unbounded_channel();
-    let mut runtime = Runtime {
-        providers: Arc::new(ProviderRegistry::default()),
-        playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
-        config: AppConfig::default(),
-        secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
-        audio: None,
-        sender,
-        receiver,
-        search_task: None,
-        playback_task: None,
-        auto_cache_task: None,
-        wave_task: None,
-        control_search_task: None,
-        control_wave_task: None,
-        import_task: None,
-        onboarding_task: None,
-        search_generation: 0,
-        playback_generation: 0,
-        playback_session_id: String::new(),
-        playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::ZERO,
-        last_audio_status: None,
-        notices: Vec::new(),
-        storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
-        current_track: None,
-        current_track_started: false,
-        stream_recovery_attempts: 0,
-        telemetry_tracker: PlaybackTelemetryTracker::default(),
-    };
-    let actions = runtime.dispatch(vec![AppEffect::GenerateWave]);
-    assert!(matches!(
-        actions.as_slice(),
-        [Action::WaveFinished { tracks, failures }]
-            if tracks.is_empty() && failures.len() == 1
-    ));
-}
-
-#[test]
 fn finished_track_reaches_wave_history_once() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::new(temp.path().join("history.sqlite3"));
     storage.initialize().unwrap();
-    let (sender, receiver) = mpsc::unbounded_channel();
-    let mut runtime = Runtime {
-        providers: Arc::new(ProviderRegistry::default()),
-        playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
-        config: AppConfig::default(),
-        secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
-        audio: None,
-        sender,
-        receiver,
-        search_task: None,
-        playback_task: None,
-        auto_cache_task: None,
-        wave_task: None,
-        control_search_task: None,
-        control_wave_task: None,
-        import_task: None,
-        onboarding_task: None,
-        search_generation: 0,
-        playback_generation: 0,
-        playback_session_id: String::new(),
-        playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::ZERO,
-        last_audio_status: None,
-        notices: Vec::new(),
-        storage: storage.clone(),
-        current_track: Some(history_track()),
-        current_track_started: true,
-        stream_recovery_attempts: 0,
-        telemetry_tracker: PlaybackTelemetryTracker::default(),
-    };
+    let (mut runtime, _sender) = test_runtime(
+        AppConfig::default(),
+        SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
+        storage.clone(),
+        0,
+    );
+    runtime.current_track = Some(history_track());
+    runtime.current_track_started = true;
     runtime.record_current(true, false);
     runtime.record_current(true, false);
     let mut history = Vec::new();
@@ -276,7 +109,7 @@ fn finished_track_reaches_wave_history_once() {
         if !history.is_empty() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(history.len(), 1);
     assert!(history[0].completed);
@@ -305,64 +138,20 @@ fn history_track() -> crate::model::TrackRef {
 
 #[tokio::test]
 async fn drop_aborts_all_runtime_tasks() {
-    let (sender, receiver) = mpsc::unbounded_channel();
     let t1 = tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(60)).await;
     });
     let t2 = tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(60)).await;
     });
-    let t3 = tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-    });
-    let t4 = tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-    });
-    let t5 = tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-    });
-    let t6 = tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-    });
-    let t7 = tokio::spawn(async {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-    });
-
-    let runtime = Runtime {
-        providers: Arc::new(ProviderRegistry::default()),
-        playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
-        config: AppConfig::default(),
-        secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
-        audio: None,
-        sender,
-        receiver,
-        search_task: Some(t1),
-        control_search_task: Some(t2),
-        playback_task: Some(t3),
-        auto_cache_task: None,
-        wave_task: Some(t4),
-        control_wave_task: Some(t5),
-        onboarding_task: Some(t6),
-        import_task: Some(t7),
-        search_generation: 0,
-        playback_generation: 0,
-        playback_session_id: String::new(),
-        playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::ZERO,
-        last_audio_status: None,
-        notices: Vec::new(),
-        storage: Storage::new(std::path::PathBuf::from("unused.sqlite3")),
-        current_track: None,
-        current_track_started: false,
-        stream_recovery_attempts: 0,
-        telemetry_tracker: PlaybackTelemetryTracker::default(),
-    };
-
+    let (mut runtime, _sender) = test_runtime(
+        AppConfig::default(),
+        SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
+        Storage::new(std::path::PathBuf::from("unused.sqlite3")),
+        0,
+    );
+    runtime.playback_task = Some(t1);
+    runtime.auto_cache_task = Some(t2);
     drop(runtime);
 }
 
@@ -371,41 +160,12 @@ fn set_liked_saves_and_unlikes_track() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::new(temp.path().join("likes.sqlite3"));
     storage.initialize().unwrap();
-    let (sender, receiver) = mpsc::unbounded_channel();
-    let runtime = Runtime {
-        providers: Arc::new(ProviderRegistry::default()),
-        playback_source: playback_resolver::PlaybackSourceKind::YouTubeMusic,
-        config: AppConfig::default(),
-        secrets: SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
-        audio: None,
-        sender,
-        receiver,
-        search_task: None,
-        control_search_task: None,
-        playback_task: None,
-        auto_cache_task: None,
-        wave_task: None,
-        control_wave_task: None,
-        onboarding_task: None,
-        import_task: None,
-        search_generation: 0,
-        playback_generation: 0,
-        playback_session_id: String::new(),
-        playback_session_counter: 0,
-        wave_generation: 0,
-        control_search_generation: 0,
-        control_wave_generation: 0,
-        import_generation: 0,
-        onboarding_generation: 0,
-        search_delay: Duration::ZERO,
-        last_audio_status: None,
-        notices: Vec::new(),
-        storage: storage.clone(),
-        current_track: None,
-        current_track_started: false,
-        stream_recovery_attempts: 0,
-        telemetry_tracker: PlaybackTelemetryTracker::default(),
-    };
+    let (runtime, _sender) = test_runtime(
+        AppConfig::default(),
+        SecretStore::new(std::path::PathBuf::from("unused-secrets.json")),
+        storage.clone(),
+        0,
+    );
 
     let t = history_track();
     assert!(runtime.set_liked(&t, true).is_ok());

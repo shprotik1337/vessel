@@ -3,8 +3,9 @@
    Namespaced classes to prevent collisions with global styles.css
    ========================================================================= */
 
+@layer overrides {
 .app-shell.view-auth {
-  background: #000000 !important;
+  background: #000000;
 }
 
 .auth-layout-root {
@@ -23,6 +24,13 @@
   --auth-btn-text: #0a0a0a;
   --auth-radius-input: 12px;
   --auth-ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Изолируем тёмные семантические токены для капчи на #000000-экране входа независимо от data-theme-mode */
+  --text: #ffffff;
+  --text2: rgba(255, 255, 255, 0.72);
+  --elev: #111111;
+  --card-bg: #18181b;
+  --accent: #ffffff;
+  --accent-contrast-text: #0a0a0a;
 
   position: relative;
   display: flex;
@@ -90,7 +98,7 @@
 }
 
 /* Монохромное плёночное зерно поверх холста */
-.film-grain {
+.auth-layout-root .film-grain {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -101,7 +109,7 @@
 }
 
 /* Растворение левого края топографии в чистый чёрный #000000 */
-.edge-fade-left {
+.auth-layout-root .edge-fade-left {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -118,7 +126,7 @@
   );
 }
 
-.mobile-vignette {
+.auth-layout-root .mobile-vignette {
   display: none;
   position: absolute;
   inset: 0;
@@ -134,86 +142,86 @@
 /* =========================================================================
    ПЕРЕКЛЮЧАТЕЛЬ ВКЛАДОК (ВХОД | РЕГИСТРАЦИЯ)
    ========================================================================= */
-.tab-switcher {
-  position: relative !important;
-  display: grid !important;
-  grid-template-columns: 1fr 1fr !important;
-  padding: 3px !important;
-  margin-bottom: 32px !important;
-  border-radius: 9999px !important;
-  background-color: var(--auth-surface-pill) !important;
-  border: 1px solid var(--auth-border-subtle) !important;
-  box-sizing: border-box !important;
+.auth-layout-root .tab-switcher {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  margin-bottom: 32px;
+  border-radius: 9999px;
+  background-color: var(--auth-surface-pill);
+  border: 1px solid var(--auth-border-subtle);
+  box-sizing: border-box;
 }
 
-.tab-pill {
-  position: absolute !important;
-  top: 3px !important;
-  bottom: 3px !important;
-  left: 3px !important;
-  width: calc(50% - 3px) !important;
-  border-radius: 9999px !important;
-  background-color: #ffffff !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
-  transition: transform 0.34s var(--auth-ease-out-expo) !important;
-  pointer-events: none !important;
+.auth-layout-root .tab-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.34s var(--auth-ease-out-expo);
+  pointer-events: none;
 }
 
-.tab-switcher[data-active="register"] .tab-pill {
-  transform: translateX(100%) !important;
+.auth-layout-root .tab-switcher[data-active="register"] .tab-pill {
+  transform: translateX(100%);
 }
 
-.tab-btn {
-  position: relative !important;
-  z-index: 1 !important;
-  height: 38px !important;
-  border: none !important;
-  border-radius: 9999px !important;
-  background: transparent !important;
-  font-family: inherit !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  color: var(--auth-text-inactive) !important;
-  cursor: pointer !important;
-  transition: color 0.24s ease !important;
-  -webkit-tap-highlight-color: transparent !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+.auth-layout-root .tab-btn {
+  position: relative;
+  z-index: 1;
+  height: 38px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--auth-text-inactive);
+  cursor: pointer;
+  transition: color 0.24s ease;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.tab-btn:hover {
-  color: #b4b4ba !important;
+.auth-layout-root .tab-btn:hover {
+  color: #b4b4ba;
 }
 
-.tab-btn.is-active {
-  color: #000000 !important;
-  font-weight: 600 !important;
+.auth-layout-root .tab-btn.is-active {
+  color: #000000;
+  font-weight: 600;
 }
 
-.tab-btn:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.35) !important;
-  outline-offset: 2px !important;
+.auth-layout-root .tab-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.35);
+  outline-offset: 2px;
 }
 
 /* =========================================================================
    КОНТЕЙНЕР ФОРМ С ПЛАВНОЙ ВЫСОТОЙ И ПЕРЕХОДОМ
    ========================================================================= */
-.form-viewport {
+.auth-layout-root .form-viewport {
   position: relative;
   overflow: hidden;
   transition: height 0.36s var(--auth-ease-out-expo);
 }
 
-.form-panel {
+.auth-layout-root .form-panel {
   width: 100%;
 }
 
-.form-panel.is-hidden {
+.auth-layout-root .form-panel.is-hidden {
   display: none;
 }
 
-.form-panel.is-entering {
+.auth-layout-root .form-panel.is-entering {
   animation: panelSlideFade 0.34s var(--auth-ease-out-expo) forwards;
 }
 
@@ -228,111 +236,111 @@
   }
 }
 
-.form-title {
-  font-size: 24px !important;
-  line-height: 1.25 !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.025em !important;
-  color: var(--auth-text-primary) !important;
-  margin-bottom: 6px !important;
+.auth-layout-root .form-title {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--auth-text-primary);
+  margin-bottom: 6px;
 }
 
-.form-subtitle {
-  font-size: 13px !important;
-  line-height: 1.45 !important;
-  color: var(--auth-text-muted) !important;
-  margin-bottom: 24px !important;
+.auth-layout-root .form-subtitle {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--auth-text-muted);
+  margin-bottom: 24px;
 }
 
 .auth-form {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 12px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.input-row-2 {
-  display: grid !important;
-  grid-template-columns: 1fr 1fr !important;
-  gap: 10px !important;
+.auth-layout-root .input-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 /* =========================================================================
    ПОЛЯ ВВОДА И КНОПКА ОТПРАВКИ (.auth-field, .auth-field-input)
    ========================================================================= */
 .auth-field {
-  position: relative !important;
-  display: flex !important;
-  align-items: center !important;
-  width: 100% !important;
-  height: auto !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-sizing: border-box !important;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-sizing: border-box;
 }
 
 .auth-field-icon {
-  position: absolute !important;
-  left: 13px !important;
-  width: 16px !important;
-  height: 16px !important;
-  color: var(--auth-icon-muted) !important;
-  pointer-events: none !important;
-  transition: color 0.2s ease !important;
-  flex-shrink: 0 !important;
-  z-index: 2 !important;
+  position: absolute;
+  left: 13px;
+  width: 16px;
+  height: 16px;
+  color: var(--auth-icon-muted);
+  pointer-events: none;
+  transition: color 0.2s ease;
+  flex-shrink: 0;
+  z-index: 2;
 }
 
 .auth-field-input {
-  width: 100% !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  max-height: 44px !important;
-  padding: 0 14px 0 38px !important;
-  border-radius: var(--auth-radius-input, 12px) !important;
-  border: 1px solid var(--auth-border-input, #1f1f22) !important;
-  background-color: var(--auth-surface-input, #0e0e0f) !important;
-  color: var(--auth-text-primary, #ffffff) !important;
-  font-family: inherit !important;
-  font-size: 14px !important;
-  outline: none !important;
-  box-sizing: border-box !important;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease !important;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 0 14px 0 38px;
+  border-radius: var(--auth-radius-input, 12px);
+  border: 1px solid var(--auth-border-input, #1f1f22);
+  background-color: var(--auth-surface-input, #0e0e0f);
+  color: var(--auth-text-primary, #ffffff);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
 .auth-field-input.has-toggle {
-  padding-right: 42px !important;
+  padding-right: 42px;
 }
 
 .input-row-2 .auth-field-input {
-  padding-left: 35px !important;
-  padding-right: 10px !important;
-  font-size: 13.5px !important;
+  padding-left: 35px;
+  padding-right: 10px;
+  font-size: 13.5px;
 }
 
 .input-row-2 .auth-field-icon {
-  left: 11px !important;
+  left: 11px;
 }
 
 .auth-field-input::placeholder {
-  color: #55555b !important;
+  color: #55555b;
 }
 
 .auth-field-input:focus {
-  border-color: var(--auth-border-focus, #4a4a50) !important;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.045) !important;
+  border-color: var(--auth-border-focus, #4a4a50);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.045);
 }
 
 .auth-field:focus-within .auth-field-icon {
-  color: #a1a1aa !important;
+  color: #a1a1aa;
 }
 
 /* Состояние ошибки валидации */
 .auth-field.is-invalid .auth-field-input {
-  border-color: rgba(255, 255, 255, 0.52) !important;
-  animation: fieldShake 0.34s ease !important;
+  border-color: rgba(255, 255, 255, 0.52);
+  animation: fieldShake 0.34s ease;
 }
 
 @keyframes fieldShake {
@@ -344,123 +352,123 @@
 }
 
 /* Кнопка показа/скрытия пароля */
-.toggle-pass-btn {
-  position: absolute !important;
-  right: 4px !important;
-  width: 36px !important;
-  height: 36px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border: none !important;
-  border-radius: 9px !important;
-  background: transparent !important;
-  color: #55555b !important;
-  cursor: pointer !important;
-  transition: color 0.2s ease !important;
-  -webkit-tap-highlight-color: transparent !important;
-  z-index: 2 !important;
+.auth-layout-root .toggle-pass-btn {
+  position: absolute;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #55555b;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 2;
 }
 
-.toggle-pass-btn:hover {
-  color: #d4d4d8 !important;
+.auth-layout-root .toggle-pass-btn:hover {
+  color: #d4d4d8;
 }
 
-.toggle-pass-btn svg {
-  width: 16px !important;
-  height: 16px !important;
+.auth-layout-root .toggle-pass-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* Кнопка действия */
 .auth-submit-btn {
-  margin-top: 6px !important;
-  width: 100% !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  border: none !important;
-  border-radius: var(--auth-radius-input, 12px) !important;
-  background-color: var(--auth-btn-bg, #b8b8bc) !important;
-  color: var(--auth-btn-text, #0a0a0a) !important;
-  font-family: inherit !important;
-  font-size: 14px !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em !important;
-  cursor: pointer !important;
-  transition: background-color 0.2s ease, transform 0.14s ease, opacity 0.2s ease !important;
-  -webkit-tap-highlight-color: transparent !important;
-  box-sizing: border-box !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  margin-top: 6px;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  border: none;
+  border-radius: var(--auth-radius-input, 12px);
+  background-color: var(--auth-btn-bg, #b8b8bc);
+  color: var(--auth-btn-text, #0a0a0a);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.14s ease, opacity 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .auth-submit-btn:hover:not(:disabled) {
-  background-color: var(--auth-btn-bg-hover, #ffffff) !important;
+  background-color: var(--auth-btn-bg-hover, #ffffff);
 }
 
 .auth-submit-btn:active:not(:disabled) {
-  transform: scale(0.988) !important;
+  transform: scale(0.988);
 }
 
 .auth-submit-btn:disabled {
-  opacity: 0.55 !important;
-  cursor: not-allowed !important;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .auth-submit-btn:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.4) !important;
-  outline-offset: 2px !important;
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
 }
 
 /* =========================================================================
    МИНИМАЛИСТИЧНЫЕ УВЕДОМЛЕНИЯ (TOAST) В ЛЕВОМ НИЖНЕМ УГЛУ
    ========================================================================= */
-.toast-stack {
-  position: fixed !important;
-  left: 24px !important;
-  bottom: 24px !important;
-  z-index: 99999 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-  pointer-events: none !important;
+.auth-layout-root .toast-stack {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
 }
 
-.toast-item {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  max-width: min(360px, calc(100vw - 48px)) !important;
-  padding: 11px 16px !important;
-  border-radius: 12px !important;
-  background: rgba(18, 18, 20, 0.92) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  color: #ffffff !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
-  opacity: 0 !important;
-  transform: translateY(10px) !important;
-  transition: opacity 0.28s var(--auth-ease-out-expo), transform 0.28s var(--auth-ease-out-expo) !important;
+.auth-layout-root .toast-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 48px));
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: rgba(18, 18, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.28s var(--auth-ease-out-expo), transform 0.28s var(--auth-ease-out-expo);
 }
 
-.toast-item.is-visible {
-  opacity: 1 !important;
-  transform: translateY(0) !important;
+.auth-layout-root .toast-item.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
-.toast-dot {
-  width: 6px !important;
-  height: 6px !important;
-  border-radius: 50% !important;
-  background-color: #ffffff !important;
-  flex-shrink: 0 !important;
+.auth-layout-root .toast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  flex-shrink: 0;
 }
 
-.toast-item.is-warn .toast-dot {
-  background-color: #f87171 !important;
+.auth-layout-root .toast-item.is-warn .toast-dot {
+  background-color: #f87171;
 }
 
 /* =========================================================================
@@ -468,44 +476,44 @@
    ========================================================================= */
 @media (max-width: 900px) {
   .auth-layout-root {
-    display: block !important;
+    display: block;
   }
 
   .auth-right {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    opacity: 0.65 !important;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.65;
   }
 
-  .edge-fade-left {
-    display: none !important;
+  .auth-layout-root .edge-fade-left {
+    display: none;
   }
 
-  .mobile-vignette {
-    display: block !important;
+  .auth-layout-root .mobile-vignette {
+    display: block;
   }
 
   .auth-left {
-    position: relative !important;
-    z-index: 2 !important;
-    width: 100% !important;
-    min-height: 100% !important;
-    background: transparent !important;
-    padding: 28px 20px !important;
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    min-height: 100%;
+    background: transparent;
+    padding: 28px 20px;
   }
 
-  .toast-stack {
-    left: 16px !important;
-    bottom: 16px !important;
+  .auth-layout-root .toast-stack {
+    left: 16px;
+    bottom: 16px;
   }
 }
 
 @media (max-width: 400px) {
-  .input-row-2 {
-    grid-template-columns: 1fr !important;
-    gap: 12px !important;
+  .auth-layout-root .input-row-2 {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
 
@@ -627,4 +635,5 @@
   color: var(--text2);
   border-radius: 10px;
   background: var(--card-bg);
+}
 }

@@ -1,10 +1,14 @@
 use serde_json::Value;
 use vessel_core::model::{
-    PlaybackCapability, PlaybackSource, ProviderKind, TrackOrigin, TrackRef,
+    PlaybackCapability, ProviderKind, TrackOrigin, TrackRef,
     is_private_external_playlist_url_str, is_private_playlist_title,
 };
+#[cfg(feature = "desktop-client")]
+use vessel_core::model::PlaybackSource;
 use vessel_core::protocol::{MAX_CREDENTIALS_HEADER_LEN, UserCredentials};
-use vessel_core::provider::download::{is_windows_reserved_device_name, track_file_name};
+#[cfg(feature = "desktop-client")]
+use vessel_core::media::download::{is_windows_reserved_device_name, track_file_name};
+#[cfg(feature = "desktop-client")]
 use vessel_core::updater::{compare_semver, parse_semver};
 
 fn make_track(provider: ProviderKind, id: &str, title: &str, artists: Vec<String>) -> TrackRef {
@@ -34,6 +38,7 @@ fn parse_provider(raw: &str) -> ProviderKind {
         "deezer" => ProviderKind::Deezer,
         "spotify" => ProviderKind::Spotify,
         "youtube_music" => ProviderKind::YouTubeMusic,
+        "vk_music" => ProviderKind::VkMusic,
         "local" => ProviderKind::Local,
         other => panic!("unexpected provider in client-contracts.json: {other}"),
     }
@@ -117,64 +122,69 @@ fn client_contract_golden_vectors_match_vessel_core() {
         );
     }
 
-    // 4. semver & semverCompare
-    for item in doc["vectors"]["semver"].as_array().unwrap() {
-        let parsed = parse_semver(item["input"].as_str().unwrap());
-        if let Some(arr) = item["parsed"].as_array() {
-            let expected = (
-                arr[0].as_u64().unwrap(),
-                arr[1].as_u64().unwrap(),
-                arr[2].as_u64().unwrap(),
+    // 4. semver & semverCompare (desktop-client updater)
+    #[cfg(feature = "desktop-client")]
+    {
+        for item in doc["vectors"]["semver"].as_array().unwrap() {
+            let parsed = parse_semver(item["input"].as_str().unwrap());
+            if let Some(arr) = item["parsed"].as_array() {
+                let expected = (
+                    arr[0].as_u64().unwrap(),
+                    arr[1].as_u64().unwrap(),
+                    arr[2].as_u64().unwrap(),
+                );
+                assert_eq!(parsed, Some(expected), "semver failed for {}", item["id"]);
+            } else {
+                assert_eq!(parsed, None, "semver failed for {}", item["id"]);
+            }
+        }
+        for item in doc["vectors"]["semverCompare"].as_array().unwrap() {
+            assert_eq!(
+                compare_semver(item["a"].as_str().unwrap(), item["b"].as_str().unwrap()),
+                item["expected"].as_i64().unwrap() as i32,
+                "semverCompare failed for {}",
+                item["id"]
             );
-            assert_eq!(parsed, Some(expected), "semver failed for {}", item["id"]);
-        } else {
-            assert_eq!(parsed, None, "semver failed for {}", item["id"]);
         }
     }
-    for item in doc["vectors"]["semverCompare"].as_array().unwrap() {
-        assert_eq!(
-            compare_semver(item["a"].as_str().unwrap(), item["b"].as_str().unwrap()),
-            item["expected"].as_i64().unwrap() as i32,
-            "semverCompare failed for {}",
-            item["id"]
-        );
-    }
 
-    // 5. windowsReservedNames
-    for item in doc["vectors"]["windowsReservedNames"].as_array().unwrap() {
-        assert_eq!(
-            is_windows_reserved_device_name(item["stem"].as_str().unwrap()),
-            item["expectedReserved"].as_bool().unwrap(),
-            "windowsReservedNames failed for {}",
-            item["id"]
-        );
-    }
+    // 5. windowsReservedNames & 6. trackFileNames (desktop-client)
+    #[cfg(feature = "desktop-client")]
+    {
+        for item in doc["vectors"]["windowsReservedNames"].as_array().unwrap() {
+            assert_eq!(
+                is_windows_reserved_device_name(item["stem"].as_str().unwrap()),
+                item["expectedReserved"].as_bool().unwrap(),
+                "windowsReservedNames failed for {}",
+                item["id"]
+            );
+        }
 
-    // 6. trackFileNames
-    for item in doc["vectors"]["trackFileNames"].as_array().unwrap() {
-        let t = make_track(
-            ProviderKind::Local,
-            "id1",
-            item["title"].as_str().unwrap(),
-            vec![item["artistFirst"].as_str().unwrap().to_string()],
-        );
-        let ext = item["ext"].as_str().unwrap();
-        let src = PlaybackSource {
-            url: url::Url::parse(&format!("https://cdn.example/audio.{ext}")).unwrap(),
-            headers: std::collections::BTreeMap::new(),
-            mime_type: None,
-            supports_range: true,
-            expires_at_ms: None,
-            capability: PlaybackCapability::Full,
-            duration_ms: None,
-            content_length: None,
-        };
-        assert_eq!(
-            track_file_name(&t, &src),
-            item["expected"].as_str().unwrap(),
-            "trackFileNames failed for {}",
-            item["id"]
-        );
+        for item in doc["vectors"]["trackFileNames"].as_array().unwrap() {
+            let t = make_track(
+                ProviderKind::Local,
+                "id1",
+                item["title"].as_str().unwrap(),
+                vec![item["artistFirst"].as_str().unwrap().to_string()],
+            );
+            let ext = item["ext"].as_str().unwrap();
+            let src = PlaybackSource {
+                url: url::Url::parse(&format!("https://cdn.example/audio.{ext}")).unwrap(),
+                headers: std::collections::BTreeMap::new(),
+                mime_type: None,
+                supports_range: true,
+                expires_at_ms: None,
+                capability: PlaybackCapability::Full,
+                duration_ms: None,
+                content_length: None,
+            };
+            assert_eq!(
+                track_file_name(&t, &src),
+                item["expected"].as_str().unwrap(),
+                "trackFileNames failed for {}",
+                item["id"]
+            );
+        }
     }
 
     // 7. credentialsHeader

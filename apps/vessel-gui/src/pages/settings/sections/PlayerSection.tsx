@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { useCustomization } from "../../../customization";
 import {
   IconPlayer,
@@ -9,7 +9,7 @@ import {
 } from "../../../components/Icons";
 
 export function PlayerSection() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const {
     config,
     setPlayerPosition,
@@ -43,16 +43,16 @@ export function PlayerSection() {
           </div>
 
           <div className="sett-icon-pills">
-            {[
+            {([
               { id: "bottom", icon: <IconLayoutBottom size={16} />, label: lang === "ru" ? "Снизу" : "Bottom" },
               { id: "top", icon: <IconLayoutTop size={16} />, label: lang === "ru" ? "Сверху" : "Top" },
-            ].map((pos) => {
+            ] as const).map((pos) => {
               const isSel = (config.player?.position === "top" ? "top" : "bottom") === pos.id;
               return (
                 <button
                   key={pos.id}
                   type="button"
-                  onClick={() => setPlayerPosition(pos.id as any)}
+                  onClick={() => setPlayerPosition(pos.id)}
                   title={pos.label}
                   className={`sett-icon-pill-btn ${isSel ? "active" : ""}`}
                 >

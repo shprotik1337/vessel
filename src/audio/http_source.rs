@@ -71,6 +71,8 @@ pub(crate) struct SharedTrackBuffer {
     non_range_fallback_attempted: AtomicBool,
     /// Идёт ли уже одиночная последовательная дочитка открытого `200 OK` потока без `Range`.
     non_range_stream_active: AtomicBool,
+    /// Флаг отмены буфера при смене трека / `reset()` — немедленно прерывает фоновые и ожидающие потоки.
+    cancelled: AtomicBool,
 }
 
 const MAX_CACHED_TRACK_CHUNKS: usize = 256; // 128 МиБ при чанке 512 КиБ
@@ -126,6 +128,7 @@ impl SharedTrackBuffer {
             blocked_from: AtomicU64::new(u64::MAX),
             non_range_fallback_attempted: AtomicBool::new(false),
             non_range_stream_active: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
         }))
     }
 
@@ -148,6 +151,7 @@ impl SharedTrackBuffer {
             blocked_from: AtomicU64::new(u64::MAX),
             non_range_fallback_attempted: AtomicBool::new(false),
             non_range_stream_active: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
         });
 
         // Загружаем первый чанк (0..512KB) синхронно для мгновенного старта воспроизведения.
@@ -157,6 +161,8 @@ impl SharedTrackBuffer {
             &buffer.headers,
             buffer.range_supported.load(Ordering::Acquire),
             0,
+            None,
+            None,
             None,
             None,
         )?;
@@ -187,8 +193,36 @@ impl SharedTrackBuffer {
         &self.url
     }
 
+    pub(crate) fn headers_match(&self, raw: &BTreeMap<String, String>) -> bool {
+        let Ok(mut normalized) = normalize_headers(raw) else {
+            return false;
+        };
+        if !normalized.contains_key(USER_AGENT) {
+            normalized.insert(USER_AGENT, HeaderValue::from_static(BROWSER_UA));
+        }
+        self.headers == normalized
+    }
+
+    pub(crate) fn is_blocked(&self) -> bool {
+        self.blocked_from.load(Ordering::Acquire) < u64::MAX
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        let _guard = self.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+        self.in_flight_cond.notify_all();
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
     pub(crate) fn set_playback_offset(&self, offset: u64) {
-        self.playback_offset.store(offset, Ordering::Release);
+        let prev = self.playback_offset.swap(offset, Ordering::AcqRel);
+        if prev / HTTP_CHUNK_BYTES as u64 != offset / HTTP_CHUNK_BYTES as u64 {
+            let _guard = self.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+            self.in_flight_cond.notify_all();
+        }
     }
 
     #[allow(dead_code)]
@@ -222,6 +256,29 @@ impl SharedTrackBuffer {
             .cloned()
     }
 
+    pub(crate) fn find_covering_chunk(&self, pos: u64) -> Option<(u64, Arc<Vec<u8>>)> {
+        let chunks = self.chunks.lock().unwrap_or_else(|p| p.into_inner());
+        let (&start, chunk) = chunks.range(..=pos).next_back()?;
+        let end = start.saturating_add(chunk.len() as u64);
+        if pos < end {
+            Some((start, Arc::clone(chunk)))
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn has_short_chunk_ending_before(&self, aligned_start: u64, pos: u64) -> bool {
+        let chunks = self.chunks.lock().unwrap_or_else(|p| p.into_inner());
+        let Some((&start, chunk)) = chunks.range(..=pos).next_back() else {
+            return false;
+        };
+        if start < aligned_start {
+            return false;
+        }
+        let end = start.saturating_add(chunk.len() as u64);
+        !chunk.is_empty() && end <= pos
+    }
+
     pub(crate) fn is_fully_buffered(&self) -> bool {
         let total_length = match *self.total_length.lock().unwrap_or_else(|p| p.into_inner()) {
             Some(len) if len > 0 => len,
@@ -249,13 +306,16 @@ impl SharedTrackBuffer {
         length: Option<u64>,
         range_supported: bool,
     ) {
-        if let Some(len) = length {
+        if let Some(len) = length.filter(|&l| l > 0) {
+            // Авторитетный HTTP Content-Range / Content-Length всегда уточняет
+            // предварительный content_length из метаданных провайдера.
             let mut total_len = self.total_length.lock().unwrap_or_else(|p| p.into_inner());
-            if total_len.is_none() {
-                *total_len = Some(len);
-            }
+            *total_len = Some(len);
         }
         self.range_supported.store(range_supported, Ordering::Release);
+        if bytes.is_empty() {
+            return;
+        }
         let mut chunks = self.chunks.lock().unwrap_or_else(|p| p.into_inner());
         if chunks.len() >= MAX_CACHED_TRACK_CHUNKS && !chunks.contains_key(&start) {
             let play_pos = self.playback_offset.load(Ordering::Relaxed);
@@ -270,18 +330,40 @@ impl SharedTrackBuffer {
         chunks.insert(start, Arc::new(bytes));
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn ensure_chunk_foreground(
         self: &Arc<Self>,
         start: u64,
     ) -> io::Result<Arc<Vec<u8>>> {
-        if let Some(chunk) = self.get_chunk(start) {
-            return Ok(chunk);
+        self.ensure_chunk_foreground_with_cancel(start, None)
+            .map(|(_, chunk)| chunk)
+    }
+
+    pub(crate) fn ensure_chunk_foreground_with_cancel(
+        self: &Arc<Self>,
+        start: u64,
+        decoder_cancel: Option<&AtomicBool>,
+    ) -> io::Result<(u64, Arc<Vec<u8>>)> {
+        let is_cancelled = || {
+            self.is_cancelled() || decoder_cancel.is_some_and(|c| c.load(Ordering::Acquire))
+        };
+        if is_cancelled() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "загрузка фрагмента отменена",
+            ));
+        }
+        if let Some(hit) = self.find_covering_chunk(start) {
+            return Ok(hit);
         }
         let blocked_from = self.blocked_from.load(Ordering::Acquire);
         if start >= blocked_from {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
+                super::AudioError::new(
+                    super::AudioErrorKind::StreamAuthExpired,
+                    "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
+                ),
             ));
         }
 
@@ -291,6 +373,12 @@ impl SharedTrackBuffer {
             let start_wait = std::time::Instant::now();
             while in_flight.contains(&start) || self.non_range_stream_active.load(Ordering::Acquire)
             {
+                if is_cancelled() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Interrupted,
+                        "загрузка фрагмента отменена",
+                    ));
+                }
                 let max_wait = if self.non_range_stream_active.load(Ordering::Acquire) {
                     Duration::from_secs(15)
                 } else {
@@ -304,23 +392,38 @@ impl SharedTrackBuffer {
                     .wait_timeout(in_flight, Duration::from_millis(50))
                     .unwrap_or_else(|p| p.into_inner());
                 in_flight = guard;
-                if self
-                    .chunks
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .contains_key(&start)
+                if is_cancelled() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Interrupted,
+                        "загрузка фрагмента отменена",
+                    ));
+                }
+                if self.find_covering_chunk(start).is_some()
                     || start >= self.blocked_from.load(Ordering::Acquire)
                 {
                     break;
                 }
             }
-            if let Some(chunk) = self.get_chunk(start) {
-                return Ok(chunk);
+            if let Some(hit) = self.find_covering_chunk(start) {
+                return Ok(hit);
             }
             if start >= self.blocked_from.load(Ordering::Acquire) {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
-                    "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
+                    super::AudioError::new(
+                        super::AudioErrorKind::StreamAuthExpired,
+                        "источник отклонил загрузку этого фрагмента (HTTP 403/404)",
+                    ),
+                ));
+            }
+            let waited_non_range = self.non_range_stream_active.load(Ordering::Acquire);
+            if waited_non_range && start_wait.elapsed() > Duration::from_secs(15) {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    super::AudioError::new(
+                        super::AudioErrorKind::StreamTimeout,
+                        "таймаут ожидания фрагмента из non-range потока",
+                    ),
                 ));
             }
             if !self.range_supported.load(Ordering::Acquire)
@@ -329,7 +432,10 @@ impl SharedTrackBuffer {
             {
                 return Err(io::Error::new(
                     io::ErrorKind::Unsupported,
-                    "источник не поддерживает HTTP Range",
+                    super::AudioError::new(
+                        super::AudioErrorKind::StreamRangeUnsupported,
+                        "источник не поддерживает HTTP Range",
+                    ),
                 ));
             }
             in_flight.insert(start);
@@ -346,12 +452,16 @@ impl SharedTrackBuffer {
             start,
             known_total,
             Some(&self.non_range_fallback_attempted),
+            Some(&self.cancelled),
+            decoder_cancel,
         );
 
         match result {
             Ok((chunk_data, remaining_stream)) => {
                 let chunk_len = chunk_data.bytes.len() as u64;
                 let total_len = chunk_data.length;
+                let is_clean_eof = chunk_data.bytes.is_empty()
+                    && total_len.or(known_total).is_some_and(|tot| start >= tot);
                 self.apply_chunk(
                     chunk_data.start,
                     chunk_data.bytes,
@@ -369,7 +479,11 @@ impl SharedTrackBuffer {
                     in_flight.remove(&start);
                     self.in_flight_cond.notify_all();
                 }
-                self.get_chunk(start)
+                if is_clean_eof {
+                    return Ok((start, Arc::new(Vec::new())));
+                }
+                self.find_covering_chunk(start)
+                    .or_else(|| self.get_chunk(start).map(|c| (start, c)))
                     .ok_or_else(|| io::Error::other("чанк не найден после загрузки"))
             }
             Err(err) => {
@@ -397,7 +511,7 @@ fn spawn_non_range_reader(
         return;
     }
     let weak = Arc::downgrade(buffer);
-    let _ = thread::Builder::new()
+    if let Err(err) = thread::Builder::new()
         .name("vessel-non-range-reader".to_string())
         .spawn(move || {
             struct ActiveGuard(std::sync::Weak<SharedTrackBuffer>);
@@ -417,7 +531,7 @@ fn spawn_non_range_reader(
                     let Some(buf) = weak.upgrade() else {
                         return;
                     };
-                    if buf.blocked_from.load(Ordering::Acquire) <= pos {
+                    if buf.is_cancelled() || buf.blocked_from.load(Ordering::Acquire) <= pos {
                         return;
                     }
                     let play_chunk = (buf.playback_offset.load(Ordering::Acquire)
@@ -458,20 +572,12 @@ fn spawn_non_range_reader(
                 }
                 let read_len = chunk.len() as u64;
                 let eof_reached = read_len < HTTP_CHUNK_BYTES as u64;
-                if eof_reached
-                    && let Some(tot) = total_len
-                    && pos.saturating_add(read_len) < tot
-                {
-                    crate::dlog!(
-                        "[non-range] поток оборван раньше Content-Length ({} < {tot})",
-                        pos.saturating_add(read_len)
-                    );
-                    break;
-                }
+                let truncated_early = eof_reached
+                    && total_len.is_some_and(|tot| pos.saturating_add(read_len) < tot);
                 let Some(buf) = weak.upgrade() else {
                     break;
                 };
-                let effective_len = if eof_reached {
+                let effective_len = if eof_reached && !truncated_early {
                     total_len.or(Some(pos.saturating_add(read_len)))
                 } else {
                     total_len
@@ -482,41 +588,80 @@ fn spawn_non_range_reader(
                     buf.in_flight_cond.notify_all();
                 }
                 pos = pos.saturating_add(read_len);
+                if truncated_early {
+                    if let Some(tot) = total_len {
+                        crate::dlog!(
+                            "[non-range] поток оборван раньше Content-Length ({pos} < {tot})"
+                        );
+                    }
+                    break;
+                }
                 if eof_reached {
                     break;
                 }
             }
-        });
+        })
+    {
+        crate::dlog!("[non-range] не удалось запустить поток дочитывания: {err}");
+        buffer.non_range_stream_active.store(false, Ordering::Release);
+        let _in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+        buffer.in_flight_cond.notify_all();
+    }
 }
 
 pub(crate) fn spawn_preloader(
     buffer: Arc<SharedTrackBuffer>,
     cancel: Arc<AtomicBool>,
-) -> JoinHandle<()> {
-    thread::Builder::new()
+) -> Option<JoinHandle<()>> {
+    match thread::Builder::new()
         .name("vessel-preloader".to_string())
         .spawn(move || {
             run_preloader(buffer, cancel);
         })
-        .expect("spawn vessel-preloader thread")
+    {
+        Ok(handle) => Some(handle),
+        Err(err) => {
+            crate::dlog!("[preload] failed to spawn vessel-preloader thread: {err}");
+            None
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PreloadNext {
+    Fetch(u64),
+    WaitWindow,
+    Done,
 }
 
 fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
     crate::dlog!("[preload] background preloader started");
 
     let mut consecutive_errors = 0;
-    while !cancel.load(Ordering::Acquire) {
+    while !cancel.load(Ordering::Acquire) && !buffer.is_cancelled() {
         let target_start = match buffer.total_length() {
             Some(len) if len > 0 => {
                 if !buffer.range_supported.load(Ordering::Acquire) {
                     crate::dlog!("[preload] range unsupported, stopping preloader");
                     break;
                 }
-                let Some(next_chunk) = select_next_missing_chunk(&buffer, len) else {
-                    crate::dlog!("[preload] track fully preloaded ({len} bytes)");
-                    break;
-                };
-                next_chunk
+                match select_next_missing_chunk(&buffer, len) {
+                    PreloadNext::Fetch(next_chunk) => next_chunk,
+                    PreloadNext::WaitWindow => {
+                        // Скользящее окно (64 МиБ вперёд) для длинного трека (>128 МиБ) заполнено:
+                        // ждём сдвига `playback_offset` или отмены вместо преждевременного выхода.
+                        let guard = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+                        let _ = buffer
+                            .in_flight_cond
+                            .wait_timeout(guard, Duration::from_millis(500))
+                            .unwrap_or_else(|p| p.into_inner());
+                        continue;
+                    }
+                    PreloadNext::Done => {
+                        crate::dlog!("[preload] track fully preloaded ({len} bytes)");
+                        break;
+                    }
+                }
             }
             _ => {
                 // Первый чанк ещё не загружен (deferred init): подхватываем 0..512KB в фоне,
@@ -546,8 +691,10 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
                     .chunks
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
-                    .contains_key(&target_start)
+                    .get(&target_start)
+                    .is_some_and(|c| !c.is_empty())
             {
+                thread::sleep(Duration::from_millis(20));
                 continue;
             }
             in_flight.insert(target_start);
@@ -563,6 +710,8 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
             target_start,
             known_total,
             Some(&buffer.non_range_fallback_attempted),
+            Some(cancel.as_ref()),
+            None,
         );
 
         match fetch_result {
@@ -591,10 +740,7 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
             Err(err) => {
                 consecutive_errors += 1;
                 crate::dlog!("[preload] error fetching chunk {target_start}: {err}");
-                let err_str = err.to_string();
-                let permanent = is_permanent_chunk_error(&err)
-                    || err_str.contains("403")
-                    || err_str.contains("404");
+                let permanent = is_permanent_chunk_error(&err);
                 if permanent {
                     buffer
                         .blocked_from
@@ -607,7 +753,14 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
                     buffer.in_flight_cond.notify_all();
                     break;
                 }
+                // Снимаем `in_flight` ДО 300ms паузы, чтобы foreground-декодер не ждал sleep прелоадера.
+                {
+                    let mut in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+                    in_flight.remove(&target_start);
+                    buffer.in_flight_cond.notify_all();
+                }
                 thread::sleep(Duration::from_millis(300));
+                continue;
             }
         }
 
@@ -626,62 +779,129 @@ fn run_preloader(buffer: Arc<SharedTrackBuffer>, cancel: Arc<AtomicBool>) {
     crate::dlog!("[preload] background preloader exited");
 }
 
-fn select_next_missing_chunk(buffer: &SharedTrackBuffer, total_length: u64) -> Option<u64> {
+fn select_next_missing_chunk(buffer: &SharedTrackBuffer, total_length: u64) -> PreloadNext {
     // Единый порядок захвата мьютексов (in_flight -> chunks), как в ensure_chunk_foreground и run_preloader,
     // чтобы исключить ABBA deadlock.
     let in_flight = buffer.in_flight.lock().unwrap_or_else(|p| p.into_inner());
     let chunks = buffer.chunks.lock().unwrap_or_else(|p| p.into_inner());
 
-    let is_missing = |start: u64| -> bool {
-        !chunks.contains_key(&start) && !in_flight.contains(&start)
-    };
-
     let playback_offset = buffer.playback_offset.load(Ordering::Acquire);
     let current_chunk_start =
         (playback_offset / HTTP_CHUNK_BYTES as u64) * HTTP_CHUNK_BYTES as u64;
 
-    // 1. Приоритетный поиск вперед от текущей позиции воспроизведения до конца файла
+    let max_cache_bytes = (MAX_CACHED_TRACK_CHUNKS as u64) * (HTTP_CHUNK_BYTES as u64);
+    let exceeds_cache_budget = total_length > max_cache_bytes;
+    let forward_limit = if exceeds_cache_budget {
+        // Для длинных треков (> 128 МиБ) качаем только скользящее окно вперёд (до 64 МиБ),
+        // иначе apply_chunk вытесняет дальние чанки, а preloader бесконечно перекачивает их по кругу.
+        let ahead_bytes = ((MAX_CACHED_TRACK_CHUNKS / 2) as u64) * (HTTP_CHUNK_BYTES as u64);
+        current_chunk_start
+            .saturating_add(ahead_bytes)
+            .min(total_length)
+    } else {
+        total_length
+    };
+
+    // 1. Приоритетный поиск вперед от текущей позиции воспроизведения (в пределах окна),
+    //    с учётом фактического покрытия коротких 206-чанков (< HTTP_CHUNK_BYTES).
     let mut pos = current_chunk_start;
-    while pos < total_length {
-        if is_missing(pos) {
-            return Some(pos);
+    while pos < forward_limit {
+        if let Some((&start, chunk)) = chunks.range(..=pos).next_back() {
+            let end = start.saturating_add(chunk.len() as u64);
+            if !chunk.is_empty() && end > pos {
+                pos = end;
+                continue;
+            }
         }
-        pos = pos.saturating_add(HTTP_CHUNK_BYTES as u64);
+        if !in_flight.contains(&pos) {
+            return PreloadNext::Fetch(pos);
+        }
+        pos = ((pos / HTTP_CHUNK_BYTES as u64) + 1).saturating_mul(HTTP_CHUNK_BYTES as u64);
     }
 
-    // 2. Поиск от начала файла до текущей позиции воспроизведения
-    let mut pos = 0u64;
-    while pos < current_chunk_start && pos < total_length {
-        if is_missing(pos) {
-            return Some(pos);
+    // 2. Поиск от начала файла до текущей позиции — только если весь трек помещается в кэш
+    if !exceeds_cache_budget {
+        let mut pos = 0u64;
+        while pos < current_chunk_start && pos < total_length {
+            if let Some((&start, chunk)) = chunks.range(..=pos).next_back() {
+                let end = start.saturating_add(chunk.len() as u64);
+                if !chunk.is_empty() && end > pos {
+                    pos = end;
+                    continue;
+                }
+            }
+            if !in_flight.contains(&pos) {
+                return PreloadNext::Fetch(pos);
+            }
+            pos = ((pos / HTTP_CHUNK_BYTES as u64) + 1).saturating_mul(HTTP_CHUNK_BYTES as u64);
         }
-        pos = pos.saturating_add(HTTP_CHUNK_BYTES as u64);
+        return PreloadNext::Done;
     }
 
-    None
+    if forward_limit >= total_length {
+        PreloadNext::Done
+    } else {
+        PreloadNext::WaitWindow
+    }
 }
 
 pub(crate) struct HttpRangeSource {
     buffer: Arc<SharedTrackBuffer>,
     position: u64,
+    cancel: Option<Arc<AtomicBool>>,
+    decoder_cancel: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for HttpRangeSource {
+    fn drop(&mut self) {
+        if let Some(cancel) = &self.cancel {
+            cancel.store(true, Ordering::Release);
+            self.buffer.cancel();
+        }
+    }
 }
 
 impl HttpRangeSource {
+    #[allow(dead_code)]
     pub(crate) fn open(
         url: &str,
         headers: &BTreeMap<String, String>,
         prefer_range: bool,
     ) -> Result<Self> {
-        let buffer = SharedTrackBuffer::new(url, headers, prefer_range)?;
-        let cancel = Arc::new(AtomicBool::new(false));
-        let _ = spawn_preloader(Arc::clone(&buffer), cancel);
-        Ok(Self::from_shared_buffer(buffer))
+        Self::open_with_cancel(url, headers, prefer_range, None)
     }
 
+    pub(crate) fn open_with_cancel(
+        url: &str,
+        headers: &BTreeMap<String, String>,
+        prefer_range: bool,
+        decoder_cancel: Option<Arc<AtomicBool>>,
+    ) -> Result<Self> {
+        let buffer = SharedTrackBuffer::new(url, headers, prefer_range)?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _ = spawn_preloader(Arc::clone(&buffer), Arc::clone(&cancel));
+        Ok(Self {
+            buffer,
+            position: 0,
+            cancel: Some(cancel),
+            decoder_cancel,
+        })
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn from_shared_buffer(buffer: Arc<SharedTrackBuffer>) -> Self {
+        Self::from_shared_buffer_with_cancel(buffer, None)
+    }
+
+    pub(crate) fn from_shared_buffer_with_cancel(
+        buffer: Arc<SharedTrackBuffer>,
+        decoder_cancel: Option<Arc<AtomicBool>>,
+    ) -> Self {
         Self {
             buffer,
             position: 0,
+            cancel: None,
+            decoder_cancel,
         }
     }
 
@@ -701,11 +921,26 @@ fn is_permanent_chunk_error(err: &io::Error) -> bool {
 fn http_status_error(status: StatusCode) -> io::Error {
     let msg = format!("источник вернул HTTP {status}");
     match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            io::Error::new(io::ErrorKind::PermissionDenied, msg)
-        }
-        StatusCode::NOT_FOUND | StatusCode::GONE => io::Error::new(io::ErrorKind::NotFound, msg),
-        StatusCode::TOO_MANY_REQUESTS => io::Error::new(io::ErrorKind::WouldBlock, msg),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            super::AudioError::new(super::AudioErrorKind::StreamAuthExpired, msg),
+        ),
+        StatusCode::NOT_FOUND | StatusCode::GONE => io::Error::new(
+            io::ErrorKind::NotFound,
+            super::AudioError::new(super::AudioErrorKind::StreamAuthExpired, msg),
+        ),
+        StatusCode::TOO_MANY_REQUESTS => io::Error::new(
+            io::ErrorKind::WouldBlock,
+            super::AudioError::new(super::AudioErrorKind::StreamRateLimited, msg),
+        ),
+        StatusCode::REQUEST_TIMEOUT
+        | StatusCode::INTERNAL_SERVER_ERROR
+        | StatusCode::BAD_GATEWAY
+        | StatusCode::SERVICE_UNAVAILABLE
+        | StatusCode::GATEWAY_TIMEOUT => io::Error::new(
+            io::ErrorKind::TimedOut,
+            super::AudioError::new(super::AudioErrorKind::StreamTimeout, msg),
+        ),
         _ => io::Error::other(msg),
     }
 }
@@ -718,9 +953,21 @@ fn fetch_chunk_bytes_with_stream(
     start: u64,
     known_total: Option<u64>,
     fallback_guard: Option<&AtomicBool>,
+    cancel: Option<&AtomicBool>,
+    extra_cancel: Option<&AtomicBool>,
 ) -> io::Result<(ChunkData, Option<reqwest::blocking::Response>)> {
+    let is_cancelled = || {
+        cancel.is_some_and(|c| c.load(Ordering::Acquire))
+            || extra_cancel.is_some_and(|c| c.load(Ordering::Acquire))
+    };
     let mut last_error = None;
     for attempt in 0..3 {
+        if is_cancelled() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "загрузка фрагмента отменена",
+            ));
+        }
         match fetch_chunk_once(
             client,
             url,
@@ -729,13 +976,16 @@ fn fetch_chunk_bytes_with_stream(
             start,
             known_total,
             fallback_guard,
+            cancel,
+            extra_cancel,
         ) {
             Ok(data) => return Ok(data),
             Err(error) => {
                 // Постоянные ошибки (401/403/404/410, Unsupported) не ретраим,
                 // а вот транзиентный обрыв чанка (`UnexpectedEof`) и `429` ретраим с паузой.
                 let no_retry = is_permanent_chunk_error(&error)
-                    || error.kind() == io::ErrorKind::InvalidInput;
+                    || error.kind() == io::ErrorKind::InvalidInput
+                    || error.kind() == io::ErrorKind::Interrupted;
                 if no_retry {
                     return Err(error);
                 }
@@ -746,7 +996,15 @@ fn fetch_chunk_bytes_with_stream(
                 };
                 last_error = Some(error);
                 if attempt < 2 {
-                    thread::sleep(Duration::from_millis(backoff_ms));
+                    for _ in 0..(backoff_ms / 25).max(1) {
+                        if is_cancelled() {
+                            return Err(io::Error::new(
+                                io::ErrorKind::Interrupted,
+                                "загрузка фрагмента отменена",
+                            ));
+                        }
+                        thread::sleep(Duration::from_millis(25));
+                    }
                 }
             }
         }
@@ -843,13 +1101,17 @@ fn send_blocking_get_safe_redirects(
 
         let mut req = client.get(current.clone()).headers(filtered);
         if let Some(ref r) = range_value {
-            // Таймаут 25с ставим только на ограниченный Range-чанк,
-            // чтобы не убивать длинный открытый 200 OK поток через 30 секунд.
+            // Таймаут 25с ставим на ограниченный Range-чанк,
+            // чтобы быстрые ретраи срабатывали при зависании CDN.
             req = req
                 .timeout(Duration::from_secs(25))
                 .header(RANGE, r.clone());
+        } else {
+            // Для non-range 200 OK потоков ставим верхний потолок 600с, чтобы
+            // «вечный» half-open сокет не мог навсегда подвесить воркер (плюс tcp_keepalive(30s) + cancel).
+            req = req.timeout(Duration::from_secs(600));
         }
-        let resp = req.send().map_err(io_error)?;
+        let resp = req.send().map_err(reqwest_to_io_error)?;
         if resp.status().is_redirection() {
             let loc = resp
                 .headers()
@@ -873,6 +1135,7 @@ fn send_blocking_get_safe_redirects(
     Err(io::Error::other("превышено число редиректов аудиопотока"))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fetch_chunk_once(
     client: &Client,
     url: &str,
@@ -881,7 +1144,17 @@ fn fetch_chunk_once(
     start: u64,
     known_total: Option<u64>,
     fallback_guard: Option<&AtomicBool>,
+    cancel: Option<&AtomicBool>,
+    extra_cancel: Option<&AtomicBool>,
 ) -> io::Result<(ChunkData, Option<reqwest::blocking::Response>)> {
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire))
+        || extra_cancel.is_some_and(|c| c.load(Ordering::Acquire))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "загрузка фрагмента отменена",
+        ));
+    }
     if let Some(total) = known_total
         && start >= total
     {
@@ -898,11 +1171,14 @@ fn fetch_chunk_once(
     if !range_supported && start > 0 {
         let can_try = fallback_guard.is_some_and(|g| !g.swap(true, Ordering::AcqRel));
         if can_try {
-            return fetch_without_range(client, url, headers, start);
+            return fetch_without_range(client, url, headers, start, cancel, extra_cancel);
         }
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "источник не поддерживает HTTP Range",
+            super::AudioError::new(
+                super::AudioErrorKind::StreamRangeUnsupported,
+                "источник не поддерживает HTTP Range",
+            ),
         ));
     }
     let raw_end = start.saturating_add(HTTP_CHUNK_BYTES as u64 - 1);
@@ -929,24 +1205,29 @@ fn fetch_chunk_once(
         if !can_try {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "повторный fallback без HTTP Range запрещён",
+                super::AudioError::new(
+                    super::AudioErrorKind::StreamAuthExpired,
+                    "повторный fallback без HTTP Range запрещён",
+                ),
             ));
         }
-        return fetch_without_range(client, url, headers, start);
+        return fetch_without_range(client, url, headers, start, cancel, extra_cancel);
     }
-    if status == StatusCode::RANGE_NOT_SATISFIABLE
-        && let Some(total) = known_total
-        && start >= total
-    {
-        return Ok((
-            ChunkData {
-                start,
-                bytes: Vec::new(),
-                length: Some(total),
-                range_supported: true,
-            },
-            None,
-        ));
+    if status == StatusCode::RANGE_NOT_SATISFIABLE {
+        let total = dlina_iz_range(response.headers()).or(known_total);
+        if let Some(total) = total
+            && start >= total
+        {
+            return Ok((
+                ChunkData {
+                    start,
+                    bytes: Vec::new(),
+                    length: Some(total),
+                    range_supported: true,
+                },
+                None,
+            ));
+        }
     }
     if !status.is_success() {
         return Err(http_status_error(status));
@@ -956,31 +1237,70 @@ fn fetch_chunk_once(
     if start > 0 && !partial {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "сервер игнорирует HTTP Range",
+            super::AudioError::new(
+                super::AudioErrorKind::StreamRangeUnsupported,
+                "сервер игнорирует HTTP Range",
+            ),
         ));
     }
-    let length = dlina_iz_range(&resp_headers)
-        .or(known_total)
-        .or_else(|| {
-            if start == 0 && !partial {
-                resp_headers
-                    .get(CONTENT_LENGTH)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse().ok())
-            } else {
-                None
+    let (parsed_range, parsed_cr_span) = if partial {
+        let has_cr = resp_headers.contains_key(CONTENT_RANGE);
+        let parsed = parse_content_range(&resp_headers);
+        if has_cr {
+            let Some((cr_start, cr_end, cr_total)) = parsed else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    super::AudioError::new(
+                        super::AudioErrorKind::StreamRangeUnsupported,
+                        "некорректный заголовок Content-Range в 206-ответе",
+                    ),
+                ));
+            };
+            if cr_start != start || cr_end < cr_start {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    super::AudioError::new(
+                        super::AudioErrorKind::StreamRangeUnsupported,
+                        format!(
+                            "сервер вернул несовпадающий Content-Range ({cr_start}-{cr_end}, ожидалось {start})"
+                        ),
+                    ),
+                ));
             }
-        });
+            let span = cr_end.saturating_sub(cr_start).saturating_add(1);
+            (cr_total, usize::try_from(span).ok())
+        } else if start > 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                super::AudioError::new(
+                    super::AudioErrorKind::StreamRangeUnsupported,
+                    "206-ответ без Content-Range для смещения > 0",
+                ),
+            ));
+        } else {
+            (None, None)
+        }
+    } else {
+        (None, None)
+    };
     let resp_content_len = resp_headers
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok());
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|&n| n > 0);
+    let length = if partial {
+        parsed_range.or(known_total)
+    } else if start == 0 {
+        resp_content_len.or(known_total)
+    } else {
+        known_total
+    };
     let expected_chunk_bytes: Option<usize> = if partial {
         let by_cl = resp_content_len.and_then(|n| usize::try_from(n).ok());
         let by_total = length
             .and_then(|tot| tot.checked_sub(start))
             .map(|rem| rem.min(HTTP_CHUNK_BYTES as u64) as usize);
-        by_cl.or(by_total)
+        by_cl.or(parsed_cr_span).or(by_total)
     } else {
         resp_content_len.map(|n| n.min(HTTP_CHUNK_BYTES as u64) as usize)
     };
@@ -994,19 +1314,21 @@ fn fetch_chunk_once(
     response
         .by_ref()
         .take(read_cap as u64)
-        .read_to_end(&mut chunk)
-        .map_err(io_error)?;
-    if let Some(expected) = expected_chunk_bytes
-        && expected <= read_cap
-        && chunk.len() < expected
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            format!(
-                "усечённый чанк на позиции {start}: получено {} из {expected} байт",
-                chunk.len()
-            ),
-        ));
+        .read_to_end(&mut chunk)?;
+    if let Some(expected) = expected_chunk_bytes {
+        let min_expected = expected.min(read_cap);
+        if chunk.len() < min_expected {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                super::AudioError::new(
+                    super::AudioErrorKind::StreamTruncated,
+                    format!(
+                        "усечённый чанк на позиции {start}: получено {} из {min_expected} байт",
+                        chunk.len()
+                    ),
+                ),
+            ));
+        }
     }
     let eof = chunk.len() < read_cap
         || length.is_some_and(|tot| start.saturating_add(chunk.len() as u64) >= tot);
@@ -1037,11 +1359,16 @@ fn fetch_without_range(
     url: &str,
     headers: &HeaderMap,
     start: u64,
+    cancel: Option<&AtomicBool>,
+    extra_cancel: Option<&AtomicBool>,
 ) -> io::Result<(ChunkData, Option<reqwest::blocking::Response>)> {
     if start > MAX_FALLBACK_SKIP_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "слишком большое смещение без поддержки HTTP Range",
+            super::AudioError::new(
+                super::AudioErrorKind::StreamRangeUnsupported,
+                "слишком большое смещение без поддержки HTTP Range",
+            ),
         ));
     }
     let response = send_blocking_get_safe_redirects(client, url, headers, None)?;
@@ -1060,25 +1387,43 @@ fn fetch_without_range(
     let skip = if partial { 0 } else { start };
     let mut response = response;
     if skip > 0 {
-        let skipped = io::copy(&mut response.by_ref().take(skip), &mut io::sink())
-            .map_err(io_error)?;
-        if skipped < skip {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                format!("стрим обрезан сервером на позиции {start}"),
-            ));
+        let mut remaining = skip;
+        let mut discard_buf = [0u8; 64 * 1024];
+        while remaining > 0 {
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire))
+                || extra_cancel.is_some_and(|c| c.load(Ordering::Acquire))
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "загрузка фрагмента отменена",
+                ));
+            }
+            let want = (remaining as usize).min(discard_buf.len());
+            let read_n = response.read(&mut discard_buf[..want])?;
+            if read_n == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    super::AudioError::new(
+                        super::AudioErrorKind::StreamTruncated,
+                        format!("стрим обрезан сервером на позиции {start}"),
+                    ),
+                ));
+            }
+            remaining -= read_n as u64;
         }
     }
     let mut chunk = Vec::with_capacity(HTTP_CHUNK_BYTES);
     response
         .by_ref()
         .take(HTTP_CHUNK_BYTES as u64)
-        .read_to_end(&mut chunk)
-        .map_err(io_error)?;
+        .read_to_end(&mut chunk)?;
     if chunk.is_empty() && length.is_none_or(|len| start < len) {
         return Err(io::Error::new(
             io::ErrorKind::UnexpectedEof,
-            format!("стрим обрезан сервером на позиции {start}"),
+            super::AudioError::new(
+                super::AudioErrorKind::StreamTruncated,
+                format!("стрим обрезан сервером на позиции {start}"),
+            ),
         ));
     }
     let eof = chunk.len() < HTTP_CHUNK_BYTES;
@@ -1101,6 +1446,17 @@ fn fetch_without_range(
 
 impl Read for HttpRangeSource {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        if self.buffer.is_cancelled()
+            || self
+                .decoder_cancel
+                .as_ref()
+                .is_some_and(|c| c.load(Ordering::Acquire))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "загрузка фрагмента отменена",
+            ));
+        }
         if output.is_empty() {
             return Ok(0);
         }
@@ -1109,19 +1465,35 @@ impl Read for HttpRangeSource {
             return Ok(0);
         }
 
-        let chunk_start = (self.position / HTTP_CHUNK_BYTES as u64) * HTTP_CHUNK_BYTES as u64;
-        let chunk = self.buffer.ensure_chunk_foreground(chunk_start)?;
+        // 1. Проверяем, покрывает ли уже загруженный чанк (вкл. нестандартной длины после короткого 206) текущую позицию.
+        let (chunk_start, chunk) = if let Some(hit) = self.buffer.find_covering_chunk(self.position)
+        {
+            hit
+        } else {
+            let aligned_start = (self.position / HTTP_CHUNK_BYTES as u64) * HTTP_CHUNK_BYTES as u64;
+            // Если по выровненному ключу уже лежит короткий 206-чанк, который не дотянул до `self.position`,
+            // запрашиваем следующий диапазон строго начиная с `self.position` (без ложного EOF!).
+            let fetch_start = if self.buffer.has_short_chunk_ending_before(aligned_start, self.position) {
+                self.position
+            } else {
+                aligned_start
+            };
+            self.buffer
+                .ensure_chunk_foreground_with_cancel(fetch_start, self.decoder_cancel.as_deref())?
+        };
 
         let offset = (self.position - chunk_start) as usize;
         if offset >= chunk.len() {
-            if total_length.is_some_and(|len| self.position >= len)
-                || chunk.len() < HTTP_CHUNK_BYTES
-            {
+            let fresh_total = self.buffer.total_length();
+            if fresh_total.is_some_and(|len| self.position >= len) || chunk.is_empty() {
                 return Ok(0);
             }
-            let next_start = chunk_start.saturating_add(HTTP_CHUNK_BYTES as u64);
-            let next_chunk = self.buffer.ensure_chunk_foreground(next_start)?;
-            let next_offset = (self.position - next_start) as usize;
+            // Короткий валидный 206-ответ (< 512 KiB) при `self.position < total`: докачиваем с `self.position`.
+            let next_start = self.position;
+            let (next_chunk_start, next_chunk) = self
+                .buffer
+                .ensure_chunk_foreground_with_cancel(next_start, self.decoder_cancel.as_deref())?;
+            let next_offset = (self.position.saturating_sub(next_chunk_start)) as usize;
             if next_offset >= next_chunk.len() {
                 return Ok(0);
             }
@@ -1165,11 +1537,16 @@ impl Seek for HttpRangeSource {
         if !range_supported && !self.buffer.is_fully_buffered() && target != self.position {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
-                "источник не поддерживает HTTP Range",
+                super::AudioError::new(
+                    super::AudioErrorKind::StreamRangeUnsupported,
+                    "источник не поддерживает HTTP Range",
+                ),
             ));
         }
         self.position = target;
-        self.buffer.set_playback_offset(target);
+        // НЕ двигаем `buffer.playback_offset` внутри `Seek::seek`, чтобы пробные прыжки
+        // Symphonia (например, в конец MP3 ради ID3v1-тега) не сбивали окно preloader'а.
+        // Реальный `playback_offset` обновляется в `Read::read` и явном `AudioEngine::seek_to`.
         Ok(target)
     }
 }
@@ -1195,17 +1572,142 @@ fn normalize_headers(headers: &BTreeMap<String, String>) -> Result<HeaderMap> {
     Ok(parsed)
 }
 
+fn parse_content_range(headers: &HeaderMap) -> Option<(u64, u64, Option<u64>)> {
+    let raw = headers.get(CONTENT_RANGE)?.to_str().ok()?.trim();
+    let rest = raw
+        .strip_prefix("bytes ")
+        .or_else(|| raw.strip_prefix("BYTES "))?
+        .trim();
+    let (range_part, total_part) = rest.rsplit_once('/')?;
+    let total_str = total_part.trim();
+    let total = if total_str == "*" {
+        None
+    } else {
+        let parsed: u64 = total_str.parse().ok()?;
+        if parsed == 0 {
+            return None;
+        }
+        Some(parsed)
+    };
+    let (start_s, end_s) = range_part.trim().split_once('-')?;
+    let start: u64 = start_s.trim().parse().ok()?;
+    let end: u64 = end_s.trim().parse().ok()?;
+    if start > end {
+        return None;
+    }
+    if let Some(tot) = total
+        && end >= tot
+    {
+        return None;
+    }
+    Some((start, end, total))
+}
+
 pub(super) fn dlina_iz_range(headers: &HeaderMap) -> Option<u64> {
-    headers
-        .get(CONTENT_RANGE)?
-        .to_str()
-        .ok()?
-        .rsplit_once('/')?
-        .1
-        .parse()
-        .ok()
+    let raw = headers.get(CONTENT_RANGE)?.to_str().ok()?.trim();
+    let rest = raw
+        .strip_prefix("bytes ")
+        .or_else(|| raw.strip_prefix("BYTES "))?
+        .trim();
+    let (range_part, total_part) = rest.rsplit_once('/')?;
+    let total_str = total_part.trim();
+    if total_str == "*" {
+        return None;
+    }
+    let total: u64 = total_str.parse().ok()?;
+    if total == 0 {
+        return None;
+    }
+    if range_part.trim() != "*" {
+        let (start_s, end_s) = range_part.trim().split_once('-')?;
+        let start: u64 = start_s.trim().parse().ok()?;
+        let end: u64 = end_s.trim().parse().ok()?;
+        if start > end || end >= total {
+            return None;
+        }
+    }
+    Some(total)
+}
+
+fn reqwest_to_io_error(error: reqwest::Error) -> io::Error {
+    if error.is_timeout() {
+        io::Error::new(io::ErrorKind::TimedOut, error)
+    } else {
+        io::Error::other(error)
+    }
 }
 
 fn io_error(error: impl std::fmt::Display) -> io::Error {
     io::Error::other(error.to_string())
+}
+
+#[cfg(test)]
+mod c3_tests {
+    use super::*;
+
+    #[test]
+    fn c3_dlina_iz_range_validates_bounds_and_wildcard() {
+        let mut h = HeaderMap::new();
+        h.insert(CONTENT_RANGE, HeaderValue::from_static("bytes 0-511/1024"));
+        assert_eq!(dlina_iz_range(&h), Some(1024));
+
+        h.insert(CONTENT_RANGE, HeaderValue::from_static("bytes */2048"));
+        assert_eq!(dlina_iz_range(&h), Some(2048));
+
+        // Wildcard total, zero total, inverted start>end, end>=total must all be rejected.
+        for bad in [
+            "bytes 0-511/*",
+            "bytes 0-0/0",
+            "bytes 512-100/1024",
+            "bytes 0-1024/1024",
+            "items 0-511/1024",
+        ] {
+            h.insert(CONTENT_RANGE, HeaderValue::from_static(bad));
+            assert_eq!(dlina_iz_range(&h), None, "must reject Content-Range: {bad}");
+        }
+    }
+
+    #[test]
+    fn c3_select_next_missing_chunk_fills_short_206_gap() {
+        let total_len = HTTP_CHUNK_BYTES as u64 * 2;
+        let buffer = SharedTrackBuffer::new_deferred_with_length(
+            "https://example.com/audio.mp3",
+            &BTreeMap::new(),
+            true,
+            Some(total_len),
+        )
+        .unwrap();
+        // Сервер отдал короткий 206 чанк на 128 КиБ вместо полных 512 КиБ.
+        let short_len = 128 * 1024usize;
+        buffer.apply_chunk(0, vec![0u8; short_len], Some(total_len), true);
+        assert_eq!(
+            select_next_missing_chunk(&buffer, total_len),
+            PreloadNext::Fetch(short_len as u64),
+            "preloader must fill the exact gap left by a short 206 response"
+        );
+    }
+
+    #[test]
+    fn d2_covering_chunk_and_authoritative_total_length_update() {
+        let buffer = Arc::new(
+            SharedTrackBuffer::new_deferred_with_length(
+                "https://example.com/audio.mp3",
+                &BTreeMap::new(),
+                true,
+                Some(1000),
+            )
+            .unwrap(),
+        );
+        // Авторитетный Content-Range total обязан обновить неточную мета-длину 1000.
+        buffer.apply_chunk(0, vec![0xAAu8; 256], Some(2 * 1024 * 1024), true);
+        assert_eq!(buffer.total_length(), Some(2 * 1024 * 1024));
+
+        // Невыровненный чанк [100..600): ensure_chunk_foreground_with_cancel(250) обязан
+        // найти его через find_covering_chunk мгновенно, без 15с зависания.
+        buffer.apply_chunk(100, vec![0xBBu8; 500], Some(2 * 1024 * 1024), false);
+        let (chunk_start, data) = buffer
+            .ensure_chunk_foreground_with_cancel(250, None)
+            .expect("covering unaligned chunk must be returned immediately");
+        assert!(chunk_start <= 250 && chunk_start + data.len() as u64 > 250);
+    }
 }

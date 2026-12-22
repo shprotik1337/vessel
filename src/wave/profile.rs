@@ -87,6 +87,7 @@ impl WaveTasteProfile {
         let mut collaborator_map: HashMap<String, HashSet<String>> = HashMap::new();
         let mut artist_weights: HashMap<String, usize> = HashMap::new();
         let mut artist_tracks: HashMap<String, Vec<TrackRef>> = HashMap::new();
+        let mut artist_seen_track_ids: HashMap<String, HashSet<String>> = HashMap::new();
         let mut all_user_tracks = Vec::new();
 
         // 1. Избранное (liked) - вес 3
@@ -104,9 +105,15 @@ impl WaveTasteProfile {
 
             for artist in &valid_artists {
                 *artist_weights.entry(artist.clone()).or_insert(0) += 3;
-                let list = artist_tracks.entry(artist.clone()).or_default();
-                if !list.iter().any(|t| t.id == track.id) {
-                    list.push(track.clone());
+                if artist_seen_track_ids
+                    .entry(artist.clone())
+                    .or_default()
+                    .insert(track.id.clone())
+                {
+                    artist_tracks
+                        .entry(artist.clone())
+                        .or_default()
+                        .push(track.clone());
                 }
             }
 
@@ -139,9 +146,15 @@ impl WaveTasteProfile {
 
             for artist in &valid_artists {
                 *artist_weights.entry(artist.clone()).or_insert(0) += 2;
-                let list = artist_tracks.entry(artist.clone()).or_default();
-                if !list.iter().any(|t| t.id == track.id) {
-                    list.push(track.clone());
+                if artist_seen_track_ids
+                    .entry(artist.clone())
+                    .or_default()
+                    .insert(track.id.clone())
+                {
+                    artist_tracks
+                        .entry(artist.clone())
+                        .or_default()
+                        .push(track.clone());
                 }
             }
 
@@ -169,9 +182,15 @@ impl WaveTasteProfile {
                 let clean = a.trim();
                 if clean.len() >= 2 && !is_junk_artist(clean) {
                     *artist_weights.entry(clean.to_string()).or_insert(0) += 1;
-                    let list = artist_tracks.entry(clean.to_string()).or_default();
-                    if !list.iter().any(|t| t.id == entry.track.id) {
-                        list.push(entry.track.clone());
+                    if artist_seen_track_ids
+                        .entry(clean.to_string())
+                        .or_default()
+                        .insert(entry.track.id.clone())
+                    {
+                        artist_tracks
+                            .entry(clean.to_string())
+                            .or_default()
+                            .push(entry.track.clone());
                     }
                 }
             }
@@ -218,7 +237,10 @@ impl WaveTasteProfile {
         now_ms: i64,
     ) -> Self {
         let history = storage.recent_history(500).unwrap_or_default();
-        let liked: Vec<(TrackRef, i64)> = library.iter().map(|t| (t.clone(), now_ms)).collect();
+        let liked: Vec<(TrackRef, i64)> = match storage.liked_tracks_with_time() {
+            Ok(with_time) if !with_time.is_empty() => with_time,
+            _ => library.iter().map(|t| (t.clone(), now_ms)).collect(),
+        };
         let mut playlist_tracks = Vec::new();
         if include_playlists {
             if let Ok(playlists) = storage.list_playlists() {

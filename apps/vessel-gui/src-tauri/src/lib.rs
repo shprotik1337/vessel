@@ -14,8 +14,9 @@ mod tray;
 mod webview_cookies;
 
 pub use driver::{
-    build_full_state, provider_statuses, FullState, GuiCore, ImageProxyConfig, ProgressPayload,
-    ProviderStatus, SearchOutcome,
+    build_full_state, provider_statuses, DriverSignal, FullState, GuiCore, ImageProxyConfig,
+    ProgressPayload, ProviderStatus, SearchOutcome, StateHistorySlice, StateLibrarySlice,
+    StatePlaybackSlice, StatePlaylistsSlice, StateQueueSlice, StateSessionSlice,
 };
 pub use image_proxy::{
     detect_image_provider_segment, fetch_image_bytes, get_image_cache, ImageCache, IMAGE_CACHE,
@@ -58,7 +59,7 @@ pub fn run() -> anyhow::Result<()> {
 
     // Стартовая очистка кэшей: временный playback-кэш удаляется целиком,
     // а валидные offline-загрузки не трогаются.
-    let (removed, errors) = vessel_core::provider::cache::cleanup_playback_caches();
+    let (removed, errors) = vessel_core::media::cache::cleanup_playback_caches();
     if removed > 0 || errors > 0 {
         vessel_core::dlog!("[cache] startup cleanup: removed={removed} errors={errors}");
     }
@@ -66,6 +67,7 @@ pub fn run() -> anyhow::Result<()> {
     commands::system::sweep_stale_update_staging_dirs(&paths.cache_dir);
 
     let core = driver::load_core(&paths).expect("не удалось загрузить ядро");
+    let driver_signal = Arc::clone(&core.signal);
     let core = Arc::new(Mutex::new(core));
     let community_mgr = Arc::new(community::CommunityManager::new());
     let core_for_img = Arc::clone(&core);
@@ -82,6 +84,7 @@ pub fn run() -> anyhow::Result<()> {
             get_state,
             commands::search,
             commands::search_collections,
+            commands::resolve_artist_profile,
             commands::artist_profile,
             commands::artist_all_tracks,
             commands::play,
@@ -102,6 +105,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::set_shuffle,
             commands::set_repeat,
             commands::add_to_queue,
+            commands::add_to_queue_batch,
             commands::play_next,
             commands::remove_from_queue,
             commands::move_queue_item,
@@ -295,21 +299,13 @@ pub fn run() -> anyhow::Result<()> {
             commands::community_room_update_settings,
             commands::community_user_profile,
         ]))
-        .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
-            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
-                if window.label() == "main" {
-                    for path in paths {
-                        commands::common::approve_local_track_path(path);
-                    }
-                }
-            }
-            _ => {}
         })
         .on_webview_event(|webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
@@ -361,7 +357,15 @@ pub fn run() -> anyhow::Result<()> {
         }
     }
 
-    builder.run(context)?;
+    let app = builder.build(context)?;
+    app.run(move |_app_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            driver_signal.request_shutdown();
+            session_sync::request_background_shutdown();
+            session_sync::join_driver_thread();
+            vessel_core::storage::flush_persist_worker(std::time::Duration::from_secs(2));
+        }
+    });
 
     Ok(())
 }

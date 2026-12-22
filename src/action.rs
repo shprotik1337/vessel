@@ -1,15 +1,7 @@
-use crate::{
-    audio::AudioEvent,
-    model::TrackRef,
-    onboarding::{
-        SoundCloudAccess,
-        zapret::{ZapretApplyResult, ZapretPlan},
-    },
-};
+use crate::{audio::AudioEvent, model::TrackRef};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {
-    Quit,
     TogglePause,
     NextTrack,
     PreviousTrack,
@@ -18,23 +10,6 @@ pub enum Action {
     ToggleShuffle,
     CycleRepeat,
     ToggleLike,
-    SearchFinished {
-        query: String,
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    ControlSearchFinished {
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    WaveFinished {
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    ControlWaveFinished {
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
     AudioProgress {
         generation: u64,
         position_ms: u64,
@@ -42,10 +17,17 @@ pub enum Action {
         /// Длительность от декодера (0 = не изменилась/неизвестна)
         duration_ms: u64,
     },
-    Audio(AudioEvent),
-    PlaybackFailed(String),
+    Audio {
+        generation: u64,
+        event: AudioEvent,
+    },
+    PlaybackFailed {
+        generation: u64,
+        error: String,
+    },
     /// Трек заменён на альтернативной платформе (Deezer / YTM / SoundCloud)
     TrackReplaced {
+        generation: u64,
         new_track: TrackRef,
     },
     /// Определён реальный источник воспроизведения (локальный кэш или сеть) без блокирующего I/O в App::apply
@@ -55,27 +37,13 @@ pub enum Action {
     },
     /// Некритичное предупреждение playback-пайплайна (например «играю
     /// клип-версию, полный трек недоступен») — показываем в статусной строке.
-    PlaybackNotice(String),
-    OpenPlaylistImport,
-    CloseModal,
-    ModalSubmit,
-    ModalPrevious,
-    ModalNext,
-    ModalToggle,
-    ModalInput(char),
-    ModalBackspace,
-    CredentialSaved {
-        kind: crate::credentials::CredentialKind,
-        result: Result<(), String>,
+    PlaybackNotice {
+        generation: u64,
+        message: String,
     },
-    PlaylistImported(Result<crate::model::Playlist, String>),
     LikeSaved {
         track: Box<TrackRef>,
         liked: bool,
         result: Result<(), String>,
     },
-    SoundCloudChecked(SoundCloudAccess),
-    ZapretPlanned(Result<Box<ZapretPlan>, String>),
-    ZapretApplied(Result<ZapretApplyResult, String>),
-    AudioOutputChanged(Result<String, String>),
 }

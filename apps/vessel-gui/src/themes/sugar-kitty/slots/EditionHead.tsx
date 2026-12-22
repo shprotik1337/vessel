@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { Lang } from "../../../i18n";
 import type { EditionInfo } from "../../slots";
 import { longDate } from "../../shared/text";
@@ -16,7 +16,7 @@ const KIND: Record<EditionInfo["kind"], Record<Lang, string>> = {
 
 /** Шапка списка: бирка с видом и наклейки. Какое угощение достанется, решает идентификатор. */
 export function EditionHead({ kind, id, title, updatedAtMs }: EditionInfo) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   return (
     <div className="sk-edition" data-kind={kind} data-long={title.length > 22 || undefined}>
       <i className="sk-edition-glaze" aria-hidden="true" />

@@ -8,7 +8,7 @@
     background:
       radial-gradient(70vw 55vh at 30% -8%, rgba(150, 240, 255, 0.75), transparent 72%),
       linear-gradient(rgba(0, 150, 220, 0.34), rgba(0, 60, 120, 0.22) 50%, rgba(0, 30, 62, 0.74)),
-      url("../assets/reef.webp") 50% 66% / cover no-repeat !important;
+      url("../assets/reef.webp") 50% 66% / cover no-repeat;
   }
 
   /* Пузыри поднимаются медленно: двигаются только два слоя */
@@ -36,9 +36,9 @@
 
   .fs-artwork-wrap {
     box-sizing: border-box;
-    border: 4px solid rgba(255, 255, 255, 0.82) !important;
+    border: 4px solid rgba(255, 255, 255, 0.82);
     border-radius: 14px;
-    box-shadow: 0 0 0 1px rgba(0, 24, 50, 0.85), 0 0 60px rgba(120, 232, 255, 0.5) !important;
+    box-shadow: 0 0 0 1px rgba(0, 24, 50, 0.85), 0 0 60px rgba(120, 232, 255, 0.5);
     -webkit-box-reflect: below 4px linear-gradient(transparent 84%, rgba(0, 0, 0, 0.3));
   }
 
@@ -102,7 +102,7 @@
   .fs-ctrl-btn,
   .fs-vol-btn,
   .fs-heart-btn {
-    color: #fff !important;
+    color: #fff;
     filter: drop-shadow(0 1px 2px rgba(0, 20, 44, 0.95));
     opacity: 1;
   }
@@ -117,7 +117,7 @@
   }
 
   .fs-ctrl-btn.active {
-    color: #a6f6ff !important;
+    color: #a6f6ff;
   }
 
   .fs-ctrl-btn.active::after {
@@ -249,7 +249,7 @@
   }
 
   .fs-lyric-line.active {
-    color: #fff !important;
+    color: #fff;
     text-shadow: 0 0 20px rgba(120, 236, 255, 0.95), 0 1px 3px rgba(0, 20, 44, 0.9);
   }
 
@@ -263,13 +263,13 @@
   }
 
   .fs-visual-quality-popover {
-    border: 1px solid #07314f !important;
-    border-radius: 12px !important;
+    border: 1px solid #07314f;
+    border-radius: 12px;
     background:
       linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.03)) 0 0 / 100% 40px no-repeat,
-      linear-gradient(#14557f, #083050) !important;
-    box-shadow: inset 0 0 0 1px rgba(196, 236, 255, 0.45), 0 16px 44px rgba(0, 20, 44, 0.6) !important;
-    backdrop-filter: none !important;
+      linear-gradient(#14557f, #083050);
+    box-shadow: inset 0 0 0 1px rgba(196, 236, 255, 0.45), 0 16px 44px rgba(0, 20, 44, 0.6);
+    backdrop-filter: none;
   }
 
   .fs-vq-slider {

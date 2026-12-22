@@ -1,5 +1,7 @@
-import { useState, useEffect } from "react";
-import { useApp } from "../../store";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigation, usePlaybackState, useSession } from "../../store";
+import { queryKeys } from "../../lib/queryClient";
 import { Artwork } from "../../components/Artwork";
 import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
 import {
@@ -10,9 +12,10 @@ import {
 } from "../../lib/utils";
 import type { TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 
-const CUR_LISTEN_CACHE_KEY = "vessel_cur_listen_cache";
-const CUR_LISTEN_TIMESTAMP_KEY = "vessel_cur_listen_timestamp";
+const CUR_LISTEN_CACHE_KEY = STORAGE_KEYS.CUR_LISTEN_CACHE;
+const CUR_LISTEN_TIMESTAMP_KEY = STORAGE_KEYS.CUR_LISTEN_TS;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 минут
 
 function getCachedListeningTracks(): TrackRef[] {
@@ -68,54 +71,36 @@ export function CurrentlyListeningSection({
 }: {
   nowKey: string | null;
   isLive: boolean;
-  lang: any;
+  lang: import("../../i18n").Lang;
 }) {
-  const { playTracks, navigateTo } = useApp();
-  const [tracks, setTracks] = useState<TrackRef[]>(() => getCachedListeningTracks());
-  const [loading, setLoading] = useState(() => tracks.length === 0);
+  const { playTracks } = usePlaybackState();
+  const { navigateTo } = useNavigation();
+  const { serverOffline: isOffline } = useSession();
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async (force: boolean = false) => {
-      const now = Date.now();
-      const lastFetch = getLastFetchTime();
-      const hasCached = tracks.length > 0;
-
-      // Если данные свежие (< 10 минут) и не запрошен принудительный рефреш — не трогаем сеть
-      if (!force && hasCached && now - lastFetch < CACHE_TTL_MS) {
-        setLoading(false);
-        return;
+  const listeningQuery = useQuery<TrackRef[]>({
+    queryKey: queryKeys.currentlyListening(),
+    enabled: !isOffline,
+    staleTime: CACHE_TTL_MS,
+    refetchInterval: isOffline ? false : CACHE_TTL_MS,
+    initialData: () => {
+      const cached = getCachedListeningTracks();
+      return cached.length > 0 ? cached : undefined;
+    },
+    initialDataUpdatedAt: () => getLastFetchTime() || undefined,
+    queryFn: async () => {
+      const live = await api.getPlatformNowPlaying();
+      if (live && live.length > 0) {
+        const list = live.slice(0, 10);
+        saveCachedListeningTracks(list);
+        return list;
       }
+      return getCachedListeningTracks();
+    },
+  });
 
-      // Пытаемся получить живые треки платформы
-      try {
-        const live = await api.getPlatformNowPlaying();
-        if (!cancelled && live && live.length > 0) {
-          const list = live.slice(0, 10);
-          setTracks(list);
-          saveCachedListeningTracks(list);
-          setLoading(false);
-          return;
-        }
-      } catch {}
-
-      if (!cancelled) setLoading(false);
-    };
-
-    void load(false);
-
-    // Фоновый таймер проверяет и обновляет данные раз в 10 минут
-    const interval = setInterval(() => {
-      void load(true);
-    }, CACHE_TTL_MS);
-
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
+  const tracks = listeningQuery.data ?? getCachedListeningTracks();
+  const loading = listeningQuery.isLoading && tracks.length === 0;
 
   if (loading && tracks.length === 0) {
     return (

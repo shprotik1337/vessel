@@ -1,37 +1,6 @@
-use crate::{
-    model::{PlaybackSource, Playlist, TrackRef},
-    onboarding::{
-        SoundCloudAccess,
-        zapret::{ZapretApplyResult, ZapretPlan},
-    },
-};
+use crate::model::{PlaybackSource, TrackRef};
 
 pub(crate) enum RuntimeMessage {
-    SearchFinished {
-        generation: u64,
-        query: String,
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    ControlSearchFinished {
-        generation: u64,
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    WaveFinished {
-        generation: u64,
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    ControlWaveFinished {
-        generation: u64,
-        tracks: Vec<TrackRef>,
-        failures: Vec<String>,
-    },
-    PlaylistImported {
-        generation: u64,
-        result: Result<Playlist, String>,
-    },
     PlaybackReady {
         generation: u64,
         source: PlaybackSource,
@@ -47,6 +16,7 @@ pub(crate) enum RuntimeMessage {
         source: PlaybackSource,
         resume_ms: u64,
     },
+    #[allow(dead_code)]
     PlaybackNotice {
         generation: u64,
         message: String,
@@ -54,17 +24,5 @@ pub(crate) enum RuntimeMessage {
     PlaybackFailed {
         generation: u64,
         error: String,
-    },
-    SoundCloudChecked {
-        generation: u64,
-        access: SoundCloudAccess,
-    },
-    ZapretPlanned {
-        generation: u64,
-        result: Result<Box<ZapretPlan>, String>,
-    },
-    ZapretApplied {
-        generation: u64,
-        result: Result<ZapretApplyResult, String>,
     },
 }

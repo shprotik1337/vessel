@@ -1,4 +1,4 @@
-use vessel_core::model::{SearchProvider, TrackRef};
+use vessel_core::model::TrackRef;
 
 use super::common::{lock, provider_kind_from_str, CoreState};
 
@@ -24,20 +24,14 @@ pub async fn search(
             failures: Vec::new(),
         });
     }
-    let selection = match provider.as_deref() {
-        None | Some("all") => SearchProvider::All,
-        Some("soundcloud") => SearchProvider::SoundCloud,
-        Some("yandex" | "yandex_music") => SearchProvider::YandexMusic,
-        Some("deezer") => SearchProvider::Deezer,
-        Some("spotify") => {
+    let selection = match vessel_core::catalog_domain::parse_search_provider(provider.as_deref())? {
+        Some(sel) => sel,
+        None => {
             return Ok(crate::SearchOutcome {
                 tracks: Vec::new(),
                 failures: Vec::new(),
             });
         }
-        Some("youtube_music") => SearchProvider::YouTubeMusic,
-        Some("vk" | "vk_music") => SearchProvider::VkMusic,
-        Some(other) => return Err(format!("неизвестный провайдер: {other}")),
     };
     let pages = registry.search(&query, selection).await;
     let (tracks, failures) = vessel_core::runtime::merge_pages(pages);
@@ -51,13 +45,7 @@ pub async fn search_collections(
     kind: String,
     provider: Option<String>,
 ) -> Result<Vec<vessel_core::provider::CollectionItem>, String> {
-    use vessel_core::provider::CollectionKind;
-    let kind = match kind.as_str() {
-        "playlists" | "playlist" => CollectionKind::Playlist,
-        "albums" | "album" => CollectionKind::Album,
-        "artists" | "artist" => CollectionKind::Artist,
-        other => return Err(format!("неизвестный тип коллекции: {other}")),
-    };
+    let kind = vessel_core::catalog_domain::parse_collection_kind(&kind)?;
     let query = query.trim().to_string();
     if query.is_empty() {
         return Ok(Vec::new());
@@ -84,38 +72,12 @@ pub async fn search_collections(
         Some(s) => Some(provider_kind_from_str(s)?),
         None => None,
     };
-    let all_kinds = [
-        vessel_core::model::ProviderKind::YouTubeMusic,
-        vessel_core::model::ProviderKind::Deezer,
-        vessel_core::model::ProviderKind::YandexMusic,
-        vessel_core::model::ProviderKind::VkMusic,
-        vessel_core::model::ProviderKind::SoundCloud,
-    ];
-    let kinds: Vec<vessel_core::model::ProviderKind> = if let Some(tk) = target_kind {
-        if tk != vessel_core::model::ProviderKind::Spotify && registry.get(tk).is_some() {
-            vec![tk]
-        } else {
-            return Ok(Vec::new());
-        }
-    } else if kind == CollectionKind::Artist {
-        // Для карточек артистов опрашиваем все подключённые не-Spotify платформы
-        // в приоритете официальных каталогов (не обрезая по recommendation_providers).
-        all_kinds
-            .into_iter()
-            .filter(|k| registry.get(*k).is_some())
-            .collect()
-    } else {
-        match filter_kinds {
-            Some(explicit) => explicit
-                .into_iter()
-                .filter(|k| *k != vessel_core::model::ProviderKind::Spotify && registry.get(*k).is_some())
-                .collect(),
-            _ => all_kinds
-                .into_iter()
-                .filter(|k| registry.get(*k).is_some())
-                .collect(),
-        }
-    };
+    let kinds = vessel_core::catalog_domain::select_collection_providers(
+        kind,
+        target_kind,
+        filter_kinds,
+        |k| registry.get(k).is_some(),
+    );
     if kinds.is_empty() {
         return Ok(Vec::new());
     }
@@ -144,34 +106,51 @@ pub async fn search_collections(
         })
         .collect::<Vec<_>>();
     let raw_results = futures_util::future::join_all(jobs).await;
-    let results: Vec<Vec<_>> = raw_results
-        .into_iter()
-        .map(|list| {
-            list.into_iter()
-                .filter(|item| {
-                    item.kind == vessel_core::provider::CollectionKind::Artist
-                        || item.track_count != 0
-                        || !item.title.is_empty()
-                })
-                .take(take_count)
-                .collect()
-        })
-        .collect();
-    let mut items = Vec::new();
-    let max_len = results.iter().map(|r| r.len()).max().unwrap_or(0);
-    for idx in 0..max_len {
-        for list in &results {
-            if let Some(item) = list.get(idx) {
-                items.push(item.clone());
-            }
-        }
-    }
+    let items = vessel_core::catalog_domain::filter_and_interleave_collections(
+        raw_results,
+        take_count,
+    );
     vessel_core::dlog!(
         "[search_collections] итого {} для '{}' ({kind:?})",
         items.len(),
         query
     );
     Ok(items)
+}
+
+#[tauri::command]
+pub async fn resolve_artist_profile(
+    core: CoreState<'_>,
+    artist: String,
+    provider: Option<String>,
+    artist_id: Option<String>,
+) -> Result<vessel_core::artist_resolver::ResolvedArtistProfile, String> {
+    let provider_kind = provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(vessel_core::model::ProviderKind::parse);
+    let (registry, storage, mut local_tracks) = {
+        let core = lock(&core);
+        (
+            core.runtime.provider_registry(),
+            core.storage.clone(),
+            core.app.library.clone(),
+        )
+    };
+    if let Ok(Ok(history)) =
+        tokio::task::spawn_blocking(move || storage.recent_history(100)).await
+    {
+        local_tracks.extend(history.into_iter().map(|h| h.track));
+    }
+    Ok(vessel_core::artist_resolver::resolve_artist_profile(
+        &registry,
+        &artist,
+        provider_kind,
+        artist_id.as_deref(),
+        &local_tracks,
+    )
+    .await)
 }
 
 #[tauri::command]
@@ -220,19 +199,6 @@ pub async fn artist_all_tracks(
         .map_err(|e| format!("{e:#}"))
 }
 
-fn percent_encode_wiki_segment(input: &str) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(input.len() * 2);
-    for &b in input.as_bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            let _ = write!(out, "%{b:02X}");
-        }
-    }
-    out
-}
-
 /// Загружает краткую биографию артиста из Wikipedia REST API на стороне Rust
 /// (обходит CSP `connect-src` WebView, с жёстким лимитом размера 256 КиБ и без произвольных редиректов).
 #[tauri::command]
@@ -256,12 +222,12 @@ pub async fn fetch_wikipedia_artist_bio(
     }
 
     let expected_host = format!("{wiki_lang}.wikipedia.org");
-    let encoded = percent_encode_wiki_segment(name);
+    let encoded = vessel_core::catalog_domain::percent_encode_wiki_segment(name);
     let initial_url = format!("https://{expected_host}/api/rest_v1/page/summary/{encoded}");
     let mut current = url::Url::parse(&initial_url).map_err(|_| "Некорректный URL Wikipedia".to_string())?;
 
     // shared_image_direct_client уже сконфигурирован с Policy::none() и 8s timeout.
-    let client = vessel_core::provider::download::shared_image_direct_client();
+    let client = vessel_core::media::download::shared_image_direct_client();
     let user_agent = format!(
         "VesselDesktop/{} (https://github.com/shprotik1337/vessel)",
         vessel_core::APP_VERSION
@@ -287,15 +253,7 @@ pub async fn fetch_wikipedia_artist_bio(
             let Ok(next) = current.join(loc) else {
                 return Ok(None);
             };
-            let same_wiki = next.scheme() == "https"
-                && next
-                    .host_str()
-                    .is_some_and(|h| h.eq_ignore_ascii_case(&expected_host))
-                && next.port().is_none()
-                && next.username().is_empty()
-                && next.password().is_none()
-                && next.path().starts_with("/api/rest_v1/page/summary/");
-            if !same_wiki {
+            if !vessel_core::catalog_domain::is_safe_wiki_redirect(&next, &expected_host) {
                 return Ok(None);
             }
             current = next;
@@ -312,7 +270,7 @@ pub async fn fetch_wikipedia_artist_bio(
         return Ok(None);
     }
 
-    let Some(bytes) = vessel_core::provider::download::read_response_bytes_capped(
+    let Some(bytes) = vessel_core::media::download::read_response_bytes_capped(
         r,
         MAX_WIKI_SUMMARY_BYTES,
     )
@@ -402,7 +360,7 @@ pub async fn get_wave_recommendations(
             core.storage.clone(),
             core.config.wave_providers.clone(),
             core.config.excluded_recommendation_playlist_ids.clone(),
-            true,
+            core.config.include_playlists_in_recommendations,
         )
     };
     if registry.is_empty() {
@@ -587,7 +545,7 @@ pub async fn get_personal_mixes(
             core.storage.clone(),
             core.config.recommendation_providers.clone(),
             core.app.library.clone(),
-            true,
+            core.config.include_playlists_in_recommendations,
             core.config.excluded_recommendation_playlist_ids.clone(),
         )
     };
@@ -622,51 +580,36 @@ pub async fn get_explore_content(
             core.config.recommendation_providers.clone(),
             core.paths.secrets_file.clone(),
             core.app.library.clone(),
-            true,
+            core.config.include_playlists_in_recommendations,
             core.config.excluded_recommendation_playlist_ids.clone(),
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
     let filter = explicit_filter.or(rec_config.as_deref());
     let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
-        .unwrap_or_else(|| {
-            vec![
-                vessel_core::model::ProviderKind::YandexMusic,
-                vessel_core::model::ProviderKind::SoundCloud,
-                vessel_core::model::ProviderKind::Deezer,
-                vessel_core::model::ProviderKind::YouTubeMusic,
-                vessel_core::model::ProviderKind::Spotify,
-            ]
-        });
+        .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
     let force = force_refresh.unwrap_or(false);
 
     // 1) Основной путь: серверный Explore с графом co_listens и 4ч/24ч кэшем
-    let mut liked_tracks: Vec<TrackRef> = storage
-        .library_tracks()
+    let db_library = storage.library_tracks().unwrap_or_default();
+    let effective_library = if db_library.is_empty() {
+        &library[..]
+    } else {
+        &db_library[..]
+    };
+    let history_tracks: Vec<TrackRef> = storage
+        .recent_history(40)
         .unwrap_or_default()
         .into_iter()
-        .filter(|t| !super::common::is_local_or_file_track(t))
+        .filter(|entry| !entry.skipped)
+        .map(|entry| entry.track)
         .collect();
-    if liked_tracks.is_empty() {
-        liked_tracks = library
-            .iter()
-            .filter(|t| !super::common::is_local_or_file_track(t))
-            .cloned()
-            .collect();
-    }
-    liked_tracks.truncate(60);
-
-    let mut seed_tracks = Vec::new();
-    if let Ok(history) = storage.recent_history(40) {
-        for entry in history {
-            if !entry.skipped && !super::common::is_local_or_file_track(&entry.track) {
-                seed_tracks.push(entry.track);
-                if seed_tracks.len() >= 30 {
-                    break;
-                }
-            }
-        }
-    }
+    let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
+        effective_library,
+        &history_tracks,
+        60,
+        30,
+    );
 
     let req = vessel_core::protocol::ServerExploreRequest {
         providers: allowed_providers.clone(),
@@ -726,41 +669,27 @@ pub async fn get_home_recommendations(
 
     // 1) Основной путь: серверные «Рекомендации» на базе телеметрии, co_listens и всех активных провайдеров (вкл. SoundCloud).
     let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
-        .unwrap_or_else(|| {
-            vec![
-                vessel_core::model::ProviderKind::YandexMusic,
-                vessel_core::model::ProviderKind::SoundCloud,
-                vessel_core::model::ProviderKind::Deezer,
-                vessel_core::model::ProviderKind::YouTubeMusic,
-                vessel_core::model::ProviderKind::Spotify,
-            ]
-        });
+        .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
 
-    let mut liked_tracks: Vec<TrackRef> = storage
-        .library_tracks()
+    let db_library = storage.library_tracks().unwrap_or_default();
+    let effective_library = if db_library.is_empty() {
+        &app_library[..]
+    } else {
+        &db_library[..]
+    };
+    let history_tracks: Vec<TrackRef> = storage
+        .recent_history(40)
         .unwrap_or_default()
         .into_iter()
-        .filter(|t| !super::common::is_local_or_file_track(t))
+        .filter(|entry| !entry.skipped)
+        .map(|entry| entry.track)
         .collect();
-    if liked_tracks.is_empty() {
-        liked_tracks = app_library
-            .into_iter()
-            .filter(|t| !super::common::is_local_or_file_track(t))
-            .collect();
-    }
-    liked_tracks.truncate(60);
-
-    let mut seed_tracks = Vec::new();
-    if let Ok(history) = storage.recent_history(40) {
-        for entry in history {
-            if !entry.skipped && !super::common::is_local_or_file_track(&entry.track) {
-                seed_tracks.push(entry.track);
-                if seed_tracks.len() >= 30 {
-                    break;
-                }
-            }
-        }
-    }
+    let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
+        effective_library,
+        &history_tracks,
+        60,
+        30,
+    );
 
     let req = vessel_core::protocol::ServerHomeRecommendationsRequest {
         providers: allowed_providers,
@@ -827,10 +756,13 @@ pub async fn apply_smart_shuffle(
     current_queue: Vec<TrackRef>,
     current_index: usize,
     providers: Option<String>,
+    commit_queue: Option<bool>,
 ) -> Result<vessel_core::wave::SmartShuffleResult, String> {
     if community.is_guest_in_room() {
         return Err("В комнате воспроизведением управляет создатель".to_string());
     }
+    // Валидируем все переданные треки против ApprovedPickerRegistry (защита от подмены file:// путей)
+    super::common::validate_playable_tracks_async(&core, &current_queue).await?;
     let (registry, storage, rec_config, start_playback_gen, start_queue_keys) = {
         let core = lock(&core);
         let keys: Vec<String> = core.app.queue.iter().map(TrackRef::provider_key).collect();
@@ -859,9 +791,9 @@ pub async fn apply_smart_shuffle(
         return Err("В комнате воспроизведением управляет создатель".to_string());
     }
 
-    // Синхронизируем очередь в core.app ТОЛЬКО если за время сетевого запроса
-    // пользователь не успел запустить другой трек/плейлист.
-    {
+    // Синхронизируем очередь в core.app ТОЛЬКО если commit_queue != Some(false)
+    // и за время сетевого запроса пользователь не успел запустить другой трек/плейлист.
+    if commit_queue.unwrap_or(true) {
         let mut core = lock(&core);
         let cur_keys: Vec<String> = core.app.queue.iter().map(TrackRef::provider_key).collect();
         if core.app.playback_generation == start_playback_gen && cur_keys == start_queue_keys {
@@ -1001,41 +933,27 @@ pub async fn start_server_wave(
         .or(rec_providers_cfg.as_deref())
         .or(wave_providers_cfg.as_deref());
     let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter_str)
-        .unwrap_or_else(|| {
-            vec![
-                vessel_core::model::ProviderKind::YandexMusic,
-                vessel_core::model::ProviderKind::SoundCloud,
-                vessel_core::model::ProviderKind::Deezer,
-                vessel_core::model::ProviderKind::YouTubeMusic,
-                vessel_core::model::ProviderKind::Spotify,
-            ]
-        });
+        .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
 
-    let mut liked_tracks: Vec<TrackRef> = storage
-        .library_tracks()
+    let db_library = storage.library_tracks().unwrap_or_default();
+    let effective_library = if db_library.is_empty() {
+        &app_library[..]
+    } else {
+        &db_library[..]
+    };
+    let history_tracks: Vec<TrackRef> = storage
+        .recent_history(40)
         .unwrap_or_default()
         .into_iter()
-        .filter(|t| !super::common::is_local_or_file_track(t))
+        .filter(|entry| !entry.skipped)
+        .map(|entry| entry.track)
         .collect();
-    if liked_tracks.is_empty() {
-        liked_tracks = app_library
-            .into_iter()
-            .filter(|t| !super::common::is_local_or_file_track(t))
-            .collect();
-    }
-    liked_tracks.truncate(60);
-
-    let mut seed_tracks = Vec::new();
-    if let Ok(history) = storage.recent_history(40) {
-        for entry in history {
-            if !entry.skipped && !super::common::is_local_or_file_track(&entry.track) {
-                seed_tracks.push(entry.track);
-                if seed_tracks.len() >= 30 {
-                    break;
-                }
-            }
-        }
-    }
+    let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
+        effective_library,
+        &history_tracks,
+        60,
+        30,
+    );
 
     let req = vessel_core::protocol::ServerWaveStartRequest {
         mood: mood
@@ -1246,15 +1164,7 @@ pub async fn start_track_station(
         .or(rec_providers_cfg.as_deref())
         .or(wave_providers_cfg.as_deref());
     let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter_str)
-        .unwrap_or_else(|| {
-            vec![
-                vessel_core::model::ProviderKind::YandexMusic,
-                vessel_core::model::ProviderKind::SoundCloud,
-                vessel_core::model::ProviderKind::Deezer,
-                vessel_core::model::ProviderKind::YouTubeMusic,
-                vessel_core::model::ProviderKind::Spotify,
-            ]
-        });
+        .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
 
     let req = vessel_core::protocol::ServerTrackStationRequest {
         seed_track,

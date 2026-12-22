@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
-import { useApp } from "../store";
+import { usePlaybackState, useSession, useToastActions } from "../store";
 import { PlatformIcon } from "./PlatformIcon";
 import { getPlatformColor } from "./player/playerIcons";
 import { providerLabel } from "../lib/utils";
@@ -49,36 +50,73 @@ export function PlatformSwitchMenu({
   style = {},
   transparent = false,
 }: PlatformSwitchMenuProps) {
-  const { state, showToast, refresh, lang } = useApp();
+  const { queue, queueIndex } = usePlaybackState();
+  const { providers, lang } = useSession();
+  const { showToast } = useToastActions();
   const [isOpen, setIsOpen] = useState(false);
   const [loadingPlatform, setLoadingPlatform] = useState<string | null>(null);
   const isLoading = Boolean(loadingPlatform);
   const containerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
 
-  // Close when clicking outside or pressing Escape
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setCoords(null);
+      return;
+    }
+    const updatePosition = () => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const half = Math.max(24, size / 2 + 8);
+      const centerX = Math.max(half + 8, Math.min(rect.left + rect.width / 2, window.innerWidth - half - 8));
+      if (direction === "up") {
+        setCoords({ left: centerX, bottom: Math.max(12, window.innerHeight - rect.bottom) });
+      } else {
+        setCoords({ left: centerX, top: Math.max(12, rect.top) });
+      }
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [isOpen, direction, size]);
+
+  // Close when clicking outside, blurring, or pressing Escape (capture phase)
   useEffect(() => {
     if (!isOpen) return;
 
     const handlePointerDownOutside = (e: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inTrigger = containerRef.current?.contains(target) ?? false;
+      const inPopover = popoverRef.current?.contains(target) ?? false;
+      if (!inTrigger && !inPopover) {
         setIsOpen(false);
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.stopPropagation();
         setIsOpen(false);
       }
     };
 
-    document.addEventListener("mousedown", handlePointerDownOutside);
-    document.addEventListener("touchstart", handlePointerDownOutside);
-    document.addEventListener("keydown", handleKeyDown);
+    const handleBlur = () => setIsOpen(false);
+
+    document.addEventListener("mousedown", handlePointerDownOutside, true);
+    document.addEventListener("touchstart", handlePointerDownOutside, true);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("blur", handleBlur);
 
     return () => {
-      document.removeEventListener("mousedown", handlePointerDownOutside);
-      document.removeEventListener("touchstart", handlePointerDownOutside);
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDownOutside, true);
+      document.removeEventListener("touchstart", handlePointerDownOutside, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("blur", handleBlur);
     };
   }, [isOpen]);
 
@@ -88,8 +126,8 @@ export function PlatformSwitchMenu({
   const normCurrentProvider = currentProvider === "you_tube_music" ? "youtube_music" : currentProvider;
   const currentBrandColor = getPlatformColor(track.provider);
 
-  const yandexConnected = Boolean(state?.providers?.some((p) => p.kind === "yandex" && p.connected));
-  const vkConnected = Boolean(state?.providers?.some((p) => p.kind === "vk_music" && p.connected));
+  const yandexConnected = Boolean(providers.some((p) => p.kind === "yandex" && p.connected));
+  const vkConnected = Boolean(providers.some((p) => p.kind === "vk_music" && p.connected));
   const PLATFORMS = [
     ...BASE_PLATFORMS,
     ...(yandexConnected ? [YANDEX_PLATFORM] : []),
@@ -185,8 +223,8 @@ export function PlatformSwitchMenu({
 
       const matchedTrack = candidateTracks[0];
       const resumePos = positionMs;
-      const currentQueue = state?.queue || [];
-      const queueIdx = state?.queue_index ?? 0;
+      const currentQueue = queue;
+      const queueIdx = queueIndex ?? 0;
 
       // Обновляем трек в текущей очереди, сохраняя остальной плейлист
       const nextQueue = [...currentQueue];
@@ -197,7 +235,6 @@ export function PlatformSwitchMenu({
       }
 
       await api.playTracks(nextQueue, queueIdx >= 0 && queueIdx < nextQueue.length ? queueIdx : 0);
-      await refresh();
 
       // Восстанавливаем позицию проигрывания, если трек играл более 2 секунд
       if (resumePos > 2000) {
@@ -292,20 +329,21 @@ export function PlatformSwitchMenu({
         )}
       </button>
 
-      {/* Vertical Popover Capsule: expands directly from the button upwards/downwards */}
-      {isOpen && (
+      {/* Vertical Popover Capsule: portaled to document.body to avoid ancestor overflow clipping */}
+      {isOpen && coords && createPortal(
         <div
+          ref={popoverRef}
           className={`platform-switch-popover ${direction} ${transparent ? "transparent-glass" : ""}`}
           style={{
-            position: "absolute",
-            [direction === "up" ? "bottom" : "top"]: 0,
-            left: "50%",
+            position: "fixed",
+            ...(coords.bottom !== undefined ? { bottom: coords.bottom } : { top: coords.top }),
+            left: coords.left,
             transform: "translateX(-50%)",
             width: capsuleWidth,
             maxHeight: "min(280px, calc(100vh - 180px))",
             overflowY: "auto",
             overflowX: "hidden",
-            zIndex: 9999,
+            zIndex: "var(--z-update-modal)",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -452,7 +490,8 @@ export function PlatformSwitchMenu({
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

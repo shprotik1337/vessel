@@ -14,6 +14,26 @@ fn ensure_not_room_guest(community: &CommunityState<'_>) -> Result<(), String> {
     Ok(())
 }
 
+fn sanitize_playback_collection(
+    collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
+) -> Option<vessel_core::protocol::PlaybackCollectionContext> {
+    let mut col = collection?;
+    if let Some(ref raw_url) = col.playlist_url {
+        let trimmed = raw_url.trim();
+        let Ok(parsed) = url::Url::parse(trimmed) else {
+            return None;
+        };
+        if vessel_core::model::is_private_external_playlist_url(&parsed) {
+            return None;
+        }
+        if !col.is_album && !vessel_core::model::is_shareable_external_playlist_url(&parsed) {
+            return None;
+        }
+        col.playlist_url = Some(trimmed.to_string());
+    }
+    Some(col)
+}
+
 /// Проверяет безопасность URL трека перед воспроизведением:
 /// - запрещает сетевые UNC `file://server/...` и небезопасные пути;
 #[tauri::command]
@@ -23,10 +43,11 @@ pub async fn set_playback_context(
     wave_session_id: Option<String>,
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
+    let safe_collection = sanitize_playback_collection(collection);
     let mut core = lock(&core);
     core.runtime
         .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
-    core.runtime.set_playback_collection_context(collection);
+    core.runtime.set_playback_collection_context(safe_collection);
     Ok(())
 }
 
@@ -55,18 +76,19 @@ pub async fn play(
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    super::common::validate_playable_track_async(&core, &track).await?;
     let mut core = lock(&core);
-    super::common::validate_playable_track(&core, &track)?;
     if !track.capability.can_play() {
         return Err("Этот трек недоступен для воспроизведения".to_string());
     }
     let has_explicit_ctx = context.is_some() || wave_session_id.is_some() || collection.is_some();
+    let safe_collection = sanitize_playback_collection(collection);
     if context.is_some() || wave_session_id.is_some() {
         core.runtime
             .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
     }
     if has_explicit_ctx {
-        core.runtime.set_playback_collection_context(collection);
+        core.runtime.set_playback_collection_context(safe_collection);
     }
     core.app.gui_play_tracks(vec![track], 0);
     Ok(())
@@ -83,8 +105,8 @@ pub async fn play_tracks(
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    super::common::validate_playable_tracks_async(&core, &tracks).await?;
     let mut core = lock(&core);
-    super::common::validate_playable_tracks(&core, &tracks)?;
     if tracks.is_empty() {
         return Err("нет треков".to_string());
     }
@@ -93,12 +115,13 @@ pub async fn play_tracks(
         return Err("Выбранный трек недоступен для воспроизведения".to_string());
     }
     let has_explicit_ctx = context.is_some() || wave_session_id.is_some() || collection.is_some();
+    let safe_collection = sanitize_playback_collection(collection);
     if context.is_some() || wave_session_id.is_some() {
         core.runtime
             .set_playback_context(parse_telemetry_context(context.as_deref()), wave_session_id);
     }
     if has_explicit_ctx {
-        core.runtime.set_playback_collection_context(collection);
+        core.runtime.set_playback_collection_context(safe_collection);
     }
     core.app.gui_play_tracks(tracks, start);
     Ok(())
@@ -220,9 +243,27 @@ pub async fn add_to_queue(
     track: TrackRef,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    super::common::validate_playable_track_async(&core, &track).await?;
     let mut core = lock(&core);
-    super::common::validate_playable_track(&core, &track)?;
     core.app.gui_add_to_queue(track);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn add_to_queue_batch(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    tracks: Vec<TrackRef>,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
+    if tracks.is_empty() {
+        return Ok(());
+    }
+    super::common::validate_playable_tracks_async(&core, &tracks).await?;
+    let mut core = lock(&core);
+    for track in tracks {
+        core.app.gui_add_to_queue(track);
+    }
     Ok(())
 }
 
@@ -233,8 +274,8 @@ pub async fn play_next(
     track: TrackRef,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    super::common::validate_playable_track_async(&core, &track).await?;
     let mut core = lock(&core);
-    super::common::validate_playable_track(&core, &track)?;
     core.app.gui_play_next(track);
     Ok(())
 }
@@ -277,8 +318,8 @@ pub async fn reorder_queue(
     tracks: Vec<TrackRef>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
+    super::common::validate_playable_tracks_async(&core, &tracks).await?;
     let mut core = lock(&core);
-    super::common::validate_playable_tracks(&core, &tracks)?;
     if tracks.is_empty() && !core.app.queue.is_empty() {
         return Err("пустой порядок очереди".to_string());
     }
@@ -320,17 +361,19 @@ pub async fn play_playlist(
     id: String,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
-    let mut core = lock(&core);
     let id = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
-    let playlist_tracks = core
-        .app
-        .playlists
-        .iter()
-        .find(|p| p.id == id)
-        .map(|p| p.tracks.clone());
+    let playlist_tracks = {
+        let core = lock(&core);
+        core.app
+            .playlists
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.tracks.clone())
+    };
     if let Some(ref tracks) = playlist_tracks {
-        super::common::validate_playable_tracks(&core, tracks)?;
+        super::common::validate_playable_tracks_async(&core, tracks).await?;
     }
+    let mut core = lock(&core);
     let pl_meta = core.app.playlists.iter().find(|p| p.id == id).map(|p| {
         let ctx = if p.is_album {
             vessel_core::protocol::TelemetryContext::Album
@@ -343,7 +386,9 @@ pub async fn play_playlist(
             && p.source_url
                 .as_ref()
                 .is_some_and(vessel_core::model::is_shareable_external_playlist_url);
-        let coll = if p.is_album || p.is_public || can_share_external {
+        let coll = if p.is_album
+            || (p.is_public && (p.source_url.is_none() || can_share_external))
+        {
             Some(vessel_core::protocol::PlaybackCollectionContext {
                 playlist_id: if !p.is_album && p.source_url.is_none() {
                     Some(p.id.to_string())
@@ -377,14 +422,27 @@ pub async fn play_playlist(
 
 #[tauri::command]
 pub async fn get_history(core: CoreState<'_>) -> Result<Vec<HistoryEntry>, String> {
-    let core = lock(&core);
-    core.storage.recent_history(100).map_err(|e| e.to_string())
+    let storage = {
+        let core = lock(&core);
+        core.storage.clone()
+    };
+    tokio::task::spawn_blocking(move || storage.recent_history(100))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn clear_history(core: CoreState<'_>) -> Result<(), String> {
+    let storage = {
+        let core = lock(&core);
+        core.storage.clone()
+    };
+    vessel_core::storage::run_persist_job_async(move || storage.clear_history())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     let mut core = lock(&core);
-    core.storage.clear_history().map_err(|e| e.to_string())?;
     core.app.gui_clear_history();
     Ok(())
 }
@@ -403,13 +461,7 @@ pub async fn set_audio_agc(core: CoreState<'_>, enabled: bool) -> Result<(), Str
     Ok(())
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EqualizerBandDto {
-    frequency: f32,
-    gain_db: f32,
-    q: f32,
-}
+pub use vessel_core::ipc::EqualizerBandDto;
 
 #[tauri::command]
 pub async fn set_equalizer(
@@ -417,6 +469,11 @@ pub async fn set_equalizer(
     enabled: bool,
     bands: Vec<EqualizerBandDto>,
 ) -> Result<Option<u32>, String> {
+    for band in &bands {
+        if !band.frequency.is_finite() || !band.gain_db.is_finite() || !band.q.is_finite() {
+            return Err("Некорректные числовые параметры эквалайзера".to_string());
+        }
+    }
     let bands: [EarsBandParams; EARS_BAND_COUNT] = bands
         .iter()
         .map(|band| EarsBandParams {
@@ -433,13 +490,21 @@ pub async fn set_equalizer(
 
 #[tauri::command]
 pub async fn set_audio_preamp(core: CoreState<'_>, db: f32) -> Result<(), String> {
+    if !db.is_finite() {
+        return Err("Некорректное значение preamp".to_string());
+    }
     let core = lock(&core);
     core.runtime.set_audio_preamp(db);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn set_playback_speed(core: CoreState<'_>, rate: f32) -> Result<(), String> {
+pub async fn set_playback_speed(
+    core: CoreState<'_>,
+    community: CommunityState<'_>,
+    rate: f32,
+) -> Result<(), String> {
+    ensure_not_room_guest(&community)?;
     let core = lock(&core);
     core.runtime.set_playback_speed(rate);
     Ok(())

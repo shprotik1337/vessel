@@ -1,5 +1,9 @@
 [workspace]
-members = ["apps/vessel-gui/src-tauri"]
+members = [
+    "crates/vessel-protocol",
+    "crates/vessel-common",
+    "apps/vessel-gui/src-tauri",
+]
 exclude = ["apps/vessel-server"]
 resolver = "2"
 
@@ -11,83 +15,75 @@ license = "GPL-3.0-only"
 description = "Vessel — музыкальный клиент (ядро)"
 
 [features]
-default = ["desktop-client", "server-providers"]
+default = ["desktop-client"]
 desktop-client = [
     "dep:cpal",
     "dep:symphonia",
     "dep:keyring",
     "dep:directories",
-]
-server-providers = [
-    "dep:deno_core",
-    "dep:rustypipe-botguard",
-    "dep:yandex-music",
-    "dep:blowfish",
-    "dep:cbc",
-    "dep:md5",
-    "dep:aes",
+    "dep:rusqlite",
+    "dep:crossbeam-channel",
+    "dep:ed25519-dalek",
+    "dep:rand_core",
+    "dep:zeroize",
+    "dep:toml",
 ]
 
 [dependencies]
+vessel-protocol = { path = "crates/vessel-protocol", features = ["ipc-types"] }
+vessel-common = { path = "crates/vessel-common" }
 anyhow = "1"
 async-trait = "0.1"
 base64 = "0.22"
 cpal = { version = "0.18", optional = true }
-crossbeam-channel = "0.5"
+crossbeam-channel = { version = "0.5", optional = true }
 directories = { version = "6", optional = true }
 futures-util = "0.3"
 hex = "0.4"
 keyring = { version = "4", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "cookies", "http2", "json", "query", "rustls", "socks"] }
-rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.37", default-features = false, features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha1 = "0.10"
 sha2 = "0.10"
-ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
-rand_core = { version = "0.6", features = ["getrandom"] }
-rustypipe-botguard = { version = "0.1.2", optional = true }
-deno_core = { version = "0.331.0", features = ["unsafe_use_unprotected_platform"], optional = true }
-zeroize = "1.9"
-hmac = "0.12"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "net", "io-util", "process", "fs"] }
-toml = "0.9"
-symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "pcm", "vorbis", "wav"], optional = true }
+ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"], optional = true }
+rand_core = { version = "0.6", features = ["getrandom"], optional = true }
+zeroize = { version = "1.9", optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "fs"] }
+toml = { version = "0.9", optional = true }
+symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"], optional = true }
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4"] }
-yandex-music = { version = "0.4.8", optional = true }
-blowfish = { version = "0.9", optional = true }
-cbc = { version = "0.1", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-md5 = { version = "0.7", optional = true }
-aes = { version = "0.8", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
 env_logger = "0.11"
 log = "0.4"
 
+[profile.dev.package.symphonia-core]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 2
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 2
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = true
 panic = "unwind"
-opt-level = "z"
-overflow-checks = true
+opt-level = 2
 # Инкрементальная компиляция в release раздувает target на гигабайты —
 # release собирается редко и целиком, кэш не нужен.
 incremental = false
-
-[profile.server-release]
-inherits = "release"
-opt-level = 3
-
-
-
-
-
-
-[patch.crates-io]
-v8 = { path = "vendor/v8" }
 
 

@@ -9,27 +9,27 @@
 
   .trow {
     position: relative;
-    height: 62px !important;
-    min-height: 62px !important;
-    margin-bottom: 0 !important;
-    padding: 0 20px 0 8px !important;
-    border: none !important;
-    border-radius: 99px !important;
-    background: transparent !important;
+    height: 62px;
+    min-height: 62px;
+    margin-bottom: 0;
+    padding: 0 20px 0 8px;
+    border: none;
+    border-radius: 99px;
+    background: transparent;
   }
 
   .trow:hover,
   .trow.now,
   .trow.now:hover {
-    background: var(--oa-breath) !important;
+    background: var(--oa-breath);
   }
 
   .c-idx {
-    width: 46px !important;
-    min-width: 46px !important;
-    color: var(--text3) !important;
+    width: 46px;
+    min-width: 46px;
+    color: var(--text3);
     font-family: var(--oa-serif);
-    font-size: 21px !important;
+    font-size: 21px;
     font-variant-numeric: lining-nums;
     font-weight: 600;
     text-align: center;
@@ -37,23 +37,23 @@
 
   .t-art-wrap,
   .t-art {
-    width: 46px !important;
-    height: 46px !important;
-    border-radius: 50% !important;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
   }
 
   .ttl {
     font-family: var(--oa-serif);
-    font-size: 20px !important;
+    font-size: 20px;
     font-variant-numeric: lining-nums;
-    font-weight: 700 !important;
+    font-weight: 700;
     letter-spacing: 0;
     line-height: 1.15;
   }
 
   .sub {
-    color: var(--oa-bone) !important;
-    font-size: 12.5px !important;
+    color: var(--oa-bone);
+    font-size: 12.5px;
   }
 
   .sub > span > span:hover {
@@ -62,21 +62,21 @@
 
   .c-time,
   .c-added {
-    color: var(--oa-bone) !important;
-    font-size: 12px !important;
+    color: var(--oa-bone);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
 
   .c-added {
-    width: 88px !important;
-    min-width: 88px !important;
-    max-width: 88px !important;
+    width: 88px;
+    min-width: 88px;
+    max-width: 88px;
   }
 
   .row-act-btn:hover,
   .row-actions .heart:hover,
   .row-actions .plus-btn:hover {
-    color: var(--oa-white) !important;
+    color: var(--oa-white);
     transform: none;
   }
 
@@ -86,7 +86,7 @@
   }
 
   .trow.now :is(.c-idx, .t-num, .ttl) {
-    color: #fff !important;
+    color: #fff;
     text-shadow: 0 0 16px rgba(255, 255, 255, 0.65);
   }
 

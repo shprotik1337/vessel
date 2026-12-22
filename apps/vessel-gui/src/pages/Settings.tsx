@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
-import { useApp } from "../store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSession, useToastActions } from "../store";
 import { useCustomization } from "../customization";
 import { ConfirmModal, PathModal } from "../components/Modal";
 import { getHotkeyState, resetHotkeys } from "../hotkeys/store";
 import * as api from "../api/commands";
 import { applyUserFont } from "../lib/utils";
+import { STORAGE_KEYS } from "../lib/storageKeys";
+import { vesselQueryClient } from "../lib/queryClient";
+import { flatEqBands, saveStoredEqualizer, type EqualizerStoredState } from "../components/player/equalizerData";
+import { syncEqualizer } from "../components/player/equalizerSync";
+import { notifySettingsDirty } from "../customization/useCustomizationSync";
 
 import {
   LAST_SETTINGS_TAB_KEY,
@@ -31,7 +36,8 @@ import {
 } from "./settings/sections";
 
 export function Settings({ onClose }: { onClose?: () => void } = {}) {
-  const { state, lang, refresh, showToast } = useApp();
+  const { accountState, lang } = useSession();
+  const { showToast } = useToastActions();
   const { resetToDefaults } = useCustomization();
 
   const [isClosing, setIsClosing] = useState(false);
@@ -61,10 +67,10 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   } | null>(null);
 
   const [scale, setScale] = useState(() => {
-    const saved = localStorage.getItem("vessel_scale") || localStorage.getItem("vessel_scale_windowed");
+    const saved = localStorage.getItem(STORAGE_KEYS.SCALE) || localStorage.getItem(STORAGE_KEYS.SCALE_WINDOWED);
     return saved ? Number(saved) : 100;
   });
-  const [selectedFont, setSelectedFont] = useState(() => localStorage.getItem("vessel_font") || "Inter");
+  const [selectedFont, setSelectedFont] = useState(() => localStorage.getItem(STORAGE_KEYS.FONT) || "Inter");
 
   const [downloadDir, setDownloadDir] = useState("");
   const [cacheDir, setCacheDir] = useState("");
@@ -72,23 +78,40 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const [confirm, setConfirm] = useState<ConfirmTarget>(null);
   const [dirModal, setDirModal] = useState<DirTarget>(null);
 
+  const isClosingRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const triggerClose = () => {
-    if (isClosing) return;
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
     setIsClosing(true);
-    setTimeout(() => {
-      onClose?.();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onCloseRef.current?.();
     }, 180);
   };
 
   useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !getHotkeyState().recording) {
+        if (document.querySelector(".ov.vessel-dialog-ov.show, .mini-ctx-menu")) return;
         triggerClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -107,7 +130,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
 
   // Load user profile preview for sidebar dock on modal open
   useEffect(() => {
-    if (state?.account_state?.kind !== "authenticated") {
+    if (accountState?.kind !== "authenticated") {
       setProfilePreview(null);
       return;
     }
@@ -126,7 +149,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
     return () => {
       mounted = false;
     };
-  }, [state?.account_state]);
+  }, [accountState]);
 
   // When searching, auto-select first matching tab if current tab isn't in filtered results
   const matchingTabIds = useMemo(() => {
@@ -149,18 +172,19 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
 
   const handleScale = (val: number) => {
     setScale(val);
-    localStorage.setItem("vessel_scale", String(val));
-    localStorage.removeItem("vessel_scale_fullscreen");
-    localStorage.removeItem("vessel_scale_windowed");
+    localStorage.setItem(STORAGE_KEYS.SCALE, String(val));
+    localStorage.removeItem(STORAGE_KEYS.SCALE_FULLSCREEN);
+    localStorage.removeItem(STORAGE_KEYS.SCALE_WINDOWED);
     void api.windowSetZoom(val / 100).catch(() => {});
-    (document.documentElement.style as any).zoom = "";
+    document.documentElement.style.removeProperty("zoom");
     document.documentElement.style.fontSize = "";
   };
 
   const handleFontSelect = (font: string) => {
     setSelectedFont(font);
-    localStorage.setItem("vessel_font", font);
+    localStorage.setItem(STORAGE_KEYS.FONT, font);
     applyUserFont(font);
+    notifySettingsDirty();
   };
 
   const changeDownloadDir = async (value: string) => {
@@ -188,45 +212,71 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   };
 
   const handleConfirmAction = async () => {
-    if (confirm === "settings") {
-      await api.resetSettings();
-      resetToDefaults();
+    const clearFrontendResetState = (purgeAllData: boolean) => {
+      resetToDefaults({ clearUserPresets: true });
       resetHotkeys();
-      localStorage.setItem("vessel_auto_fallback", "true");
-      localStorage.setItem("vessel_auto_cache", "true");
-      localStorage.removeItem("vessel_scale");
-      localStorage.removeItem("vessel_scale_fullscreen");
-      localStorage.removeItem("vessel_scale_windowed");
+      try {
+        const defaultEq: EqualizerStoredState = {
+          enabled: false,
+          bands: flatEqBands(),
+          customPresets: [],
+          preampDb: 0,
+          speedMode: "default",
+          playbackRate: 1.0,
+        };
+        saveStoredEqualizer(defaultEq);
+        syncEqualizer(defaultEq.enabled, defaultEq.bands);
+        void api.setAudioPreamp(defaultEq.preampDb).catch(() => {});
+        void api.setPlaybackSpeed(defaultEq.playbackRate).catch(() => {});
+      } catch {}
+      try {
+        localStorage.setItem(STORAGE_KEYS.AUTO_CACHE, "true");
+        localStorage.removeItem(STORAGE_KEYS.SCALE);
+        localStorage.removeItem(STORAGE_KEYS.SCALE_FULLSCREEN);
+        localStorage.removeItem(STORAGE_KEYS.SCALE_WINDOWED);
+        localStorage.removeItem(STORAGE_KEYS.FONT);
+        localStorage.removeItem(STORAGE_KEYS.SAVED_CUSTOM_PRESETS);
+        localStorage.removeItem(STORAGE_KEYS.CROSSFADE_ENABLED);
+        localStorage.removeItem(STORAGE_KEYS.CROSSFADE_SEC);
+        localStorage.removeItem(STORAGE_KEYS.AUDIO_AGC);
+        localStorage.removeItem(STORAGE_KEYS.AUTO_SIMILAR);
+        localStorage.removeItem(STORAGE_KEYS.AUTOPLAY_LAST);
+        if (purgeAllData) {
+          localStorage.removeItem(STORAGE_KEYS.WORKSHOP_INSTALLED);
+          localStorage.removeItem(STORAGE_KEYS.WORKSHOP_BACKUP);
+          localStorage.removeItem(STORAGE_KEYS.WAVE_CACHE);
+          localStorage.removeItem(STORAGE_KEYS.HOME_RECS);
+          localStorage.removeItem(STORAGE_KEYS.HOME_EXPLORE);
+        }
+      } catch {}
+      if (purgeAllData) {
+        vesselQueryClient.clear();
+      }
       setScale(100);
       void api.windowSetZoom(1.0).catch(() => {});
-      (document.documentElement.style as any).zoom = "";
+      document.documentElement.style.removeProperty("zoom");
       document.documentElement.style.fontSize = "";
       document.documentElement.style.setProperty("--ui-scale", "1");
-      localStorage.removeItem("vessel_font");
       setSelectedFont("Inter");
       applyUserFont("Inter");
-      showToast(lang === "ru" ? "Настройки и интерфейс сброшены к значениям по умолчанию" : "Settings reset to defaults");
-    } else {
-      await api.resetData();
-      resetToDefaults();
-      resetHotkeys();
-      localStorage.setItem("vessel_auto_fallback", "true");
-      localStorage.setItem("vessel_auto_cache", "true");
-      localStorage.removeItem("vessel_scale");
-      localStorage.removeItem("vessel_scale_fullscreen");
-      localStorage.removeItem("vessel_scale_windowed");
-      setScale(100);
-      void api.windowSetZoom(1.0).catch(() => {});
-      (document.documentElement.style as any).zoom = "";
-      document.documentElement.style.fontSize = "";
-      document.documentElement.style.setProperty("--ui-scale", "1");
-      localStorage.removeItem("vessel_font");
-      setSelectedFont("Inter");
-      applyUserFont("Inter");
-      showToast(lang === "ru" ? "Все данные и настройки очищены" : "All data and settings purged");
+      notifySettingsDirty();
+    };
+
+    try {
+      if (confirm === "settings") {
+        await api.resetSettings();
+        clearFrontendResetState(false);
+        showToast(lang === "ru" ? "Настройки и интерфейс сброшены к значениям по умолчанию" : "Settings reset to defaults");
+      } else {
+        await api.resetData();
+        clearFrontendResetState(true);
+        showToast(lang === "ru" ? "Все данные и настройки очищены" : "All data and settings purged");
+      }
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      setConfirm(null);
     }
-    await refresh();
-    setConfirm(null);
   };
 
   return (

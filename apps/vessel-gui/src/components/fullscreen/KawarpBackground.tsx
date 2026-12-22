@@ -191,6 +191,9 @@ class KawarpEngine {
   private transitionStartTime = 0;
   private transitionDuration = 1000;
   private loadSequenceId = 0;
+  private activeAbortController: AbortController | null = null;
+  private contextLost = false;
+  private lastCoverUrl: string | null = null;
   private warpIntensity = 1.1;
   private blurPasses = 8;
   private animationSpeed = 0.9;
@@ -238,7 +241,11 @@ class KawarpEngine {
     });
     if (!gl) throw new Error("WebGL not supported");
     this.gl = gl;
+    this.initWebGLResources();
+  }
 
+  private initWebGLResources() {
+    const gl = this.gl;
     this.blurProgram = this.createProgram(VERTEX_SHADER, KAWASE_BLUR_SHADER);
     this.blendProgram = this.createProgram(VERTEX_SHADER, BLEND_SHADER);
     this.tintProgram = this.createProgram(VERTEX_SHADER, TINT_SHADER);
@@ -286,8 +293,8 @@ class KawarpEngine {
     this.nextAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE);
     this.transitionFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE);
 
-    const r = Math.max(1, Math.round((canvas.width || 640) * 0.5));
-    const i = Math.max(1, Math.round((canvas.height || 360) * 0.5));
+    const r = Math.max(1, Math.round((this.canvas.width || 640) * 0.5));
+    const i = Math.max(1, Math.round((this.canvas.height || 360) * 0.5));
     this.warpFBO = this.createFramebuffer(r, i);
   }
 
@@ -303,9 +310,49 @@ class KawarpEngine {
     }
   }
 
+  public clearImage() {
+    this.loadSequenceId += 1;
+    this.lastCoverUrl = null;
+    this.activeAbortController?.abort();
+    this.activeAbortController = null;
+    this.hasImage = false;
+    this.isTransitioning = false;
+    if (!this.contextLost) {
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+  }
+
+  public handleContextLost() {
+    this.contextLost = true;
+    this.stop();
+  }
+
+  public handleContextRestored() {
+    this.contextLost = false;
+    this.hasImage = false;
+    this.isTransitioning = false;
+    try {
+      this.initWebGLResources();
+    } catch (e) {
+      console.warn("KawarpEngine WebGL restore failed:", e);
+      return;
+    }
+    if (this.lastCoverUrl) {
+      void this.loadImage(this.lastCoverUrl);
+    }
+    this.start();
+  }
+
   public async loadImage(rawUrl: string) {
+    this.lastCoverUrl = rawUrl;
     const url = resolveArtworkUrl(rawUrl);
     if (!url || !isAllowedProxiedOrLocalUrl(url)) return;
+    this.activeAbortController?.abort();
+    const controller = new AbortController();
+    this.activeAbortController = controller;
     const seq = ++this.loadSequenceId;
     let imgBitmap: ImageBitmap | HTMLImageElement | null = null;
 
@@ -326,12 +373,15 @@ class KawarpEngine {
     // 2. Загружаем обложку через проксированный/локальный origin (`vessel-img.localhost`, `asset.localhost`, `/...`)
     if (!imgBitmap && isAllowedProxiedOrLocalUrl(url)) {
       try {
-        const resp = await fetch(url, { mode: "cors" });
+        const resp = await fetch(url, { mode: "cors", signal: controller.signal });
         if (resp.ok) {
           const blob = await resp.blob();
           imgBitmap = await createImageBitmap(blob);
         }
-      } catch {
+      } catch (err) {
+        if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+          return;
+        }
         try {
           imgBitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
             const img = new Image();
@@ -348,7 +398,7 @@ class KawarpEngine {
 
     if (!imgBitmap) return;
 
-    if (seq !== this.loadSequenceId) {
+    if (seq !== this.loadSequenceId || this.contextLost) {
       if (imgBitmap && "close" in imgBitmap && typeof imgBitmap.close === "function") {
         imgBitmap.close();
       }
@@ -448,8 +498,9 @@ class KawarpEngine {
   }
 
   private renderLoop = (time: number) => {
-    if (!this.isPlaying) return;
-    const delta = (time - this.lastFrameTime) / 1000;
+    if (!this.isPlaying || this.contextLost) return;
+    const rawDelta = (time - this.lastFrameTime) / 1000;
+    const delta = Math.max(0, Math.min(rawDelta, 0.1));
     this.lastFrameTime = time;
     this.accumulatedTime += delta * this.animationSpeed;
     this.render(this.accumulatedTime, time);
@@ -565,12 +616,13 @@ class KawarpEngine {
     gl.bindAttribLocation(prog, 0, "a_position");
     gl.bindAttribLocation(prog, 1, "a_texCoord");
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const err = gl.getProgramInfoLog(prog);
-      throw new Error("Program link error: " + err);
-    }
     gl.deleteShader(vShader);
     gl.deleteShader(fShader);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const err = gl.getProgramInfoLog(prog);
+      gl.deleteProgram(prog);
+      throw new Error("Program link error: " + err);
+    }
     return prog;
   }
 
@@ -613,8 +665,11 @@ class KawarpEngine {
 
   public dispose() {
     this.loadSequenceId += 1;
+    this.activeAbortController?.abort();
+    this.activeAbortController = null;
     this.stop();
     const gl = this.gl;
+    if (gl.isContextLost()) return;
     gl.deleteProgram(this.blurProgram);
     gl.deleteProgram(this.blendProgram);
     gl.deleteProgram(this.tintProgram);
@@ -629,6 +684,14 @@ class KawarpEngine {
     this.deleteFramebuffer(this.nextAlbumFBO);
     this.deleteFramebuffer(this.transitionFBO);
     this.deleteFramebuffer(this.warpFBO);
+    // Освобождаем WebGL-контекст отложенно и только после реального размонтирования canvas
+    // (в React 18 StrictMode canvas остаётся isConnected и не ломается на double-mount).
+    const canvas = this.canvas;
+    queueMicrotask(() => {
+      if (!canvas.isConnected && !gl.isContextLost()) {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      }
+    });
   }
 }
 
@@ -672,6 +735,16 @@ export const KawarpBackground = memo(function KawarpBackground({ coverUrl, class
     const ro = new ResizeObserver(() => updateSize());
     ro.observe(canvas);
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      engine?.handleContextLost();
+    };
+    const onContextRestored = () => {
+      engine?.handleContextRestored();
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
+
     const onVisibility = () => {
       if (document.hidden) {
         engine?.stop();
@@ -682,6 +755,8 @@ export const KawarpBackground = memo(function KawarpBackground({ coverUrl, class
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
       document.removeEventListener("visibilitychange", onVisibility);
       ro.disconnect();
       engine?.dispose();
@@ -691,8 +766,11 @@ export const KawarpBackground = memo(function KawarpBackground({ coverUrl, class
 
   useEffect(() => {
     const targetUrl = coverUrl;
-    if (targetUrl && engineRef.current) {
+    if (!engineRef.current) return;
+    if (targetUrl) {
       void engineRef.current.loadImage(targetUrl);
+    } else {
+      engineRef.current.clearImage();
     }
   }, [coverUrl]);
 

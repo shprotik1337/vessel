@@ -128,7 +128,8 @@ pub async fn workshop_download_wallpaper(
         .await
         .map_err(|e| format!("Не удалось создать папку обоев: {e}"))?;
 
-    let target_path = wallpapers_dir.join(format!("workshop_{hash}.{ext}"));
+    let file_name = format!("workshop_{hash}.{ext}");
+    let target_path = wallpapers_dir.join(&file_name);
     if !target_path.exists() {
         let core_arc = Arc::clone(&*core);
         let (client, _) = client_with_secrets_from_core(&core_arc).await?;
@@ -162,11 +163,20 @@ pub async fn workshop_remove_local_wallpaper(
     media_id: String,
 ) -> Result<(), String> {
     let (hash, ext) = validate_media_id(&media_id)?;
-    let wallpapers_dir = {
+    let (wallpapers_dir, referenced_names) = {
         let core_g = lock(&core);
-        core_g.paths.data_dir.join("wallpapers")
+        let dir = core_g.paths.data_dir.join("wallpapers");
+        let refs = super::system::collect_referenced_wallpaper_names(
+            core_g.config.customization.as_ref(),
+            core_g.config.user_presets.as_ref(),
+        );
+        (dir, refs)
     };
-    let target_path = wallpapers_dir.join(format!("workshop_{hash}.{ext}"));
+    let file_name = format!("workshop_{hash}.{ext}");
+    if referenced_names.contains(&file_name.to_ascii_lowercase()) {
+        return Ok(());
+    }
+    let target_path = wallpapers_dir.join(&file_name);
     if let Ok(meta) = tokio::fs::symlink_metadata(&target_path).await {
         if !meta.file_type().is_symlink() && meta.is_file() {
             let _ = tokio::fs::remove_file(&target_path).await;
@@ -187,7 +197,25 @@ pub async fn workshop_read_wallpaper_data_url(
         return Ok(None);
     }
     if trimmed.starts_with("data:image/") {
-        return Ok(Some(trimmed.to_string()));
+        let Some((header, b64_payload)) = trimmed.split_once(',') else {
+            return Ok(None);
+        };
+        if !header.to_ascii_lowercase().contains(";base64")
+            || b64_payload.len() > 20 * 1024 * 1024
+        {
+            return Ok(None);
+        }
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64_payload.trim()) else {
+            return Ok(None);
+        };
+        if bytes.len() > 15 * 1024 * 1024 {
+            return Ok(None);
+        }
+        let Some(mime) = detect_safe_raster_mime(&bytes) else {
+            return Ok(None);
+        };
+        let normalized_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(Some(format!("data:{mime};base64,{normalized_b64}")));
     }
     let parsed = url::Url::parse(trimmed).ok();
     let local_path = parsed
@@ -212,19 +240,20 @@ pub async fn workshop_read_wallpaper_data_url(
         let core_g = lock(&core);
         core_g.paths.data_dir.join("wallpapers")
     };
-    let Ok(allowed_root) = std::fs::canonicalize(&wallpapers_dir) else {
+    let Ok(allowed_root) = tokio::fs::canonicalize(&wallpapers_dir).await else {
         return Ok(None);
     };
-    let Ok(canon_path) = std::fs::canonicalize(raw_path) else {
+    let Ok(canon_path) = tokio::fs::canonicalize(raw_path).await else {
         return Ok(None);
     };
-    if !canon_path.starts_with(&allowed_root) || !canon_path.is_file() {
-        return Ok(None);
-    }
     let Ok(meta) = tokio::fs::symlink_metadata(&canon_path).await else {
         return Ok(None);
     };
-    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > 15 * 1024 * 1024 {
+    if !canon_path.starts_with(&allowed_root)
+        || meta.file_type().is_symlink()
+        || !meta.is_file()
+        || meta.len() > 15 * 1024 * 1024
+    {
         return Ok(None);
     }
     let bytes = tokio::fs::read(&canon_path)
@@ -237,12 +266,7 @@ pub async fn workshop_read_wallpaper_data_url(
     Ok(Some(format!("data:{mime};base64,{b64}")))
 }
 
-#[derive(serde::Serialize)]
-pub struct SavedCustomFileInfo {
-    pub url: String,
-    pub name: String,
-    pub kind: String,
-}
+pub use vessel_core::ipc::SavedCustomFileInfo;
 
 /// Безопасно скачивает растровое изображение/GIF по публичной HTTPS-ссылке (SSRF-защита,
 /// ручные редиректы, magic-байты растра, лимит 15 МиБ) и сохраняет локально в `<data_dir>/wallpapers/`.
@@ -258,7 +282,7 @@ pub async fn save_custom_wallpaper_from_url(
     let mut current_url = vessel_core::config::validate_public_url(trimmed, true, false)
         .await
         .map_err(|_| "Разрешены только публичные HTTPS-ссылки".to_string())?;
-    let client = vessel_core::provider::download::shared_image_direct_client();
+    let client = vessel_core::media::download::shared_image_direct_client();
 
     let mut final_resp = None;
     for _ in 0..=3 {
@@ -294,7 +318,7 @@ pub async fn save_custom_wallpaper_from_url(
     }
 
     let resp = final_resp.ok_or_else(|| "Слишком много редиректов".to_string())?;
-    let bytes = vessel_core::provider::download::read_response_bytes_capped(resp, 15 * 1024 * 1024)
+    let bytes = vessel_core::media::download::read_response_bytes_capped(resp, 15 * 1024 * 1024)
         .await
         .ok_or_else(|| "Файл слишком большой (максимум 15 МБ) или поток оборвался".to_string())?;
     let mime = detect_safe_raster_mime(&bytes)
@@ -305,12 +329,19 @@ pub async fn save_custom_wallpaper_from_url(
         "image/jpeg" => ("jpg", "image"),
         "image/png" => ("png", "image"),
         "image/bmp" => ("bmp", "image"),
+        "image/avif" => ("avif", "image"),
+        "image/x-icon" => ("ico", "image"),
         _ => ("png", "image"),
     };
 
-    let wallpapers_dir = {
+    let (wallpapers_dir, referenced_names) = {
         let core_g = lock(&core);
-        core_g.paths.data_dir.join("wallpapers")
+        let dir = core_g.paths.data_dir.join("wallpapers");
+        let refs = super::system::collect_referenced_wallpaper_names(
+            core_g.config.customization.as_ref(),
+            core_g.config.user_presets.as_ref(),
+        );
+        (dir, refs)
     };
     tokio::fs::create_dir_all(&wallpapers_dir)
         .await
@@ -328,12 +359,16 @@ pub async fn save_custom_wallpaper_from_url(
     tokio::fs::write(&tmp_path, &bytes)
         .await
         .map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
-    tokio::fs::rename(&tmp_path, &target_path)
-        .await
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp_path);
-            format!("Не удалось сохранить файл: {e}")
-        })?;
+    if let Err(e) = tokio::fs::rename(&tmp_path, &target_path).await {
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        return Err(format!("Не удалось сохранить файл: {e}"));
+    }
+
+    let dir_for_gc = wallpapers_dir.clone();
+    let keep_stem = file_stem.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        super::system::prune_unused_wallpapers(&dir_for_gc, &keep_stem, &referenced_names);
+    });
 
     let raw_name = current_url
         .path_segments()

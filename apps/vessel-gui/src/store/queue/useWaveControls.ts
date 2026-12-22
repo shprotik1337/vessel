@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import type { FullState, TrackRef } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { dedupe, trackKey } from "../../lib/utils";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 import { emitAppEvent, onAppEvent } from "../../lib/appEvents";
 import * as api from "../../api/commands";
 import type { PlayTracksOptions, ToastAction } from "../storeTypes";
@@ -51,6 +52,15 @@ export function useWaveControls({
   waveSetters,
   waveRefs,
 }: UseWaveControlsProps) {
+  const stateRef = useRef<FullState | null>(state);
+  stateRef.current = state;
+  const waveTracksRef = useRef<TrackRef[]>(waveTracks);
+  waveTracksRef.current = waveTracks;
+  const isWaveActiveRef = useRef(isWaveActive);
+  isWaveActiveRef.current = isWaveActive;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
   const {
     setWaveTracks,
     setIsWaveActive,
@@ -90,7 +100,7 @@ export function useWaveControls({
 
         // Игнорируем устаревший ответ, если за это время стартовала более новая генерация или сменился аккаунт
         if (!isWaveRequestCurrent(wr.lifecycle, reqId)) {
-          return resp.tracks;
+          return [];
         }
 
         wr.waveSessionId = resp.session_id;
@@ -109,7 +119,7 @@ export function useWaveControls({
             await playTracks(unique, 0, true, { preserveWave: true });
           } else {
             showToast(
-              lang === "ru"
+              langRef.current === "ru"
                 ? "В выбранных сервисах нет треков для Моей волны"
                 : "No tracks found for My Wave in selected services",
               true,
@@ -120,13 +130,13 @@ export function useWaveControls({
       } catch {
         if (isWaveRequestCurrent(wr.lifecycle, reqId)) {
           setWaveOffline(true);
-          if (!isWaveActive) {
+          if (!isWaveActiveRef.current) {
             setWaveTracks([]);
           }
         }
         if (autoplay) {
           showToast(
-            lang === "ru"
+            langRef.current === "ru"
               ? "Нет подключения к серверу — Моя волна загрузится при появлении сети"
               : "Server unavailable — My Wave will load when online",
             true,
@@ -143,7 +153,7 @@ export function useWaveControls({
         }
       }
     },
-    [isWaveActive, lang, playTracks, setIsWaveActive, setWaveLoading, setWaveOffline, setWaveTracks, showToast, waveRefs],
+    [playTracks, setIsWaveActive, setWaveLoading, setWaveOffline, setWaveTracks, showToast, waveRefs],
   );
 
   const setWaveMood = useCallback(
@@ -153,7 +163,7 @@ export function useWaveControls({
       wr.mood = normalized;
       setWaveMoodState(normalized);
       try {
-        localStorage.setItem("vessel_wave_mood", normalized);
+        localStorage.setItem(STORAGE_KEYS.WAVE_MOOD, normalized);
       } catch {
         // ignore
       }
@@ -172,7 +182,7 @@ export function useWaveControls({
       wr.language = normalized;
       setWaveLanguageState(normalized);
       try {
-        localStorage.setItem("vessel_wave_language", normalized);
+        localStorage.setItem(STORAGE_KEYS.WAVE_LANGUAGE, normalized);
       } catch {
         // ignore
       }
@@ -208,13 +218,8 @@ export function useWaveControls({
       setWaveLanguageState(nextLang);
 
       try {
-        if (nextStyle) {
-          localStorage.setItem("vessel_wave_style", nextStyle);
-        } else {
-          localStorage.removeItem("vessel_wave_style");
-        }
-        localStorage.setItem("vessel_wave_novelty", nextNovelty);
-        localStorage.setItem("vessel_wave_language", nextLang);
+        localStorage.setItem(STORAGE_KEYS.WAVE_NOVELTY, nextNovelty);
+        localStorage.setItem(STORAGE_KEYS.WAVE_LANGUAGE, nextLang);
         clearPersistedWave();
       } catch {}
 
@@ -267,9 +272,10 @@ export function useWaveControls({
   const lastConnectedSigRef = useRef<string>("");
 
   // 1. Автоматическая предгенерация Моей волны при запуске приложения (без автозапуска воспроизведения)
+  const hasState = state !== null;
   useEffect(() => {
     const wr = waveRefs.current;
-    if (!state || !connectedProvidersSig) return;
+    if (!hasState || !connectedProvidersSig) return;
     if (!wr.initialized && !wr.building) {
       lastConnectedSigRef.current = connectedProvidersSig;
       const persisted = readPersistedWave(accountKey);
@@ -299,7 +305,7 @@ export function useWaveControls({
     } else {
       lastConnectedSigRef.current = connectedProvidersSig;
     }
-  }, [state, accountKey, connectedProvidersSig, isWaveActive, waveTracks.length, regenerateWave, setWaveOffline, setWaveTracks, waveRefs]);
+  }, [hasState, accountKey, connectedProvidersSig, isWaveActive, waveTracks.length, regenerateWave, setWaveOffline, setWaveTracks, waveRefs]);
 
   // 2. Перегенерация только по явному изменению платформ в Настройках → Общие → Платформа
   // (лайки и плейлисты НЕ пересобирают волну заново — они учитываются телеметрией в /wave/next)
@@ -320,16 +326,20 @@ export function useWaveControls({
     };
   }, [regenerateWave, waveRefs]);
 
-  // 5. Автосброс флага isWaveActive, если пользователь переключился на трек вне Моей волны
+  // 5. Автосброс флага isWaveActive, если пользователь переключился на трек вне Моей волны (O(1) Set)
+  const waveTrackKeysSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const t of waveTracks) s.add(trackKey(t));
+    return s;
+  }, [waveTracks]);
+
   useEffect(() => {
-    if (!isWaveActive || !state?.now_playing || waveTracks.length === 0) return;
+    if (!isWaveActive || !state?.now_playing || waveTrackKeysSet.size === 0) return;
     if (Date.now() - waveRefs.current.activatedAt < 2500) return;
-    const nowKey = trackKey(state.now_playing);
-    const inWave = waveTracks.some((t) => trackKey(t) === nowKey);
-    if (!inWave) {
+    if (!waveTrackKeysSet.has(trackKey(state.now_playing))) {
       setIsWaveActiveState(false);
     }
-  }, [isWaveActive, state?.now_playing, waveTracks, setIsWaveActiveState, waveRefs]);
+  }, [isWaveActive, state?.now_playing, waveTrackKeysSet, setIsWaveActiveState, waveRefs]);
 
   const loadMoreWaveArc = useCallback(async () => {
     const wr = waveRefs.current;
@@ -338,7 +348,7 @@ export function useWaveControls({
     const startAccountKey = wr.accountKey;
     wr.building = true;
     try {
-      const existingKeys = waveTracks.map(trackKey);
+      const existingKeys = waveTracksRef.current.map(trackKey);
       const resp = await api.nextServerWave({
         sessionId: wr.waveSessionId,
         size: 16,
@@ -354,11 +364,9 @@ export function useWaveControls({
       const existingSet = new Set(existingKeys);
       const fresh = dedupe(resp.tracks).filter((t) => !existingSet.has(trackKey(t)));
       if (fresh.length > 0) {
-        setWaveTracks((prev) => {
-          const merged = dedupe([...prev, ...fresh]);
-          writePersistedWave(wr.accountKey, resp.session_id, merged);
-          return merged;
-        });
+        const merged = dedupe([...waveTracksRef.current, ...fresh]);
+        setWaveTracks(merged);
+        writePersistedWave(wr.accountKey, resp.session_id, merged);
       }
     } catch {
       // ignore offline
@@ -367,10 +375,15 @@ export function useWaveControls({
         wr.building = false;
       }
     }
-  }, [waveTracks, setWaveTracks, waveRefs]);
+  }, [setWaveTracks, waveRefs]);
+
+  const stationReqIdRef = useRef(0);
 
   const startTrackStation = useCallback(
     async (seedTrack: TrackRef) => {
+      const wr = waveRefs.current;
+      const startAccountKey = wr.accountKey;
+      const reqId = ++stationReqIdRef.current;
       try {
         showToast(
           lang === "ru" ? `Запуск станции: ${seedTrack.title}…` : `Starting station: ${seedTrack.title}…`,
@@ -378,26 +391,31 @@ export function useWaveControls({
         const rawProviders = await api
           .getRecommendationProviders()
           .catch(() => api.getWaveProviders().catch(() => "all"));
+        if (stationReqIdRef.current !== reqId || wr.accountKey !== startAccountKey) return;
         const filter = rawProviders && rawProviders.trim().length > 0 ? rawProviders : "all";
         const resp = await api.startTrackStation({
           seedTrack,
           size: 20,
           providers: filter,
         });
-        waveRefs.current.stationSessionId = resp.session_id;
+        if (stationReqIdRef.current !== reqId || wr.accountKey !== startAccountKey) return;
+        wr.stationSessionId = resp.session_id;
         setIsWaveActiveState(false);
         const seedK = trackKey(seedTrack);
         const stationTracks = dedupe(resp.tracks).filter((t) => trackKey(t) !== seedK);
         const queue = [seedTrack, ...stationTracks];
         const playContext = "wave";
         await playTracks(queue, 0, true, { preserveStation: true, context: playContext });
+        if (stationReqIdRef.current !== reqId || wr.accountKey !== startAccountKey) return;
         showToast(
           lang === "ru"
             ? `Станция по треку: ${seedTrack.title}`
             : `Station started: ${seedTrack.title}`,
         );
       } catch (e) {
-        showToast(String(e), true);
+        if (stationReqIdRef.current === reqId) {
+          showToast(String(e), true);
+        }
       }
     },
     [lang, playTracks, setIsWaveActiveState, showToast, waveRefs],
@@ -411,21 +429,19 @@ export function useWaveControls({
         const targetSem = semanticTrackKey(target);
         const wr = waveRefs.current;
 
-        setWaveTracks((prev) => {
-          const next = prev.filter(
-            (t) => trackKey(t) !== targetKey && semanticTrackKey(t) !== targetSem,
-          );
-          if (wr.waveSessionId) {
-            writePersistedWave(wr.accountKey, wr.waveSessionId, next);
-          }
-          return next;
-        });
+        const nextTracks = waveTracksRef.current.filter(
+          (t) => trackKey(t) !== targetKey && semanticTrackKey(t) !== targetSem,
+        );
+        setWaveTracks(nextTracks);
+        if (wr.waveSessionId) {
+          writePersistedWave(wr.accountKey, wr.waveSessionId, nextTracks);
+        }
 
         try {
           localStorage.removeItem(WAVE_CACHE_STORAGE_KEY);
-          localStorage.removeItem("vessel_home_recs_v1");
+          localStorage.removeItem(STORAGE_KEYS.HOME_RECS);
           if (res.artist_auto_suppressed) {
-            localStorage.removeItem("vessel_home_explore_v1");
+            localStorage.removeItem(STORAGE_KEYS.HOME_EXPLORE);
           }
         } catch {}
 
@@ -436,27 +452,28 @@ export function useWaveControls({
           artistAutoSuppressed: res.artist_auto_suppressed,
         });
 
-        const cur = state?.now_playing;
+        const cur = stateRef.current?.now_playing;
         if (cur && (trackKey(cur) === targetKey || semanticTrackKey(cur) === targetSem)) {
           void playNextTrack();
         }
 
+        const curLang = langRef.current;
         const msg = res.artist_auto_suppressed
-          ? lang === "ru"
+          ? curLang === "ru"
             ? `Трек и исполнитель исключены из вкуса`
             : `Track and artist excluded from taste`
-          : lang === "ru"
+          : curLang === "ru"
             ? `Исключено из вкуса: ${target.title}`
             : `Excluded from taste: ${target.title}`;
 
         showToast(msg, false, 5000, {
-          label: lang === "ru" ? "Отменить" : "Undo",
+          label: curLang === "ru" ? "Отменить" : "Undo",
           onClick: () => {
             void api
               .unexcludeTrackFromTaste(target)
               .then(() => {
                 emitAppEvent("vessel:taste-changed");
-                showToast(lang === "ru" ? "Трек возвращён во вкус" : "Restored to taste");
+                showToast(curLang === "ru" ? "Трек возвращён во вкус" : "Restored to taste");
               })
               .catch(() => {});
           },
@@ -465,7 +482,7 @@ export function useWaveControls({
         showToast(String(e), true);
       }
     },
-    [lang, playNextTrack, setWaveTracks, showToast, state?.now_playing, waveRefs],
+    [playNextTrack, setWaveTracks, showToast, waveRefs],
   );
 
   // Очистка таймера при размонтировании

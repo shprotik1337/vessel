@@ -258,61 +258,95 @@ pub fn balance_collections(
     result
 }
 
-static RECENT_SERVED_RECS: Mutex<Option<Vec<String>>> = Mutex::new(None);
+struct RecommendationSessionMemory {
+    account_generation: u64,
+    recent_served_recs: Vec<String>,
+    recent_smart_shuffle: Vec<String>,
+}
+
+impl RecommendationSessionMemory {
+    const fn new() -> Self {
+        Self {
+            account_generation: 0,
+            recent_served_recs: Vec::new(),
+            recent_smart_shuffle: Vec::new(),
+        }
+    }
+
+    fn sync_generation(&mut self) {
+        let current = crate::session_guard::current_account_generation();
+        if self.account_generation != current {
+            self.account_generation = current;
+            self.recent_served_recs.clear();
+            self.recent_smart_shuffle.clear();
+        }
+    }
+}
+
+static SESSION_REC_MEMORY: Mutex<RecommendationSessionMemory> =
+    Mutex::new(RecommendationSessionMemory::new());
 
 pub fn remember_served_recs(keys: &[String]) {
-    if let Ok(mut guard) = RECENT_SERVED_RECS.lock() {
-        let list = guard.get_or_insert_with(Vec::new);
-        for k in keys {
-            if !list.contains(k) {
-                list.push(k.clone());
-            }
+    let mut guard = SESSION_REC_MEMORY
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    guard.sync_generation();
+    for k in keys {
+        if !guard.recent_served_recs.contains(k) {
+            guard.recent_served_recs.push(k.clone());
         }
-        if list.len() > 64 {
-            let overflow = list.len() - 64;
-            list.drain(0..overflow);
-        }
+    }
+    if guard.recent_served_recs.len() > 64 {
+        let overflow = guard.recent_served_recs.len() - 64;
+        guard.recent_served_recs.drain(0..overflow);
     }
 }
 
 pub fn get_recently_served_recs() -> HashSet<String> {
-    if let Ok(guard) = RECENT_SERVED_RECS.lock() {
-        if let Some(list) = guard.as_ref() {
-            return list.iter().cloned().collect();
-        }
-    }
-    HashSet::new()
+    let mut guard = SESSION_REC_MEMORY
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    guard.sync_generation();
+    guard.recent_served_recs.iter().cloned().collect()
 }
 
-static RECENT_SMART_SHUFFLE_KEYS: Mutex<Option<Vec<String>>> = Mutex::new(None);
-
 pub fn remember_smart_shuffle_keys(keys: &[String]) {
-    if let Ok(mut guard) = RECENT_SMART_SHUFFLE_KEYS.lock() {
-        let list = guard.get_or_insert_with(Vec::new);
-        for k in keys {
-            if !list.contains(k) {
-                list.push(k.clone());
-            }
+    let mut guard = SESSION_REC_MEMORY
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    guard.sync_generation();
+    for k in keys {
+        if !guard.recent_smart_shuffle.contains(k) {
+            guard.recent_smart_shuffle.push(k.clone());
         }
-        if list.len() > 64 {
-            let overflow = list.len() - 64;
-            list.drain(0..overflow);
-        }
+    }
+    if guard.recent_smart_shuffle.len() > 64 {
+        let overflow = guard.recent_smart_shuffle.len() - 64;
+        guard.recent_smart_shuffle.drain(0..overflow);
     }
 }
 
 pub fn get_recently_smart_shuffle_keys() -> HashSet<String> {
-    if let Ok(guard) = RECENT_SMART_SHUFFLE_KEYS.lock() {
-        if let Some(list) = guard.as_ref() {
-            return list.iter().cloned().collect();
-        }
-    }
-    HashSet::new()
+    let mut guard = SESSION_REC_MEMORY
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    guard.sync_generation();
+    guard.recent_smart_shuffle.iter().cloned().collect()
+}
+
+pub fn clear_session_recommendation_memory() {
+    let mut guard = SESSION_REC_MEMORY
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    guard.account_generation = crate::session_guard::current_account_generation();
+    guard.recent_served_recs.clear();
+    guard.recent_smart_shuffle.clear();
 }
 
 #[cfg(test)]
 pub fn clear_smart_shuffle_memory_for_tests() {
-    if let Ok(mut guard) = RECENT_SMART_SHUFFLE_KEYS.lock() {
-        *guard = None;
-    }
+    let mut guard = SESSION_REC_MEMORY
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    guard.recent_smart_shuffle.clear();
 }

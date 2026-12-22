@@ -1,102 +1,10 @@
 import { filterValidArtists } from "../../lib/utils";
 import { type Lang } from "../../i18n";
-import type { ArtistProfile, CollectionItem, GeniusArtistInfo, TrackRef } from "../../api/types";
+import type { CollectionItem, TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 
 export const INITIAL_RELEASES = 7;
 export const INITIAL_TRACKS = 20;
-export const MAX_ARTIST_CACHE = 60;
-
-export interface CachedArtistEntry {
-  profile: ArtistProfile;
-  geniusData: GeniusArtistInfo | null;
-  allTracks: TrackRef[] | null;
-  activeTarget: { provider: string; id: string } | null;
-  timestamp: number;
-}
-
-export const artistCache = new Map<string, CachedArtistEntry>();
-if (typeof window !== "undefined") {
-  window.addEventListener("vessel:account-changed", () => {
-    artistCache.clear();
-  });
-}
-
-function normalizeCacheProvider(provider: string | null): string | null {
-  if (!provider) return null;
-  const lower = provider.toLowerCase().trim();
-  if (lower === "spotify") return "youtube_music";
-  return lower;
-}
-
-export function getCacheKey(artist: string, provider: string | null, artistId?: string | null): string {
-  const isSpotify = provider?.toLowerCase().trim() === "spotify";
-  const normProv = normalizeCacheProvider(provider);
-  if (artistId && !isSpotify) {
-    return `${normProv || "any"}:id:${artistId}`;
-  }
-  return `${normProv || "any"}:${artist.toLowerCase().trim()}`;
-}
-
-function cacheEntryRank(entry: CachedArtistEntry): number {
-  const p = entry.activeTarget?.provider;
-  if (p === "youtube_music") return 30;
-  if (p === "deezer") return 20;
-  if (p === "yandex_music") return 15;
-  if (p === "vk_music") return 12;
-  if (p === "soundcloud") return 5;
-  return 10;
-}
-
-export function findInCache(
-  artist: string,
-  provider: string | null,
-  artistId?: string | null,
-): CachedArtistEntry | undefined {
-  const isSpotify = provider?.toLowerCase().trim() === "spotify";
-  if (artistId && !isSpotify) {
-    const byId = artistCache.get(getCacheKey(artist, provider, artistId));
-    if (byId) return byId;
-  }
-  const byName = artistCache.get(getCacheKey(artist, provider));
-  if (byName) return byName;
-  if (!provider || isSpotify) {
-    const target = artist.toLowerCase().trim();
-    let best: CachedArtistEntry | undefined;
-    let bestRank = -1;
-    for (const [k, v] of artistCache.entries()) {
-      if (
-        k.endsWith(`:${target}`) ||
-        v.profile.name.toLowerCase().trim() === target
-      ) {
-        const rank = cacheEntryRank(v);
-        if (rank > bestRank) {
-          best = v;
-          bestRank = rank;
-        }
-      }
-    }
-    return best;
-  }
-  return undefined;
-}
-
-export function saveArtistCacheEntry(
-  cacheKey: string,
-  artist: string,
-  provider: string | null,
-  artistId: string | null,
-  entry: CachedArtistEntry,
-): void {
-  if (artistCache.size >= MAX_ARTIST_CACHE) {
-    const oldestKey = artistCache.keys().next().value;
-    if (oldestKey) artistCache.delete(oldestKey);
-  }
-  artistCache.set(cacheKey, entry);
-  if (artistId) {
-    artistCache.set(getCacheKey(artist, provider), entry);
-  }
-}
 
 export async function fetchArtistBioFallback(name: string, lang: Lang): Promise<string | null> {
   try {
@@ -159,7 +67,6 @@ export function sanitizeArtistTracks(
     if (!t.artwork_url || isAvatar) {
       let matchedCover: string | null = null;
 
-      // 1. Поиск по названию альбома (точное совпадение либо очищенное от фитов/суффиксов)
       if (t.album_title) {
         const albumClean = cleanStr(t.album_title);
         const byAlbum = releasesList.find(
@@ -173,7 +80,6 @@ export function sanitizeArtistTracks(
         }
       }
 
-      // 2. Поиск по ID альбома из album_url
       if (!matchedCover && t.album_url) {
         const albId = t.album_url.split("/").pop();
         if (albId) {
@@ -184,7 +90,6 @@ export function sanitizeArtistTracks(
         }
       }
 
-      // 3. Поиск по названию трека среди синглов и релизов
       if (!matchedCover && t.title) {
         const trackClean = cleanStr(t.title);
         const byTitle = releasesList.find(

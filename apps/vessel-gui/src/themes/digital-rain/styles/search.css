@@ -1,7 +1,7 @@
 /* Поиск: одна крупная строка терминала, под ней разделы и записи списком. */
 :root[data-theme="digital-rain"]:not(#_) {
   .search-page :not(svg, svg *) {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .dr-ask {
@@ -77,7 +77,7 @@
   }
 
   .search-pill-input:focus-visible {
-    outline: none !important;
+    outline: none;
   }
 
   .search-pill-input::placeholder {
@@ -143,7 +143,7 @@
   .search-page.mode-hero .search-interactive-group:is(:hover, :focus-within) .search-cat-pills-zone {
     justify-content: flex-start;
     max-height: none;
-    margin: 0 !important;
+    margin: 0;
     overflow: visible;
     opacity: 1;
     pointer-events: auto;
@@ -155,7 +155,7 @@
     width: 100%;
     justify-content: flex-start;
     gap: 0;
-    margin: 0 !important;
+    margin: 0;
     border: 1px solid var(--dr-line);
     border-top: none;
     background: var(--dr-screen);
@@ -164,7 +164,7 @@
   .search-cat-pill {
     height: 36px;
     padding: 0 16px;
-    border: none !important;
+    border: none;
     background: none;
     color: var(--text2);
     font-size: 13px;
@@ -179,10 +179,10 @@
   }
 
   .search-cat-pill.active {
-    background: var(--dr-code) !important;
-    box-shadow: none !important;
-    color: var(--dr-black) !important;
-    font-weight: 400 !important;
+    background: var(--dr-code);
+    box-shadow: none;
+    color: var(--dr-black);
+    font-weight: 400;
   }
 
   .search-cat-icon {
@@ -389,8 +389,8 @@
   /* Ничего не нашлось: вместо стража лицо из символов */
   .search-page .empty {
     min-height: 420px;
-    padding-top: 316px !important;
-    background: var(--dr-black) !important;
+    padding-top: 316px;
+    background: var(--dr-black);
   }
 
   .search-page .empty::before {

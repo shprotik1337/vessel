@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 
 /**
  * Выбор таблетки. Красная: «Моя волна» ищет новое, дождь гуще.
@@ -6,7 +7,7 @@ import { useSyncExternalStore } from "react";
  */
 export type Pill = "red" | "blue" | null;
 
-const STORAGE_KEY = "vessel_digital_rain_pill";
+const STORAGE_KEY = STORAGE_KEYS.DIGITAL_RAIN_PILL;
 const listeners = new Set<() => void>();
 
 function read(): Pill {

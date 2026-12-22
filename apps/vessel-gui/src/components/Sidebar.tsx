@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { useNavigation, usePlayerCore, useToastActions } from "../store";
+import { useLibrary, useNavigation, useSession, useToastActions } from "../store";
 import { emitAppEvent } from "../lib/appEvents";
 import { useCustomization } from "../customization";
 import { TextInputModal } from "./Modal";
@@ -113,7 +113,8 @@ function IconSettings() {
 
 export function Sidebar() {
   const { view, navigateTo, isSettingsOpen, openSettings } = useNavigation();
-  const { state, refresh, lang } = usePlayerCore();
+  const { libraryLoaded, library } = useLibrary();
+  const { lang } = useSession();
   const { showToast } = useToastActions();
   const {
     config,
@@ -227,7 +228,6 @@ export function Sidebar() {
     if (!name) return;
     try {
       const pl = await api.createPlaylist(name);
-      await refresh();
       setCreateOpen(false);
       navigateTo("playlist", { playlistId: pl.id });
       showToast(`Created: ${name}`);
@@ -253,7 +253,7 @@ export function Sidebar() {
       case "playlists":
         return { label: t(lang, "nav.playlists"), icon: <IconPlaylists /> };
       case "favorites":
-        return { label: t(lang, "nav.favorites"), icon: <IconFavorites />, count: state?.library.length };
+        return { label: t(lang, "nav.favorites"), icon: <IconFavorites />, count: library.length };
       case "recent":
         return { label: t(lang, "nav.recent"), icon: <IconRecent /> };
       case "themes":
@@ -303,7 +303,7 @@ export function Sidebar() {
       >
         <span className="nav-item-icon">{meta.icon}</span>
         <span className="nav-item-label">{meta.label}</span>
-        {meta.count !== undefined && state && <span className="nav-count">{meta.count}</span>}
+        {meta.count !== undefined && libraryLoaded && <span className="nav-count">{meta.count}</span>}
       </button>
     );
   };

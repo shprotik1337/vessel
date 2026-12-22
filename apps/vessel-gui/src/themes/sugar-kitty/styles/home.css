@@ -148,8 +148,8 @@
 
   .wave-listen-pill {
     min-width: 152px;
-    background: var(--sk-ink) !important;
-    box-shadow: inset 0 -5px 0 var(--sk-night) !important;
+    background: var(--sk-ink);
+    box-shadow: inset 0 -5px 0 var(--sk-night);
     font-size: 17px;
     font-weight: 800;
   }
@@ -340,9 +340,9 @@
     width: 68px;
     height: 62px;
     border-radius: 0;
-    background: url("../assets/heart-plain.svg") center / contain no-repeat !important;
+    background: url("../assets/heart-plain.svg") center / contain no-repeat;
     box-shadow: none;
-    color: #fff !important;
+    color: #fff;
     transform: none;
   }
 
@@ -350,8 +350,8 @@
     width: 20px;
     height: 20px;
     margin-bottom: 6px;
-    color: #fff !important;
-    fill: #fff !important;
+    color: #fff;
+    fill: #fff;
   }
 
   .home-rec-empty {
@@ -413,14 +413,14 @@
   }
 
   .home-mix-cover-img {
-    position: absolute !important;
-    inset: 60px auto auto 50% !important;
-    width: 108px !important;
-    height: 108px !important;
+    position: absolute;
+    inset: 60px auto auto 50%;
+    width: 108px;
+    height: 108px;
     overflow: hidden;
-    border-radius: 20px !important;
+    border-radius: 20px;
     box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--sk-ink);
-    transform: translateX(-50%) !important;
+    transform: translateX(-50%);
   }
 
   .home-mix-pill {
@@ -432,9 +432,9 @@
     height: auto;
     padding: 5px 15px 6px;
     border-radius: 12px;
-    background: var(--sk-ink) !important;
+    background: var(--sk-ink);
     box-shadow: 0 0 0 3px #fff;
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
     font-family: var(--sk-display);
     font-size: 15px;
     font-weight: 800;

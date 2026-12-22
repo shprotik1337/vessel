@@ -8,15 +8,81 @@ pub mod playlist;
 pub mod queue;
 pub mod schema;
 pub mod telemetry;
+pub mod worker;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+const MAX_PLAYLIST_REV_ENTRIES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlaylistRevStatus {
+    Current,
+    Superseded,
+    Evicted,
+}
+
+#[derive(Default)]
+struct PlaylistRevState {
+    next: u64,
+    floor: u64,
+    issued: HashMap<Uuid, u64>,
+    order_next: u64,
+    latest_order: Option<Vec<String>>,
+}
+
+impl PlaylistRevState {
+    fn next_for(&mut self, id: Uuid) -> u64 {
+        self.next = self.next.saturating_add(1);
+        let rev = self.next;
+        if self.issued.len() >= MAX_PLAYLIST_REV_ENTRIES && !self.issued.contains_key(&id) {
+            if let Some((&oldest_id, &oldest_rev)) =
+                self.issued.iter().min_by_key(|(_, rev)| **rev)
+            {
+                self.issued.remove(&oldest_id);
+                self.floor = self.floor.max(oldest_rev);
+            }
+        }
+        self.issued.insert(id, rev);
+        rev
+    }
+
+    fn rev_status(&self, id: Uuid, rev: u64) -> PlaylistRevStatus {
+        if rev <= self.floor {
+            return PlaylistRevStatus::Evicted;
+        }
+        if self.issued.get(&id).is_none_or(|&latest| rev >= latest) {
+            PlaylistRevStatus::Current
+        } else {
+            PlaylistRevStatus::Superseded
+        }
+    }
+
+    fn next_order(&mut self) -> u64 {
+        self.order_next = self.order_next.saturating_add(1);
+        self.order_next
+    }
+
+    fn next_order_with(&mut self, order: &[String]) -> u64 {
+        let rev = self.next_order();
+        self.latest_order = Some(order.to_vec());
+        rev
+    }
+
+    fn is_order_current(&self, rev: u64) -> bool {
+        rev >= self.order_next
+    }
+}
 
 static NEXT_HISTORY_VERSION: AtomicU64 = AtomicU64::new(1);
+const CLIENT_READ_POOL_SIZE: usize = 4;
+const CLIENT_READ_CHECKOUT_TIMEOUT: Duration = Duration::from_secs(5);
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use uuid::Uuid;
 
 use crate::model::{FollowedArtist, Playlist, TrackRef};
@@ -32,13 +98,128 @@ pub use local_tracks::LocalTracksRepository;
 pub use playlist::PlaylistRepository;
 pub use queue::QueueRepository;
 pub use telemetry::TelemetryRepository;
+pub use worker::{
+    enqueue_account_scoped_persist_job, enqueue_persist_job, flush_persist_worker,
+    run_persist_job_async,
+};
+
+struct ClientReadPool {
+    path: PathBuf,
+    idle: Mutex<Vec<Connection>>,
+    in_use: Mutex<usize>,
+    cvar: Condvar,
+    max_conns: usize,
+}
+
+impl ClientReadPool {
+    fn new(path: PathBuf, max_conns: usize) -> Self {
+        Self {
+            path,
+            idle: Mutex::new(Vec::with_capacity(max_conns)),
+            in_use: Mutex::new(0),
+            cvar: Condvar::new(),
+            max_conns: max_conns.max(1),
+        }
+    }
+
+    fn open_ro(&self) -> Result<Connection> {
+        let conn = Connection::open_with_flags(
+            &self.path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .with_context(|| format!("Не удалось открыть RO-соединение БД {}", self.path.display()))?;
+        conn.pragma_update(None, "query_only", "ON")?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        Ok(conn)
+    }
+
+    fn checkout(&self) -> Result<ReadPoolGuard<'_>> {
+        let deadline = Instant::now() + CLIENT_READ_CHECKOUT_TIMEOUT;
+        let mut active = self.in_use.lock().unwrap_or_else(|p| p.into_inner());
+        while *active >= self.max_conns {
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                anyhow::bail!("таймаут ожидания RO-соединения клиентской SQLite");
+            };
+            let (guard, timeout) = self
+                .cvar
+                .wait_timeout(active, rem)
+                .unwrap_or_else(|p| p.into_inner());
+            active = guard;
+            if timeout.timed_out() && *active >= self.max_conns {
+                anyhow::bail!("таймаут ожидания RO-соединения клиентской SQLite");
+            }
+        }
+        *active += 1;
+        drop(active);
+
+        let conn_res = {
+            let mut idle = self.idle.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(conn) = idle.pop() {
+                Ok(conn)
+            } else {
+                drop(idle);
+                self.open_ro()
+            }
+        };
+        match conn_res {
+            Ok(conn) => Ok(ReadPoolGuard {
+                pool: self,
+                conn: Some(conn),
+            }),
+            Err(err) => {
+                let mut active = self.in_use.lock().unwrap_or_else(|p| p.into_inner());
+                *active = active.saturating_sub(1);
+                self.cvar.notify_one();
+                Err(err)
+            }
+        }
+    }
+}
+
+struct ReadPoolGuard<'a> {
+    pool: &'a ClientReadPool,
+    conn: Option<Connection>,
+}
+
+impl<'a> Drop for ReadPoolGuard<'a> {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.take() {
+            let mut idle = self.pool.idle.lock().unwrap_or_else(|p| p.into_inner());
+            if idle.len() < self.pool.max_conns {
+                idle.push(conn);
+            }
+        }
+        let mut active = self.pool.in_use.lock().unwrap_or_else(|p| p.into_inner());
+        *active = active.saturating_sub(1);
+        self.pool.cvar.notify_one();
+    }
+}
+
+enum ReadStorageConnectionInner<'a> {
+    Pooled(ReadPoolGuard<'a>),
+    Writer(StorageConnection<'a>),
+}
+
+pub struct ReadStorageConnection<'a>(ReadStorageConnectionInner<'a>);
+
+impl<'a> std::ops::Deref for ReadStorageConnection<'a> {
+    type Target = Connection;
+    fn deref(&self) -> &Self::Target {
+        match &self.0 {
+            ReadStorageConnectionInner::Pooled(g) => g.conn.as_ref().expect("RO connection open"),
+            ReadStorageConnectionInner::Writer(g) => g,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct Storage {
     path: PathBuf,
     history_limit: usize,
     conn: Arc<Mutex<Option<Connection>>>,
+    read_pool: Arc<ClientReadPool>,
     history_version: Arc<AtomicU64>,
+    playlist_revs: Arc<Mutex<PlaylistRevState>>,
 }
 
 impl std::fmt::Debug for Storage {
@@ -69,13 +250,16 @@ impl<'a> std::ops::DerefMut for StorageConnection<'a> {
 
 impl Storage {
     pub fn new(path: PathBuf) -> Self {
+        let read_pool = Arc::new(ClientReadPool::new(path.clone(), CLIENT_READ_POOL_SIZE));
         Self {
             path,
             history_limit: 2000,
             conn: Arc::new(Mutex::new(None)),
+            read_pool,
             history_version: Arc::new(AtomicU64::new(
                 NEXT_HISTORY_VERSION.fetch_add(1, Ordering::Relaxed),
             )),
+            playlist_revs: Arc::new(Mutex::new(PlaylistRevState::default())),
         }
     }
 
@@ -137,7 +321,7 @@ impl Storage {
     }
 
     pub fn playlist_track_times(&self, id: Uuid) -> Result<Vec<(TrackRef, i64)>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         PlaylistRepository::track_times(&conn, id)
     }
 
@@ -147,7 +331,7 @@ impl Storage {
     }
 
     pub fn list_playlists(&self) -> Result<Vec<Playlist>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         PlaylistRepository::list(&conn)
     }
 
@@ -159,7 +343,7 @@ impl Storage {
     }
 
     pub fn get_followed_artist(&self, id: &str) -> Result<Option<FollowedArtist>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::get(&conn, id)
     }
 
@@ -168,7 +352,7 @@ impl Storage {
         provider: crate::model::ProviderKind,
         id: &str,
     ) -> Result<Option<FollowedArtist>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::get_by_provider(&conn, provider, id)
     }
 
@@ -177,12 +361,12 @@ impl Storage {
         id: &str,
         name: Option<&str>,
     ) -> Result<Option<FollowedArtist>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::find(&conn, id, name)
     }
 
     pub fn find_followed_artists_by_name(&self, name: &str) -> Result<Vec<FollowedArtist>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::find_all_by_name(&conn, name)
     }
 
@@ -201,7 +385,7 @@ impl Storage {
     }
 
     pub fn is_artist_followed(&self, id: &str) -> Result<bool> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::is_followed(&conn, id)
     }
 
@@ -210,12 +394,12 @@ impl Storage {
         provider: crate::model::ProviderKind,
         id: &str,
     ) -> Result<bool> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::is_followed_by_provider(&conn, provider, id)
     }
 
     pub fn list_followed_artists(&self) -> Result<Vec<FollowedArtist>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::list(&conn)
     }
 
@@ -241,7 +425,7 @@ impl Storage {
     }
 
     pub fn list_pending_artist_deletions(&self, user_id: &str) -> Result<Vec<(String, String)>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         FollowedArtistsRepository::list_pending_deletions(&conn, user_id)
     }
 
@@ -268,12 +452,12 @@ impl Storage {
     }
 
     pub fn library_tracks(&self) -> Result<Vec<TrackRef>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         LibraryRepository::list(&conn)
     }
 
     pub fn liked_tracks_with_time(&self) -> Result<Vec<(TrackRef, i64)>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         LibraryRepository::list_with_time(&conn)
     }
 
@@ -286,8 +470,19 @@ impl Storage {
         Ok(())
     }
 
-    pub fn recent_history(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
+    pub fn finish_history_entry(
+        &self,
+        entry: &HistoryEntry,
+        started_at_ms: Option<i64>,
+    ) -> Result<()> {
         let conn = self.connection()?;
+        HistoryRepository::finish_or_record(&conn, entry, started_at_ms, self.history_limit)?;
+        self.bump_history_version();
+        Ok(())
+    }
+
+    pub fn recent_history(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
+        let conn = self.read_connection()?;
         HistoryRepository::recent(&conn, limit)
     }
 
@@ -297,7 +492,7 @@ impl Storage {
         end_ms: i64,
         limit: usize,
     ) -> Result<Vec<HistoryEntry>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         HistoryRepository::between(&conn, start_ms, end_ms, limit)
     }
 
@@ -316,7 +511,7 @@ impl Storage {
     }
 
     pub fn load_queue(&self) -> Result<QueueSnapshot> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         QueueRepository::load(&conn)
     }
 
@@ -325,8 +520,9 @@ impl Storage {
     /// Очищает все пользовательские данные аккаунта в локальной БД при выходе или смене аккаунта,
     /// сохраняя локальные файлы устройства и отложенные удаления других аккаунтов.
     pub fn clear_user_session_data(&self) -> Result<()> {
-        let connection = self.connection()?;
-        connection.execute_batch(
+        let mut connection = self.connection()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(
             "
             DELETE FROM playlist_tracks;
             DELETE FROM playlists;
@@ -337,16 +533,18 @@ impl Storage {
             DELETE FROM followed_artists;
             DELETE FROM recommendation_cache;
             DELETE FROM telemetry_outbox;
-            DELETE FROM telemetry_meta;
+            DELETE FROM telemetry_meta WHERE key NOT LIKE 'migrated_%';
             ",
         )?;
+        tx.commit()?;
         self.bump_history_version();
         Ok(())
     }
 
     pub fn clear_all(&self) -> Result<()> {
-        let connection = self.connection()?;
-        connection.execute_batch(
+        let mut connection = self.connection()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(
             "
             DELETE FROM playlist_tracks;
             DELETE FROM playlists;
@@ -359,9 +557,10 @@ impl Storage {
             DELETE FROM recommendation_cache;
             DELETE FROM local_tracks;
             DELETE FROM telemetry_outbox;
-            DELETE FROM telemetry_meta;
+            DELETE FROM telemetry_meta WHERE key NOT LIKE 'migrated_%';
             ",
         )?;
+        tx.commit()?;
         self.bump_history_version();
         Ok(())
     }
@@ -369,7 +568,7 @@ impl Storage {
     // --- Local Device Tracks ---
 
     pub fn list_local_tracks(&self) -> Result<Vec<TrackRef>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         LocalTracksRepository::list(&conn)
     }
 
@@ -393,7 +592,7 @@ impl Storage {
         key: &str,
         max_age_secs: i64,
     ) -> Result<Option<String>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         RecommendationCacheRepository::get(&conn, key, max_age_secs)
     }
 
@@ -431,18 +630,507 @@ impl Storage {
     }
 
     pub fn pending_telemetry_count(&self) -> Result<usize> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         TelemetryRepository::pending_count(&conn)
     }
 
     pub fn get_telemetry_meta(&self, key: &str) -> Result<Option<String>> {
-        let conn = self.connection()?;
+        let conn = self.read_connection()?;
         TelemetryRepository::get_meta(&conn, key)
     }
 
     pub fn set_telemetry_meta(&self, key: &str, value: &str) -> Result<()> {
         let conn = self.connection()?;
         TelemetryRepository::set_meta(&conn, key, value)
+    }
+
+    /// Выполняет операцию записи в SQLite, проверяя `ACCOUNT_GENERATION == expected_gen`
+    /// строго ВНУТРИ `self.conn.lock()`. Исключает TOCTOU между фоновым `vessel-persist`
+    /// и очисткой БД при `logout` / смене аккаунта.
+    pub fn run_write_if_gen<R>(
+        &self,
+        expected_gen: u64,
+        f: impl FnOnce(&mut Connection) -> Result<R>,
+    ) -> Result<Option<R>> {
+        let mut conn = self.connection()?;
+        if crate::session_guard::current_account_generation() != expected_gen {
+            return Ok(None);
+        }
+        f(&mut conn).map(Some)
+    }
+
+    pub fn save_queue_if_gen(&self, expected_gen: u64, snapshot: &QueueSnapshot) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| QueueRepository::save(conn, snapshot))?
+            .is_some())
+    }
+
+    pub fn next_playlist_rev(&self, id: Uuid) -> u64 {
+        self.playlist_revs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next_for(id)
+    }
+
+    pub fn next_playlists_order_rev(&self) -> u64 {
+        self.playlist_revs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next_order()
+    }
+
+    pub fn next_playlists_order_rev_with(&self, order: &[String]) -> u64 {
+        self.playlist_revs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next_order_with(order)
+    }
+
+    fn playlist_rev_status(&self, id: Uuid, rev: u64) -> PlaylistRevStatus {
+        self.playlist_revs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .rev_status(id, rev)
+    }
+
+    fn check_playlists_order_rev(&self, rev: u64) -> (bool, Option<Vec<String>>) {
+        let state = self
+            .playlist_revs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let is_current = state.is_order_current(rev);
+        let latest = if is_current {
+            None
+        } else {
+            state.latest_order.clone()
+        };
+        (is_current, latest)
+    }
+
+    pub fn save_playlist_if_gen(&self, expected_gen: u64, playlist: &Playlist) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| PlaylistRepository::save(conn, playlist))?
+            .is_some())
+    }
+
+    pub fn save_playlist_if_gen_rev(
+        &self,
+        expected_gen: u64,
+        playlist: &Playlist,
+        rev: u64,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                match self.playlist_rev_status(playlist.id, rev) {
+                    PlaylistRevStatus::Current => {
+                        PlaylistRepository::save(conn, playlist)?;
+                        Ok(true)
+                    }
+                    PlaylistRevStatus::Evicted => {
+                        crate::dlog!(
+                            "[storage] save_playlist_if_gen_rev dropped evicted rev {rev} for playlist {}",
+                            playlist.id
+                        );
+                        Ok(false)
+                    }
+                    PlaylistRevStatus::Superseded => {
+                        crate::dlog!(
+                            "[storage] save_playlist_if_gen_rev skipped superseded rev {rev} for playlist {}",
+                            playlist.id
+                        );
+                        Ok(false)
+                    }
+                }
+            })?
+            .unwrap_or(false))
+    }
+
+    /// Атомарно сохраняет строку плейлиста и порядок плейлистов в рамках одного захвата `conn`
+    /// (и одной задачи `vessel-persist`), чтобы параллельный `reorder_playlists` не оставлял
+    /// `position = NULL` у только что созданного/импортированного плейлиста.
+    pub fn save_playlist_and_order_if_gen_rev(
+        &self,
+        expected_gen: u64,
+        playlist: &Playlist,
+        playlist_rev: u64,
+        order: &[String],
+        order_rev: u64,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                let pl_status = self.playlist_rev_status(playlist.id, playlist_rev);
+                let saved_pl = match pl_status {
+                    PlaylistRevStatus::Current => {
+                        PlaylistRepository::save(conn, playlist)?;
+                        true
+                    }
+                    PlaylistRevStatus::Evicted => {
+                        crate::dlog!(
+                            "[storage] save_playlist_and_order_if_gen_rev dropped evicted rev {playlist_rev} for playlist {}",
+                            playlist.id
+                        );
+                        false
+                    }
+                    PlaylistRevStatus::Superseded => {
+                        crate::dlog!(
+                            "[storage] save_playlist_and_order_if_gen_rev skipped superseded rev {playlist_rev} for playlist {}",
+                            playlist.id
+                        );
+                        false
+                    }
+                };
+                let (is_order_current, latest_order) = self.check_playlists_order_rev(order_rev);
+                if is_order_current {
+                    PlaylistRepository::save_order(conn, order)?;
+                } else if saved_pl || matches!(pl_status, PlaylistRevStatus::Superseded) {
+                    // Если более новый `reorder_playlists` успел выполниться до вставки строки
+                    // (или плейлист был параллельно обновлён — Superseded, но не Evicted),
+                    // дописываем актуальный порядок, чтобы плейлист не остался с `position = NULL`.
+                    // `PlaylistRepository::save_order` делает только UPDATE и не воскрешает удалённые строки.
+                    if let Some(ref latest) = latest_order {
+                        PlaylistRepository::save_order(conn, latest)?;
+                    } else {
+                        crate::dlog!(
+                            "[storage] save_playlist_and_order_if_gen_rev skipped superseded order rev {order_rev} without latest_order"
+                        );
+                    }
+                } else {
+                    crate::dlog!(
+                        "[storage] save_playlist_and_order_if_gen_rev skipped superseded order rev {order_rev}"
+                    );
+                }
+                Ok(saved_pl)
+            })?
+            .unwrap_or(false))
+    }
+
+    pub fn save_playlists_order_if_gen(&self, expected_gen: u64, order: &[String]) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| PlaylistRepository::save_order(conn, order))?
+            .is_some())
+    }
+
+    pub fn save_playlists_order_if_gen_rev(
+        &self,
+        expected_gen: u64,
+        order: &[String],
+        rev: u64,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                let (is_current, _) = self.check_playlists_order_rev(rev);
+                if !is_current {
+                    crate::dlog!(
+                        "[storage] save_playlists_order_if_gen_rev skipped superseded order rev {rev}"
+                    );
+                    return Ok(false);
+                }
+                PlaylistRepository::save_order(conn, order)?;
+                Ok(true)
+            })?
+            .unwrap_or(false))
+    }
+
+    pub fn reorder_library_if_gen(&self, expected_gen: u64, order: &[String]) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| LibraryRepository::reorder(conn, order))?
+            .is_some())
+    }
+
+    pub fn delete_playlist_if_gen(&self, expected_gen: u64, id: Uuid) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| PlaylistRepository::delete(conn, id))?
+            .unwrap_or(false))
+    }
+
+    pub fn delete_playlist_if_gen_rev(
+        &self,
+        expected_gen: u64,
+        id: Uuid,
+        rev: u64,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                match self.playlist_rev_status(id, rev) {
+                    PlaylistRevStatus::Current => PlaylistRepository::delete(conn, id),
+                    PlaylistRevStatus::Evicted => {
+                        crate::dlog!(
+                            "[storage] delete_playlist_if_gen_rev dropped evicted rev {rev} for playlist {id}"
+                        );
+                        Ok(false)
+                    }
+                    PlaylistRevStatus::Superseded => {
+                        crate::dlog!(
+                            "[storage] delete_playlist_if_gen_rev skipped superseded rev {rev} for playlist {id}"
+                        );
+                        Ok(false)
+                    }
+                }
+            })?
+            .unwrap_or(false))
+    }
+
+    pub fn unfollow_artist_by_provider_if_gen(
+        &self,
+        expected_gen: u64,
+        provider: crate::model::ProviderKind,
+        id: &str,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                FollowedArtistsRepository::delete_by_provider(conn, provider, id)
+            })?
+            .unwrap_or(false))
+    }
+
+    pub fn record_pending_artist_deletion_if_gen(
+        &self,
+        expected_gen: u64,
+        user_id: &str,
+        provider: &str,
+        artist_id: &str,
+    ) -> Result<bool> {
+        let now = chrono::Utc::now().timestamp_millis();
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                FollowedArtistsRepository::record_pending_deletion(
+                    conn, user_id, provider, artist_id, now,
+                )
+            })?
+            .is_some())
+    }
+
+    pub fn remove_pending_artist_deletion_if_gen(
+        &self,
+        expected_gen: u64,
+        user_id: &str,
+        provider: &str,
+        artist_id: &str,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                FollowedArtistsRepository::remove_pending_deletion(
+                    conn, user_id, provider, artist_id,
+                )
+            })?
+            .unwrap_or(false))
+    }
+
+    pub fn like_track_if_gen(
+        &self,
+        expected_gen: u64,
+        track: &TrackRef,
+        liked_at_ms: i64,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                LibraryRepository::like_track(conn, track, liked_at_ms)
+            })?
+            .is_some())
+    }
+
+    pub fn unlike_track_if_gen(&self, expected_gen: u64, track: &TrackRef) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                LibraryRepository::unlike_track(conn, track)
+            })?
+            .is_some())
+    }
+
+    pub fn follow_artist_if_gen(
+        &self,
+        expected_gen: u64,
+        artist: &FollowedArtist,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                FollowedArtistsRepository::save(conn, artist)
+            })?
+            .is_some())
+    }
+
+    /// Атомарно находит цели отписки, удаляет подписки и записывает `pending_artist_deletions`
+    /// в одной IMMEDIATE-транзакции под `self.conn.lock()` и проверкой `ACCOUNT_GENERATION`.
+    /// Когда `requested_provider` указан, НИКОГДА не делает provider-blind поиск по `id`.
+    pub fn unfollow_artist_and_record_pending_if_gen(
+        &self,
+        expected_gen: u64,
+        id: &str,
+        requested_provider: Option<crate::model::ProviderKind>,
+        name: Option<&str>,
+        user_id: Option<&str>,
+    ) -> Result<Option<(bool, Vec<(crate::model::ProviderKind, String)>)>> {
+        let now = chrono::Utc::now().timestamp_millis();
+        self.run_write_if_gen(expected_gen, |conn| {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let mut targets: Vec<(crate::model::ProviderKind, String)> = Vec::new();
+            let primary = if let Some(prov) = requested_provider {
+                FollowedArtistsRepository::get_by_provider(&tx, prov, id)?
+            } else {
+                FollowedArtistsRepository::find(&tx, id, name)?
+            };
+
+            if let Some(ref found) = primary {
+                targets.push((found.provider, found.id.clone()));
+                for dup in FollowedArtistsRepository::find_all_by_name(&tx, &found.name)? {
+                    if requested_provider.is_some_and(|prov| dup.provider != prov) {
+                        continue;
+                    }
+                    let pair = (dup.provider, dup.id);
+                    if !targets.contains(&pair) {
+                        targets.push(pair);
+                    }
+                }
+            } else {
+                if let Some(prov) = requested_provider {
+                    targets.push((prov, id.to_string()));
+                }
+                if let Some(raw_name) = name {
+                    for dup in FollowedArtistsRepository::find_all_by_name(&tx, raw_name)? {
+                        if requested_provider.is_some_and(|prov| dup.provider != prov) {
+                            continue;
+                        }
+                        let pair = (dup.provider, dup.id);
+                        if !targets.contains(&pair) {
+                            targets.push(pair);
+                        }
+                    }
+                }
+            }
+
+            let mut deleted_any = false;
+            for (prov_kind, target_id) in &targets {
+                if FollowedArtistsRepository::delete_by_provider(&tx, *prov_kind, target_id)? {
+                    deleted_any = true;
+                }
+            }
+
+            if let Some(uid) = user_id {
+                for (prov_kind, target_id) in &targets {
+                    FollowedArtistsRepository::record_pending_deletion(
+                        &tx,
+                        uid,
+                        prov_kind.as_str(),
+                        target_id,
+                        now,
+                    )?;
+                }
+            }
+
+            tx.commit()?;
+            Ok((deleted_any, targets))
+        })
+    }
+
+    /// Атомарно сохраняет подписку на артиста и снимает pending_artist_deletions под одним
+    /// `self.conn.lock()` и проверкой `ACCOUNT_GENERATION` (включая legacy-алиасы провайдера).
+    pub fn follow_artist_and_clear_pending_if_gen(
+        &self,
+        expected_gen: u64,
+        artist: &FollowedArtist,
+        user_id: Option<&str>,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| {
+                FollowedArtistsRepository::save(conn, artist)?;
+                if let Some(uid) = user_id {
+                    let pending = FollowedArtistsRepository::list_pending_deletions(conn, uid)?;
+                    for (prov_raw, artist_id) in pending {
+                        let matches_provider = crate::model::ProviderKind::parse(&prov_raw)
+                            .map(|parsed| parsed == artist.provider)
+                            .unwrap_or_else(|| prov_raw == artist.provider.as_str());
+                        if artist_id == artist.id && matches_provider {
+                            FollowedArtistsRepository::remove_pending_deletion(
+                                conn, uid, &prov_raw, &artist_id,
+                            )?;
+                        }
+                    }
+                }
+                Ok(())
+            })?
+            .is_some())
+    }
+
+    /// Атомарно применяет синхронизированных артистов, сверяя `pending_artist_deletions`
+    /// и читая итоговый список строго под одним `self.conn.lock()` и проверкой `ACCOUNT_GENERATION`.
+    pub fn apply_synced_followed_artists_if_gen(
+        &self,
+        expected_gen: u64,
+        user_id: &str,
+        artists: &[FollowedArtist],
+    ) -> Result<Option<Vec<FollowedArtist>>> {
+        self.run_write_if_gen(expected_gen, |conn| {
+            let remaining_deletions =
+                FollowedArtistsRepository::list_pending_deletions(conn, user_id)?;
+            for artist in artists {
+                let is_pending_deletion = remaining_deletions.iter().any(|(p, id)| {
+                    id == &artist.id
+                        && crate::model::ProviderKind::parse(p)
+                            .map(|parsed| parsed == artist.provider)
+                            .unwrap_or_else(|| p == artist.provider.as_str())
+                });
+                if !is_pending_deletion {
+                    FollowedArtistsRepository::save(conn, artist)?;
+                }
+            }
+            FollowedArtistsRepository::list(conn)
+        })
+    }
+
+    pub fn record_history_if_gen(&self, expected_gen: u64, entry: &HistoryEntry) -> Result<bool> {
+        let limit = self.history_limit;
+        let wrote = self
+            .run_write_if_gen(expected_gen, |conn| {
+                HistoryRepository::record(conn, entry, limit)
+            })?
+            .is_some();
+        if wrote {
+            self.bump_history_version();
+        }
+        Ok(wrote)
+    }
+
+    pub fn enqueue_telemetry_if_gen(
+        &self,
+        expected_gen: u64,
+        event: &crate::protocol::TelemetryEventPayload,
+    ) -> Result<bool> {
+        Ok(self
+            .run_write_if_gen(expected_gen, |conn| TelemetryRepository::enqueue(conn, event))?
+            .is_some())
+    }
+
+    pub fn finish_history_if_gen(
+        &self,
+        expected_gen: u64,
+        entry: &HistoryEntry,
+        started_at_ms: Option<i64>,
+    ) -> Result<bool> {
+        let limit = self.history_limit;
+        let wrote = self
+            .run_write_if_gen(expected_gen, |conn| {
+                HistoryRepository::finish_or_record(conn, entry, started_at_ms, limit)
+            })?
+            .is_some();
+        if wrote {
+            self.bump_history_version();
+        }
+        Ok(wrote)
+    }
+
+    /// Возвращает read-only соединение из WAL-пула (`ClientReadPool`), позволяя читать
+    /// параллельно с активными записями без ожидания writer-мьютекса.
+    pub fn read_connection(&self) -> Result<ReadStorageConnection<'_>> {
+        if self.path.as_os_str() != ":memory:" && self.path.exists() {
+            if let Ok(guard) = self.read_pool.checkout() {
+                return Ok(ReadStorageConnection(ReadStorageConnectionInner::Pooled(
+                    guard,
+                )));
+            }
+        }
+        Ok(ReadStorageConnection(ReadStorageConnectionInner::Writer(
+            self.connection()?,
+        )))
     }
 
     pub fn connection(&self) -> Result<StorageConnection<'_>> {
@@ -456,10 +1144,11 @@ impl Storage {
             }
             let connection = Connection::open(&self.path)
                 .with_context(|| format!("Не удалось открыть БД {}", self.path.display()))?;
-            // WAL, потому что морозить плеер одной записью умеют и без нас
             connection.pragma_update(None, "journal_mode", "WAL")?;
+            connection.pragma_update(None, "synchronous", "NORMAL")?;
+            connection.pragma_update(None, "journal_size_limit", 33_554_432i64)?;
             connection.pragma_update(None, "foreign_keys", "ON")?;
-            connection.busy_timeout(std::time::Duration::from_secs(5))?;
+            connection.busy_timeout(Duration::from_secs(5))?;
             *guard = Some(connection);
         }
         Ok(StorageConnection { guard })
@@ -687,5 +1376,378 @@ mod tests {
         assert_eq!(is_pub("c-sc"), 0);
         assert_eq!(is_pub("c-ytm"), 0);
         assert_eq!(is_pub("c-album"), 0);
+    }
+
+    #[test]
+    fn b5_reorder_library_preserves_real_liked_at_ms_via_sort_position() {
+        let (_temp, storage) = test_storage();
+        let a = track("a");
+        let b = track("b");
+        let c = track("c");
+        storage.like_track(&a, 100).unwrap();
+        storage.like_track(&b, 200).unwrap();
+        storage.like_track(&c, 300).unwrap();
+
+        storage
+            .reorder_library(&[a.provider_key(), c.provider_key(), b.provider_key()])
+            .unwrap();
+
+        let with_time = storage.liked_tracks_with_time().unwrap();
+        let ids: Vec<&str> = with_time.iter().map(|(t, _)| t.id.as_str()).collect();
+        let times: Vec<i64> = with_time.iter().map(|(_, ts)| *ts).collect();
+        assert_eq!(ids, vec!["a", "c", "b"]);
+        assert_eq!(
+            times,
+            vec![100, 300, 200],
+            "reorder_library must NOT overwrite real liked_at_ms timestamps"
+        );
+    }
+
+    #[test]
+    fn b5_telemetry_outbox_respects_exponential_backoff() {
+        let (_temp, storage) = test_storage();
+        let ev = crate::protocol::TelemetryEventPayload {
+            event_id: "evt_backoff".to_string(),
+            track: track("1"),
+            outcome: crate::protocol::TelemetryOutcome::Completed,
+            context: crate::protocol::TelemetryContext::Other,
+            active_played_ms: 50_000,
+            duration_ms: Some(100_000),
+            occurred_at_ms: 1_000,
+            wave_session_id: None,
+            context_playlist_id: None,
+            context_playlist_url: None,
+            context_playlist_title: None,
+            context_playlist_author: None,
+            context_playlist_cover: None,
+            context_is_album: None,
+        };
+        storage.enqueue_telemetry(&ev).unwrap();
+        let conn = storage.connection().unwrap();
+        let batch1 = TelemetryRepository::peek_batch_at(&conn, 10, 10_000).unwrap();
+        assert_eq!(batch1.len(), 1);
+        let id = batch1[0].0;
+
+        TelemetryRepository::mark_attempt_failed(&conn, &[id], 10_000).unwrap();
+        // Backoff for attempts=1 is 5_000ms: at t=12_000ms must be skipped
+        assert!(
+            TelemetryRepository::peek_batch_at(&conn, 10, 12_000)
+                .unwrap()
+                .is_empty()
+        );
+        // At t=15_500ms must become eligible again
+        assert_eq!(
+            TelemetryRepository::peek_batch_at(&conn, 10, 15_500)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn b5_persist_worker_survives_panic_and_flushes() {
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag_c = Arc::clone(&flag);
+        worker::enqueue_persist_job(|| {
+            panic!("simulated persist panic");
+        });
+        worker::enqueue_persist_job(move || {
+            flag_c.store(true, Ordering::Release);
+        });
+        assert!(worker::flush_persist_worker(Duration::from_secs(5)));
+        assert!(flag.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn b5_recommendation_cache_prunes_expired_rows() {
+        let (_temp, storage) = test_storage();
+        {
+            let conn = storage.connection().unwrap();
+            let very_old = chrono::Utc::now().timestamp() - 48 * 3600;
+            conn.execute(
+                "INSERT INTO recommendation_cache (key, payload_json, updated_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params!["stale_key", "{}", very_old],
+            )
+            .unwrap();
+        }
+        storage
+            .set_cached_recommendation("fresh_key", r#"{"ok":true}"#)
+            .unwrap();
+        let conn = storage.read_connection().unwrap();
+        let stale_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM recommendation_cache WHERE key = 'stale_key'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stale_exists, 0);
+        assert_eq!(
+            storage
+                .get_cached_recommendation("fresh_key", 3600)
+                .unwrap()
+                .as_deref(),
+            Some(r#"{"ok":true}"#)
+        );
+    }
+
+    #[test]
+    fn d1_history_finish_updates_single_row_instead_of_duplicating() {
+        let (_temp, storage) = test_storage();
+        let tr = track("single_play_1");
+        let start_ms = 1_700_000_000_000i64;
+        storage
+            .record_history(&HistoryEntry {
+                track: tr.clone(),
+                played_at_ms: start_ms,
+                completed: false,
+                skipped: false,
+            })
+            .unwrap();
+        storage
+            .finish_history_entry(
+                &HistoryEntry {
+                    track: tr.clone(),
+                    played_at_ms: start_ms + 180_000,
+                    completed: true,
+                    skipped: false,
+                },
+                Some(start_ms),
+            )
+            .unwrap();
+
+        let recent = storage.recent_history(10).unwrap();
+        assert_eq!(recent.len(), 1, "одно прослушивание не должно вставлять 2 строки в history");
+        assert!(recent[0].completed);
+        assert!(!recent[0].skipped);
+    }
+
+    #[test]
+    fn d1_yandex_music_canonical_id_provider_scoped_unfollow_and_hydrate() {
+        use crate::model::FollowedArtist;
+
+        assert_eq!(ProviderKind::YandexMusic.as_str(), "yandex_music");
+        let (_temp, storage) = test_storage();
+
+        // Сохраняем артистов с одинаковым ID "42" на Deezer и YandexMusic
+        let ya_artist = FollowedArtist {
+            id: "42".to_string(),
+            provider: ProviderKind::YandexMusic,
+            name: "YA Artist".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: false,
+            added_at_ms: 100,
+        };
+        let dz_artist = FollowedArtist {
+            id: "42".to_string(),
+            provider: ProviderKind::Deezer,
+            name: "DZ Artist".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: false,
+            added_at_ms: 200,
+        };
+        storage.follow_artist(&ya_artist).unwrap();
+        storage.follow_artist(&dz_artist).unwrap();
+
+        // Провайдер-специфичное удаление Яндекса не должно задеть Deezer с тем же ID "42".
+        assert!(
+            storage
+                .unfollow_artist_by_provider(ProviderKind::YandexMusic, "42")
+                .unwrap()
+        );
+        assert!(
+            storage
+                .get_followed_artist_by_provider(ProviderKind::YandexMusic, "42")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            storage
+                .get_followed_artist_by_provider(ProviderKind::Deezer, "42")
+                .unwrap()
+                .is_some()
+        );
+
+        // Записываем pending_deletion в legacy-формате "yandex" и проверяем, что гидратация
+        // не воскрешает отписанного артиста YandexMusic.
+        storage
+            .record_pending_artist_deletion("u1", "yandex", "42")
+            .unwrap();
+        crate::session_hydration::hydrate_followed_artists("u1", vec![ya_artist], &storage);
+        assert!(
+            storage
+                .get_followed_artist_by_provider(ProviderKind::YandexMusic, "42")
+                .unwrap()
+                .is_none(),
+            "отписанный артист Яндекс Музыки не должен воскрешаться при гидратации"
+        );
+    }
+
+    #[test]
+    fn d1_run_write_if_gen_blocks_stale_account_write_and_wal_reads_work() {
+        let (_temp, storage) = test_storage();
+        let active_gen = crate::session_guard::next_account_generation();
+        let stale_gen = active_gen.saturating_sub(1);
+
+        let pl = crate::model::Playlist::new("Stale PL", 1_000);
+        assert!(!storage.save_playlist_if_gen(stale_gen, &pl).unwrap());
+        assert!(storage.list_playlists().unwrap().is_empty());
+
+        assert!(storage.save_playlist_if_gen(active_gen, &pl).unwrap());
+        assert_eq!(storage.list_playlists().unwrap().len(), 1);
+
+        let snap = QueueSnapshot {
+            tracks: vec![track("q1")],
+            current_index: Some(0),
+            shuffle: false,
+            repeat: RepeatMode::Off,
+        };
+        assert!(!storage.save_queue_if_gen(stale_gen, &snap).unwrap());
+        assert!(storage.save_queue_if_gen(active_gen, &snap).unwrap());
+        let loaded = storage.load_queue().unwrap();
+        assert_eq!(loaded.tracks.len(), 1);
+        assert_eq!(loaded.current_index, Some(0));
+    }
+
+    #[test]
+    fn save_playlist_and_order_applies_latest_order_when_superseded_but_not_evicted() {
+        let (_temp, storage) = test_storage();
+        let active_gen = crate::session_guard::current_account_generation();
+
+        let pl1 = Playlist::new("PL 1", 1_000);
+        let pl2 = Playlist::new("PL 2", 2_000);
+        storage.save_playlist(&pl1).unwrap();
+        storage.save_playlist(&pl2).unwrap();
+
+        let rev1 = storage.next_playlist_rev(pl1.id);
+        let order_rev1 =
+            storage.next_playlists_order_rev_with(&[pl1.id.to_string(), pl2.id.to_string()]);
+        // Supersede pl1's rev (e.g. concurrent rename) and supersede order with [pl2, pl1]
+        let _rev2 = storage.next_playlist_rev(pl1.id);
+        let _order_rev2 =
+            storage.next_playlists_order_rev_with(&[pl2.id.to_string(), pl1.id.to_string()]);
+
+        let saved_pl = storage
+            .save_playlist_and_order_if_gen_rev(
+                active_gen,
+                &pl1,
+                rev1,
+                &[pl1.id.to_string(), pl2.id.to_string()],
+                order_rev1,
+            )
+            .unwrap();
+        assert!(!saved_pl);
+        let listed: Vec<Uuid> = storage
+            .list_playlists()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(listed, vec![pl2.id, pl1.id]);
+
+        // Evicted rev must NOT overwrite order with latest_order
+        {
+            let mut state = storage.playlist_revs.lock().unwrap();
+            state.floor = rev1;
+            state.latest_order = Some(vec![pl1.id.to_string(), pl2.id.to_string()]);
+        }
+        let saved_evicted = storage
+            .save_playlist_and_order_if_gen_rev(
+                active_gen,
+                &pl1,
+                rev1,
+                &[pl1.id.to_string(), pl2.id.to_string()],
+                order_rev1,
+            )
+            .unwrap();
+        assert!(!saved_evicted);
+        let listed_after: Vec<Uuid> = storage
+            .list_playlists()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(listed_after, vec![pl2.id, pl1.id]);
+    }
+
+    #[test]
+    fn unfollow_artist_scopes_by_provider_and_never_fabricates_spotify_pending() {
+        let (_temp, storage) = test_storage();
+        let active_gen = crate::session_guard::current_account_generation();
+
+        let sp_artist = FollowedArtist {
+            id: "sp_1".to_string(),
+            provider: ProviderKind::Spotify,
+            name: "Same Name".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: true,
+            added_at_ms: 100,
+        };
+        let dz_artist = FollowedArtist {
+            id: "dz_1".to_string(),
+            provider: ProviderKind::Deezer,
+            name: "Same Name".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: false,
+            added_at_ms: 200,
+        };
+        storage.follow_artist(&sp_artist).unwrap();
+        storage.follow_artist(&dz_artist).unwrap();
+
+        // Scoped unfollow on Deezer must NOT delete Spotify artist with the same name
+        let (deleted, targets) = storage
+            .unfollow_artist_and_record_pending_if_gen(
+                active_gen,
+                "dz_1",
+                Some(ProviderKind::Deezer),
+                Some("Same Name"),
+                Some("u1"),
+            )
+            .unwrap()
+            .unwrap();
+        assert!(deleted);
+        assert_eq!(targets, vec![(ProviderKind::Deezer, "dz_1".to_string())]);
+        assert!(
+            storage
+                .get_followed_artist_by_provider(ProviderKind::Spotify, "sp_1")
+                .unwrap()
+                .is_some(),
+            "Spotify artist with same name must remain followed when unfollowing Deezer"
+        );
+        assert!(
+            storage
+                .get_followed_artist_by_provider(ProviderKind::Deezer, "dz_1")
+                .unwrap()
+                .is_none()
+        );
+
+        // Unscoped unfollow of non-existent artist must NOT fabricate a Spotify pending deletion
+        let (deleted_missing, targets_missing) = storage
+            .unfollow_artist_and_record_pending_if_gen(
+                active_gen,
+                "missing_id",
+                None,
+                Some("Nobody"),
+                Some("u2"),
+            )
+            .unwrap()
+            .unwrap();
+        assert!(!deleted_missing);
+        assert!(targets_missing.is_empty());
+        assert!(
+            storage
+                .list_pending_artist_deletions("u2")
+                .unwrap()
+                .is_empty(),
+            "must not fabricate Spotify pending deletion when provider and row are unknown"
+        );
     }
 }

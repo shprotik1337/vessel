@@ -2,8 +2,9 @@ import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TrackRef } from "../api/types";
 import { t, type Lang } from "../i18n";
-import { usePlayerCore, useToastActions, useWave } from "../store";
+import { useLibrary, useRoom, useSession, useToastActions, useWave } from "../store";
 import { resolveArtworkUrl, trackKey } from "../lib/utils";
+import { onAppEvent } from "../lib/appEvents";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
 
@@ -19,57 +20,117 @@ interface MiniContextMenuProps {
   menu: MiniContextMenuState | null;
   onClose: () => void;
   onPlayNext?: (track: TrackRef) => void;
+  onAddToPlaylist?: (track: TrackRef) => void;
   onRemoveTrack?: (index: number) => void;
   removeLabel?: string;
   onStation?: (track: TrackRef) => void;
   lang: Lang;
 }
 
+const activeDownloadingKeys = new Set<string>();
+const downloadListeners = new Set<() => void>();
+
+function notifyDownloadKeysChanged(): void {
+  for (const listener of downloadListeners) {
+    listener();
+  }
+}
+
 export function MiniContextMenu({
   menu,
   onClose,
   onPlayNext,
+  onAddToPlaylist,
   onRemoveTrack,
   removeLabel,
   onStation,
   lang,
 }: MiniContextMenuProps) {
-  const { state, activeRoom, favoriteKeysSet, refresh } = usePlayerCore();
+  const { favoriteKeysSet, playlists } = useLibrary();
+  const { accountState } = useSession();
+  const { activeRoom } = useRoom();
   const { startTrackStation, excludeTrackFromTaste } = useWave();
   const { showToast } = useToastActions();
   const menuRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pickerTrack, setPickerTrack] = useState<TrackRef | null>(null);
-  const [downloading, setDownloading] = useState(false);
-  const [downloaded, setDownloaded] = useState(false);
+  const [downloadingKeys, setDownloadingKeys] = useState<Set<string>>(
+    () => new Set(activeDownloadingKeys),
+  );
+  const [clampedPos, setClampedPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
+  const menuSessionRef = useRef(0);
+  const accountGenRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const track = menu?.track;
   const isLocal = track?.provider === "local" || (track?.web_url?.startsWith("file://") ?? false);
   const myUserId =
-    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+    accountState?.kind === "authenticated" ? accountState.user_id : null;
   const canSuggestToRoom = Boolean(
     activeRoom && myUserId && isRoomGuestLocked(activeRoom, myUserId) && !isLocal,
   );
   const key = track ? trackKey(track) : "";
+  const isDownloading = Boolean(key && downloadingKeys.has(key));
   const isFav = favoriteKeysSet && key ? favoriteKeysSet.has(key) : false;
-  const userPlaylists = (state?.playlists ?? []).filter((pl) => !pl.is_album);
+  const userPlaylists = playlists.filter((pl) => !pl.is_album);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const syncDownloading = () => {
+      if (mountedRef.current) {
+        setDownloadingKeys(new Set(activeDownloadingKeys));
+      }
+    };
+    downloadListeners.add(syncDownloading);
+    syncDownloading();
+    const offAccount = onAppEvent("vessel:account-changed", () => {
+      accountGenRef.current += 1;
+    });
+    return () => {
+      mountedRef.current = false;
+      downloadListeners.delete(syncDownloading);
+      offAccount();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    menuSessionRef.current += 1;
+  }, [menu]);
 
   useEffect(() => {
     if (!menu) return;
-    setDownloaded(false);
     const handleMouseDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("keydown", handleKeyDown);
+    const handleViewportChange = () => onClose();
+    const handleScroll = (e: Event) => {
+      // Прокрутка самого (переполненного) меню не должна его закрывать.
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      onClose();
+    };
+    window.addEventListener("mousedown", handleMouseDown, true);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("blur", handleViewportChange);
+    window.addEventListener("scroll", handleScroll, true);
     return () => {
-      window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mousedown", handleMouseDown, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("blur", handleViewportChange);
+      window.removeEventListener("scroll", handleScroll, true);
     };
   }, [menu, onClose]);
 
@@ -81,37 +142,57 @@ export function MiniContextMenu({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPickerTrack(null);
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPickerTrack(null);
+      }
     };
-    window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("mousedown", handleMouseDown, true);
+    window.addEventListener("keydown", handleKeyDown, true);
     return () => {
-      window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mousedown", handleMouseDown, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [pickerTrack]);
 
   useLayoutEffect(() => {
-    if (!menu || !menuRef.current) return;
+    if (!menu || !menuRef.current) {
+      setClampedPos(null);
+      return;
+    }
     const el = menuRef.current;
-    const rect = el.getBoundingClientRect();
-    if (rect.right > window.innerWidth - 14) {
-      const overflow = rect.right - (window.innerWidth - 14);
-      el.style.left = `${Math.max(12, rect.left - overflow)}px`;
-    } else if (rect.left < 12) {
-      el.style.left = "12px";
-    }
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    const margin = 12;
+    const maxLeft = Math.max(margin, window.innerWidth - margin - width);
+    const nextLeft = Math.max(margin, Math.min(menu.x, maxLeft));
     if (menu.placement === "up") {
-      if (rect.top < 12) {
-        const overflowTop = 12 - rect.top;
-        const currentBottom = parseFloat(el.style.bottom || "0");
-        el.style.bottom = `${Math.max(12, currentBottom - overflowTop)}px`;
+      if (height > window.innerHeight - margin * 2 || el.scrollHeight > window.innerHeight - margin * 2) {
+        setClampedPos((prev) =>
+          prev && prev.left === nextLeft && prev.top === margin && prev.bottom === undefined
+            ? prev
+            : { left: nextLeft, top: margin },
+        );
+      } else {
+        const rawBottom = Math.max(margin, window.innerHeight - menu.y);
+        const maxBottom = Math.max(margin, window.innerHeight - margin - height);
+        const nextBottom = Math.min(rawBottom, maxBottom);
+        setClampedPos((prev) =>
+          prev && prev.left === nextLeft && prev.bottom === nextBottom && prev.top === undefined
+            ? prev
+            : { left: nextLeft, bottom: nextBottom },
+        );
       }
-    } else if (rect.bottom > window.innerHeight - 14) {
-      const overflow = rect.bottom - (window.innerHeight - 14);
-      el.style.top = `${Math.max(12, rect.top - overflow)}px`;
+    } else {
+      const maxTop = Math.max(margin, window.innerHeight - margin - height);
+      const nextTop = Math.max(margin, Math.min(menu.y, maxTop));
+      setClampedPos((prev) =>
+        prev && prev.left === nextLeft && prev.top === nextTop && prev.bottom === undefined
+          ? prev
+          : { left: nextLeft, top: nextTop },
+      );
     }
-  }, [menu]);
+  }, [menu, isDownloading, canSuggestToRoom, isLocal, onRemoveTrack]);
 
   const handleSuggestToRoom = async () => {
     if (!track || !activeRoom) return;
@@ -135,7 +216,6 @@ export function MiniContextMenu({
     onClose();
     try {
       await api.toggleFavorite(track);
-      await refresh();
       showToast(isFav ? t(lang, "trackrow.unlike") : t(lang, "trackrow.like"));
     } catch (error) {
       showToast(String(error), true);
@@ -143,24 +223,42 @@ export function MiniContextMenu({
   };
 
   const handleDownload = async () => {
-    if (!track || downloading) return;
-    setDownloading(true);
-    showToast(lang === "ru" ? `Скачивание: ${track.title}…` : `Downloading: ${track.title}…`);
+    if (!track) return;
+    const targetTrack = track;
+    const initiatedKey = key;
+    const initiatedSession = menuSessionRef.current;
+    const startAccountGen = accountGenRef.current;
+    if (!initiatedKey || activeDownloadingKeys.has(initiatedKey)) return;
+    activeDownloadingKeys.add(initiatedKey);
+    notifyDownloadKeysChanged();
+    showToast(lang === "ru" ? `Скачивание: ${targetTrack.title}…` : `Downloading: ${targetTrack.title}…`);
     try {
-      await api.downloadTrackToCache(track);
-      setDownloaded(true);
-      showToast(lang === "ru" ? `Скачано в память: ${track.title}` : `Downloaded: ${track.title}`);
+      await api.downloadTrackToCache(targetTrack);
+      if (accountGenRef.current === startAccountGen) {
+        showToast(lang === "ru" ? `Скачано в память: ${targetTrack.title}` : `Downloaded: ${targetTrack.title}`);
+      }
     } catch {
+      if (accountGenRef.current !== startAccountGen) return;
       try {
-        await api.downloadTrack(track);
-        setDownloaded(true);
-        showToast(lang === "ru" ? `Сохранено на диск: ${track.title}` : `Saved to disk: ${track.title}`);
+        await api.downloadTrack(targetTrack);
+        if (accountGenRef.current === startAccountGen) {
+          showToast(lang === "ru" ? `Сохранено на диск: ${targetTrack.title}` : `Saved to disk: ${targetTrack.title}`);
+        }
       } catch (err2) {
-        showToast(String(err2), true);
+        if (accountGenRef.current === startAccountGen) {
+          showToast(String(err2), true);
+        }
       }
     } finally {
-      setDownloading(false);
-      onClose();
+      activeDownloadingKeys.delete(initiatedKey);
+      notifyDownloadKeysChanged();
+      if (
+        mountedRef.current &&
+        menuSessionRef.current === initiatedSession &&
+        accountGenRef.current === startAccountGen
+      ) {
+        onClose();
+      }
     }
   };
 
@@ -225,7 +323,6 @@ export function MiniContextMenu({
     try {
       await api.addToPlaylist(playlistId, target);
       showToast(t(lang, "trackrow.addedToPlaylist"));
-      await refresh();
     } catch (e) {
       showToast(String(e), true);
     }
@@ -241,19 +338,28 @@ export function MiniContextMenu({
             ref={menuRef}
             className="mini-ctx-menu show"
             style={
-              menu.placement === "up"
+              clampedPos
                 ? {
                     position: "fixed",
-                    left: menu.x,
-                    bottom: Math.max(12, window.innerHeight - menu.y),
-                    zIndex: 99999,
+                    left: clampedPos.left,
+                    ...(clampedPos.bottom !== undefined
+                      ? { bottom: clampedPos.bottom }
+                      : { top: clampedPos.top }),
+                    zIndex: "var(--z-ctx-menu)",
                   }
-                : {
-                    position: "fixed",
-                    left: menu.x,
-                    top: menu.y,
-                    zIndex: 99999,
-                  }
+                : menu.placement === "up"
+                  ? {
+                      position: "fixed",
+                      left: menu.x,
+                      bottom: Math.max(12, window.innerHeight - menu.y),
+                      zIndex: "var(--z-ctx-menu)",
+                    }
+                  : {
+                      position: "fixed",
+                      left: menu.x,
+                      top: menu.y,
+                      zIndex: "var(--z-ctx-menu)",
+                    }
             }
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
@@ -329,8 +435,12 @@ export function MiniContextMenu({
               className="mini-ctx-item"
               onClick={() => {
                 const target = track;
-                onClose();
-                setPickerTrack(target);
+                if (onAddToPlaylist) {
+                  onAddToPlaylist(target);
+                } else {
+                  onClose();
+                  setPickerTrack(target);
+                }
               }}
             >
               <span className="mini-ctx-item-icon">
@@ -344,12 +454,14 @@ export function MiniContextMenu({
 
             {/* 6. Скачать */}
             {!isLocal && (
-              <div className="mini-ctx-item" onClick={handleDownload}>
+              <div
+                className="mini-ctx-item"
+                aria-disabled={isDownloading ? "true" : undefined}
+                onClick={isDownloading ? undefined : handleDownload}
+              >
                 <span className="mini-ctx-item-icon">
-                  {downloaded ? (
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
+                  {isDownloading ? (
+                    <span className="mini-ctx-spinner" aria-hidden="true" />
                   ) : (
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -358,7 +470,15 @@ export function MiniContextMenu({
                     </svg>
                   )}
                 </span>
-                <span>{downloaded ? (lang === "ru" ? "Скачано" : "Downloaded") : (lang === "ru" ? "Скачать" : "Download")}</span>
+                <span>
+                  {isDownloading
+                    ? lang === "ru"
+                      ? "Скачивание…"
+                      : "Downloading…"
+                    : lang === "ru"
+                      ? "Скачать"
+                      : "Download"}
+                </span>
               </div>
             )}
 

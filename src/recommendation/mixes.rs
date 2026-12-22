@@ -6,7 +6,6 @@ use std::{
 
 use anyhow::Result;
 use futures_util::future::join_all;
-use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
@@ -36,23 +35,34 @@ pub const MIX_THEMES: &[(&str, &str)] = &[
     ("#e879f9", "#3b0764"), // MIX 12: Fuchsia
 ];
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MixItem {
-    pub id: usize,
-    pub pill_color: String,
-    pub pill_text_color: String,
-    pub title: String,
-    pub artist: String,
-    pub related_artists: Vec<String>,
-    pub cover_url: Option<String>,
-    pub tracks: Vec<TrackRef>,
-}
+pub use vessel_protocol::ipc::{ExploreContent, MixItem};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ExploreContent {
-    pub artists: Vec<CollectionItem>,
-    pub albums: Vec<CollectionItem>,
+fn playlist_selection_fingerprint(
+    include_playlists: bool,
+    excluded_playlist_ids: &[String],
+    included_playlist_ids: &[String],
+) -> String {
+    use sha2::{Digest, Sha256};
+    if !include_playlists {
+        return "nopl".to_string();
+    }
+    let mut hasher = Sha256::new();
+    let mut excl: Vec<&str> = excluded_playlist_ids.iter().map(String::as_str).collect();
+    excl.sort_unstable();
+    hasher.update(b"excl:");
+    for id in excl {
+        hasher.update(id.as_bytes());
+        hasher.update(b",");
+    }
+    let mut incl: Vec<&str> = included_playlist_ids.iter().map(String::as_str).collect();
+    incl.sort_unstable();
+    hasher.update(b"|incl:");
+    for id in incl {
+        hasher.update(id.as_bytes());
+        hasher.update(b",");
+    }
+    let digest = hasher.finalize();
+    format!("pl_{}", hex::encode(&digest[..8]))
 }
 
 pub async fn get_or_generate_personal_mixes(
@@ -69,77 +79,85 @@ pub async fn get_or_generate_personal_mixes(
         .copied()
         .filter(|p| *p != ProviderKind::Spotify)
         .collect();
+    if allowed_providers.is_empty() {
+        return Ok(Vec::new());
+    }
     let allowed_providers = allowed_providers.as_slice();
     let now_ms = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    // 1. Строим профиль вкуса по всей фонотеке, плейлистам и истории
-    let profile = WaveTasteProfile::build_from_storage(
-        storage,
-        library,
-        include_playlists,
-        excluded_playlist_ids,
-        now_ms,
-    );
-
-    // Если нет лайков и плейлистов — персональные миксы не генерируются
-    if profile.top_artists.is_empty() {
-        return Ok(Vec::new());
-    }
-
     let mut prov_sorted: Vec<String> = allowed_providers
         .iter()
         .map(|p| p.as_str().to_string())
         .collect();
     prov_sorted.sort();
-    let pl_suffix = if !include_playlists {
-        "nopl".to_string()
-    } else if !excluded_playlist_ids.is_empty() {
-        format!("excl_{}", excluded_playlist_ids.len())
-    } else {
-        "allpl".to_string()
-    };
-    let pl_tracks_count: usize = if include_playlists {
-        storage
-            .list_playlists()
-            .map(|list| {
-                list.into_iter()
-                    .filter(|p| {
-                        !excluded_playlist_ids
-                            .iter()
-                            .any(|id| id == &p.id.to_string())
-                    })
-                    .map(|p| p.tracks.len())
-                    .sum()
-            })
-            .unwrap_or(0)
-    } else {
-        0
-    };
     let lib_count = library.len();
     let time_slot = if force_refresh {
         now_ms
     } else {
         now_ms / (1000 * 3600) // 1-часовой слот для ротации
     };
-    let cache_key = format!(
-        "personal_mixes_v17_{}_{}_{}_{}_{}",
-        prov_sorted.join("_"),
-        lib_count,
-        pl_tracks_count,
-        pl_suffix,
-        time_slot
-    );
 
-    if !force_refresh {
-        if let Ok(Some(cached_json)) = storage.get_cached_recommendation(&cache_key, 3600) {
-            if let Ok(mixes) = serde_json::from_str::<Vec<MixItem>>(&cached_json) {
-                if mixes.len() == 12 && mixes.iter().all(|m| m.tracks.len() >= 8) {
-                    return Ok(mixes);
-                }
-            }
-        }
+    // 1. Строим профиль вкуса и проверяем SQLite-кэш в одном spawn_blocking
+    let storage_c = storage.clone();
+    let library_c = library.to_vec();
+    let excluded_c = excluded_playlist_ids.to_vec();
+    let prov_joined = prov_sorted.join("_");
+    let (profile, cache_key, cached_mixes) = tokio::task::spawn_blocking(move || {
+        let profile = WaveTasteProfile::build_from_storage(
+            &storage_c,
+            &library_c,
+            include_playlists,
+            &excluded_c,
+            now_ms,
+        );
+        let (pl_tracks_count, included_ids): (usize, Vec<String>) = if include_playlists {
+            let excl_set: HashSet<&str> = excluded_c.iter().map(String::as_str).collect();
+            storage_c
+                .list_playlists()
+                .map(|list| {
+                    let mut count = 0usize;
+                    let mut ids = Vec::new();
+                    for p in list {
+                        let pid = p.id.to_string();
+                        if !excl_set.contains(pid.as_str()) {
+                            count += p.tracks.len();
+                            ids.push(pid);
+                        }
+                    }
+                    (count, ids)
+                })
+                .unwrap_or((0, Vec::new()))
+        } else {
+            (0, Vec::new())
+        };
+        let pl_suffix = playlist_selection_fingerprint(include_playlists, &excluded_c, &included_ids);
+        let _ = time_slot;
+        let cache_key = format!(
+            "personal_mixes_v19_{}_{}_{}_{}",
+            prov_joined, lib_count, pl_tracks_count, pl_suffix
+        );
+        let cached_mixes = if !force_refresh {
+            storage_c
+                .get_cached_recommendation(&cache_key, 3600)
+                .ok()
+                .flatten()
+                .and_then(|json| serde_json::from_str::<Vec<MixItem>>(&json).ok())
+                .filter(|mixes| mixes.len() == 12 && mixes.iter().all(|m| m.tracks.len() >= 8))
+        } else {
+            None
+        };
+        (profile, cache_key, cached_mixes)
+    })
+    .await?;
+
+    // Если нет лайков и плейлистов — персональные миксы не генерируются
+    if profile.top_artists.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(mixes) = cached_mixes {
+        return Ok(mixes);
     }
 
     // 2. Отбираем ровно 12 хэдлайнеров с динамической ротацией (Core + Rotation + Collaborators)
@@ -219,6 +237,7 @@ pub async fn get_or_generate_personal_mixes(
         return Ok(Vec::new());
     }
 
+    let profile = Arc::new(profile);
     let semaphore = Arc::new(Semaphore::new(8));
     let search_cache = Arc::new(tokio::sync::Mutex::new(HashMap::<
         (ProviderKind, String),
@@ -230,7 +249,7 @@ pub async fn get_or_generate_personal_mixes(
         let artist_name = mix_seeds[i % mix_seeds.len()].clone();
         let theme = MIX_THEMES[i % MIX_THEMES.len()];
         let allowed = allowed_providers.to_vec();
-        let profile_ref = profile.clone();
+        let profile_ref = Arc::clone(&profile);
         let sem = semaphore.clone();
         let cache_ref = search_cache.clone();
 
@@ -499,7 +518,12 @@ pub async fn get_or_generate_personal_mixes(
     let mixes = join_all(mix_futures).await;
 
     if let Ok(json) = serde_json::to_string(&mixes) {
-        let _ = storage.set_cached_recommendation(&cache_key, &json);
+        let storage_c = storage.clone();
+        let key_c = cache_key.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = storage_c.set_cached_recommendation(&key_c, &json);
+        })
+        .await;
     }
 
     Ok(mixes)
@@ -519,19 +543,81 @@ pub async fn get_or_generate_explore_content(
         .copied()
         .filter(|p| *p != ProviderKind::Spotify)
         .collect();
+    if allowed_providers.is_empty() {
+        return Ok(ExploreContent {
+            artists: Vec::new(),
+            albums: Vec::new(),
+        });
+    }
     let allowed_providers = allowed_providers.as_slice();
     let now_ms = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    // 1. Строим профиль вкуса пользователя
-    let profile = WaveTasteProfile::build_from_storage(
-        storage,
-        library,
-        include_playlists,
-        excluded_playlist_ids,
-        now_ms,
-    );
+    let mut prov_sorted: Vec<String> = allowed_providers
+        .iter()
+        .map(|p| p.as_str().to_string())
+        .collect();
+    prov_sorted.sort();
+    let lib_count = library.len();
+    let hour_slot = if force_refresh {
+        now_ms
+    } else {
+        now_ms / (1000 * 1800) // 30-минутный временной слот ротации
+    };
+
+    // 1. Строим профиль вкуса и проверяем SQLite-кэш в одном spawn_blocking
+    let storage_c = storage.clone();
+    let library_c = library.to_vec();
+    let excluded_c = excluded_playlist_ids.to_vec();
+    let prov_joined = prov_sorted.join("_");
+    let (profile, cache_key, cached_explore) = tokio::task::spawn_blocking(move || {
+        let profile = WaveTasteProfile::build_from_storage(
+            &storage_c,
+            &library_c,
+            include_playlists,
+            &excluded_c,
+            now_ms,
+        );
+        let (pl_tracks_count, included_ids): (usize, Vec<String>) = if include_playlists {
+            let excl_set: HashSet<&str> = excluded_c.iter().map(String::as_str).collect();
+            storage_c
+                .list_playlists()
+                .map(|list| {
+                    let mut count = 0usize;
+                    let mut ids = Vec::new();
+                    for p in list {
+                        let pid = p.id.to_string();
+                        if !excl_set.contains(pid.as_str()) {
+                            count += p.tracks.len();
+                            ids.push(pid);
+                        }
+                    }
+                    (count, ids)
+                })
+                .unwrap_or((0, Vec::new()))
+        } else {
+            (0, Vec::new())
+        };
+        let pl_suffix = playlist_selection_fingerprint(include_playlists, &excluded_c, &included_ids);
+        let _ = hour_slot;
+        let cache_key = format!(
+            "explore_content_v20_{}_{}_{}_{}",
+            prov_joined, lib_count, pl_tracks_count, pl_suffix
+        );
+        let cached_explore = if !force_refresh {
+            storage_c
+                .get_cached_recommendation(&cache_key, 1800)
+                .ok()
+                .flatten()
+                .and_then(|json| serde_json::from_str::<ExploreContent>(&json).ok())
+                .filter(|content| !content.albums.is_empty() || !content.artists.is_empty())
+        } else {
+            None
+        };
+        (profile, cache_key, cached_explore)
+    })
+    .await?;
 
     // Если нет лайков и плейлистов — рекомендации не генерируются
     if profile.top_artists.is_empty() {
@@ -540,59 +626,8 @@ pub async fn get_or_generate_explore_content(
             artists: Vec::new(),
         });
     }
-
-    let mut prov_sorted: Vec<String> = allowed_providers
-        .iter()
-        .map(|p| p.as_str().to_string())
-        .collect();
-    prov_sorted.sort();
-    let pl_suffix = if !include_playlists {
-        "nopl".to_string()
-    } else if !excluded_playlist_ids.is_empty() {
-        format!("excl_{}", excluded_playlist_ids.len())
-    } else {
-        "allpl".to_string()
-    };
-    let pl_tracks_count: usize = if include_playlists {
-        storage
-            .list_playlists()
-            .map(|list| {
-                list.into_iter()
-                    .filter(|p| {
-                        !excluded_playlist_ids
-                            .iter()
-                            .any(|id| id == &p.id.to_string())
-                    })
-                    .map(|p| p.tracks.len())
-                    .sum()
-            })
-            .unwrap_or(0)
-    } else {
-        0
-    };
-    let lib_count = library.len();
-    let hour_slot = if force_refresh {
-        now_ms
-    } else {
-        now_ms / (1000 * 1800) // 30-минутный временной слот ротации
-    };
-    let cache_key = format!(
-        "explore_content_v18_{}_{}_{}_{}_{}",
-        prov_sorted.join("_"),
-        lib_count,
-        pl_tracks_count,
-        pl_suffix,
-        hour_slot
-    );
-
-    if !force_refresh {
-        if let Ok(Some(cached_json)) = storage.get_cached_recommendation(&cache_key, 1800) {
-            if let Ok(content) = serde_json::from_str::<ExploreContent>(&cached_json) {
-                if !content.albums.is_empty() || !content.artists.is_empty() {
-                    return Ok(content);
-                }
-            }
-        }
+    if let Some(content) = cached_explore {
+        return Ok(content);
     }
 
     // 2. Отбираем артистов для рекомендаций:
@@ -812,7 +847,12 @@ pub async fn get_or_generate_explore_content(
     let has_real_artwork = content.albums.iter().any(|a| a.artwork_url.is_some())
         || content.artists.iter().any(|a| a.artwork_url.is_some());
     if has_real_artwork && let Ok(json) = serde_json::to_string(&content) {
-        let _ = storage.set_cached_recommendation(&cache_key, &json);
+        let storage_c = storage.clone();
+        let key_c = cache_key.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = storage_c.set_cached_recommendation(&key_c, &json);
+        })
+        .await;
     }
 
     Ok(content)

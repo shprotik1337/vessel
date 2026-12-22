@@ -1,0 +1,21 @@
+[package]
+name = "vessel-protocol"
+version = "1.9.3"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Vessel — общие доменные модели и DTO протокола клиент ↔ сервер"
+
+[features]
+default = []
+ipc-types = []
+ts-bindings = ["ipc-types", "dep:ts-rs"]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ts-rs = { version = "10", optional = true, features = ["serde-json-impl", "no-serde-warnings"] }
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["serde", "v4"] }

@@ -1,5 +1,11 @@
 #[cfg(feature = "desktop-client")]
-use std::sync::Arc;
+use std::{
+    io::{self, Read, Seek, SeekFrom},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 #[cfg(feature = "desktop-client")]
 use anyhow::Result;
@@ -10,9 +16,37 @@ use crate::model::PlaybackSource;
 
 #[cfg(feature = "desktop-client")]
 use super::{
-    hls::HlsSource,
+    HlsSource,
     http_source::{HttpRangeSource, SharedTrackBuffer},
 };
+
+#[cfg(feature = "desktop-client")]
+struct DesktopHlsSource(HlsSource);
+
+#[cfg(feature = "desktop-client")]
+impl Read for DesktopHlsSource {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+#[cfg(feature = "desktop-client")]
+impl Seek for DesktopHlsSource {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+
+#[cfg(feature = "desktop-client")]
+impl MediaSource for DesktopHlsSource {
+    fn is_seekable(&self) -> bool {
+        false
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        None
+    }
+}
 
 #[cfg(feature = "desktop-client")]
 pub(super) struct OpenedMedia {
@@ -20,7 +54,71 @@ pub(super) struct OpenedMedia {
     pub(super) extension: Option<String>,
     pub(super) mime_type: Option<String>,
     pub(super) seek_in_format: bool,
+    pub(super) seek_rejected: bool,
     pub(super) discard_ms: u64,
+}
+
+#[cfg(feature = "desktop-client")]
+struct CancellableFile {
+    file: Option<std::fs::File>,
+    byte_len: Option<u64>,
+    cancel: Arc<AtomicBool>,
+    _cache_pin: Option<crate::media::cache::CachedPathPinGuard>,
+}
+
+#[cfg(feature = "desktop-client")]
+impl CancellableFile {
+    fn new_with_pin(
+        file: std::fs::File,
+        cancel: Arc<AtomicBool>,
+        cache_pin: Option<crate::media::cache::CachedPathPinGuard>,
+    ) -> Self {
+        let byte_len = file.metadata().ok().map(|m| m.len());
+        Self {
+            file: Some(file),
+            byte_len,
+            cancel,
+            _cache_pin: cache_pin,
+        }
+    }
+
+    fn ensure_open(&mut self) -> io::Result<&mut std::fs::File> {
+        if self.cancel.load(Ordering::Acquire) {
+            self.file = None;
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "чтение файла отменено",
+            ));
+        }
+        self.file
+            .as_mut()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::Interrupted, "чтение файла отменено"))
+    }
+}
+
+#[cfg(feature = "desktop-client")]
+impl Read for CancellableFile {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.ensure_open()?.read(buf)
+    }
+}
+
+#[cfg(feature = "desktop-client")]
+impl Seek for CancellableFile {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.ensure_open()?.seek(pos)
+    }
+}
+
+#[cfg(feature = "desktop-client")]
+impl MediaSource for CancellableFile {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.byte_len
+    }
 }
 
 #[cfg(feature = "desktop-client")]
@@ -28,46 +126,64 @@ pub(super) fn open_media(
     source: &PlaybackSource,
     position_ms: u64,
     shared_buffer: Option<Arc<SharedTrackBuffer>>,
+    cancel: Arc<AtomicBool>,
 ) -> Result<OpenedMedia> {
+    if cancel.load(Ordering::Acquire) {
+        anyhow::bail!("открытие медиа отменено");
+    }
     if source.url.scheme() == "file" {
-        let path = crate::provider::download::validate_safe_local_file_url(&source.url)?;
+        let path = crate::fs_util::validate_safe_local_file_url(&source.url)?;
+        let cache_pin = crate::media::cache::pin_if_in_track_cache(&path);
         let file = std::fs::File::open(&path)
             .map_err(|e| anyhow::anyhow!("локальный кэш-файл не найден: {e}"))?;
         return Ok(OpenedMedia {
-            source: Box::new(file),
+            source: Box::new(CancellableFile::new_with_pin(file, cancel, cache_pin)),
             extension: path
                 .extension()
                 .and_then(|value| value.to_str())
                 .map(str::to_string),
             mime_type: source.mime_type.clone(),
             seek_in_format: position_ms > 0,
+            seek_rejected: false,
             discard_ms: 0,
         });
     }
     if is_hls(source) {
-        let hls = HlsSource::open(&source.url, &source.headers, position_ms)?;
+        let hls = HlsSource::open_with_options(
+            &source.url,
+            &source.headers,
+            position_ms,
+            None,
+            cancel,
+        )?;
         let discard_ms = position_ms.saturating_sub(hls.start_ms());
         let extension = Some(hls.extension().to_string());
         return Ok(OpenedMedia {
-            source: Box::new(hls),
+            source: Box::new(DesktopHlsSource(hls)),
             extension,
             mime_type: None,
             seek_in_format: false,
+            seek_rejected: false,
             discard_ms,
         });
     }
 
     let media = match shared_buffer {
-        Some(buffer) => HttpRangeSource::from_shared_buffer(buffer),
-        None => {
-            HttpRangeSource::open(source.url.as_str(), &source.headers, source.supports_range)?
-        }
+        Some(buffer) => HttpRangeSource::from_shared_buffer_with_cancel(buffer, Some(cancel)),
+        None => HttpRangeSource::open_with_cancel(
+            source.url.as_str(),
+            &source.headers,
+            source.supports_range,
+            Some(cancel),
+        )?,
     };
+    let is_seekable = media.is_seekable();
     Ok(OpenedMedia {
         source: Box::new(media),
         extension: extension_from_url(source),
         mime_type: source.mime_type.clone(),
-        seek_in_format: position_ms > 0,
+        seek_in_format: position_ms > 0 && is_seekable,
+        seek_rejected: position_ms > 0 && !is_seekable,
         discard_ms: 0,
     })
 }

@@ -3,7 +3,7 @@ use rusqlite::{Connection, params};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use super::codec::{decode_track, encode_track, load_track_column};
+use super::codec::{decode_track_opt, encode_track, load_track_column};
 use crate::model::{Playlist, TrackRef};
 
 fn is_safe_http_url(url: &url::Url) -> bool {
@@ -49,7 +49,8 @@ pub struct PlaylistRepository;
 
 impl PlaylistRepository {
     pub fn save(connection: &mut Connection, playlist: &Playlist) -> Result<()> {
-        let transaction = connection.transaction()?;
+        let transaction =
+            connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_millis() as i64)
@@ -68,8 +69,8 @@ impl PlaylistRepository {
             .collect::<Result<HashMap<_, _>, _>>()?;
         transaction.execute(
             "
-            INSERT INTO playlists(id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name, is_public)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            INSERT INTO playlists(id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name, author_url, is_public)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 description = excluded.description,
@@ -78,6 +79,7 @@ impl PlaylistRepository {
                 updated_at_ms = excluded.updated_at_ms,
                 is_album = excluded.is_album,
                 artist_name = excluded.artist_name,
+                author_url = excluded.author_url,
                 is_public = excluded.is_public
             ",
             params![
@@ -90,6 +92,7 @@ impl PlaylistRepository {
                 playlist.updated_at_ms,
                 if playlist.is_album { 1 } else { 0 },
                 playlist.artist_name.as_deref(),
+                sanitize_playlist_source_url(playlist.author_url.as_ref()),
                 if playlist.is_public { 1 } else { 0 },
             ],
         )?;
@@ -126,7 +129,8 @@ impl PlaylistRepository {
 
     /// Ручной порядок плейлистов: id в нужном порядке получают position.
     pub fn save_order(connection: &mut Connection, order: &[String]) -> Result<()> {
-        let transaction = connection.transaction()?;
+        let transaction =
+            connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         for (index, id) in order.iter().enumerate() {
             transaction.execute(
                 "UPDATE playlists SET position = ?1 WHERE id = ?2",
@@ -151,7 +155,9 @@ impl PlaylistRepository {
         let mut times = Vec::new();
         for row in rows {
             let (track_json, added_at_ms) = row?;
-            times.push((decode_track(&track_json)?, added_at_ms));
+            if let Some(track) = decode_track_opt(&track_json) {
+                times.push((track, added_at_ms));
+            }
         }
         Ok(times)
     }
@@ -163,9 +169,30 @@ impl PlaylistRepository {
     }
 
     pub fn list(connection: &Connection) -> Result<Vec<Playlist>> {
+        let _snap = super::codec::ReadSnapshotGuard::begin(connection)?;
+        // Загружаем все треки всех плейлистов одним запросом в едином WAL-снимке (без N+1).
+        let mut tracks_by_playlist: HashMap<String, Vec<TrackRef>> = HashMap::new();
+        {
+            let mut track_stmt = connection.prepare(
+                "SELECT playlist_id, track_json FROM playlist_tracks ORDER BY playlist_id, position",
+            )?;
+            let track_rows = track_stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for row in track_rows {
+                let (playlist_id, track_json) = row?;
+                if let Some(track) = decode_track_opt(&track_json) {
+                    tracks_by_playlist
+                        .entry(playlist_id)
+                        .or_default()
+                        .push(track);
+                }
+            }
+        }
+
         let mut statement = connection.prepare(
             "
-            SELECT id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name, is_public
+            SELECT id, title, description, source_url, cover_url, created_at_ms, updated_at_ms, is_album, artist_name, author_url, is_public
             FROM playlists
             ORDER BY (position IS NULL), position, updated_at_ms DESC, title COLLATE NOCASE
             ",
@@ -181,13 +208,14 @@ impl PlaylistRepository {
                 row.get::<_, i64>(6)?,
                 row.get::<_, Option<i64>>(7)?.unwrap_or(0),
                 row.get::<_, Option<String>>(8)?,
-                row.get::<_, Option<i64>>(9)?.unwrap_or(0),
+                row.get::<_, Option<String>>(9)?,
+                row.get::<_, Option<i64>>(10)?.unwrap_or(0),
             ))
         })?;
         let mut playlists = Vec::new();
         for row in rows {
             let (
-                id,
+                id_raw,
                 title,
                 description,
                 source_url,
@@ -196,12 +224,14 @@ impl PlaylistRepository {
                 updated_at_ms,
                 is_album_int,
                 artist_name,
+                author_url,
                 is_public_int,
             ) = row?;
-            let id = Uuid::parse_str(&id).context("В БД найден повреждённый плейлист")?;
+            let id = Uuid::parse_str(&id_raw).context("В БД найден повреждённый плейлист")?;
             let source_url = parse_safe_playlist_source_url(source_url);
             let cover_url = parse_safe_playlist_cover_url(cover_url);
-            let tracks = load_playlist_tracks(connection, id)?;
+            let author_url = parse_safe_playlist_source_url(author_url);
+            let tracks = tracks_by_playlist.remove(&id_raw).unwrap_or_default();
             playlists.push(Playlist {
                 id,
                 title,
@@ -213,6 +243,7 @@ impl PlaylistRepository {
                 updated_at_ms,
                 is_album: is_album_int != 0,
                 artist_name,
+                author_url,
                 is_public: is_public_int != 0,
             });
         }
@@ -262,5 +293,45 @@ mod tests {
             good_loaded.cover_url.as_ref().map(|u| u.as_str()),
             Some("data:image/png;base64,iVBORw0KGgo=")
         );
+    }
+
+    #[test]
+    fn list_loads_multiple_playlists_with_tracks_in_position_order() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        initialize_schema(&conn).unwrap();
+
+        let make_track = |id: &str| TrackRef {
+            provider: crate::model::ProviderKind::Deezer,
+            id: id.to_string(),
+            title: format!("Track {id}"),
+            artists: vec!["Artist".to_string()],
+            duration_ms: Some(120_000),
+            artwork_url: None,
+            web_url: url::Url::parse("https://www.deezer.com/track/1").unwrap(),
+            capability: crate::model::PlaybackCapability::Full,
+            genres: Vec::new(),
+            explicit: false,
+            drm: false,
+            isrc: None,
+            origin: crate::model::TrackOrigin::Original,
+            album_url: None,
+            album_title: None,
+        };
+
+        let mut p1 = Playlist::new("First", 10);
+        p1.tracks = vec![make_track("a1"), make_track("a2"), make_track("a3")];
+        let mut p2 = Playlist::new("Second", 20);
+        p2.tracks = vec![make_track("b1")];
+        PlaylistRepository::save(&mut conn, &p1).unwrap();
+        PlaylistRepository::save(&mut conn, &p2).unwrap();
+
+        let loaded = PlaylistRepository::list(&conn).unwrap();
+        assert_eq!(loaded.len(), 2);
+        let first = loaded.iter().find(|p| p.id == p1.id).unwrap();
+        let ids: Vec<&str> = first.tracks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, vec!["a1", "a2", "a3"]);
+        let second = loaded.iter().find(|p| p.id == p2.id).unwrap();
+        assert_eq!(second.tracks.len(), 1);
+        assert_eq!(second.tracks[0].id, "b1");
     }
 }

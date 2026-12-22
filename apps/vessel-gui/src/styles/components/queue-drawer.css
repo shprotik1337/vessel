@@ -1,3 +1,4 @@
+@layer components {
 .queue-sec{margin-bottom:22px}
 
 .qrow {
@@ -15,7 +16,7 @@
 }
 
 .qrow:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--sett-surface);
   border-color: transparent;
 }
 
@@ -24,13 +25,13 @@
   grid-template-columns: 40px 1fr 140px 50px;
   gap: 12px;
   align-items: center;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--sett-active-pill);
   border: 1px solid transparent;
   border-radius: 8px;
   box-shadow: none;
 }
 
-.qrow .art{width:40px !important;height:40px !important;border-radius:6px !important}
+.qrow .art{width:40px;height:40px;border-radius:6px}
 
 .queue-art-container{position:relative;width:40px;height:40px;flex-shrink:0;border-radius:5px;overflow:hidden}
 
@@ -87,7 +88,7 @@
 
 /* Queue Drawer */
 .queue-drawer-backdrop {
-  display: none !important;
+  display: none;
 }
 
 .queue-drawer {
@@ -96,7 +97,7 @@
   background: var(--card-bg, #000000);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: none !important;
+  border: none;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
   display: flex;
   flex-direction: column;
@@ -109,7 +110,7 @@
   right: 12px;
   bottom: calc(var(--player-height, 68px) + 16px);
   width: 480px;
-  border: none !important;
+  border: none;
   border-radius: 16px;
   animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -119,7 +120,7 @@
   left: 12px;
   bottom: calc(var(--player-height, 68px) + 16px);
   width: 480px;
-  border: none !important;
+  border: none;
   border-radius: 16px;
   animation: slideInLeft 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -127,11 +128,11 @@
 .queue-drawer-bottom {
   left: 16px;
   right: 16px;
-  bottom: calc(var(--player-height, 68px) + 16px) !important;
+  bottom: calc(var(--player-height, 68px) + 16px);
   max-height: 60vh;
   height: min(520px, 58vh);
   border-radius: 16px;
-  border: none !important;
+  border: none;
   animation: slideInBottom 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.65);
 }
@@ -141,19 +142,19 @@
 }
 
 .queue-drawer.is-closing.queue-drawer-right {
-  animation: slideOutRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+  animation: slideOutRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .queue-drawer.is-closing.queue-drawer-left {
-  animation: slideOutLeft 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+  animation: slideOutLeft 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .queue-drawer.is-closing.queue-drawer-bottom {
-  animation: slideOutBottom 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+  animation: slideOutBottom 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .queue-drawer-backdrop.is-closing {
-  animation: queueBackdropFadeOut 0.22s ease forwards !important;
+  animation: queueBackdropFadeOut 0.22s ease forwards;
 }
 
 .queue-drawer-header {
@@ -202,7 +203,7 @@
   position: relative;
   display: flex;
   background: transparent;
-  border: none !important;
+  border: none;
   border-radius: 10px;
   padding: 0;
   gap: 0;
@@ -215,7 +216,7 @@
   left: 0;
   width: 50%;
   background: var(--elev, rgba(255, 255, 255, 0.08));
-  border: none !important;
+  border: none;
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -234,7 +235,7 @@
   padding: 7px 12px;
   border-radius: 8px;
   border: none;
-  background: transparent !important;
+  background: transparent;
   color: var(--text3);
   font-size: 13px;
   font-weight: 600;
@@ -366,7 +367,7 @@
 
 .queue-drawer-lyric-line:hover {
   opacity: 0.85;
-  background: transparent !important;
+  background: transparent;
 }
 
 .queue-drawer-lyric-line.active {
@@ -374,9 +375,9 @@
   font-weight: 700;
   opacity: 1;
   color: var(--text);
-  background: none !important;
-  -webkit-background-clip: unset !important;
-  -webkit-text-fill-color: initial !important;
+  background: none;
+  -webkit-background-clip: unset;
+  -webkit-text-fill-color: initial;
 }
 
 .queue-drawer-lyric-line.past {
@@ -432,23 +433,23 @@
   height: 56px;
   flex-shrink: 0;
   border-radius: 8px;
-  background: transparent !important;
-  border: 1px solid transparent !important;
+  background: transparent;
+  border: 1px solid transparent;
   cursor: pointer;
   transition: background 0.12s ease;
   box-sizing: border-box;
 }
 
 .queue-track-item:hover {
-  background: rgba(255, 255, 255, 0.06) !important;
-  border-color: transparent !important;
+  background: var(--sett-surface);
+  border-color: transparent;
 }
 
 .queue-track-item.current-track {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  border-radius: 8px !important;
+  background: var(--sett-active-pill);
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 8px;
 }
 
 .queue-track-art {
@@ -547,29 +548,29 @@
 
 /* Original item collapsing smoothly in the queue list */
 .queue-track-item.is-promoting {
-  max-height: 0 !important;
-  min-height: 0 !important;
-  opacity: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-  border-width: 0 !important;
-  border-color: transparent !important;
-  pointer-events: none !important;
-  overflow: hidden !important;
+  max-height: 0;
+  min-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  border-width: 0;
+  border-color: transparent;
+  pointer-events: none;
+  overflow: hidden;
   transition: max-height 0.32s cubic-bezier(0.16, 1, 0.3, 1),
               min-height 0.32s cubic-bezier(0.16, 1, 0.3, 1),
               opacity 0.22s ease,
               padding 0.32s cubic-bezier(0.16, 1, 0.3, 1),
-              margin 0.32s cubic-bezier(0.16, 1, 0.3, 1) !important;
+              margin 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Current track exiting */
 .queue-track-item.current-track.is-exiting {
-  opacity: 0 !important;
-  transform: scale(0.96) translateY(-6px) !important;
-  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  opacity: 0;
+  transform: scale(0.96) translateY(-6px);
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .queue-empty-state {
@@ -598,4 +599,5 @@
   color: var(--text3);
   margin-top: 4px;
   max-width: 220px;
+}
 }

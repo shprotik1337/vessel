@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { useApp } from "../../../store";
+import { subscribeTauriEvent } from "../../../api/events";
+import { useSession, useToastActions } from "../../../store";
 import {
   APP_CURRENT_VERSION,
   GITHUB_REPO,
@@ -8,7 +8,6 @@ import {
   installVerifiedUpdate,
   openExternal,
   type UpdateInfo,
-  type UpdateProgressEvent,
 } from "../../../services/updater";
 import type { ConfirmTarget } from "../types";
 
@@ -17,7 +16,8 @@ interface AboutSectionProps {
 }
 
 export function AboutSection({ onResetApp }: AboutSectionProps) {
-  const { lang, showToast } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [installPct, setInstallPct] = useState<number | null>(null);
@@ -25,20 +25,11 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
   const [checkedOnce, setCheckedOnce] = useState(false);
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    let active = true;
-    void listen<UpdateProgressEvent>("vessel://update-progress", (ev) => {
-      if (active && ev.payload.percent != null) {
-        setInstallPct(Math.round(ev.payload.percent));
+    return subscribeTauriEvent("vessel://update-progress", (payload) => {
+      if (payload.percent != null) {
+        setInstallPct(Math.round(payload.percent));
       }
-    }).then((fn) => {
-      if (active) unlisten = fn;
-      else fn();
     });
-    return () => {
-      active = false;
-      if (unlisten) unlisten();
-    };
   }, []);
 
   const handleCheckUpdates = async () => {
@@ -71,8 +62,9 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
     setInstallPct(0);
     try {
       await installVerifiedUpdate(updateResult);
-    } catch (err: any) {
-      showToast(String(err?.message ?? err), true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast(msg, true);
       setInstalling(false);
       setInstallPct(null);
     }

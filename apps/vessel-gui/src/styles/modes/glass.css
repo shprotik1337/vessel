@@ -1,5 +1,6 @@
+@layer modes {
 .app-shell.has-wallpaper {
-  background: transparent !important;
+  background: transparent;
 }
 
 .app-shell.has-wallpaper .app,
@@ -8,16 +9,16 @@
 .app-shell.glass-active .app,
 .app-shell.glass-active .app-main,
 .app-shell.glass-active .content {
-  background: transparent !important;
+  background: transparent;
 }
 
 .app-shell.has-wallpaper .sidebar,
 .app-shell.glass-active .sidebar {
-  background: var(--sidebar-bg) !important;
-  backdrop-filter: blur(var(--glass-blur-val, 16px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 16px)) !important;
-  border: none !important;
-  border-color: transparent !important;
+  background: var(--sidebar-bg);
+  backdrop-filter: blur(var(--glass-blur-val, 16px));
+  -webkit-backdrop-filter: blur(var(--glass-blur-val, 16px));
+  border: none;
+  border-color: transparent;
 }
 
 .app-shell.has-wallpaper .sidebar .nav-item-icon svg,
@@ -29,28 +30,28 @@
 
 .app-shell.has-wallpaper .titlebar,
 .app-shell.glass-active .titlebar {
-  background: transparent !important;
-  border: none !important;
-  border-bottom: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: transparent;
+  border: none;
+  border-bottom: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .app-shell.has-wallpaper .player:not(.bg-solid):not(.bg-theme),
 .app-shell.glass-active .player:not(.bg-solid):not(.bg-theme) {
-  background: var(--player-blur-bg, rgba(18, 18, 22, 0.75)) !important;
-  backdrop-filter: blur(var(--glass-blur-val, 24px)) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 24px)) saturate(170%) !important;
-  border: none !important;
-  border-color: transparent !important;
+  background: var(--player-blur-bg, rgba(18, 18, 22, 0.75));
+  backdrop-filter: blur(var(--glass-blur-val, 24px)) saturate(170%);
+  -webkit-backdrop-filter: blur(var(--glass-blur-val, 24px)) saturate(170%);
+  border: none;
+  border-color: transparent;
 }
 
 .app-shell.has-wallpaper .card,
 .app-shell.glass-active .card {
-  background: var(--card-bg, rgba(28, 28, 34, 0.75)) !important;
-  backdrop-filter: blur(var(--glass-blur-card, 8px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur-card, 8px)) !important;
+  background: var(--card-bg, rgba(28, 28, 34, 0.75));
+  backdrop-filter: blur(var(--glass-blur-val, 8px));
+  -webkit-backdrop-filter: blur(var(--glass-blur-val, 8px));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
   contain: paint layout;
   transform: translateZ(0);
@@ -69,27 +70,6 @@
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
 }
 
-.app-shell.has-wallpaper .trow,
-.app-shell.glass-active .trow {
-  border-radius: 8px;
-  background: var(--trow-bg, transparent) !important;
-  border: var(--trow-border, none) !important;
-  backdrop-filter: var(--trow-filter, none) !important;
-  -webkit-backdrop-filter: var(--trow-filter, none) !important;
-}
-
-.app-shell.has-wallpaper .trow:hover,
-.app-shell.glass-active .trow:hover {
-  background: var(--sett-surface, rgba(255, 255, 255, 0.10));
-}
-
-.app-shell.has-wallpaper .trow.now,
-.app-shell.glass-active .trow.now {
-  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--trow-now-border, transparent) !important;
-  box-shadow: none !important;
-}
-
 /* Headings text readability over light wallpapers */
 .app-shell.has-wallpaper .sec-title,
 .app-shell.glass-active .sec-title,
@@ -102,25 +82,25 @@
 
 .app-shell.has-wallpaper .trow,
 .app-shell.glass-active .trow {
-  border-radius: 10px !important;
-  background: var(--trow-bg, transparent) !important;
-  backdrop-filter: var(--trow-filter, none) !important;
-  -webkit-backdrop-filter: var(--trow-filter, none) !important;
-  border: var(--trow-border, none) !important;
-  margin-bottom: 6px !important;
+  border-radius: 10px;
+  background: var(--trow-bg, transparent);
+  backdrop-filter: var(--trow-filter, none);
+  -webkit-backdrop-filter: var(--trow-filter, none);
+  border: var(--trow-border, none);
+  margin-bottom: 6px;
 }
 
 .app-shell.has-wallpaper .trow:hover,
 .app-shell.glass-active .trow:hover {
-  background: var(--sett-surface, rgba(255, 255, 255, 0.08)) !important;
-  border-color: var(--border, rgba(255, 255, 255, 0.12)) !important;
+  background: var(--sett-surface, rgba(255, 255, 255, 0.08));
+  border-color: var(--border, rgba(255, 255, 255, 0.12));
 }
 
 .app-shell.has-wallpaper .trow.now,
 .app-shell.glass-active .trow.now {
-  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--trow-now-border, transparent) !important;
-  box-shadow: none !important;
+  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--trow-now-border, transparent);
+  box-shadow: none;
 }
 
 /* Remove any inner tracklist panel box (Screenshot 2 fix) */
@@ -129,13 +109,13 @@
 .app-shell.glass-active .page-panel .tracklist,
 .app-shell.has-wallpaper .page-panel-body .tracklist,
 .app-shell.glass-active .page-panel-body .tracklist {
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Track rows on transparent surface (Screenshot 3 style) with configurable opacity for readability on wallpapers */
@@ -152,14 +132,14 @@
 .app-shell.has-wallpaper .home-tracklist .trow,
 .app-shell.glass-active .home-tracklist .trow,
 .trow {
-  background: transparent !important;
-  border: 1px solid transparent !important;
-  border-radius: 8px !important;
-  height: 56px !important;
-  min-height: 56px !important;
-  padding: 0 12px !important;
-  margin-bottom: 6px !important;
-  transition: background 0.12s ease !important;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  height: 56px;
+  min-height: 56px;
+  padding: 0 12px;
+  margin-bottom: 6px;
+  transition: background 0.12s ease;
 }
 
 .page-panel .trow:hover,
@@ -175,8 +155,8 @@
 .app-shell.has-wallpaper .home-tracklist .trow:hover,
 .app-shell.glass-active .home-tracklist .trow:hover,
 .trow:hover {
-  background: var(--sett-surface, rgba(255, 255, 255, 0.06)) !important;
-  border-color: transparent !important;
+  background: var(--sett-surface, rgba(255, 255, 255, 0.06));
+  border-color: transparent;
 }
 
 .page-panel .trow.now,
@@ -192,25 +172,25 @@
 .app-shell.has-wallpaper .home-tracklist .trow.now,
 .app-shell.glass-active .home-tracklist .trow.now,
 .trow.now {
-  background: var(--sett-active-pill, rgba(255, 255, 255, 0.14)) !important;
-  border-color: transparent !important;
-  border-radius: 8px !important;
-  box-shadow: none !important;
+  background: var(--sett-active-pill, rgba(255, 255, 255, 0.14));
+  border-color: transparent;
+  border-radius: 8px;
+  box-shadow: none;
 }
 
 .app-shell.has-wallpaper .page-panel,
 .app-shell.glass-active .page-panel {
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: none !important;
-  box-shadow: none !important;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  box-shadow: none;
 }
 
 .app-shell.has-wallpaper .page-panel-header,
 .app-shell.glass-active .page-panel-header {
-  background: transparent !important;
-  border-bottom: none !important;
+  background: transparent;
+  border-bottom: none;
 }
 
 .artist-view .tracklist,
@@ -218,38 +198,38 @@
 .app-shell.glass-active .artist-view .tracklist,
 .app-shell.has-wallpaper .artist-view .section > .tracklist,
 .app-shell.glass-active .artist-view .section > .tracklist {
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .artist-view .trow,
 .app-shell.has-wallpaper .artist-view .trow,
 .app-shell.glass-active .artist-view .trow {
-  background: transparent !important;
-  border: 1px solid transparent !important;
-  box-shadow: none !important;
-  margin-bottom: 2px !important;
-  border-radius: 8px !important;
-  transition: background 0.12s ease !important;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  margin-bottom: 2px;
+  border-radius: 8px;
+  transition: background 0.12s ease;
 }
 
 .artist-view .trow:hover,
 .app-shell.has-wallpaper .artist-view .trow:hover,
 .app-shell.glass-active .artist-view .trow:hover {
-  background: var(--sett-surface, rgba(255, 255, 255, 0.06)) !important;
-  border-color: transparent !important;
+  background: var(--sett-surface, rgba(255, 255, 255, 0.06));
+  border-color: transparent;
 }
 
 .artist-view .trow.now,
 .app-shell.has-wallpaper .artist-view .trow.now,
 .app-shell.glass-active .artist-view .trow.now {
-  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08)) !important;
-  border-color: var(--trow-now-border, transparent) !important;
+  background: var(--trow-now-bg, rgba(255, 255, 255, 0.08));
+  border-color: var(--trow-now-border, transparent);
 }
 
 /* Big Player Transparency */
@@ -259,37 +239,37 @@
 .player-queue-card,
 .app-shell.has-wallpaper .player-queue-card,
 .app-shell.glass-active .player-queue-card {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .app-shell.glass-active .player.bg-blur,
 .app-shell.has-wallpaper .player.bg-blur {
-  background: var(--player-blur-bg, rgba(18, 18, 22, 0.75)) !important;
-  backdrop-filter: blur(24px) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(170%) !important;
-  border: none !important;
+  background: var(--player-blur-bg, rgba(18, 18, 22, 0.75));
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border: none;
 }
 
 .player.bg-dense_glass,
 .app-shell.glass-active .player.bg-dense_glass,
 .app-shell.has-wallpaper .player.bg-dense_glass {
-  background: rgba(14, 14, 18, 0.88) !important;
-  backdrop-filter: blur(28px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-  border: none !important;
+  background: var(--player-blur-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: none;
 }
 
 .player.bg-solid,
 .app-shell.glass-active .player.bg-solid,
 .app-shell.has-wallpaper .player.bg-solid {
-  background: var(--panel, #141416) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: none !important;
+  background: var(--panel, #141416);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
 }
 
 .player.bg-artwork,
@@ -297,16 +277,17 @@
 .app-shell.has-wallpaper .player.bg-artwork {
   position: relative;
   overflow: hidden;
-  background: rgba(14, 14, 18, 0.45) !important;
-  backdrop-filter: blur(28px) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
-  border: none !important;
+  background: var(--panel-bg-glass);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  border: none;
 }
 
 .app-shell.glass-active .player.bg-theme {
-  background: var(--player-bg, rgba(70, 70, 70, 0.24)) !important;
-  backdrop-filter: blur(var(--glass-blur-val, 20px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur-val, 20px)) !important;
-  border: none !important;
-  box-shadow: none !important;
+  background: var(--player-bg, rgba(70, 70, 70, 0.24));
+  backdrop-filter: blur(var(--glass-blur-val, 20px));
+  -webkit-backdrop-filter: blur(var(--glass-blur-val, 20px));
+  border: none;
+  box-shadow: none;
+}
 }

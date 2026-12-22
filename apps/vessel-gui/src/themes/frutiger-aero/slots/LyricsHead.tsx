@@ -1,9 +1,9 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { ThemeSlotProps } from "../../slots";
 
 /** Шапка текста песни: сколько строк уже спето. */
 export function LyricsHead({ line, total }: ThemeSlotProps["lyrics.head"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   return (
     <header className="fa-lyrics-head">
       <span>{lang === "ru" ? "Текст песни" : "Lyrics"}</span>

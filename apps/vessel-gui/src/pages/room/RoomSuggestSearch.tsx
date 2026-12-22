@@ -117,6 +117,7 @@ export function RoomSuggestSearch({
     playlist: Playlist | null;
     loading: boolean;
   } | null>(null);
+  const previewReqIdRef = useRef(0);
 
   useEffect(() => {
     if (!dropdownMounted) return;
@@ -138,6 +139,7 @@ export function RoomSuggestSearch({
 
   // Сбрасываем предпросмотр альбома при изменении запроса или платформы
   useEffect(() => {
+    previewReqIdRef.current += 1;
     setPreviewCollection(null);
   }, [query, provider]);
 
@@ -228,11 +230,14 @@ export function RoomSuggestSearch({
   };
 
   const handleOpenPreview = async (item: CollectionItem) => {
+    const reqId = ++previewReqIdRef.current;
     setPreviewCollection({ item, playlist: null, loading: true });
     try {
       const pl = await api.previewPlaylistUrl(item.web_url);
+      if (previewReqIdRef.current !== reqId) return;
       setPreviewCollection({ item, playlist: pl, loading: false });
     } catch {
+      if (previewReqIdRef.current !== reqId) return;
       setPreviewCollection(null);
     }
   };

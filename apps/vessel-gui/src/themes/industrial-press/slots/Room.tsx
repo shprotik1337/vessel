@@ -1,10 +1,10 @@
 import type { ThemeSlotProps } from "../../slots";
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { editionNumber } from "../edition";
 
 /** Афиша комнаты: название, ведущий и час открытия — из данных самой комнаты. */
 export function RoomBill({ room }: ThemeSlotProps["room.bill"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const host = room.owner.display_name || room.owner.username;
   const opened = new Date(room.created_at_ms).toLocaleTimeString(ru ? "ru-RU" : "en-US", {

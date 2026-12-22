@@ -2,7 +2,7 @@ import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useState, useRef, useEffect } from "react";
 
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { PlaylistCover } from "../components/PlaylistCover";
@@ -27,18 +27,11 @@ type SortMode = "custom" | "title" | "artist" | "added";
 type SortDir = "asc" | "desc";
 
 export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
-  const {
-    state,
-    playTracks,
-    smartShuffle,
-    showToast,
-    refresh,
-    navigateTo,
-    goBack,
-    lang,
-    cacheProgress,
-    externalPlaylist,
-  } = useApp();
+  const { player, nowPlaying, playTracks, smartShuffle } = usePlaybackState();
+  const { libraryLoaded, playlists, cacheProgress, externalPlaylist } = useLibrary();
+  const { lang, refresh } = useSession();
+  const { navigateTo, goBack } = useNavigation();
+  const { showToast } = useToastActions();
   const [sort, setSort] = useState<SortMode>("custom");
   const [dir, setDir] = useState<SortDir>("desc");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
@@ -68,18 +61,27 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   }, [sortDropdownOpen, menuOpen]);
 
   useEffect(() => {
-    if (playlistId === "external") return;
+    if (playlistId === "external") {
+      setAddedTimes(new Map());
+      return;
+    }
+    let cancelled = false;
     void (async () => {
       try {
         const times = await api.getPlaylistTrackTimes(playlistId);
-        setAddedTimes(new Map(times.map((t) => [t.key, t.timestamp_ms])));
+        if (!cancelled) {
+          setAddedTimes(new Map(times.map((t) => [t.key, t.timestamp_ms])));
+        }
       } catch {
         // сортировка по дате просто не сработает
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [playlistId, refresh]);
 
-  if (!state) return null;
+  if (!libraryLoaded) return null;
 
   const inferPlaylistProvider = (tracks?: TrackRef[] | null, sourceUrl?: string | null): string | null => {
     const first = tracks?.[0]?.provider?.toLowerCase();
@@ -100,7 +102,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   };
 
   const isExternal = playlistId === "external";
-  const foundPlaylist = state.playlists.find((p) => {
+  const foundPlaylist = playlists.find((p) => {
     if (p.id === playlistId) return true;
     if (!isExternal || !externalPlaylist) return false;
     if (p.source_url && externalPlaylist.source_url) {
@@ -129,7 +131,14 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     return false;
   });
   const isSaved = Boolean(foundPlaylist);
-  const playlist = foundPlaylist || externalPlaylist;
+  const playlist = foundPlaylist
+    ? {
+        ...foundPlaylist,
+        artist_name: foundPlaylist.artist_name || (isExternal ? externalPlaylist?.artist_name : null) || null,
+        author_url: foundPlaylist.author_url || (isExternal ? externalPlaylist?.author_url : null) || null,
+        author_id: foundPlaylist.author_id || (isExternal ? externalPlaylist?.author_id : null) || null,
+      }
+    : externalPlaylist;
   if (!playlist) {
     return (
       <div className="view">
@@ -144,7 +153,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   const isAlbum =
     isAlbumCollection(playlist) || Boolean(isExternal && externalPlaylist?.is_album);
 
-  const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
   const totalMs = playlist.tracks.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0);
 
   const collectionPlaybackOpts = buildCollectionPlaybackOptions(playlist, {
@@ -153,6 +162,10 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
 
   const sortTracks = (tracks: TrackRef[]): TrackRef[] => {
     if (sort === "custom") return tracks;
+    const origIndex = new Map<TrackRef, number>();
+    for (let i = 0; i < tracks.length; i += 1) {
+      origIndex.set(tracks[i], i);
+    }
     const arr = [...tracks];
     const mult = dir === "asc" ? 1 : -1;
     arr.sort((a, b) => {
@@ -164,7 +177,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
         case "added": {
           const diff = (addedTimes.get(trackKey(b)) ?? 0) - (addedTimes.get(trackKey(a)) ?? 0);
           if (diff !== 0) return diff * mult;
-          return tracks.indexOf(a) - tracks.indexOf(b);
+          return (origIndex.get(a) ?? 0) - (origIndex.get(b) ?? 0);
         }
         default:
           return 0;
@@ -191,7 +204,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
 
   const shufflePlay = async () => {
     if (visible.length === 0) return;
-    if (!state?.player.shuffle && !smartShuffle) {
+    if (!player?.shuffle && !smartShuffle) {
       try {
         await api.setShuffle(true);
       } catch {}
@@ -240,7 +253,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   const removeAt = async (index: number) => {
     try {
       await api.removeFromPlaylist(playlist.id, index);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
@@ -255,7 +267,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     }
     try {
       await api.renamePlaylist(playlist.id, name);
-      await refresh();
       setRenameOpen(false);
       showToast(`${t(lang, "common.renamed")} ${name}`);
     } catch (error) {
@@ -268,7 +279,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     const trimmed = desc.trim();
     try {
       await api.setPlaylistDescription(playlist.id, trimmed);
-      await refresh();
       setDescOpen(false);
       showToast(
         trimmed
@@ -289,7 +299,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     try {
       const normalized = value?.trim() || null;
       await api.setPlaylistCover(playlist.id, normalized);
-      await refresh();
       setCoverOpen(false);
       showToast(normalized ? t(lang, "playlist.coverUpdated") : t(lang, "playlist.coverReset"));
     } catch (error) {
@@ -300,7 +309,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   const deletePl = async () => {
     try {
       await api.deletePlaylist(playlist.id);
-      await refresh();
       setDeleteOpen(false);
       navigateTo("playlists");
       showToast(`${t(lang, "common.deleted")} ${playlist.title}`);
@@ -312,7 +320,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   const reorder = async (from: number, to: number) => {
     try {
       await api.reorderPlaylist(playlist.id, from, to);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
@@ -343,7 +350,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     const nextPublic = !Boolean(playlist.is_public);
     try {
       await api.setPlaylistPublic(playlist.id, nextPublic);
-      await refresh();
       setMenuOpen(false);
       showToast(
         nextPublic
@@ -363,7 +369,6 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
         ...playlist,
         is_album: isAlbum,
       });
-      await refresh();
       showToast(
         isAlbum
           ? (lang === "ru" ? "Альбом добавлен в медиатеку" : "Album saved to library")
@@ -446,7 +451,44 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                 {isAlbum
                   ? (lang === "ru" ? "Альбом" : "Album")
                   : t(lang, "playlist.title")}
-                {playlist.artist_name ? ` · ${playlist.artist_name}` : ""}
+                {playlist.artist_name && (
+                  <>
+                    {" · "}
+                    {!isAlbum && playlist.author_id ? (
+                      <button
+                        type="button"
+                        className="hero-ref-author-link"
+                        onClick={() => navigateTo("user-profile", { userId: playlist.author_id! })}
+                        title={
+                          lang === "ru"
+                            ? `Открыть профиль ${playlist.artist_name}`
+                            : `Open ${playlist.artist_name}'s profile`
+                        }
+                      >
+                        {playlist.artist_name}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="hero-ref-author-link"
+                        onClick={() => {
+                          const prov = inferPlaylistProvider(playlist.tracks, playlist.source_url);
+                          navigateTo("artist", {
+                            artist: playlist.artist_name!,
+                            provider: prov && prov !== "local" ? prov : undefined,
+                          });
+                        }}
+                        title={
+                          lang === "ru"
+                            ? `Открыть карточку ${playlist.artist_name}`
+                            : `Open ${playlist.artist_name}`
+                        }
+                      >
+                        {playlist.artist_name}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
               <div className="hero-ref-meta">
                 <span>{playlist.tracks.length} {t(lang, "common.tracks")}</span>

@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import type { FullState } from "../../api/types";
 import type { Lang } from "../../i18n";
 import { trackKey } from "../../lib/utils";
@@ -19,41 +19,53 @@ interface UseShuffleControlsProps {
 export function useShuffleControls({
   state,
   lang,
-  refresh,
   showToast,
   smartShuffle,
   setSmartShuffle,
   smartTrackKeys,
   setSmartTrackKeys,
 }: UseShuffleControlsProps) {
+  const stateRef = useRef<FullState | null>(state);
+  stateRef.current = state;
+  const smartShuffleRef = useRef(smartShuffle);
+  smartShuffleRef.current = smartShuffle;
+  const smartTrackKeysRef = useRef(smartTrackKeys);
+  smartTrackKeysRef.current = smartTrackKeys;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
   const toggleShuffle = useCallback(async () => {
-    if (!state) return;
-    const nextVal = !state.player.shuffle;
+    const curState = stateRef.current;
+    if (!curState) return;
+    const nextVal = !curState.player.shuffle;
+    const curLang = langRef.current;
     try {
       await api.setShuffle(nextVal);
-      await refresh();
       showToast(
-        lang === "ru"
+        curLang === "ru"
           ? (nextVal ? "Случайный порядок включён" : "Случайный порядок выключен")
           : (nextVal ? "Shuffle on" : "Shuffle off"),
       );
     } catch (e) {
       showToast(String(e), true);
     }
-  }, [state, lang, refresh, showToast]);
+  }, [showToast]);
 
   const toggleSmartShuffle = useCallback(async () => {
-    if (!state) return;
-    if (smartShuffle) {
+    const curState = stateRef.current;
+    if (!curState) return;
+    const curLang = langRef.current;
+    const curSmartKeys = smartTrackKeysRef.current;
+    if (smartShuffleRef.current) {
       // Выключаем умное перемешивание для текущей очереди
       setSmartShuffle(false);
       try {
-        const fresh = await api.getState().catch(() => state);
+        const fresh = await api.getState().catch(() => stateRef.current);
         if (fresh && fresh.queue_index !== null) {
           const curIdx = fresh.queue_index;
           const played = fresh.queue.slice(0, curIdx + 1);
           const unplayedClean = fresh.queue.slice(curIdx + 1).filter(
-            (t) => t.origin !== "smart_shuffle" && !smartTrackKeys.has(trackKey(t)),
+            (t) => t.origin !== "smart_shuffle" && !curSmartKeys.has(trackKey(t)),
           );
           const newQueue = [...played, ...unplayedClean];
           if (newQueue.length !== fresh.queue.length) {
@@ -61,72 +73,72 @@ export function useShuffleControls({
           }
         }
         setSmartTrackKeys(new Set());
-        await refresh();
       } catch (e) {
         showToast(String(e), true);
       }
     } else {
       // Включаем умное перемешивание для текущей очереди
       try {
-        if (!state.player.shuffle) {
+        if (!curState.player.shuffle) {
           await api.setShuffle(true);
         }
-        const fresh = await api.getState().catch(() => state);
-        const currentQueue = fresh?.queue ?? state.queue ?? [];
-        const currentIndex = fresh?.queue_index ?? state.queue_index ?? 0;
+        const fresh = await api.getState().catch(() => stateRef.current);
+        const currentQueue = fresh?.queue ?? curState.queue ?? [];
+        const currentIndex = fresh?.queue_index ?? curState.queue_index ?? 0;
         if (currentQueue.length === 0) {
-          showToast(lang === "ru" ? "Очередь пуста" : "Queue is empty");
+          showToast(curLang === "ru" ? "Очередь пуста" : "Queue is empty");
           return;
         }
-        showToast(lang === "ru" ? "Умное перемешивание очереди…" : "Applying Smart Shuffle…", false, 1500);
+        showToast(curLang === "ru" ? "Умное перемешивание очереди…" : "Applying Smart Shuffle…", false, 1500);
         const rawProviders = await api.getRecommendationProviders().catch(() => "all");
         const res = await api.applySmartShuffle(currentQueue, currentIndex, rawProviders);
         if (res && res.interleaved_queue.length > 0) {
           setSmartTrackKeys(new Set(res.injected_track_keys));
           setSmartShuffle(true);
-          await refresh();
         }
       } catch (e) {
         showToast(String(e), true);
       }
     }
-  }, [state, smartShuffle, smartTrackKeys, lang, refresh, showToast, setSmartShuffle, setSmartTrackKeys]);
+  }, [showToast, setSmartShuffle, setSmartTrackKeys]);
 
   const cycleShuffleMode = useCallback(async () => {
-    if (!state) return;
-    const isStandardShuffle = !!state.player.shuffle && !smartShuffle;
-    const isSmartShuffle = smartShuffle;
+    const curState = stateRef.current;
+    if (!curState) return;
+    const curLang = langRef.current;
+    const curSmart = smartShuffleRef.current;
+    const curSmartKeys = smartTrackKeysRef.current;
+    const isStandardShuffle = !!curState.player.shuffle && !curSmart;
+    const isSmartShuffle = curSmart;
 
     if (!isStandardShuffle && !isSmartShuffle) {
       // 1. Off -> Standard Shuffle
       setSmartShuffle(false);
       try {
         await api.setShuffle(true);
-        await refresh();
-        showToast(lang === "ru" ? "Случайный порядок" : "Shuffle on");
+        showToast(curLang === "ru" ? "Случайный порядок" : "Shuffle on");
       } catch (e) {
         showToast(String(e), true);
       }
     } else if (isStandardShuffle) {
       // 2. Standard Shuffle -> Smart Shuffle (очередь остаётся перемешанной + добавляются рекомендации)
       try {
-        if (!state.player.shuffle) {
+        if (!curState.player.shuffle) {
           await api.setShuffle(true);
         }
-        const fresh = await api.getState().catch(() => state);
-        const currentQueue = fresh?.queue ?? state.queue ?? [];
-        const currentIndex = fresh?.queue_index ?? state.queue_index ?? 0;
+        const fresh = await api.getState().catch(() => stateRef.current);
+        const currentQueue = fresh?.queue ?? curState.queue ?? [];
+        const currentIndex = fresh?.queue_index ?? curState.queue_index ?? 0;
         if (currentQueue.length === 0) {
-          showToast(lang === "ru" ? "Очередь пуста" : "Queue is empty");
+          showToast(curLang === "ru" ? "Очередь пуста" : "Queue is empty");
           return;
         }
-        showToast(lang === "ru" ? "Умное перемешивание…" : "Applying Smart Shuffle…", false, 1500);
+        showToast(curLang === "ru" ? "Умное перемешивание…" : "Applying Smart Shuffle…", false, 1500);
         const rawProviders = await api.getRecommendationProviders().catch(() => "all");
         const res = await api.applySmartShuffle(currentQueue, currentIndex, rawProviders);
         if (res && res.interleaved_queue.length > 0) {
           setSmartTrackKeys(new Set(res.injected_track_keys));
           setSmartShuffle(true);
-          await refresh();
         }
       } catch (e) {
         showToast(String(e), true);
@@ -136,12 +148,12 @@ export function useShuffleControls({
       setSmartShuffle(false);
       try {
         await api.setShuffle(false);
-        const fresh = await api.getState().catch(() => state);
+        const fresh = await api.getState().catch(() => stateRef.current);
         if (fresh && fresh.queue_index !== null) {
           const curIdx = fresh.queue_index;
           const played = fresh.queue.slice(0, curIdx + 1);
           const unplayedClean = fresh.queue.slice(curIdx + 1).filter(
-            (t) => t.origin !== "smart_shuffle" && !smartTrackKeys.has(trackKey(t)),
+            (t) => t.origin !== "smart_shuffle" && !curSmartKeys.has(trackKey(t)),
           );
           const newQueue = [...played, ...unplayedClean];
           if (newQueue.length !== fresh.queue.length) {
@@ -149,13 +161,12 @@ export function useShuffleControls({
           }
         }
         setSmartTrackKeys(new Set());
-        await refresh();
-        showToast(lang === "ru" ? "Случайный порядок выключен" : "Shuffle off");
+        showToast(curLang === "ru" ? "Случайный порядок выключен" : "Shuffle off");
       } catch (e) {
         showToast(String(e), true);
       }
     }
-  }, [state, smartShuffle, smartTrackKeys, lang, refresh, showToast, setSmartShuffle, setSmartTrackKeys]);
+  }, [showToast, setSmartShuffle, setSmartTrackKeys]);
 
   return { toggleShuffle, toggleSmartShuffle, cycleShuffleMode };
 }

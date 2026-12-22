@@ -1,14 +1,14 @@
 /* Нижний плеер: чёрная карамель в розовой обёртке. Прослушанное закрашено полосками. */
 :root[data-theme="sugar-kitty"]:not(#_) {
   .player.bg-theme {
-    border: none !important;
-    background: var(--sk-dusk) !important;
-    box-shadow: inset 0 0 0 3px var(--sk-icing), 0 0 22px rgba(255, 79, 154, 0.35), 0 0 0 8px var(--sk-night) !important;
-    backdrop-filter: none !important;
+    border: none;
+    background: var(--sk-dusk);
+    box-shadow: inset 0 0 0 3px var(--sk-icing), 0 0 22px rgba(255, 79, 154, 0.35), 0 0 0 8px var(--sk-night);
+    backdrop-filter: none;
   }
 
   .player.bg-theme:not(.player-vertical) {
-    border-radius: 24px !important;
+    border-radius: 24px;
   }
 
   .player.style-progress-fill .pl-progress-fill-bg {
@@ -19,34 +19,34 @@
   }
 
   .player .pl-art {
-    width: 52px !important;
-    height: 52px !important;
-    min-width: 52px !important;
-    min-height: 52px !important;
-    background: var(--sk-milk) !important;
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+    background: var(--sk-milk);
   }
 
   .player.bg-theme .ttl {
-    color: var(--sk-milk) !important;
-    font-size: 15px !important;
-    font-weight: 800 !important;
+    color: var(--sk-milk);
+    font-size: 15px;
+    font-weight: 800;
     line-height: 1.25;
   }
 
   .player.bg-theme .pl-sub {
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
     font-size: 12.5px;
     font-weight: 500;
   }
 
   .player :is(.pl-title-link, .pl-artist-link):hover {
-    color: var(--sk-icing) !important;
+    color: var(--sk-icing);
   }
 
   .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn) {
     border-radius: 12px;
     background: transparent;
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
     opacity: 1;
     filter: none;
     transform: none;
@@ -54,12 +54,12 @@
   }
 
   .player.bg-theme .ctrl-btn.muted {
-    color: var(--sk-rose) !important;
+    color: var(--sk-rose);
   }
 
   .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):hover {
     background: var(--sk-jam);
-    color: #fff !important;
+    color: #fff;
     scale: 1.08;
   }
 
@@ -69,7 +69,7 @@
 
   /* Включённый режим горит неоном */
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
-    color: #ffe3f0 !important;
+    color: #ffe3f0;
     filter: var(--sk-tube);
   }
 
@@ -79,40 +79,40 @@
   }
 
   .smart-sparkle-badge {
-    color: currentColor !important;
+    color: currentColor;
   }
 
   /* Пуск — сердечко */
   .player .p-play,
   .np-play-btn,
   .fs-play-btn {
-    border-radius: 0 !important;
-    background: url("../assets/heart-plain.svg") center / contain no-repeat !important;
-    box-shadow: none !important;
-    color: #fff !important;
+    border-radius: 0;
+    background: url("../assets/heart-plain.svg") center / contain no-repeat;
+    box-shadow: none;
+    color: #fff;
     filter: drop-shadow(0 0 8px rgba(255, 79, 154, 0.8));
     opacity: 1;
-    transform: none !important;
-    transition: scale 0.3s var(--sk-boing) !important;
+    transform: none;
+    transition: scale 0.3s var(--sk-boing);
   }
 
   .player .p-play {
-    width: 56px !important;
-    height: 52px !important;
+    width: 56px;
+    height: 52px;
   }
 
   /* Где полоса времени стоит под кнопками, сердечку места меньше */
   .pl-controls:has(+ .pl-progress) .p-play {
-    width: 42px !important;
-    height: 38px !important;
+    width: 42px;
+    height: 38px;
   }
 
   :is(.player .p-play, .np-play-btn, .fs-play-btn) svg {
     width: 34%;
     height: 34%;
     margin-bottom: 9%;
-    color: #fff !important;
-    fill: #fff !important;
+    color: #fff;
+    fill: #fff;
   }
 
   :is(.player .p-play, .np-play-btn, .fs-play-btn):hover {
@@ -125,13 +125,13 @@
   }
 
   .player .pl-left .heart:is(:hover, .active) {
-    color: var(--sk-hot) !important;
+    color: var(--sk-hot);
     transform: none;
   }
 
   .player .vol-bar,
   .pl-bar {
-    height: 7px !important;
+    height: 7px;
     border-radius: 9px;
     background: var(--sk-jam);
   }
@@ -167,6 +167,6 @@
   }
 
   .player .err-banner span:first-child {
-    color: #fff !important;
+    color: #fff;
   }
 }

@@ -44,7 +44,7 @@ export function ArtistReleaseCard({
         {release.title}
       </div>
       <div className="artist-release-sub" style={{ fontSize: 12, fontWeight: 500, color: "var(--text2, rgba(255, 255, 255, 0.6))", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4 }}>
-        {(release as any).explicit && (
+        {"explicit" in release && Boolean((release as { explicit?: boolean }).explicit) && (
           <span style={{ fontSize: 10, padding: "1px 4px", borderRadius: 3, background: "var(--elev, rgba(255,255,255,0.2))", border: "1px solid var(--border, transparent)", color: "var(--text2, #fff)", fontWeight: 700 }}>E</span>
         )}
         <span>{formatReleaseSubtitle(release, single)}</span>

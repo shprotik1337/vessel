@@ -6,7 +6,7 @@ export interface UsePlaybackControlsOptions {
   track: TrackRef | null | undefined;
   player: PlayerState | null | undefined;
   guestLocked: boolean;
-  refresh: () => Promise<void>;
+  refresh?: () => Promise<void>;
   showToast: (msg: string, isError?: boolean) => void;
   playNextTrack: () => Promise<void>;
   cycleShuffleMode: () => Promise<void>;
@@ -20,7 +20,6 @@ export function usePlaybackControls({
   track,
   player,
   guestLocked,
-  refresh,
   showToast,
   playNextTrack,
   cycleShuffleMode,
@@ -29,21 +28,19 @@ export function usePlaybackControls({
     if (guestLocked) return;
     try {
       await api.togglePlayback();
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
-  }, [guestLocked, refresh, showToast]);
+  }, [guestLocked, showToast]);
 
   const handlePrev = useCallback(async () => {
     if (guestLocked) return;
     try {
       await api.previous();
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
-  }, [guestLocked, refresh, showToast]);
+  }, [guestLocked, showToast]);
 
   const handleNext = useCallback(async () => {
     if (guestLocked) return;
@@ -55,21 +52,19 @@ export function usePlaybackControls({
     const nextMode = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
     try {
       await api.setRepeat(nextMode);
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
-  }, [player, guestLocked, refresh, showToast]);
+  }, [player, guestLocked, showToast]);
 
   const handleFav = useCallback(async () => {
     if (!track) return;
     try {
       await api.toggleFavorite(track);
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
-  }, [track, refresh, showToast]);
+  }, [track, showToast]);
 
   const handleCycleShuffle = useCallback(() => {
     if (guestLocked) return;

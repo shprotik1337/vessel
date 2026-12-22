@@ -1,10 +1,10 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { ThemeSlotProps } from "../../slots";
 import { Knob } from "../components/Knob";
 
 /** Табло прибора: включён ли он и какой стоит профиль. */
 export function EqualizerHead({ enabled, flat, profile }: ThemeSlotProps["equalizer.head"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const name = flat ? (ru ? "Ровный звук" : "Flat") : profile ?? (ru ? "Своя настройка" : "Custom");
   return (
@@ -65,7 +65,7 @@ export function EqualizerPanel({
 
 /** Цветные диапазоны под графиком: доли октав 20–250, 250–4000 и 4000–20000 Гц. */
 export function EqualizerScale() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const names = lang === "ru" ? ["Низкие", "Средние", "Высокие"] : ["Low", "Mid", "High"];
   return (
     <div className="fa-eq-scale" aria-hidden="true">

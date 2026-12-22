@@ -59,10 +59,16 @@ impl FollowedArtistsRepository {
         provider: ProviderKind,
         id: &str,
     ) -> Result<bool> {
-        let changed = connection.execute(
+        let mut changed = connection.execute(
             "DELETE FROM followed_artists WHERE provider = ?1 AND id = ?2",
             params![provider.as_str(), id],
         )?;
+        for alias in provider.descriptor().aliases {
+            changed += connection.execute(
+                "DELETE FROM followed_artists WHERE LOWER(TRIM(provider)) = ?1 AND id = ?2",
+                params![alias, id],
+            )?;
+        }
         Ok(changed > 0)
     }
 
@@ -76,15 +82,13 @@ impl FollowedArtistsRepository {
         let verified_int: i64 = row.get(6)?;
         let added_at_ms: i64 = row.get(7)?;
 
-        let provider = match provider_str.as_str() {
-            "soundcloud" | "sound_cloud" => ProviderKind::SoundCloud,
-            "yandex" | "yandex_music" => ProviderKind::YandexMusic,
-            "deezer" => ProviderKind::Deezer,
-            "spotify" => ProviderKind::Spotify,
-            "youtube_music" | "you_tube_music" => ProviderKind::YouTubeMusic,
-            "vk" | "vk_music" => ProviderKind::VkMusic,
-            _ => ProviderKind::Spotify,
-        };
+        let provider = ProviderKind::parse(&provider_str).ok_or_else(|| {
+            rusqlite::Error::FromSqlConversionFailure(
+                1,
+                rusqlite::types::Type::Text,
+                format!("неизвестный провайдер в followed_artists: {provider_str}").into(),
+            )
+        })?;
 
         let avatar_url = parse_safe_artist_media_url(avatar_url_str);
         let header_image_url = parse_safe_artist_media_url(header_image_url_str);
@@ -134,10 +138,33 @@ impl FollowedArtistsRepository {
         )?;
         let mut rows = statement.query_map(params![provider.as_str(), id], Self::map_row)?;
         if let Some(row) = rows.next() {
-            Ok(Some(row?))
-        } else {
-            Ok(None)
+            return Ok(Some(row?));
         }
+        drop(rows);
+        drop(statement);
+
+        let mut legacy_stmt = connection.prepare(
+            "
+            SELECT id, provider, name, avatar_url, header_image_url, monthly_listeners, verified, added_at_ms
+            FROM followed_artists
+            WHERE id = ?1
+            ORDER BY added_at_ms DESC
+            ",
+        )?;
+        let legacy_rows = legacy_stmt.query_map([id], |row| {
+            let p_str: String = row.get(1)?;
+            if ProviderKind::parse(&p_str) == Some(provider) {
+                Self::map_row(row).map(Some)
+            } else {
+                Ok(None)
+            }
+        })?;
+        for row in legacy_rows {
+            if let Some(artist) = row? {
+                return Ok(Some(artist));
+            }
+        }
+        Ok(None)
     }
 
     /// Ищет подписку по точному `id`, а при отсутствии — по нормализованному имени артиста.
@@ -183,10 +210,19 @@ impl FollowedArtistsRepository {
             WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1))
             ",
         )?;
-        let rows = statement.query_map([clean_name], Self::map_row)?;
+        let rows = statement.query_map([clean_name], |row| {
+            let p_str: String = row.get(1)?;
+            if ProviderKind::parse(&p_str).is_some() {
+                Self::map_row(row).map(Some)
+            } else {
+                Ok(None)
+            }
+        })?;
         let mut out = Vec::new();
         for row in rows {
-            out.push(row?);
+            if let Some(artist) = row? {
+                out.push(artist);
+            }
         }
         Ok(out)
     }
@@ -495,5 +531,32 @@ mod tests {
                 .name,
             "Yandex Artist"
         );
+    }
+
+    #[test]
+    fn find_all_by_name_skips_unknown_legacy_provider_rows() {
+        let conn = make_test_db();
+        let valid = FollowedArtist {
+            id: "dz_99".to_string(),
+            provider: ProviderKind::Deezer,
+            name: "Legacy Artist".to_string(),
+            avatar_url: None,
+            header_image_url: None,
+            monthly_listeners: None,
+            verified: false,
+            added_at_ms: 100,
+        };
+        FollowedArtistsRepository::save(&conn, &valid).unwrap();
+        conn.execute(
+            "INSERT INTO followed_artists (id, provider, name, verified, added_at_ms)
+             VALUES ('corrupt_1', 'unknown_legacy_provider', 'Legacy Artist', 0, 200)",
+            [],
+        )
+        .unwrap();
+
+        let matches = FollowedArtistsRepository::find_all_by_name(&conn, "legacy artist").unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].id, "dz_99");
+        assert_eq!(matches[0].provider, ProviderKind::Deezer);
     }
 }

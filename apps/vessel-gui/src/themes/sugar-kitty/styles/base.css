@@ -21,7 +21,7 @@
   }
 
   & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
-    outline: 3px solid var(--sk-blush) !important;
+    outline: 3px solid var(--sk-blush);
     outline-offset: 3px;
   }
 
@@ -29,7 +29,7 @@
   .page-ambient-layer-palette,
   .page-ambient-layer-theme,
   .app-ambient-backdrop {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .page-ambient-grain {
@@ -49,9 +49,9 @@
     overflow: visible;
     color: #ffe3f0;
     font-family: var(--sk-display);
-    font-weight: 800 !important;
-    letter-spacing: 0 !important;
-    line-height: 1.15 !important;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.15;
     text-shadow: var(--sk-glow);
     text-transform: none;
   }
@@ -68,9 +68,9 @@
   .form-title {
     color: var(--sk-milk);
     font-family: var(--sk-display);
-    font-weight: 800 !important;
-    letter-spacing: 0 !important;
-    line-height: 1.08 !important;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.08;
     paint-order: stroke fill;
     text-transform: none;
     -webkit-text-stroke: 9px var(--sk-hot);
@@ -93,8 +93,8 @@
   .group-title {
     color: var(--sk-milk);
     font-family: var(--sk-display);
-    font-weight: 800 !important;
-    letter-spacing: 0 !important;
+    font-weight: 800;
+    letter-spacing: 0;
   }
 
   /* Наклейки и неон */
@@ -126,10 +126,10 @@
   .comm-empty-state,
   .local-empty-state {
     min-height: 320px;
-    padding-top: 206px !important;
-    border: none !important;
-    border-radius: 34px !important;
-    background: url("../assets/kitty-sit.webp") 50% 18px / auto 176px no-repeat, var(--sk-cloth) !important;
+    padding-top: 206px;
+    border: none;
+    border-radius: 34px;
+    background: url("../assets/kitty-sit.webp") 50% 18px / auto 176px no-repeat, var(--sk-cloth);
   }
 
   :is(.empty, .library-empty-box, .local-empty-state) .t1 {
@@ -140,19 +140,19 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    border: none !important;
-    border-radius: 14px !important;
-    background: var(--sk-plum) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    color: var(--sk-blush) !important;
+    border: none;
+    border-radius: 14px;
+    background: var(--sk-plum);
+    box-shadow: none;
+    backdrop-filter: none;
+    color: var(--sk-blush);
     font-weight: 700;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    background: var(--sk-jam) !important;
-    color: var(--sk-milk) !important;
+    background: var(--sk-jam);
+    color: var(--sk-milk);
   }
 
   /* Кнопки: мармеладки. Под пальцем проседают */
@@ -164,11 +164,11 @@
   .auth-submit-btn,
   .wave-listen-pill,
   .artist-hero-play {
-    border: none !important;
-    border-radius: 16px !important;
-    background: var(--sk-jam) !important;
-    box-shadow: inset 0 -4px 0 rgba(18, 7, 13, 0.4) !important;
-    color: var(--sk-blush) !important;
+    border: none;
+    border-radius: 16px;
+    background: var(--sk-jam);
+    box-shadow: inset 0 -4px 0 rgba(18, 7, 13, 0.4);
+    color: var(--sk-blush);
     font-weight: 700;
     transform: none;
     transition: transform 0.25s var(--sk-boing), filter 0.2s ease;
@@ -190,25 +190,25 @@
   .library-create-btn,
   .auth-submit-btn,
   .artist-hero-play {
-    background: var(--sk-hot) !important;
-    box-shadow: inset 0 -4px 0 var(--sk-syrup), 0 0 22px rgba(255, 79, 154, 0.45) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    box-shadow: inset 0 -4px 0 var(--sk-syrup), 0 0 22px rgba(255, 79, 154, 0.45);
+    color: #fff;
     font-weight: 800;
   }
 
   .btn-pill.btn-pill-active {
-    background: var(--sk-blush) !important;
-    color: var(--sk-ink) !important;
+    background: var(--sk-blush);
+    color: var(--sk-ink);
   }
 
   :is(.btn-pill, .comm-primary-btn, .comm-create-confirm-btn, .comm-ghost-btn, .library-create-btn, .auth-submit-btn, .wave-listen-pill, .artist-hero-play):hover {
     filter: brightness(1.12);
     opacity: 1;
-    transform: translateY(-2px) !important;
+    transform: translateY(-2px);
   }
 
   :is(.btn-pill, .comm-primary-btn, .comm-create-confirm-btn, .comm-ghost-btn, .library-create-btn, .auth-submit-btn, .wave-listen-pill, .artist-hero-play):active {
-    transform: translateY(2px) scale(0.98) !important;
+    transform: translateY(2px) scale(0.98);
   }
 
   .btn-pill:disabled {
@@ -218,14 +218,14 @@
 
   :is(.heart, .fs-heart-btn).active,
   .np-heart.is-active {
-    color: var(--sk-hot) !important;
+    color: var(--sk-hot);
     filter: drop-shadow(0 0 6px var(--sk-hot));
   }
 
   :is(.heart, .fs-heart-btn).active svg,
   .np-heart.is-active svg {
-    fill: var(--sk-hot) !important;
-    stroke: var(--sk-hot) !important;
+    fill: var(--sk-hot);
+    stroke: var(--sk-hot);
     animation: sk-beat 0.45s var(--sk-boing);
   }
 
@@ -257,7 +257,7 @@
   :root[data-theme="sugar-kitty"]:not(#_) *,
   :root[data-theme="sugar-kitty"]:not(#_) *::before,
   :root[data-theme="sugar-kitty"]:not(#_) *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useApp } from "../../../store";
+import { useSession, useToastActions } from "../../../store";
 import { IconUser, IconBackground } from "../../../components/Icons";
 import { AccountPlanBadge } from "../../../components/AccountPlanBadge";
 import * as api from "../../../api/commands";
@@ -16,7 +16,8 @@ interface UsersSectionProps {
 }
 
 export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionProps) {
-  const { state, showToast, lang, logoutAccount } = useApp();
+  const { accountState, lang, logoutAccount } = useSession();
+  const { showToast } = useToastActions();
 
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -55,12 +56,12 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
   }, []);
 
   useEffect(() => {
-    if (state?.account_state?.kind !== "authenticated") {
+    if (accountState?.kind !== "authenticated") {
       setSessions([]);
       return;
     }
     void loadSessions();
-  }, [state?.account_state?.kind, loadSessions]);
+  }, [accountState?.kind, loadSessions]);
 
   const formatSessionDate = (ms: number) => {
     try {
@@ -113,7 +114,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
   const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (state?.account_state?.kind !== "authenticated") return;
+    if (accountState?.kind !== "authenticated") return;
     if (profileLoaded) return;
     let mounted = true;
     setProfileLoading(true);
@@ -138,8 +139,8 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
       .catch((e) => {
         console.error("Failed to load profile:", e);
         if (!mounted) return;
-        if (state.account_state?.kind === "authenticated") {
-          setProfileDisplayName(state.account_state.username);
+        if (accountState?.kind === "authenticated") {
+          setProfileDisplayName(accountState.username);
         }
       })
       .finally(() => {
@@ -148,7 +149,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
     return () => {
       mounted = false;
     };
-  }, [state?.account_state, profileLoaded, onProfileLoadedOrSaved]);
+  }, [accountState, profileLoaded, onProfileLoadedOrSaved]);
 
   const handleImageFileSelect = async (
     file: File,
@@ -225,8 +226,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
       });
       setter(dataUrl);
       showToast(lang === "ru" ? "Изображение выбрано" : "Image selected");
-    } catch (err: any) {
-      showToast(err?.message || (lang === "ru" ? "Ошибка обработки изображения" : "Error processing image"), true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      showToast(msg || (lang === "ru" ? "Ошибка обработки изображения" : "Error processing image"), true);
     }
   };
 
@@ -275,7 +277,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         </p>
       </div>
 
-      {state?.account_state?.kind === "restoring" && (
+      {accountState?.kind === "restoring" && (
         <div className="sett-group-card">
           <div className="sett-row">
             <div className="sett-integration-banner-left">
@@ -293,7 +295,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         </div>
       )}
 
-      {state?.account_state?.kind === "authenticated" && (
+      {accountState?.kind === "authenticated" && (
         <>
           {/* Profile Preview Card */}
           {(() => {
@@ -323,16 +325,16 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
                     onError={() => setAvatarImgErr(true)}
                   />
                 ) : (
-                  <span>{(profileDisplayName || state.account_state.username || "U").slice(0, 1).toUpperCase()}</span>
+                  <span>{(profileDisplayName || accountState.username || "U").slice(0, 1).toUpperCase()}</span>
                 )}
               </div>
 
               <div className="sett-profile-preview-names">
                 <div className="sett-profile-preview-display">
-                  {profileDisplayName || state.account_state.username}
+                  {profileDisplayName || accountState.username}
                 </div>
                 <div className="sett-profile-preview-handle" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <span>@{state.account_state.username.replace(/^@+/, "")} · ID {state.account_state.user_id.slice(0, 8)}</span>
+                  <span>@{accountState.username.replace(/^@+/, "")} · ID {accountState.user_id.slice(0, 8)}</span>
                   <AccountPlanBadge lang={lang} />
                 </div>
                 {profileStatus.trim() && (
@@ -482,16 +484,16 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             <div className="sett-row-col">
               <div className="sett-field-head">
                 <label className="sett-row-title">{lang === "ru" ? "Имя пользователя" : "Username"}</label>
-                <span className="sett-field-counter">{state.account_state.username.length}/20</span>
+                <span className="sett-field-counter">{accountState.username.length}/20</span>
               </div>
               <input
                 type="text"
                 readOnly
                 className="sett-input sett-input-disabled"
                 value={
-                  state.account_state.username.startsWith("@")
-                    ? state.account_state.username
-                    : `@${state.account_state.username}`
+                  accountState.username.startsWith("@")
+                    ? accountState.username
+                    : `@${accountState.username}`
                 }
               />
             </div>

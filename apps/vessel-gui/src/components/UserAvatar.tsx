@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useApp } from "../store";
+import { useRoom } from "../store";
 import { resolveArtworkUrl } from "../lib/utils";
 import type { CommunityUser } from "../api/types";
 
@@ -63,7 +63,7 @@ export function UserAvatar({
   showOnline?: boolean;
   members?: Array<{ user: CommunityUser }> | null;
 }) {
-  const { activeRoom } = useApp();
+  const { activeRoom } = useRoom();
   const [imgErr, setImgErr] = useState(false);
   const rawAvatarUrl = resolveRoomMemberAvatar(user, members ?? activeRoom?.members);
   const url = resolveArtworkUrl(rawAvatarUrl);

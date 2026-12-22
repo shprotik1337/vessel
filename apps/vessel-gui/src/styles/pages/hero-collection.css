@@ -1,9 +1,10 @@
+@layer pages {
 .page-panel-header .hero-ref {
   margin-top: 0;
   margin-bottom: 0;
   padding: 0;
   position: relative;
-  z-index: 20 !important;
+  z-index: 20;
 }
 
 /* Hero Reference Style (Large Cover + Pill Actions + Dropdown Sort) */
@@ -66,6 +67,25 @@
   text-overflow: ellipsis;
 }
 
+.hero-ref-author-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: opacity 0.14s ease;
+}
+
+.hero-ref-author-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.88;
+}
+
 .hero-ref-meta {
   display: flex;
   align-items: center;
@@ -99,7 +119,7 @@
   background: color-mix(in srgb, var(--red) 16%, transparent);
 }
 
-[data-theme-mode="light"] .collection-ctx-menu {
+:root[data-theme-mode="light"]:not([data-theme]) .collection-ctx-menu {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
@@ -131,13 +151,13 @@
   background: rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(var(--glass-blur-val, 20px));
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 20px));
-  border: none !important;
+  border: none;
   border-radius: 12px;
   padding: 12px 16px;
   box-shadow: none;
 }
 
-[data-theme-mode="light"] .cur-listen-card {
+:root[data-theme-mode="light"]:not([data-theme]) .cur-listen-card {
   background: rgba(0, 0, 0, 0.04);
   box-shadow: none;
 }
@@ -311,4 +331,5 @@
   border-radius: 8px;
   background: var(--elev);
   animation: skel 1.2s infinite;
+}
 }

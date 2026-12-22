@@ -1,10 +1,10 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { ThemeSlotProps } from "../../slots";
 import { Meter } from "../components/Meter";
 
 /** Какой профиль стоит; у выключенного эквалайзера имя погашено. */
 export function EqualizerHead({ enabled, flat, profile }: ThemeSlotProps["equalizer.head"]) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   return (
     <h3 className="dr-eq-head" data-live={enabled || undefined}>
@@ -56,7 +56,7 @@ export function EqualizerPanel({
 
 /** Диапазоны над графиком: доли октав 20–250, 250–4000 и 4000–20000 Гц. */
 export function EqualizerScale() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const names = lang === "ru" ? ["Низкие", "Средние", "Высокие"] : ["Low", "Mid", "High"];
   return (
     <div className="dr-eq-scale" aria-hidden="true">

@@ -1,8 +1,9 @@
 import type { CustomizationConfig, BlockWidth } from "./types";
+import { STORAGE_KEYS } from "../lib/storageKeys.ts";
 
-export const STORAGE_KEY = "vessel_customization_v2";
-export const USER_PRESETS_KEY = "vessel_customization_user_presets_v2";
-export const WORKSHOP_PENDING_PUBLISH_PRESET_KEY = "vessel_workshop_publish_preset_id";
+export const STORAGE_KEY = STORAGE_KEYS.CUSTOMIZATION;
+export const USER_PRESETS_KEY = STORAGE_KEYS.USER_PRESETS;
+export const WORKSHOP_PENDING_PUBLISH_PRESET_KEY = STORAGE_KEYS.WORKSHOP_PUBLISH_PRESET_ID;
 
 export const DEFAULT_CUSTOMIZATION: CustomizationConfig = {
   borderRadius: "medium",

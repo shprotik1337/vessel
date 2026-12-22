@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use url::Url;
 
 pub const GITHUB_REPO: &str = "shprotik1337/vessel";
@@ -25,21 +25,7 @@ const MAX_SIGNATURE_BYTES: usize = 4 * 1024;
 const MAX_INSTALLER_BYTES: u64 = 250 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct VerifiedUpdateInfo {
-    pub has_update: bool,
-    pub current_version: String,
-    pub latest_version: String,
-    pub release_name: String,
-    pub release_notes: String,
-    pub release_url: String,
-    pub published_at: String,
-    pub download_url: String,
-    pub installer_name: String,
-    pub installer_size: u64,
-    pub signature_verified: bool,
-    pub installer_sha256: String,
-}
+pub use vessel_protocol::ipc::VerifiedUpdateInfo;
 
 #[derive(Deserialize)]
 struct GitHubAsset {
@@ -114,7 +100,7 @@ pub fn is_safe_installer_filename(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".exe")
         && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0'])
         && !name.contains("..")
-        && !crate::provider::download::is_windows_reserved_device_name(name)
+        && !crate::media::download::is_windows_reserved_device_name(name)
 }
 
 fn is_allowed_github_repo_url(raw: &str, required_path_prefix: &str) -> bool {
@@ -154,7 +140,9 @@ pub fn is_allowed_release_asset_url(raw: &str) -> bool {
     is_allowed_github_repo_url(raw, RELEASE_DOWNLOAD_PATH_PREFIX)
 }
 
-fn is_allowed_github_redirect_url(url: &Url) -> bool {
+/// Разрешённые хосты редиректов при скачивании релизных артефактов GitHub Releases
+/// (строго точные CDN-хосты без wildcard `*.githubusercontent.com`).
+pub fn is_allowed_github_redirect_url(url: &Url) -> bool {
     if url.scheme() != "https"
         || url.port().is_some()
         || !url.username().is_empty()
@@ -165,11 +153,11 @@ fn is_allowed_github_redirect_url(url: &Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
-    let h = host.to_ascii_lowercase();
-    h == "github.com"
-        || h == "objects.githubusercontent.com"
-        || h == "release-assets.githubusercontent.com"
-        || h.ends_with(".githubusercontent.com")
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    matches!(
+        h.as_str(),
+        "github.com" | "objects.githubusercontent.com" | "release-assets.githubusercontent.com"
+    )
 }
 
 fn build_no_redirect_client(timeout: Duration) -> Result<reqwest::Client> {
@@ -340,6 +328,10 @@ fn verify_manifest_with_key_and_extract_hash(
             && hash_part.chars().all(|c| c.is_ascii_hexdigit())
             && file_part == installer_name
         {
+            ensure!(
+                matched_hash.is_none(),
+                "в подписанном SHA256SUMS.txt обнаружен дубликат записи для «{installer_name}»"
+            );
             matched_hash = Some(hash_part.to_ascii_lowercase());
         }
     }
@@ -376,7 +368,7 @@ pub async fn check_for_verified_update(current_version: &str) -> Result<Option<V
         bail!("GitHub Releases API вернул статус {}", resp.status());
     }
 
-    let release_bytes = crate::provider::download::read_response_bytes_capped(
+    let release_bytes = crate::media::download::read_response_bytes_capped(
         resp,
         MAX_RELEASE_JSON_BYTES,
     )
@@ -462,7 +454,7 @@ pub async fn check_for_verified_update(current_version: &str) -> Result<Option<V
         "не удалось загрузить SHA256SUMS.txt ({})",
         sums_resp.status()
     );
-    let manifest_bytes = crate::provider::download::read_response_bytes_capped(
+    let manifest_bytes = crate::media::download::read_response_bytes_capped(
         sums_resp,
         MAX_MANIFEST_BYTES,
     )
@@ -475,7 +467,7 @@ pub async fn check_for_verified_update(current_version: &str) -> Result<Option<V
         "не удалось загрузить SHA256SUMS.txt.sig ({})",
         sig_resp.status()
     );
-    let sig_bytes = crate::provider::download::read_response_bytes_capped(
+    let sig_bytes = crate::media::download::read_response_bytes_capped(
         sig_resp,
         MAX_SIGNATURE_BYTES,
     )

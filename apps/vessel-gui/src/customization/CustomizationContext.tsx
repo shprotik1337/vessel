@@ -41,7 +41,19 @@ export * from "./configSanitizer";
 export * from "./cssVariables";
 export * from "./savedPresets";
 
+export interface CustomizationLayoutSlice {
+  wallpaperData: string | null;
+  isGlass: boolean;
+  ambientMode: "off" | "dynamic" | "theme" | undefined;
+  sidebarPosition: "left" | "right" | "top" | "bottom";
+  sidebarStyle: string | undefined;
+  sidebarAutoHide: boolean;
+  playerPosition: "bottom" | "top" | "left" | "right";
+  playerStyle: string | undefined;
+}
+
 const CustomizationContext = createContext<CustomizationContextType | null>(null);
+const CustomizationLayoutContext = createContext<CustomizationLayoutSlice | null>(null);
 
 import { QueueDrawerProvider } from "./QueueDrawerContext";
 
@@ -51,18 +63,52 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   const savedConfigRef = useRef(savedConfig);
   savedConfigRef.current = savedConfig;
 
-  // User preset slots (up to 3 slots)
+  // User preset slots (up to 3 slots) — synced synchronously via userPresetsRef to avoid stale flushes.
   const [userPresets, setUserPresets] = useState<(ThemePreset | null)[]>(readInitialUserPresets);
   const userPresetsRef = useRef(userPresets);
-  userPresetsRef.current = userPresets;
 
-  // Fullscreen theme preview state
+  // Fullscreen theme preview state — backed by ref so rapid preview switches never clobber rollback backup.
   const [previewPreset, setPreviewPreset] = useState<ThemePreset | null>(null);
   const [prePreviewConfig, setPrePreviewConfig] = useState<CustomizationConfig | null>(null);
-  const loadGenRef = useRef(0);
+  const previewPresetRef = useRef<ThemePreset | null>(null);
+  const prePreviewConfigRef = useRef<CustomizationConfig | null>(null);
+  const configLoadGenRef = useRef(0);
+  const presetsLoadGenRef = useRef(0);
+  const configLoadedRef = useRef(false);
+  const pendingPresetsSaveRef = useRef(false);
+
+  const saveDebounceRef = useRef<number | null>(null);
+
+  const cancelPendingSave = useCallback((): boolean => {
+    if (saveDebounceRef.current !== null) {
+      window.clearTimeout(saveDebounceRef.current);
+      saveDebounceRef.current = null;
+      return true;
+    }
+    return false;
+  }, []);
+
+  const applyTransientConfig = useCallback(
+    (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
+      configLoadGenRef.current += 1;
+      cancelPendingSave();
+      const next = sanitizeConfig(updater(savedConfigRef.current));
+      savedConfigRef.current = next;
+      setSavedConfig(next);
+    },
+    [cancelPendingSave],
+  );
 
   const { systemPrefersDark } = useCustomizationSync({
-    loadGenRef,
+    configLoadGenRef,
+    presetsLoadGenRef,
+    configLoadedRef,
+    pendingPresetsSaveRef,
+    savedConfigRef,
+    userPresetsRef,
+    previewPresetRef,
+    prePreviewConfigRef,
+    cancelPendingSave,
     setSavedConfig,
     setUserPresets,
     setPreviewPreset,
@@ -95,27 +141,64 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   // (replaceConfig, cancelPreview, импорт, восстановление бэкапа Мастерской)
   useEffect(() => {
     if (activeConfig.theme.skin) {
-      void loadSkin(activeConfig.theme.skin);
+      void loadSkin(activeConfig.theme.skin).catch(() => {});
     }
   }, [activeConfig.theme.skin]);
 
+  const flushPersistIpc = useCallback((next: CustomizationConfig) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    void api.saveCustomization(next).catch(() => {});
+    notifySettingsDirty();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (saveDebounceRef.current !== null) {
+        window.clearTimeout(saveDebounceRef.current);
+        saveDebounceRef.current = null;
+        flushPersistIpc(savedConfigRef.current);
+      }
+    };
+  }, [flushPersistIpc]);
+
   const persistConfig = useCallback(
     (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
-      loadGenRef.current += 1;
-      const next = sanitizeConfig(updater(savedConfigRef.current));
+      configLoadGenRef.current += 1;
+      const baseBackup = prePreviewConfigRef.current;
+      if (baseBackup || previewPresetRef.current) {
+        previewPresetRef.current = null;
+        prePreviewConfigRef.current = null;
+        setPreviewPreset(null);
+        setPrePreviewConfig(null);
+      }
+      const next = sanitizeConfig(updater(baseBackup ?? savedConfigRef.current));
       savedConfigRef.current = next;
+      // UI и CSS-переменные обновляются мгновенно (60 FPS),
+      // а запись на диск / IPC / облачная синхронизация дебаунсятся (250 мс).
       setSavedConfig(next);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {}
-      void api.saveCustomization(next, userPresetsRef.current).catch(() => {});
-      notifySettingsDirty();
+      if (saveDebounceRef.current !== null) {
+        window.clearTimeout(saveDebounceRef.current);
+      }
+      saveDebounceRef.current = window.setTimeout(() => {
+        saveDebounceRef.current = null;
+        flushPersistIpc(savedConfigRef.current);
+      }, 250);
     },
-    [],
+    [flushPersistIpc],
   );
 
   const replaceConfig = useCallback((nextRaw: CustomizationConfig, persist = true) => {
-    loadGenRef.current += 1;
+    configLoadGenRef.current += 1;
+    // Не теряем отложенную правку, если замена не персистится (например, примерка Мастерской).
+    if (cancelPendingSave() && !persist && !prePreviewConfigRef.current) {
+      flushPersistIpc(savedConfigRef.current);
+    }
+    prePreviewConfigRef.current = null;
+    previewPresetRef.current = null;
+    setPreviewPreset(null);
+    setPrePreviewConfig(null);
     const next = sanitizeConfig(nextRaw);
     savedConfigRef.current = next;
     setSavedConfig(next);
@@ -123,28 +206,38 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {}
-      void api.saveCustomization(next, userPresetsRef.current).catch(() => {});
+      void api.saveCustomization(next).catch(() => {});
       notifySettingsDirty();
     }
-  }, []);
+  }, [cancelPendingSave, flushPersistIpc]);
 
   const chrome = useChromeControls({
     persistConfig,
   });
 
   const presets = useThemePresets({
+    configLoadGenRef,
+    presetsLoadGenRef,
+    configLoadedRef,
+    pendingPresetsSaveRef,
     savedConfig,
+    savedConfigRef,
     setSavedConfig,
     activeConfig,
     userPresets,
+    userPresetsRef,
     setUserPresets,
     previewPreset,
+    previewPresetRef,
     setPreviewPreset,
     prePreviewConfig,
+    prePreviewConfigRef,
     setPrePreviewConfig,
     systemPrefersDark,
+    persistConfig,
     updateThemeDirectly: chrome.updateThemeDirectly,
-    setBorderRadius: chrome.setBorderRadius,
+    applyTransientConfig,
+    cancelPendingSave,
   });
 
   const contextValue = useMemo(
@@ -172,11 +265,53 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return (
-    <CustomizationContext.Provider value={contextValue}>
-      <QueueDrawerProvider>{children}</QueueDrawerProvider>
-    </CustomizationContext.Provider>
+  const wallpaperData = activeConfig.theme?.wallpaperData ?? null;
+  const isGlass = Boolean(activeConfig.theme?.glassMode);
+  const ambientMode = activeConfig.theme?.ambientMode;
+  const sidebarPosition = activeConfig.sidebar?.position ?? "left";
+  const sidebarStyle = activeConfig.sidebar?.style;
+  const sidebarAutoHide = Boolean(activeConfig.sidebar?.autoHide);
+  const playerPosition = activeConfig.player?.position ?? "bottom";
+  const playerStyle = activeConfig.player?.style;
+
+  const layoutSlice = useMemo<CustomizationLayoutSlice>(
+    () => ({
+      wallpaperData,
+      isGlass,
+      ambientMode,
+      sidebarPosition,
+      sidebarStyle,
+      sidebarAutoHide,
+      playerPosition,
+      playerStyle,
+    }),
+    [
+      wallpaperData,
+      isGlass,
+      ambientMode,
+      sidebarPosition,
+      sidebarStyle,
+      sidebarAutoHide,
+      playerPosition,
+      playerStyle,
+    ],
   );
+
+  return (
+    <CustomizationLayoutContext.Provider value={layoutSlice}>
+      <CustomizationContext.Provider value={contextValue}>
+        <QueueDrawerProvider>{children}</QueueDrawerProvider>
+      </CustomizationContext.Provider>
+    </CustomizationLayoutContext.Provider>
+  );
+}
+
+export function useCustomizationLayout(): CustomizationLayoutSlice {
+  const ctx = useContext(CustomizationLayoutContext);
+  if (!ctx) {
+    throw new Error("useCustomizationLayout must be used within CustomizationProvider");
+  }
+  return ctx;
 }
 
 export function useCustomization() {

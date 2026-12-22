@@ -4,22 +4,22 @@
  */
 :root[data-theme="frutiger-aero"]:not(#_) {
   .equalizer-popover {
-    padding: 14px 16px 16px !important;
-    border: none !important;
-    border-radius: 18px !important;
+    padding: 14px 16px 16px;
+    border: none;
+    border-radius: 18px;
     background:
       linear-gradient(168deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1) 96%, transparent) 0 0 / 100% 74px no-repeat,
       radial-gradient(90% 40% at 50% 104%, rgba(60, 214, 250, 0.6), transparent),
-      linear-gradient(#2d7ba6, #0f4a72 40%, #073350) !important;
+      linear-gradient(#2d7ba6, #0f4a72 40%, #073350);
     box-shadow:
       inset 0 1px 0 #fff,
       inset 0 0 0 1px rgba(205, 240, 255, 0.5),
       0 0 0 1px #052640,
       0 0 0 5px rgba(232, 247, 255, 0.85),
       0 0 0 6px #3f86ad,
-      0 24px 60px rgba(0, 30, 58, 0.65) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+      0 24px 60px rgba(0, 30, 58, 0.65);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .fa-eq-head {
@@ -48,12 +48,12 @@
     right: 14px;
     width: 26px;
     height: 26px;
-    border: 1px solid #5f1405 !important;
+    border: 1px solid #5f1405;
     background:
       radial-gradient(70% 46% at 50% 108%, rgba(255, 190, 130, 0.95), transparent),
-      linear-gradient(#f2a997, #d9583f 46%, #b1220b 50%, #d9482a) !important;
+      linear-gradient(#f2a997, #d9583f 46%, #b1220b 50%, #d9482a);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-    color: #fff !important;
+    color: #fff;
   }
 
   .eq-speed > div:first-child button:hover {
@@ -224,19 +224,19 @@
   /* Клавиши */
   .eq-chip,
   .eq-bar button {
-    border: 1px solid #052640 !important;
-    border-radius: 8px !important;
-    background: var(--fa-gel-silver) !important;
-    box-shadow: var(--fa-edge), 0 1px 3px rgba(0, 14, 28, 0.6) !important;
-    color: var(--fa-navy) !important;
-    font-size: 11.5px !important;
-    font-weight: 600 !important;
+    border: 1px solid #052640;
+    border-radius: 8px;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge), 0 1px 3px rgba(0, 14, 28, 0.6);
+    color: var(--fa-navy);
+    font-size: 11.5px;
+    font-weight: 600;
   }
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: var(--fa-gel-silver-hover) !important;
-    box-shadow: var(--fa-edge), 0 0 10px rgba(110, 232, 255, 0.95) !important;
+    background: var(--fa-gel-silver-hover);
+    box-shadow: var(--fa-edge), 0 0 10px rgba(110, 232, 255, 0.95);
   }
 
   .eq-chip:active,
@@ -245,45 +245,45 @@
   }
 
   .eq-chip.is-active {
-    background: var(--fa-gel-blue) !important;
-    box-shadow: var(--fa-gel-edge), 0 0 12px rgba(110, 232, 255, 0.9) !important;
-    color: #fff !important;
+    background: var(--fa-gel-blue);
+    box-shadow: var(--fa-gel-edge), 0 0 12px rgba(110, 232, 255, 0.9);
+    color: #fff;
     text-shadow: 0 1px 1px rgba(0, 40, 80, 0.85);
   }
 
   /* Ползунки приложения: желоб, налитый свет и прежнее поведение */
   .eq-track {
-    border-radius: 8px !important;
-    background: linear-gradient(#02203a, #124a70) !important;
+    border-radius: 8px;
+    background: linear-gradient(#02203a, #124a70);
     box-shadow: var(--fa-well);
   }
 
   .eq-track > div:first-child {
-    background: var(--fa-gel-aqua) !important;
+    background: var(--fa-gel-aqua);
     box-shadow: 2px 0 0 #eafdff, 4px 0 9px rgba(110, 236, 255, 0.9);
-    opacity: 0.72 !important;
+    opacity: 0.72;
   }
 
   .eq-track > span {
-    color: #fff !important;
+    color: #fff;
     text-shadow: 0 1px 2px #02182a, 0 0 4px #02182a;
   }
 
   .eq-bar label > span {
-    border: 1px solid #052640 !important;
-    background: linear-gradient(#5d7c8e, #9bb4c2) !important;
+    border: 1px solid #052640;
+    background: linear-gradient(#5d7c8e, #9bb4c2);
     box-shadow: inset 0 2px 4px rgba(0, 14, 28, 0.7);
   }
 
   .eq-bar label > input:checked + span {
-    background: linear-gradient(#3f8d12, #a4e03e) !important;
+    background: linear-gradient(#3f8d12, #a4e03e);
   }
 
   .eq-bar label > span > span {
-    top: 1px !important;
-    width: 16px !important;
-    height: 16px !important;
-    background: radial-gradient(circle at 50% 22%, #fff 30%, #cfe1ea 52%, #93b4c5 60%, #e9f6fc) !important;
+    top: 1px;
+    width: 16px;
+    height: 16px;
+    background: radial-gradient(circle at 50% 22%, #fff 30%, #cfe1ea 52%, #93b4c5 60%, #e9f6fc);
   }
 
   .eq-bar label:focus-within > span {
@@ -292,24 +292,24 @@
   }
 
   .eq-tabs {
-    border-radius: 9px !important;
-    background: linear-gradient(#02203a, #0c4064) !important;
+    border-radius: 9px;
+    background: linear-gradient(#02203a, #0c4064);
     box-shadow: var(--fa-well);
   }
 
   .eq-tab {
-    border-radius: 7px !important;
-    color: #d6ecf8 !important;
+    border-radius: 7px;
+    color: #d6ecf8;
   }
 
   .eq-tab:hover {
-    color: #fff !important;
+    color: #fff;
   }
 
   .eq-tab.is-active {
-    background: linear-gradient(#9fc7db, #3f83a8 46%, #17587f 50%, #2c7ba4) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px #052640 !important;
-    color: #fff !important;
+    background: linear-gradient(#9fc7db, #3f83a8 46%, #17587f 50%, #2c7ba4);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px #052640;
+    color: #fff;
     text-shadow: 0 1px 2px #04263f;
   }
 
@@ -412,8 +412,8 @@
 @media (max-height: 760px) {
   :root[data-theme="frutiger-aero"]:not(#_) {
     .equalizer-popover {
-      gap: 9px !important;
-      padding: 11px 14px 12px !important;
+      gap: 9px;
+      padding: 11px 14px 12px;
     }
 
     .fa-eq-panel {

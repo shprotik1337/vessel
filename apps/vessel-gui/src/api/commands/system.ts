@@ -6,9 +6,11 @@ import type {
   AuthResult,
   CaptchaChallenge,
   CloudSyncResult,
+  CustomizationPayload,
   DiscordRpcSettings,
   DownloadBatchResult,
   FullState,
+  GlobalHotkey,
   LoginRequest,
   RegisterRequest,
   StorageStats,
@@ -16,7 +18,9 @@ import type {
   TrackRef,
   UpdateProfileRequest,
   UserInfo,
+  UserPresetPayload,
   UserSettingsResponse,
+  VerifiedUpdateInfo,
   SaveUserSettingsRequest,
   SaveUserSettingsResponse,
 } from "../types";
@@ -97,20 +101,7 @@ export async function getDatabasePath(): Promise<string> {
   return invokeCommand<string>("get_database_path");
 }
 
-export interface VerifiedUpdateInfoDto {
-  has_update: boolean;
-  current_version: string;
-  latest_version: string;
-  release_name: string;
-  release_notes: string;
-  release_url: string;
-  published_at: string;
-  download_url: string;
-  installer_name: string;
-  installer_size: number;
-  signature_verified: boolean;
-  installer_sha256: string;
-}
+export type VerifiedUpdateInfoDto = VerifiedUpdateInfo;
 
 export async function checkAppUpdate(): Promise<VerifiedUpdateInfoDto | null> {
   return invokeCommand<VerifiedUpdateInfoDto | null>("check_app_update");
@@ -160,15 +151,18 @@ export async function saveCustomWallpaper(sourcePath: string): Promise<string> {
   return invokeCommand<string>("save_custom_wallpaper", { sourcePath });
 }
 
-export async function getCustomization(): Promise<any | null> {
-  return invokeCommand<any | null>("get_customization");
+export async function getCustomization(): Promise<CustomizationPayload | null> {
+  return invokeCommand<CustomizationPayload | null>("get_customization");
 }
 
-export async function getUserPresets(): Promise<any[] | null> {
-  return invokeCommand<any[] | null>("get_user_presets");
+export async function getUserPresets(): Promise<UserPresetPayload[] | null> {
+  return invokeCommand<UserPresetPayload[] | null>("get_user_presets");
 }
 
-export async function saveCustomization(customization: any, userPresets?: any): Promise<void> {
+export async function saveCustomization(
+  customization: CustomizationPayload | object,
+  userPresets?: Array<UserPresetPayload | object | null> | null,
+): Promise<void> {
   return invokeCommand("save_customization", {
     customization,
     userPresets: userPresets ?? null,
@@ -328,16 +322,7 @@ export async function removeLocalTrack(id: string): Promise<TrackRef[]> {
   return invokeCommand<TrackRef[]>("remove_local_track", { id });
 }
 
-export interface GlobalHotkeyBinding {
-  id: string;
-  ctrl: boolean;
-  alt: boolean;
-  shift: boolean;
-  /** Клавиша в обозначениях `KeyboardEvent.code`. */
-  code: string;
-  /** Повторять, пока клавиша зажата. */
-  repeat: boolean;
-}
+export type GlobalHotkeyBinding = GlobalHotkey;
 
 /** Заменяет глобальные сочетания; возвращает id тех, что заняты другой программой. */
 export async function setGlobalHotkeys(hotkeys: GlobalHotkeyBinding[]): Promise<string[]> {

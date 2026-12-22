@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { useApp } from "../../../store";
+import { useNavigation, usePlaybackState } from "../../../store";
 import { RainCanvas } from "../components/RainCanvas";
 import { usePill } from "../pill";
 
@@ -24,10 +24,11 @@ const SHOTS: Record<string, string> = {
 
 /** Фон окна: кадр раздела, поверх него дождь. Пока играет музыка, код идёт быстрее. */
 export function Backdrop() {
-  const { state, view, fullscreenOpen } = useApp();
+  const { player } = usePlaybackState();
+  const { view, fullscreenOpen } = useNavigation();
   const shot = fullscreenOpen ? "corridor" : SHOTS[view];
   const pill = usePill();
-  const playing = state?.player.status === "playing";
+  const playing = player?.status === "playing";
 
   useLayoutEffect(() => {
     const root = document.documentElement;

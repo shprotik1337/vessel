@@ -3,8 +3,16 @@ import React from "react";
 /**
  * Normalizes and formats error messages from Vessel authentication server.
  */
-export function formatAuthError(err: any, mode: "login" | "register"): string {
-  const raw = String(typeof err === "string" ? err : err?.message || "").toLowerCase();
+export function formatAuthError(err: unknown, mode: "login" | "register"): string {
+  const errMsg =
+    typeof err === "string"
+      ? err
+      : err instanceof Error
+        ? err.message
+        : typeof err === "object" && err !== null && "message" in err
+          ? String((err as { message?: unknown }).message ?? "")
+          : "";
+  const raw = errMsg.toLowerCase();
 
   if (raw.includes("captcha") || raw.includes("challenge") || raw.includes("капч")) {
     return "Неверно введены символы проверки. Попробуйте ещё раз.";

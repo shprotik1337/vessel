@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
+import { STORAGE_KEYS } from "../../../lib/storageKeys";
 import { pad } from "../edition";
 
-const READING_KEY = "vessel_ip_reading_mode";
+const READING_KEY = STORAGE_KEYS.IP_READING_MODE;
 
 function loadReading(): boolean {
   try {
@@ -14,7 +15,7 @@ function loadReading(): boolean {
 
 /** Шапка текста песни: счётчик строк и режим чтения (его включает CSS по aria-pressed). */
 export function LyricsHead({ line, total }: { line: number; total: number }) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const [reading, setReading] = useState(loadReading);
 
   const toggle = () => {

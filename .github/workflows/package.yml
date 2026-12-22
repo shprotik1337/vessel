@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Версия релиза (например 1.8.6)
+        description: Версия релиза (например 1.9.3)
         required: true
-        default: 1.8.6
+        default: 1.9.3
         type: string
       release_notes:
         description: Дополнительное описание изменений релиза (опционально)
@@ -42,7 +42,7 @@ jobs:
       - name: Настройка Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Строгая сверка версий всех манифестов
         shell: pwsh
@@ -54,8 +54,12 @@ jobs:
           $pkg = Get-Content "apps/vessel-gui/package.json" -Raw | ConvertFrom-Json
           $rootCargo = Get-Content "Cargo.toml" -Raw
           $guiCargo = Get-Content "apps/vessel-gui/src-tauri/Cargo.toml" -Raw
+          $protoCargo = Get-Content "crates/vessel-protocol/Cargo.toml" -Raw
+          $commonCargo = Get-Content "crates/vessel-common/Cargo.toml" -Raw
           $rootVer = if ($rootCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { "" }
           $guiVer = if ($guiCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { "" }
+          $protoVer = if ($protoCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { "" }
+          $commonVer = if ($commonCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { "" }
           if ($tauri.version -ne $env:PACKAGE_VERSION) {
             throw "tauri.conf.json содержит $($tauri.version), ожидалась $env:PACKAGE_VERSION"
           }
@@ -67,6 +71,12 @@ jobs:
           }
           if ($guiVer -ne $env:PACKAGE_VERSION) {
             throw "apps/vessel-gui/src-tauri/Cargo.toml содержит $guiVer, ожидалась $env:PACKAGE_VERSION"
+          }
+          if ($protoVer -ne $env:PACKAGE_VERSION) {
+            throw "crates/vessel-protocol/Cargo.toml содержит $protoVer, ожидалась $env:PACKAGE_VERSION"
+          }
+          if ($commonVer -ne $env:PACKAGE_VERSION) {
+            throw "crates/vessel-common/Cargo.toml содержит $commonVer, ожидалась $env:PACKAGE_VERSION"
           }
 
       - name: Проверка URL официальных серверов (без доступа к ключу подписи)
@@ -86,19 +96,22 @@ jobs:
             throw "Не заданы секреты VESSEL_OFFICIAL_SERVER_URL / VESSEL_OFFICIAL_SERVER_URL_PL / VESSEL_OFFICIAL_SERVER_URL_EU"
           }
 
-      - name: Тесты
-        shell: pwsh
-        run: |
-          if (Test-Path "apps/vessel-server/Cargo.toml") {
-            cargo test --lib --locked -j 2 -- --test-threads=1
-            cargo test --manifest-path apps/vessel-server/Cargo.toml -p vessel-server --locked -j 2 -- --test-threads=1
-          } else {
-            cargo test -p vessel-core --lib --locked -j 2 -- --test-threads=1
-          }
-
       - name: Зависимости GUI
         working-directory: apps/vessel-gui
         run: npm ci
+
+      - name: Полная проверка перед релизом (секреты, spec/, фронт, cargo tree, тесты)
+        shell: pwsh
+        run: |
+          if (Test-Path "apps/vessel-server/Cargo.toml") {
+            powershell -ExecutionPolicy Bypass -File tools/check.ps1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            powershell -ExecutionPolicy Bypass -File apps/vessel-server/tools/check.ps1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            powershell -ExecutionPolicy Bypass -File tools/check.ps1 -PublicCi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Сборка installer
         working-directory: apps/vessel-gui
@@ -186,7 +199,7 @@ jobs:
   sign-and-publish:
     name: Ed25519 sign & publish release
     needs: [windows, linux-server]
-    if: ${{ inputs.publish_release != false && inputs.publish_release != 'false' }}
+    if: ${{ github.ref == 'refs/heads/release' && inputs.publish_release != false && inputs.publish_release != 'false' }}
     runs-on: ubuntu-22.04
     # Настройте GitHub Environment `release` в Settings -> Environments:
     # включите Required reviewers и Deployment branches = только ветка `release`,
@@ -277,22 +290,44 @@ jobs:
           test -s release-assets/SHA256SUMS.txt
           test -s release-assets/SHA256SUMS.txt.sig
 
+      - name: Подготовка описания релиза (без подстановки в shell)
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF:-}" != "refs/heads/release" ]; then
+            echo "FATAL: Refusing to publish signed release from non-release ref: ${GITHUB_REF:-unknown}" >&2
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs");
+            const ver = (process.env.PACKAGE_VERSION || "").trim();
+            const notes = (process.env.RELEASE_NOTES || "").trim();
+            const parts = [
+              `## Vessel ${ver}`,
+              "",
+              `Установщик Windows (NSIS). Запусти \`Vessel_${ver}_x64-setup.exe\` и следуй шагам установщика (или используй портативный \`vessel.exe\`).`,
+            ];
+            if (notes) {
+              parts.push("", notes);
+            }
+            parts.push(
+              "",
+              "### Требования",
+              "- Windows 10/11 x64",
+              "- WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))",
+              ""
+            );
+            fs.writeFileSync("release-body.md", parts.join("\n"), "utf8");
+          '
+
       - name: Публикация подписанного релиза на GitHub
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v${{ inputs.version }}
           name: Vessel ${{ inputs.version }}
           generate_release_notes: true
-          body: |
-            ## Vessel ${{ inputs.version }}
-
-            Установщик Windows (NSIS). Запусти `Vessel_${{ inputs.version }}_x64-setup.exe` и следуй шагам установщика (или используй портативный `vessel.exe`).
-
-            ${{ inputs.release_notes }}
-
-            ### Требования
-            - Windows 10/11 x64
-            - WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))
+          body_path: release-body.md
           files: |
             release-assets/*
           fail_on_unmatched_files: true

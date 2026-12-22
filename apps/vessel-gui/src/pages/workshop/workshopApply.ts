@@ -4,22 +4,28 @@ import { workshopMediaUrl } from "../../api/commands/workshop";
 import {
   buildCursorDataUrl,
   sanitizeConfig,
+  STORAGE_KEY,
   type CustomizationConfig,
 } from "../../customization";
 import { applyUserFont } from "../../lib/utils";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 import {
   defaultEqBand,
   loadStoredEqualizer,
   saveStoredEqualizer,
   clampPreampDb,
+  clampSpeedRate,
+  EQ_MAX_CUSTOM_PRESETS,
+  SPEED_PRESETS,
   type EqCustomPreset,
   type EqualizerStoredState,
+  type SpeedMode,
 } from "../../components/player/equalizerData";
 import { syncEqualizer } from "../../components/player/equalizerSync";
 import type { EqBand } from "../../components/player/equalizerResponse";
 
-const WORKSHOP_BACKUP_KEY = "vessel_workshop_backup_v1";
-const WORKSHOP_LOCAL_INSTALLED_KEY = "vessel_workshop_installed_v1";
+const WORKSHOP_BACKUP_KEY = STORAGE_KEYS.WORKSHOP_BACKUP;
+const WORKSHOP_LOCAL_INSTALLED_KEY = STORAGE_KEYS.WORKSHOP_INSTALLED;
 
 export interface WorkshopLocalSnapshot {
   config: CustomizationConfig;
@@ -31,10 +37,13 @@ export interface WorkshopLocalSnapshot {
 export interface WorkshopLocalMeta {
   kind: WorkshopItem["kind"];
   wallpaperMediaId?: string | null;
+  extraMediaIds?: string[];
   eqPresetId?: string;
   appliedConfig?: CustomizationConfig;
   appliedScale?: number;
   appliedFont?: string;
+  /** Персональный снапшот ДО установки именно этой работы (чтобы удаление не ломало чужие правки). */
+  previousSnapshot?: WorkshopLocalSnapshot;
 }
 
 export function loadLocalInstalledMeta(): Record<string, WorkshopLocalMeta> {
@@ -57,12 +66,12 @@ export function saveLocalInstalledMeta(map: Record<string, WorkshopLocalMeta>): 
 
 export function captureLocalSnapshot(config: CustomizationConfig): WorkshopLocalSnapshot {
   const savedScale = Number(
-    localStorage.getItem("vessel_scale") ||
-      localStorage.getItem("vessel_scale_windowed") ||
+    localStorage.getItem(STORAGE_KEYS.SCALE) ||
+      localStorage.getItem(STORAGE_KEYS.SCALE_WINDOWED) ||
       "100",
   );
   const scale = Number.isFinite(savedScale) && savedScale >= 75 && savedScale <= 150 ? savedScale : 100;
-  const font = localStorage.getItem("vessel_font") || "Inter";
+  const font = localStorage.getItem(STORAGE_KEYS.FONT) || "Inter";
   return {
     config: JSON.parse(JSON.stringify(config)) as CustomizationConfig,
     scale,
@@ -79,11 +88,141 @@ export function saveBackupIfMissing(config: CustomizationConfig): void {
   } catch {}
 }
 
+function isValidEqBand(raw: unknown): raw is EqBand {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const band = raw as Record<string, unknown>;
+  return (
+    typeof band.frequency === "number" &&
+    Number.isFinite(band.frequency) &&
+    typeof band.gainDb === "number" &&
+    Number.isFinite(band.gainDb) &&
+    typeof band.q === "number" &&
+    Number.isFinite(band.q)
+  );
+}
+
+const VALID_SPEED_MODES = new Set<SpeedMode>(["slowed", "default", "speed", "custom"]);
+
 export function loadBackupSnapshot(): WorkshopLocalSnapshot | null {
   try {
     const raw = localStorage.getItem(WORKSHOP_BACKUP_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as WorkshopLocalSnapshot;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const cfg = parsed.config as Record<string, unknown> | null | undefined;
+    if (
+      !cfg ||
+      typeof cfg !== "object" ||
+      Array.isArray(cfg) ||
+      !cfg.theme ||
+      typeof cfg.theme !== "object" ||
+      Array.isArray(cfg.theme)
+    ) {
+      return null;
+    }
+    const eq = parsed.equalizer as Record<string, unknown> | null | undefined;
+    if (
+      !eq ||
+      typeof eq !== "object" ||
+      Array.isArray(eq) ||
+      typeof eq.enabled !== "boolean" ||
+      !Array.isArray(eq.bands) ||
+      eq.bands.length !== 11 ||
+      !eq.bands.every(isValidEqBand)
+    ) {
+      return null;
+    }
+    if (
+      eq.preampDb !== undefined &&
+      (typeof eq.preampDb !== "number" || !Number.isFinite(eq.preampDb))
+    ) {
+      return null;
+    }
+    const preampDb = eq.preampDb === undefined ? 0 : clampPreampDb(eq.preampDb);
+
+    let speedMode: SpeedMode = "default";
+    if (eq.speedMode !== undefined) {
+      if (typeof eq.speedMode !== "string" || !VALID_SPEED_MODES.has(eq.speedMode as SpeedMode)) {
+        return null;
+      }
+      speedMode = eq.speedMode as SpeedMode;
+    }
+
+    let playbackRate: number;
+    if (eq.playbackRate === undefined) {
+      playbackRate = speedMode === "custom" ? 1.0 : SPEED_PRESETS[speedMode];
+    } else if (typeof eq.playbackRate === "number" && Number.isFinite(eq.playbackRate)) {
+      playbackRate = clampSpeedRate(eq.playbackRate);
+    } else {
+      return null;
+    }
+
+    let customPresets: EqCustomPreset[] = [];
+    if (eq.customPresets !== undefined) {
+      if (!Array.isArray(eq.customPresets)) {
+        return null;
+      }
+      customPresets = eq.customPresets
+        .slice(0, EQ_MAX_CUSTOM_PRESETS)
+        .flatMap((entry): EqCustomPreset[] => {
+          if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+          const rec = entry as Record<string, unknown>;
+          if (
+            typeof rec.id !== "string" ||
+            typeof rec.name !== "string" ||
+            !Array.isArray(rec.bands) ||
+            rec.bands.length !== 11 ||
+            !rec.bands.every(isValidEqBand)
+          ) {
+            return [];
+          }
+          return [
+            {
+              id: rec.id,
+              name: rec.name,
+              bands: rec.bands.map((b) => ({
+                frequency: b.frequency,
+                gainDb: b.gainDb,
+                q: b.q,
+              })),
+            },
+          ];
+        });
+    }
+
+    const scale =
+      typeof parsed.scale === "number" &&
+      Number.isFinite(parsed.scale) &&
+      parsed.scale >= 75 &&
+      parsed.scale <= 150
+        ? parsed.scale
+        : 100;
+    const font =
+      typeof parsed.font === "string" &&
+      parsed.font.trim().length > 0 &&
+      parsed.font.trim().length <= 64
+        ? parsed.font.trim()
+        : "Inter";
+
+    return {
+      config: cfg as unknown as CustomizationConfig,
+      scale,
+      font,
+      equalizer: {
+        enabled: eq.enabled,
+        bands: eq.bands.map((b) => ({
+          frequency: b.frequency,
+          gainDb: b.gainDb,
+          q: b.q,
+        })),
+        preampDb,
+        speedMode,
+        playbackRate,
+        customPresets,
+      },
+    };
   } catch {
     return null;
   }
@@ -100,9 +239,9 @@ export function applyScaleAndFont(scale: number | undefined, font: string | unde
     const rounded = Math.round(scale);
     if (persist) {
       try {
-        localStorage.setItem("vessel_scale", String(rounded));
-        localStorage.removeItem("vessel_scale_fullscreen");
-        localStorage.removeItem("vessel_scale_windowed");
+        localStorage.setItem(STORAGE_KEYS.SCALE, String(rounded));
+        localStorage.removeItem(STORAGE_KEYS.SCALE_FULLSCREEN);
+        localStorage.removeItem(STORAGE_KEYS.SCALE_WINDOWED);
       } catch {}
     }
     void api.windowSetZoom(rounded / 100).catch(() => {});
@@ -111,7 +250,7 @@ export function applyScaleAndFont(scale: number | undefined, font: string | unde
     const clean = font.trim();
     if (persist) {
       try {
-        localStorage.setItem("vessel_font", clean);
+        localStorage.setItem(STORAGE_KEYS.FONT, clean);
       } catch {}
     }
     applyUserFont(clean);
@@ -226,12 +365,12 @@ export function captureCurrentPresetPayload(
   includeEqualizer: boolean,
 ): Record<string, unknown> {
   const savedScale = Number(
-    localStorage.getItem("vessel_scale") ||
-      localStorage.getItem("vessel_scale_windowed") ||
+    localStorage.getItem(STORAGE_KEYS.SCALE) ||
+      localStorage.getItem(STORAGE_KEYS.SCALE_WINDOWED) ||
       "100",
   );
   const scale = Number.isFinite(savedScale) && savedScale >= 75 && savedScale <= 150 ? savedScale : 100;
-  const font = localStorage.getItem("vessel_font") || "Inter";
+  const font = localStorage.getItem(STORAGE_KEYS.FONT) || "Inter";
   return capturePresetPayloadFromConfig(config, scale, font, includeEqualizer);
 }
 
@@ -247,9 +386,14 @@ export async function applyWorkshopItem(
   item: WorkshopItem,
   currentConfig: CustomizationConfig,
   replaceConfig: (next: CustomizationConfig, persist?: boolean) => void,
-  options: { preview: boolean },
+  options: { preview: boolean; isCancelled?: () => boolean; onBeforeMutate?: () => void },
 ): Promise<WorkshopLocalMeta> {
   const persist = !options.preview;
+  const checkCancelled = () => Boolean(options.isCancelled?.());
+
+  if (checkCancelled()) {
+    return { kind: item.kind };
+  }
 
   if (item.kind === "wallpaper") {
     const mediaId = item.wallpaper_media_id || item.preview_media_ids[0] || null;
@@ -259,6 +403,9 @@ export async function applyWorkshopItem(
     const wallpaperUrl = persist
       ? await api.workshopDownloadWallpaper(mediaId)
       : workshopMediaUrl(mediaId);
+    if (checkCancelled()) {
+      return { kind: "wallpaper", wallpaperMediaId: mediaId };
+    }
     const blur = typeof item.payload?.wallpaperBlur === "number" ? item.payload.wallpaperBlur : currentConfig.theme.wallpaperBlur;
     const dim = typeof item.payload?.wallpaperDim === "number" ? item.payload.wallpaperDim : currentConfig.theme.wallpaperDim;
 
@@ -272,14 +419,18 @@ export async function applyWorkshopItem(
         wallpaperDim: dim,
       },
     });
+    options.onBeforeMutate?.();
     replaceConfig(next, persist);
-    return { kind: "wallpaper", wallpaperMediaId: mediaId };
+    return { kind: "wallpaper", wallpaperMediaId: mediaId, appliedConfig: next };
   }
 
   if (item.kind === "equalizer") {
     const parsed = extractEqBandsFromPayload(item.payload || {});
     if (!parsed) {
       throw new Error("Некорректные данные эквалайзера");
+    }
+    if (checkCancelled()) {
+      return { kind: "equalizer" };
     }
     const eqState = loadStoredEqualizer();
     const presetId = `ws_${item.id.slice(0, 12)}`;
@@ -320,6 +471,7 @@ export async function applyWorkshopItem(
       preampDb: parsed.preampDb,
       customPresets: nextCustomPresets,
     };
+    options.onBeforeMutate?.();
     if (persist) {
       saveStoredEqualizer(nextState);
     }
@@ -343,11 +495,25 @@ export async function applyWorkshopItem(
       ? (item.payload.extra_media as Record<string, string>)
       : {};
 
+  const extraMediaIds = [extraMedia.custom_art, extraMedia.cursor, extraMedia.thumb].filter(
+    (id): id is string => typeof id === "string" && id.trim().length > 0,
+  );
+  const cancelledPreset = (): WorkshopLocalMeta => ({
+    kind: "preset",
+    wallpaperMediaId: item.wallpaper_media_id,
+    extraMediaIds,
+  });
+
   const wallpaperUrl = await resolveMedia(item.wallpaper_media_id);
+  if (checkCancelled()) return cancelledPreset();
   const customArtUrl = await resolveMedia(extraMedia.custom_art);
+  if (checkCancelled()) return cancelledPreset();
   const cursorSourceUrl = await resolveMedia(extraMedia.cursor);
+  if (checkCancelled()) return cancelledPreset();
   const customCursor = cursorSourceUrl ? await buildCursorDataUrl(cursorSourceUrl).catch(() => null) : null;
+  if (checkCancelled()) return cancelledPreset();
   const customThumb = await resolveMedia(extraMedia.thumb);
+  if (checkCancelled()) return cancelledPreset();
 
   const merged = sanitizeConfig({
     ...currentConfig,
@@ -377,10 +543,11 @@ export async function applyWorkshopItem(
     imageLibrary: currentConfig.imageLibrary,
   });
 
+  options.onBeforeMutate?.();
   replaceConfig(merged, persist);
 
-  const scale = typeof item.payload?.scale === "number" ? item.payload.scale : 100;
-  const font = typeof item.payload?.font === "string" ? item.payload.font : "Inter";
+  const scale = typeof item.payload?.scale === "number" ? item.payload.scale : undefined;
+  const font = typeof item.payload?.font === "string" ? item.payload.font : undefined;
   applyScaleAndFont(scale, font, persist);
 
   if (item.payload?.equalizer && typeof item.payload.equalizer === "object") {
@@ -398,6 +565,7 @@ export async function applyWorkshopItem(
   return {
     kind: "preset",
     wallpaperMediaId: item.wallpaper_media_id,
+    extraMediaIds,
     appliedConfig: merged,
     appliedScale: scale,
     appliedFont: font,
@@ -408,19 +576,55 @@ export function restoreLocalSnapshot(
   snapshot: WorkshopLocalSnapshot,
   replaceConfig: (next: CustomizationConfig, persist?: boolean) => void,
   persist: boolean,
-): void {
-  replaceConfig(snapshot.config, persist);
+  opts?: { skipSaveCustomizationIpc?: boolean },
+): CustomizationConfig {
+  const sanitized = sanitizeConfig(snapshot.config);
+  const deferIpc = persist && Boolean(opts?.skipSaveCustomizationIpc);
+  replaceConfig(sanitized, persist && !deferIpc);
+  if (deferIpc) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+    } catch {}
+  }
   applyScaleAndFont(snapshot.scale, snapshot.font, persist);
   if (persist) {
     saveStoredEqualizer(snapshot.equalizer);
   }
   syncEqualizer(snapshot.equalizer.enabled, snapshot.equalizer.bands);
   void api.setAudioPreamp(snapshot.equalizer.preampDb).catch(() => {});
+  return sanitized;
 }
 
-export function removeWorkshopEqPreset(presetId: string): void {
+export function removeWorkshopEqPreset(presetId: string, previousEq?: EqualizerStoredState): void {
   const cur = loadStoredEqualizer();
+  const removed = cur.customPresets.find((p) => p.id === presetId);
   const nextPresets = cur.customPresets.filter((p) => p.id !== presetId);
+  const wasActive = removed ? eqBandsSignature(removed.bands) === eqBandsSignature(cur.bands) : false;
+
+  if (wasActive && previousEq) {
+    const restored: EqualizerStoredState = {
+      ...previousEq,
+      customPresets: nextPresets,
+    };
+    saveStoredEqualizer(restored);
+    syncEqualizer(restored.enabled, restored.bands);
+    void api.setAudioPreamp(restored.preampDb).catch(() => {});
+    return;
+  }
+  if (wasActive) {
+    const resetBands = Array.from({ length: 11 }, (_, idx) => defaultEqBand(idx));
+    const resetState: EqualizerStoredState = {
+      ...cur,
+      enabled: false,
+      bands: resetBands,
+      preampDb: 0,
+      customPresets: nextPresets,
+    };
+    saveStoredEqualizer(resetState);
+    syncEqualizer(false, resetBands);
+    void api.setAudioPreamp(0).catch(() => {});
+    return;
+  }
   if (nextPresets.length !== cur.customPresets.length) {
     saveStoredEqualizer({ ...cur, customPresets: nextPresets });
   }

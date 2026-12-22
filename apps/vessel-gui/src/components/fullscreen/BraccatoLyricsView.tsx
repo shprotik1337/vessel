@@ -13,6 +13,25 @@ import "@braccato/core/element";
 
 const BRACCATO_TAG = "braccato-lyrics";
 
+interface BraccatoRendererEngine {
+  scrollResumeTime?: number;
+  nextScrollAllowedTime?: number;
+  queuedScroll?: boolean;
+}
+
+interface BraccatoElement extends HTMLElement {
+  lyrics?: Lyric[];
+  playing?: boolean;
+  tickOptions?: { playbackRate: number; lyricOffset: number };
+  currentTime?: number;
+  theme?: string;
+  renderer?: {
+    resumeAutoscroll?: () => void;
+    noteUserScroll?: () => void;
+    engine?: BraccatoRendererEngine;
+  };
+}
+
 export interface BraccatoLyricsViewProps {
   lyrics: Lyric[];
   curSeconds: number;
@@ -23,7 +42,7 @@ export interface BraccatoLyricsViewProps {
   animation?: LyricsAnimation;
   onSeek: (seconds: number) => void;
   onUserScrollInteraction: () => void;
-  onContainerScroll: (e: React.UIEvent<any>) => void;
+  onContainerScroll: (e: React.UIEvent<HTMLDivElement>) => void;
   scrolledTop: boolean;
 }
 
@@ -45,7 +64,7 @@ export const BraccatoLyricsView: React.FC<BraccatoLyricsViewProps> = ({
     return lyrics.map((line) => (line.parts?.length ? { ...line, parts: undefined } : line));
   }, [lyrics, syncMode]);
 
-  const elementRef = useRef<any>(null);
+  const elementRef = useRef<BraccatoElement | null>(null);
   const curSecondsRef = useRef(curSeconds);
   curSecondsRef.current = curSeconds;
 
@@ -71,7 +90,7 @@ export const BraccatoLyricsView: React.FC<BraccatoLyricsViewProps> = ({
     const el = elementRef.current;
     if (el?.renderer) {
       el.renderer.resumeAutoscroll?.();
-      const engine = (el.renderer as any)?.engine;
+      const engine = el.renderer.engine;
       if (engine) {
         engine.scrollResumeTime = 0;
         engine.nextScrollAllowedTime = 0;

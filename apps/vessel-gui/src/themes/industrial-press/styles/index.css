@@ -1,28 +1,26 @@
 /*
- * The Daily Edition. Все правила лежат под :root[data-theme="industrial-press"],
- * поэтому другие темы этот файл не затрагивает. Добавка :not(#_) ничего не
- * отбирает, а только поднимает вес: правила темы важнее базовой таблицы при
- * любом числе классов в её селекторах.
+ * The Daily Edition. Все правила лежат в @layer themes под :root[data-theme="industrial-press"],
+ * поэтому другие темы этот файл не затрагивает и он приоритетнее всех базовых слоёв.
  */
-@import "./tokens.css";
-@import "./base.css";
-@import "./paper.css";
-@import "./ornaments.css";
-@import "./chrome.css";
-@import "./home.css";
-@import "./charts.css";
-@import "./tracks.css";
-@import "./search.css";
-@import "./library.css";
-@import "./editions.css";
-@import "./artist.css";
-@import "./player.css";
-@import "./desk.css";
-@import "./listening.css";
-@import "./menus.css";
-@import "./laboratory.css";
-@import "./rooms.css";
-@import "./records.css";
-@import "./deco.css";
-@import "./club.css";
-@import "./hotkeys.css";
+@import "./tokens.css" layer(themes);
+@import "./base.css" layer(themes);
+@import "./paper.css" layer(themes);
+@import "./ornaments.css" layer(themes);
+@import "./chrome.css" layer(themes);
+@import "./home.css" layer(themes);
+@import "./charts.css" layer(themes);
+@import "./tracks.css" layer(themes);
+@import "./search.css" layer(themes);
+@import "./library.css" layer(themes);
+@import "./editions.css" layer(themes);
+@import "./artist.css" layer(themes);
+@import "./player.css" layer(themes);
+@import "./desk.css" layer(themes);
+@import "./listening.css" layer(themes);
+@import "./menus.css" layer(themes);
+@import "./laboratory.css" layer(themes);
+@import "./rooms.css" layer(themes);
+@import "./records.css" layer(themes);
+@import "./deco.css" layer(themes);
+@import "./club.css" layer(themes);
+@import "./hotkeys.css" layer(themes);

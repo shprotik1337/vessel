@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useApp } from "../store";
+import { useSession } from "../store";
 import { BUILTIN_THEMES, useCustomization } from "../customization";
 import { isThemeSkinId, type ThemeId } from "../themes/ids";
 import { loadSkin } from "../themes/loader";
@@ -13,7 +13,7 @@ import styles from "./themes/Themes.module.css";
 const SAMPLE_PALETTE: PreviewPalette = BUILTIN_THEMES.find((theme) => theme.id === "nord") ?? BUILTIN_THEMES[0];
 
 export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const {
     savedTheme,
     activeThemeId,

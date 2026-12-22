@@ -2,7 +2,7 @@ import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useEffect, useRef, useState } from "react";
 
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { trackKey, artistLabel, formatDuration } from "../lib/utils";
@@ -14,17 +14,11 @@ type SortMode = "custom" | "title" | "artist" | "added";
 type SortDir = "asc" | "desc";
 
 export function Favorites() {
-  const {
-    state,
-    playTracks,
-    smartShuffle,
-    showToast,
-    navigateTo,
-    refresh,
-    goBack,
-    lang,
-    cacheProgress,
-  } = useApp();
+  const { player, nowPlaying, playTracks, smartShuffle } = usePlaybackState();
+  const { libraryLoaded, library: favTracks, cacheProgress } = useLibrary();
+  const { lang, refresh } = useSession();
+  const { navigateTo, goBack } = useNavigation();
+  const { showToast } = useToastActions();
   const dragRef = useRef<{ from: number } | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [sort, setSort] = useState<SortMode>("custom");
@@ -50,10 +44,9 @@ export function Favorites() {
     })();
   }, [refresh]);
 
-  if (!state) return null;
+  if (!libraryLoaded) return null;
 
-  const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
-  const favTracks = state.library;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
 
   const sortTracks = (tracks: TrackRef[]): TrackRef[] => {
     if (sort === "custom") return tracks;
@@ -93,7 +86,7 @@ export function Favorites() {
   };
 
   const shufflePlay = async () => {
-    if (!state?.player.shuffle && !smartShuffle) {
+    if (!player?.shuffle && !smartShuffle) {
       try {
         await api.setShuffle(true);
       } catch {}
@@ -140,7 +133,6 @@ export function Favorites() {
   const reorder = async (from: number, to: number) => {
     try {
       await api.reorderLibrary(from, to);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }

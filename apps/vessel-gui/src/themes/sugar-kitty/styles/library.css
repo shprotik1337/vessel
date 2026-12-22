@@ -125,9 +125,9 @@
   .library-grid-card:hover .library-system-cover,
   .library-list-system-thumb,
   .fav-cover-large {
-    border-radius: 0 !important;
-    background: var(--sk-treat) 50% 50% / 62% no-repeat, var(--sk-gingham), var(--sk-blush) !important;
-    box-shadow: none !important;
+    border-radius: 0;
+    background: var(--sk-treat) 50% 50% / 62% no-repeat, var(--sk-gingham), var(--sk-blush);
+    box-shadow: none;
   }
 
   :is(.library-system-cover, .library-list-system-thumb, .fav-cover-large) svg {
@@ -188,8 +188,8 @@
   }
 
   .library-card-more-btn {
-    right: 22px !important;
-    top: 22px !important;
+    right: 22px;
+    top: 22px;
   }
 
   :is(.library-card-more-btn, .library-artist-unfollow-btn):hover {

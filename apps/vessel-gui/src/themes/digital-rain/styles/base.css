@@ -16,7 +16,7 @@
   }
 
   & :is(button, a, input, select, textarea, [tabindex], [role="button"], [role="slider"]):focus-visible {
-    outline: 2px solid var(--dr-white) !important;
+    outline: 2px solid var(--dr-white);
     outline-offset: 2px;
   }
 
@@ -26,7 +26,7 @@
   }
 
   .app-shell {
-    background: var(--dr-black) !important;
+    background: var(--dr-black);
   }
 
   /* Фон: кадр раздела и дождь поверх. Сложение светом не даёт дождю затемнить кадр */
@@ -120,7 +120,7 @@
   .app-ambient-backdrop,
   .app-ambient-backdrop-theme,
   .app-ambient-backdrop-fallback {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .page-ambient-grain {
@@ -154,9 +154,9 @@
   .create-import-playlist-card h3 {
     color: var(--dr-mint);
     font-family: var(--dr-mono);
-    font-weight: 400 !important;
-    letter-spacing: -0.02em !important;
-    line-height: 1.15 !important;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
     text-shadow: var(--dr-text-glow);
     text-transform: none;
   }
@@ -185,10 +185,10 @@
   .local-empty-state {
     position: relative;
     min-height: 400px;
-    padding-top: 262px !important;
-    border: none !important;
-    border-radius: 0 !important;
-    background: none !important;
+    padding-top: 262px;
+    border: none;
+    border-radius: 0;
+    background: none;
   }
 
   :is(.empty, .library-empty-box, .comm-empty-state, .local-empty-state)::before {
@@ -212,19 +212,19 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    border: 1px solid var(--dr-line) !important;
-    border-radius: 0 !important;
-    background: var(--dr-screen) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    color: var(--dr-mint) !important;
+    border: 1px solid var(--dr-line);
+    border-radius: 0;
+    background: var(--dr-screen);
+    box-shadow: none;
+    backdrop-filter: none;
+    color: var(--dr-mint);
     font-weight: 400;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    border-color: var(--dr-code) !important;
-    background: var(--dr-moss) !important;
+    border-color: var(--dr-code);
+    background: var(--dr-moss);
   }
 
   /* Кнопки: главная залита зелёным, остальные — рамка */
@@ -252,19 +252,19 @@
 
   .btn-pill.btn-pill-primary,
   .artist-hero-play {
-    border: none !important;
-    border-radius: 0 !important;
-    background: var(--dr-code) !important;
-    box-shadow: none !important;
-    color: var(--dr-black) !important;
+    border: none;
+    border-radius: 0;
+    background: var(--dr-code);
+    box-shadow: none;
+    color: var(--dr-black);
     font-weight: 700;
   }
 
   .btn-pill.btn-pill-primary:hover,
   .artist-hero-play:hover {
-    background: var(--dr-mint) !important;
-    box-shadow: var(--dr-glow) !important;
-    transform: none !important;
+    background: var(--dr-mint);
+    box-shadow: var(--dr-glow);
+    transform: none;
   }
 
   .btn-pill.btn-pill-active {
@@ -280,7 +280,7 @@
   /* «Любимое» — красная таблетка: других красных кнопок в теме нет */
   :is(.heart, .fs-heart-btn).active,
   .np-heart.is-active {
-    color: var(--dr-red) !important;
+    color: var(--dr-red);
     filter: drop-shadow(0 0 6px rgba(255, 59, 43, 0.7));
   }
 

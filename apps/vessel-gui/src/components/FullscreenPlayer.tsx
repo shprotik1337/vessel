@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useApp, usePlaybackProgress } from "../store";
+import {
+  useLibrary,
+  useNavigation,
+  usePlaybackProgress,
+  usePlaybackState,
+  useRoom,
+  useSession,
+  useToastActions,
+} from "../store";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useCustomization, resolveEffectiveTrackArt } from "../customization";
-import { isFavorite, resolveArtworkUrl } from "../lib/utils";
+import { resolveArtworkUrl, trackKey } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { usePlaybackControls } from "./player/usePlaybackControls";
 import type { TrackRef } from "../api/types";
@@ -69,8 +77,8 @@ function FullscreenLyricsPane({
   );
 }
 
-export function FullscreenPlayer() {
-  const { fullscreenOpen } = useApp();
+export function FullscreenPlayer({ onExited }: { onExited?: () => void } = {}) {
+  const { fullscreenOpen } = useNavigation();
   const [isRendered, setIsRendered] = useState(fullscreenOpen);
   const [isClosing, setIsClosing] = useState(false);
 
@@ -89,9 +97,10 @@ export function FullscreenPlayer() {
     const id = window.setTimeout(() => {
       setIsRendered(false);
       setIsClosing(false);
+      onExited?.();
     }, 450);
     return () => window.clearTimeout(id);
-  }, [isClosing]);
+  }, [isClosing, onExited]);
 
   if (!isRendered) return null;
 
@@ -101,6 +110,7 @@ export function FullscreenPlayer() {
       onCloseAnimationDone={() => {
         setIsRendered(false);
         setIsClosing(false);
+        onExited?.();
       }}
     />
   );
@@ -114,18 +124,18 @@ function FullscreenPlayerInner({
   onCloseAnimationDone: () => void;
 }) {
   const {
-    state,
-    refresh,
-    showToast,
-    navigateTo,
-    lang,
-    fullscreenOpen,
-    setFullscreenOpen,
+    player,
+    nowPlaying: track,
+    queueIndex,
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
-    activeRoom,
-  } = useApp();
+  } = usePlaybackState();
+  const { favoriteKeysSet } = useLibrary();
+  const { lang, accountState, refresh } = useSession();
+  const { activeRoom } = useRoom();
+  const { navigateTo, fullscreenOpen, setFullscreenOpen } = useNavigation();
+  const { showToast } = useToastActions();
   const { config } = useCustomization();
   const [hasWordSync, setHasWordSync] = useState(false);
 
@@ -140,10 +150,8 @@ function FullscreenPlayerInner({
   const followTrack = config.player?.fullscreenFollowTrack !== false;
   const lyricsPosition = config.player?.fullscreenLyricsPosition || "right";
 
-  const track = state?.now_playing;
-  const player = state?.player;
-  const fav = track && state ? isFavorite(state.library, track) : false;
-  const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const fav = track ? favoriteKeysSet.has(trackKey(track)) : false;
+  const myUserId = accountState?.kind === "authenticated" ? accountState.user_id : null;
   const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
   const playing = player?.status === "playing" || player?.status === "buffering";
 
@@ -182,8 +190,10 @@ function FullscreenPlayerInner({
   });
 
   const handleNavigateArtist = (artist: string, provider?: string) => {
+    const resolvedProvider = provider || track?.provider;
+    if (resolvedProvider === "local") return;
     setFullscreenOpen(false);
-    navigateTo("artist", { artist, provider: provider || track?.provider });
+    navigateTo("artist", { artist, provider: resolvedProvider });
   };
 
   if (!track || !player) return null;
@@ -197,7 +207,7 @@ function FullscreenPlayerInner({
 
   const renderControls = () => (
     <FullscreenControls
-      signal={<ThemeSlot name="player.signal" playing={playing} position={state?.queue_index ?? null} />}
+      signal={<ThemeSlot name="player.signal" playing={playing} position={queueIndex ?? null} />}
       track={track}
       player={player}
       customTrackArt={effectiveTrackArt === track?.artwork_url ? null : effectiveTrackArt}

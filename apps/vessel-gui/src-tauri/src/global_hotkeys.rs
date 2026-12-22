@@ -4,23 +4,12 @@
 //! нажатия в очередь сообщений этого же потока. Поэтому у клавиш свой поток,
 //! а команда передаёт ему готовый список. Нажатие уходит событием главному окну.
 
-use serde::Deserialize;
 use tauri::Emitter;
 
 /// Больше действий в интерфейсе нет: лишнее — ошибка вызывающего кода.
 const MAX_BINDINGS: usize = 32;
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct GlobalHotkey {
-    pub id: String,
-    pub ctrl: bool,
-    pub alt: bool,
-    pub shift: bool,
-    /// Клавиша в обозначениях `KeyboardEvent.code`.
-    pub code: String,
-    /// Повторять, пока клавиша зажата.
-    pub repeat: bool,
-}
+pub use vessel_core::ipc::GlobalHotkey;
 
 /// Код клавиши Windows для `KeyboardEvent.code`.
 fn virtual_key(code: &str) -> Option<u32> {
@@ -126,7 +115,7 @@ mod platform {
     }
 
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn RegisterHotKey(hwnd: *mut c_void, id: i32, modifiers: u32, key: u32) -> i32;
         fn UnregisterHotKey(hwnd: *mut c_void, id: i32) -> i32;
         fn GetMessageW(message: *mut Message, hwnd: *mut c_void, min: u32, max: u32) -> i32;
@@ -141,7 +130,7 @@ mod platform {
     }
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetCurrentThreadId() -> u32;
     }
 
@@ -344,7 +333,7 @@ mod tests {
         use std::time::Duration;
 
         #[link(name = "user32")]
-        extern "system" {
+        unsafe extern "system" {
             fn keybd_event(key: u8, scan: u8, flags: u32, extra: usize);
         }
         const CTRL_SHIFT_F22: [u8; 3] = [0x11, 0x10, 0x85];

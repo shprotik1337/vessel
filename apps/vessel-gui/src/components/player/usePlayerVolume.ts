@@ -3,10 +3,10 @@ import * as api from "../../api/commands";
 
 interface UsePlayerVolumeOptions {
   volumePercent: number;
-  refresh: () => Promise<void>;
+  refresh?: () => Promise<void>;
 }
 
-export function usePlayerVolume({ volumePercent, refresh }: UsePlayerVolumeOptions) {
+export function usePlayerVolume({ volumePercent }: UsePlayerVolumeOptions) {
   const lastVolumeRef = useRef<number | null>(null);
   const volBarRef = useRef<HTMLDivElement>(null);
   const muted = volumePercent === 0;
@@ -39,7 +39,6 @@ export function usePlayerVolume({ volumePercent, refresh }: UsePlayerVolumeOptio
       bar.removeEventListener("pointermove", onPointerMove);
       bar.removeEventListener("pointerup", finish);
       bar.removeEventListener("pointercancel", finish);
-      void refresh();
     };
 
     bar.addEventListener("pointermove", onPointerMove);
@@ -55,7 +54,6 @@ export function usePlayerVolume({ volumePercent, refresh }: UsePlayerVolumeOptio
       lastVolumeRef.current = volumePercent;
       await api.setVolume(0);
     }
-    await refresh();
   };
 
   return {

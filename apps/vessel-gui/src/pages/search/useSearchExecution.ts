@@ -1,173 +1,174 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CollectionItem, TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 import { t, type Lang } from "../../i18n";
+import { queryKeys } from "../../lib/queryClient";
 import type { SearchCategory } from "./searchTypes";
 import { mixSearchTracks, filterCollectionsByProvider } from "./searchUtils";
+
+interface SearchQueryResult {
+  results: TrackRef[];
+  collections: CollectionItem[];
+  allTracks: TrackRef[];
+  allArtists: CollectionItem[];
+  allPlaylists: CollectionItem[];
+  allAlbums: CollectionItem[];
+  message: string | null;
+}
+
+const EMPTY_SEARCH: SearchQueryResult = {
+  results: [],
+  collections: [],
+  allTracks: [],
+  allArtists: [],
+  allPlaylists: [],
+  allAlbums: [],
+  message: null,
+};
 
 export function useSearchExecution(
   query: string,
   provider: string,
   category: SearchCategory,
   lang: Lang,
-  isOffline = false
+  isOffline = false,
 ) {
-  // Main results for mono-category
-  const [results, setResults] = useState<TrackRef[]>([]);
-  const [collections, setCollections] = useState<CollectionItem[]>([]);
-  const [collectionsKind, setCollectionsKind] = useState<"playlists" | "albums" | "artists" | null>(
-    null,
-  );
-
-  const [allKey, setAllKey] = useState<string>("");
-  const currentKey = `${query.trim()}|${provider}`;
-
-  // Composite results for "all"
-  const [allTracks, setAllTracks] = useState<TrackRef[]>([]);
-  const [allArtists, setAllArtists] = useState<CollectionItem[]>([]);
-  const [allPlaylists, setAllPlaylists] = useState<CollectionItem[]>([]);
-  const [allAlbums, setAllAlbums] = useState<CollectionItem[]>([]);
-
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const debounce = useRef<number | undefined>(undefined);
-  const searchSeqRef = useRef<number>(0);
+  const queryClient = useQueryClient();
+  const trimmed = query.trim();
+  const [debouncedQuery, setDebouncedQuery] = useState(trimmed);
 
   useEffect(() => {
-    if (debounce.current) window.clearTimeout(debounce.current);
-    const seq = ++searchSeqRef.current;
-    const q = query.trim();
-    if (!q || isOffline) {
-      setResults([]);
-      setCollections([]);
-      setCollectionsKind(null);
-      setAllKey("");
-      setAllTracks([]);
-      setAllArtists([]);
-      setAllPlaylists([]);
-      setAllAlbums([]);
-      setMessage(null);
-      setError(null);
-      setLoading(false);
+    if (!trimmed) {
+      setDebouncedQuery("");
       return;
     }
-
-    setLoading(true);
-    setError(null);
-
-    debounce.current = window.setTimeout(async () => {
-      try {
-        if (category === "all") {
-          const [outcome, foundPlaylists, foundAlbums, foundArtists] = await Promise.all([
-            api.search(q, provider).catch(() => ({ tracks: [], failures: [] })),
-            api.searchCollections(q, "playlists", provider).catch(() => []),
-            api.searchCollections(q, "albums", provider).catch(() => []),
-            api.searchCollections(q, "artists", provider).catch(() => []),
-          ]);
-          if (searchSeqRef.current !== seq) return;
-          const mixed = mixSearchTracks(outcome.tracks);
-          setAllKey(`${q}|${provider}`);
-          setAllTracks(mixed);
-          setAllPlaylists(filterCollectionsByProvider(foundPlaylists, provider));
-          setAllAlbums(filterCollectionsByProvider(foundAlbums, provider));
-          setAllArtists(filterCollectionsByProvider(foundArtists, provider));
-          if (
-            mixed.length === 0 &&
-            foundArtists.length === 0 &&
-            foundPlaylists.length === 0 &&
-            foundAlbums.length === 0
-          ) {
-            setMessage(t(lang, "search.noResults"));
-          } else {
-            setMessage(null);
-          }
-        } else if (category === "tracks") {
-          const outcome = await api.search(q, provider);
-          if (searchSeqRef.current !== seq) return;
-          const mixed = mixSearchTracks(outcome.tracks);
-          setResults(mixed);
-          if (mixed.length === 0) {
-            setMessage(
-              outcome.failures.length > 0
-                ? outcome.failures.join("; ")
-                : t(lang, "search.noResults")
-            );
-          } else {
-            setMessage(
-              outcome.failures.length > 0
-                ? `${t(lang, "common.found")} ${mixed.length}, ${t(lang, "search.someUnavailable")}`
-                : null
-            );
-          }
-        } else {
-          const kind =
-            category === "playlists"
-              ? "playlists"
-              : category === "albums"
-              ? "albums"
-              : "artists";
-          const found = await api.searchCollections(q, kind, provider);
-          if (searchSeqRef.current !== seq) return;
-          const filtered = filterCollectionsByProvider(found, provider);
-          setCollections(filtered);
-          setCollectionsKind(kind);
-          setMessage(filtered.length === 0 ? t(lang, "search.noResults") : null);
-        }
-      } catch (err) {
-        if (searchSeqRef.current !== seq) return;
-        setError(String(err));
-        setResults([]);
-        setCollections([]);
-        setCollectionsKind(null);
-        setAllKey("");
-        setAllTracks([]);
-        setAllArtists([]);
-        setAllPlaylists([]);
-        setAllAlbums([]);
-      } finally {
-        if (searchSeqRef.current === seq) {
-          setLoading(false);
-        }
-      }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
     }, 300);
+    return () => window.clearTimeout(timer);
+  }, [trimmed]);
 
-    return () => {
-      searchSeqRef.current += 1;
-      if (debounce.current) window.clearTimeout(debounce.current);
+  const enabled = Boolean(debouncedQuery) && !isOffline;
+
+  const searchQuery = useQuery<SearchQueryResult>({
+    queryKey: queryKeys.searchQuery(category, provider, debouncedQuery),
+    enabled,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      if (category === "all") {
+        const [outcome, foundPlaylists, foundAlbums, foundArtists] = await Promise.all([
+          api.search(debouncedQuery, provider).catch(() => ({ tracks: [], failures: [] })),
+          api.searchCollections(debouncedQuery, "playlists", provider).catch(() => []),
+          api.searchCollections(debouncedQuery, "albums", provider).catch(() => []),
+          api.searchCollections(debouncedQuery, "artists", provider).catch(() => []),
+        ]);
+        const mixed = mixSearchTracks(outcome.tracks);
+        const allPlaylists = filterCollectionsByProvider(foundPlaylists, provider);
+        const allAlbums = filterCollectionsByProvider(foundAlbums, provider);
+        const allArtists = filterCollectionsByProvider(foundArtists, provider);
+        const empty =
+          mixed.length === 0 &&
+          allArtists.length === 0 &&
+          allPlaylists.length === 0 &&
+          allAlbums.length === 0;
+        return {
+          results: [],
+          collections: [],
+          allTracks: mixed,
+          allArtists,
+          allPlaylists,
+          allAlbums,
+          message: empty ? t(lang, "search.noResults") : null,
+        };
+      }
+
+      if (category === "tracks") {
+        const outcome = await api.search(debouncedQuery, provider);
+        const mixed = mixSearchTracks(outcome.tracks);
+        const message =
+          mixed.length === 0
+            ? outcome.failures.length > 0
+              ? outcome.failures.join("; ")
+              : t(lang, "search.noResults")
+            : outcome.failures.length > 0
+              ? `${t(lang, "common.found")} ${mixed.length}, ${t(lang, "search.someUnavailable")}`
+              : null;
+        return {
+          ...EMPTY_SEARCH,
+          results: mixed,
+          message,
+        };
+      }
+
+      const kind =
+        category === "playlists"
+          ? "playlists"
+          : category === "albums"
+            ? "albums"
+            : "artists";
+      const found = await api.searchCollections(debouncedQuery, kind, provider);
+      const filtered = filterCollectionsByProvider(found, provider);
+      return {
+        ...EMPTY_SEARCH,
+        collections: filtered,
+        message: filtered.length === 0 ? t(lang, "search.noResults") : null,
+      };
+    },
+  });
+
+  if (!trimmed || isOffline) {
+    return {
+      ...EMPTY_SEARCH,
+      loading: false,
+      error: null,
     };
-  }, [query, provider, category, lang, isOffline]);
+  }
 
-  const sameAllSeed = allKey === currentKey;
-  const matchedCollections =
-    category === "playlists" || category === "albums" || category === "artists"
-      ? collectionsKind === category
-        ? collections
-        : loading && sameAllSeed
-          ? category === "playlists"
-            ? allPlaylists
-            : category === "albums"
-              ? allAlbums
-              : allArtists
-          : []
-      : collections;
+  const isDebouncing = trimmed !== debouncedQuery;
+  const loading = isDebouncing || searchQuery.isFetching;
+  const data = searchQuery.data;
 
-  const matchedResults =
+  // При переключении с вкладки "all" на конкретную категорию мгновенно показываем seed из кэша "all"
+  const cachedAll =
+    category !== "all"
+      ? queryClient.getQueryData<SearchQueryResult>(
+          queryKeys.searchQuery("all", provider, debouncedQuery),
+        )
+      : undefined;
+
+  const results =
     category === "tracks"
-      ? loading && results.length === 0 && sameAllSeed
-        ? allTracks
-        : results
-      : results;
+      ? data && data.results.length > 0
+        ? data.results
+        : loading && cachedAll
+          ? cachedAll.allTracks
+          : data?.results ?? []
+      : [];
+
+  const collections =
+    category === "playlists" || category === "albums" || category === "artists"
+      ? data && data.collections.length > 0
+        ? data.collections
+        : loading && cachedAll
+          ? category === "playlists"
+            ? cachedAll.allPlaylists
+            : category === "albums"
+              ? cachedAll.allAlbums
+              : cachedAll.allArtists
+          : data?.collections ?? []
+      : [];
 
   return {
-    results: matchedResults,
-    collections: matchedCollections,
-    allTracks,
-    allArtists,
-    allPlaylists,
-    allAlbums,
+    results,
+    collections,
+    allTracks: category === "all" ? data?.allTracks ?? [] : cachedAll?.allTracks ?? [],
+    allArtists: category === "all" ? data?.allArtists ?? [] : cachedAll?.allArtists ?? [],
+    allPlaylists: category === "all" ? data?.allPlaylists ?? [] : cachedAll?.allPlaylists ?? [],
+    allAlbums: category === "all" ? data?.allAlbums ?? [] : cachedAll?.allAlbums ?? [],
     loading,
-    message,
-    error,
+    message: searchQuery.isError ? null : data?.message ?? null,
+    error: searchQuery.isError ? String(searchQuery.error) : null,
   };
 }

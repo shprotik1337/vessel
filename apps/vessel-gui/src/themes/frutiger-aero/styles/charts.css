@@ -18,7 +18,7 @@
   }
 
   .vessel-charts-title {
-    color: #fff !important;
+    color: #fff;
     font-size: 20px;
     font-weight: 400;
     letter-spacing: 0;
@@ -82,8 +82,8 @@
   .library-list-row:hover,
   .player-qrow:hover,
   .qrow:hover {
-    border-color: #9bd2ee !important;
-    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff) !important;
+    border-color: #9bd2ee;
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff);
   }
 
   .vessel-chart-row.active {

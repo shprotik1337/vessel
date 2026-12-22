@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useApp } from "../../../store";
+import { useLibrary, useSession } from "../../../store";
 import { artistLabel, trackKey } from "../../../lib/utils";
 import { recentTracks } from "../../shared/recent";
 import type { ThemeSlotProps } from "../../slots";
@@ -12,8 +12,8 @@ const RECENT_LIMIT = 8;
 
 /** Поиск без запроса: недавние исполнители из истории прослушиваний. */
 export function RecentlyPlayed({ onSearch }: ThemeSlotProps["search.recent"]) {
-  const { state, lang } = useApp();
-  const history = state?.history;
+  const { history } = useLibrary();
+  const { lang } = useSession();
   const recent = useMemo(() => {
     const seen = new Set<string>();
     return recentTracks(history ?? [], 60)

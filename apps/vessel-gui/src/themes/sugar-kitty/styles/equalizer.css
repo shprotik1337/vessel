@@ -1,12 +1,12 @@
 /* Эквалайзер: лапка включает, ленточки с сердечками меняют скорость и усиление. */
 :root[data-theme="sugar-kitty"]:not(#_) {
   .equalizer-popover {
-    padding: 16px 18px 18px !important;
-    border: 3px solid var(--sk-icing) !important;
-    border-radius: 32px !important;
-    background: var(--sk-doodles), var(--sk-dusk) !important;
-    box-shadow: 0 0 34px rgba(255, 79, 154, 0.4), 0 20px 60px #000 !important;
-    backdrop-filter: none !important;
+    padding: 16px 18px 18px;
+    border: 3px solid var(--sk-icing);
+    border-radius: 32px;
+    background: var(--sk-doodles), var(--sk-dusk);
+    box-shadow: 0 0 34px rgba(255, 79, 154, 0.4), 0 20px 60px #000;
+    backdrop-filter: none;
   }
 
   .sk-eq-head {
@@ -49,15 +49,15 @@
     right: 15px;
     width: 32px;
     height: 32px;
-    border: none !important;
-    border-radius: 12px !important;
-    background: var(--sk-plum) !important;
-    color: var(--sk-blush) !important;
+    border: none;
+    border-radius: 12px;
+    background: var(--sk-plum);
+    color: var(--sk-blush);
   }
 
   .eq-speed > div:first-child button:hover {
-    background: var(--sk-hot) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    color: #fff;
   }
 
   .sk-eq-panel {
@@ -139,58 +139,58 @@
   /* Пресеты */
   .eq-chip,
   .eq-bar button {
-    border: none !important;
-    border-radius: 11px !important;
-    background: var(--sk-jam) !important;
-    box-shadow: none !important;
-    color: var(--sk-blush) !important;
-    font-size: 11.5px !important;
-    font-weight: 700 !important;
+    border: none;
+    border-radius: 11px;
+    background: var(--sk-jam);
+    box-shadow: none;
+    color: var(--sk-blush);
+    font-size: 11.5px;
+    font-weight: 700;
   }
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: #5b2b45 !important;
-    color: #fff !important;
+    background: #5b2b45;
+    color: #fff;
   }
 
   .eq-chip.is-active {
-    background: var(--sk-hot) !important;
-    box-shadow: 0 0 14px rgba(255, 79, 154, 0.55) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    box-shadow: 0 0 14px rgba(255, 79, 154, 0.55);
+    color: #fff;
   }
 
   .eq-track {
-    border-radius: 12px !important;
-    background: var(--sk-plum) !important;
+    border-radius: 12px;
+    background: var(--sk-plum);
   }
 
   .eq-track > div:first-child {
-    border-radius: 12px !important;
-    background: var(--sk-syrup) !important;
-    opacity: 1 !important;
+    border-radius: 12px;
+    background: var(--sk-syrup);
+    opacity: 1;
   }
 
   .eq-track > span {
-    color: #fff !important;
+    color: #fff;
   }
 
   .eq-bar label > span {
-    border: none !important;
-    background: var(--sk-jam) !important;
+    border: none;
+    background: var(--sk-jam);
   }
 
   .eq-bar label > span > span {
-    background: var(--sk-rose) !important;
-    box-shadow: none !important;
+    background: var(--sk-rose);
+    box-shadow: none;
   }
 
   .eq-bar label > input:checked + span {
-    background: var(--sk-hot) !important;
+    background: var(--sk-hot);
   }
 
   .eq-bar label > input:checked + span > span {
-    background: #fff !important;
+    background: #fff;
   }
 
   .eq-bar label:focus-within > span {
@@ -199,24 +199,24 @@
   }
 
   .eq-tabs {
-    border-radius: 14px !important;
-    background: var(--sk-plum) !important;
+    border-radius: 14px;
+    background: var(--sk-plum);
   }
 
   .eq-tab {
-    border-radius: 11px !important;
-    color: var(--sk-rose) !important;
-    font-weight: 700 !important;
+    border-radius: 11px;
+    color: var(--sk-rose);
+    font-weight: 700;
   }
 
   .eq-tab:hover {
-    color: #fff !important;
+    color: #fff;
   }
 
   .eq-tab.is-active {
-    background: var(--sk-icing) !important;
-    box-shadow: none !important;
-    color: var(--sk-ink) !important;
+    background: var(--sk-icing);
+    box-shadow: none;
+    color: var(--sk-ink);
   }
 
   /* График: кривая — неоновая трубка */
@@ -284,8 +284,8 @@
 @media (max-height: 760px) {
   :root[data-theme="sugar-kitty"]:not(#_) {
     .equalizer-popover {
-      gap: 9px !important;
-      padding: 12px 16px 14px !important;
+      gap: 9px;
+      padding: 12px 16px 14px;
     }
   }
 }

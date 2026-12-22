@@ -98,9 +98,11 @@ export const EQUALIZER_SVG = (
 export function getPlatformColor(provider?: string): string {
   switch (provider?.toLowerCase()) {
     case "soundcloud":
+    case "sound_cloud":
       return "#ff5500";
     case "spotify":
-      return "#1ed760";
+      return "#1DB954";
+    case "youtube_music":
     case "you_tube_music":
     case "youtube":
       return "#ff0000";

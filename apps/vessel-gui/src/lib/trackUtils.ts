@@ -3,7 +3,10 @@ import type {
   PlaybackCollectionContext,
   TrackRef,
 } from "../api/types";
-import { isShareableExternalPlaylistUrl } from "./playlistUrl.ts";
+import {
+  isPrivateExternalPlaylistUrl,
+  isShareableExternalPlaylistUrl,
+} from "./playlistUrl.ts";
 
 export function isPlayCountString(text: string | null | undefined): boolean {
   if (!text) return false;
@@ -161,12 +164,25 @@ export function isAlbumCollection(pl: {
   is_album?: boolean;
   source_url?: string | null;
 }): boolean {
-  return Boolean(
-    pl.is_album ||
-      pl.source_url?.includes("/album/") ||
-      pl.source_url?.includes("spotify:album:") ||
-      pl.source_url?.includes("browse/MPRE"),
-  );
+  if (pl.is_album) return true;
+  const raw = pl.source_url?.trim();
+  if (!raw || isPrivateExternalPlaylistUrl(raw)) return false;
+  if (raw.toLowerCase().startsWith("spotify:album:")) return true;
+  try {
+    const parsed = new URL(raw);
+    const segs = parsed.pathname.split("/").filter(Boolean);
+    if (segs.some((s) => s.toLowerCase() === "album")) return true;
+    if (
+      segs.length >= 2 &&
+      segs[0].toLowerCase() === "browse" &&
+      segs[1].toUpperCase().startsWith("MPRE")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -187,6 +203,9 @@ export function buildCollectionPlaybackOptions(
   },
   opts?: { forceIsAlbum?: boolean },
 ): { context: "album" | "playlist"; collection?: PlaybackCollectionContext } {
+  if (pl.source_url && isPrivateExternalPlaylistUrl(pl.source_url)) {
+    return { context: "playlist", collection: undefined };
+  }
   const isAlbum = Boolean(opts?.forceIsAlbum) || isAlbumCollection(pl);
   const httpCover =
     pl.cover_url &&
@@ -208,6 +227,10 @@ export function buildCollectionPlaybackOptions(
     };
   }
 
+  if (!pl.is_public) {
+    return { context: "playlist", collection: undefined };
+  }
+
   if (pl.source_url) {
     if (!isShareableExternalPlaylistUrl(pl.source_url)) {
       return { context: "playlist", collection: undefined };
@@ -223,10 +246,6 @@ export function buildCollectionPlaybackOptions(
         is_album: false,
       },
     };
-  }
-
-  if (!pl.is_public) {
-    return { context: "playlist", collection: undefined };
   }
 
   return {

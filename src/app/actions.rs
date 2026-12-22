@@ -1,10 +1,5 @@
 use super::{App, PlaybackStatus};
-use crate::{
-    action::Action,
-    effect::AppEffect,
-    model::RepeatMode,
-    onboarding::OnboardingResult,
-};
+use crate::{action::Action, effect::AppEffect, model::RepeatMode};
 
 impl App {
     pub fn handle(&mut self, action: Action) {
@@ -17,9 +12,16 @@ impl App {
                         }
                         // Stopped/Error: перезапуск сессии, а не бездействующий Resume
                         PlaybackStatus::Stopped | PlaybackStatus::Error => {
+                            let generation = self.bump_playback_generation();
                             self.player.position_ms = 0;
                             self.player.buffered_ms = 0;
-                            (PlaybackStatus::Buffering, AppEffect::Play(Box::new(track)))
+                            (
+                                PlaybackStatus::Buffering,
+                                AppEffect::Play {
+                                    track: Box::new(track),
+                                    generation,
+                                },
+                            )
                         }
                         _ => (PlaybackStatus::Playing, AppEffect::Resume),
                     };
@@ -37,9 +39,14 @@ impl App {
                 self.config_dirty = true;
             }
             Action::Seek(delta) => {
-                self.player.position_ms = (self.player.position_ms as i64 + delta)
-                    .clamp(0, self.player.duration_ms as i64)
-                    as u64;
+                let raw = (self.player.position_ms as i64)
+                    .saturating_add(delta)
+                    .max(0) as u64;
+                self.player.position_ms = if self.player.duration_ms > 0 {
+                    raw.min(self.player.duration_ms)
+                } else {
+                    raw
+                };
                 if self.now_playing.is_some() {
                     self.effects.push(AppEffect::Seek(self.player.position_ms));
                 }
@@ -60,10 +67,6 @@ impl App {
                     self.gui_toggle_like_track(&track);
                 }
             }
-            Action::SearchFinished { .. } => {}
-            Action::ControlSearchFinished { .. } => {}
-            Action::WaveFinished { .. } => {}
-            Action::ControlWaveFinished { .. } => {}
             Action::AudioProgress {
                 generation,
                 position_ms,
@@ -97,7 +100,13 @@ impl App {
                 };
                 self.player.buffered_ms = buffered_ms;
             }
-            Action::Audio(event) => self.handle_audio_event(event),
+            Action::Audio { generation, event } => {
+                if generation == self.playback_generation
+                    || matches!(&event, crate::audio::AudioEvent::OutputFailed(_))
+                {
+                    self.handle_audio_event(event);
+                }
+            }
             Action::PlaybackSourceResolved {
                 generation,
                 is_cached,
@@ -106,7 +115,14 @@ impl App {
                     self.now_playing_is_cached = is_cached;
                 }
             }
-            Action::TrackReplaced { new_track } => {
+            Action::TrackReplaced {
+                generation,
+                new_track,
+            } => {
+                if generation != self.playback_generation {
+                    return;
+                }
+                let prev_key = self.now_playing.as_ref().map(|t| t.provider_key());
                 self.now_playing = Some(new_track.clone());
                 if let Some(idx) = self.queue_index {
                     if idx < self.queue.len() {
@@ -114,64 +130,34 @@ impl App {
                         self.queue_dirty = true;
                     }
                 }
+                if let Some(prev_k) = prev_key
+                    && let Some(unshuf) = self.unshuffled_queue.as_mut()
+                {
+                    for item in unshuf.iter_mut() {
+                        if item.provider_key() == prev_k {
+                            *item = new_track.clone();
+                            break;
+                        }
+                    }
+                }
                 if let Some(dur) = new_track.duration_ms {
                     self.player.duration_ms = dur;
                 }
                 self.consecutive_playback_failures = 0;
             }
-            Action::PlaybackFailed(error) => {
-                self.status_message = error.clone();
-                self.consecutive_playback_failures += 1;
-                let max_failures = self.queue.len().max(1).min(5);
-                if !self.queue.is_empty() && self.consecutive_playback_failures < max_failures {
-                    let current = self.queue_index.unwrap_or(0);
-                    let next = if current + 1 < self.queue.len() {
-                        current + 1
-                    } else if self.player.repeat == RepeatMode::All {
-                        0
-                    } else {
-                        self.consecutive_playback_failures = 0;
-                        self.bump_playback_generation();
-                        self.player.status = PlaybackStatus::Error;
-                        self.effects.push(AppEffect::Stop);
-                        return;
-                    };
-                    self.set_queue_track(next);
-                } else {
-                    self.consecutive_playback_failures = 0;
-                    self.bump_playback_generation();
-                    self.player.status = PlaybackStatus::Error;
-                    self.effects.push(AppEffect::Stop);
+            Action::PlaybackFailed { generation, error } => {
+                if generation != self.playback_generation {
+                    return;
                 }
+                self.handle_playback_failure(error);
             }
-            Action::PlaybackNotice(message) => {
-                // Некритичное предупреждение (клип-версия и т.п.)
-                self.status_message = message;
-            }
-            Action::OpenPlaylistImport => {
-                self.status_message =
-                    "Вставь ссылку на плейлист SoundCloud, Yandex или Deezer".to_string();
-            }
-            Action::CloseModal
-            | Action::ModalSubmit
-            | Action::ModalPrevious
-            | Action::ModalNext
-            | Action::ModalToggle
-            | Action::ModalInput(_)
-            | Action::ModalBackspace => {}
-            Action::CredentialSaved { kind, result } => {
-                if let Err(error) = result {
-                    self.status_message = format!("Не удалось сохранить {:?}: {error}", kind);
-                }
-            }
-            Action::PlaylistImported(result) => {
-                if let Ok(playlist) = result {
-                    if !self.playlists.iter().any(|p| p.id == playlist.id) {
-                        self.playlists.insert(0, playlist);
-                    }
-                    self.playlists_dirty = true;
-                } else if let Err(error) = result {
-                    self.status_message = format!("Импорт не удался: {error}");
+            Action::PlaybackNotice {
+                generation,
+                message,
+            } => {
+                // Некритичное предупреждение (клип-версия и т.п.) — только для активного поколения
+                if generation == self.playback_generation {
+                    self.status_message = message;
                 }
             }
             Action::LikeSaved {
@@ -189,21 +175,6 @@ impl App {
                     self.status_message = "Библиотека не сохранилась".to_string();
                 }
             }
-            Action::SoundCloudChecked(_) => {
-                self.onboarding_result = Some(OnboardingResult {
-                    soundcloud_enabled: true,
-                    yandex_enabled: true,
-                    audio_output: None,
-                });
-            }
-            Action::ZapretPlanned(_) | Action::ZapretApplied(_) => {}
-            Action::AudioOutputChanged(result) => {
-                self.status_message = match result {
-                    Ok(name) => format!("Аудиовыход готов: {name}"),
-                    Err(error) => format!("Аудиовыход не переключился: {error}"),
-                };
-            }
-            Action::Quit => {}
         }
     }
 
@@ -222,32 +193,60 @@ impl App {
             crate::audio::AudioEvent::Paused => self.player.status = PlaybackStatus::Paused,
             crate::audio::AudioEvent::Stopped => self.player.status = PlaybackStatus::Stopped,
             crate::audio::AudioEvent::Ended => self.next_track(false),
-            crate::audio::AudioEvent::Failed(error)
-            | crate::audio::AudioEvent::OutputFailed(error) => {
-                let is_cache_err = error.contains("сбой локального кэша")
-                    || error.contains("os error 2")
-                    || error.contains("Не удается найти указанный файл")
-                    || error.contains("кэш-файл не найден")
-                    || error.contains("локальный кэш")
-                    || error.contains("No such file or directory");
-
-                if let Some(track) = self.now_playing.clone() {
-                    let key = track.provider_key();
-                    if is_cache_err && self.failed_cache_fallbacks.insert(key) {
+            crate::audio::AudioEvent::Failed(error) => {
+                if error.is_local_cache() {
+                    if let Some(track) = self.now_playing.clone()
+                        && track.provider != crate::model::ProviderKind::Local
+                        && self.failed_cache_fallbacks.insert(track.provider_key())
+                    {
                         crate::dlog!(
                             "[cache] локальный файл недоступен ({error}) — мгновенный онлайн-фоллбек без переключения трека"
                         );
                         self.player.status = PlaybackStatus::Buffering;
-                        self.bump_playback_generation();
-                        self.effects
-                            .push(AppEffect::PlayWithoutCache(Box::new(track)));
+                        let generation = self.bump_playback_generation();
+                        self.effects.push(AppEffect::PlayWithoutCache {
+                            track: Box::new(track),
+                            generation,
+                        });
                         return;
                     }
+                    self.player.status = PlaybackStatus::Error;
+                    self.status_message = format!("Аудио сломалось: {error}");
+                    return;
                 }
 
+                self.handle_playback_failure(format!("Аудио сломалось: {error}"));
+            }
+            crate::audio::AudioEvent::OutputFailed(error) => {
                 self.player.status = PlaybackStatus::Error;
                 self.status_message = format!("Аудио сломалось: {error}");
             }
+        }
+    }
+
+    fn handle_playback_failure(&mut self, error: String) {
+        self.status_message = error;
+        self.consecutive_playback_failures += 1;
+        let max_failures = self.queue.len().max(1).min(5);
+        if !self.queue.is_empty() && self.consecutive_playback_failures < max_failures {
+            let current = self.queue_index.unwrap_or(0);
+            let next = if current + 1 < self.queue.len() {
+                current + 1
+            } else if self.player.repeat == RepeatMode::All {
+                0
+            } else {
+                self.consecutive_playback_failures = 0;
+                let generation = self.bump_playback_generation();
+                self.player.status = PlaybackStatus::Error;
+                self.effects.push(AppEffect::Stop { generation });
+                return;
+            };
+            self.start_track_at(next, false);
+        } else {
+            self.consecutive_playback_failures = 0;
+            let generation = self.bump_playback_generation();
+            self.player.status = PlaybackStatus::Error;
+            self.effects.push(AppEffect::Stop { generation });
         }
     }
 }

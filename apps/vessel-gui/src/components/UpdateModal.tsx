@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { createPortal } from "react-dom";
+import { subscribeTauriEvent } from "../api/events";
 import {
   UpdateInfo,
   UpdateProgressEvent,
@@ -119,31 +120,19 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !installing) {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isOpen, installing, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
-    let unlisten: (() => void) | null = null;
-    let active = true;
-
-    void listen<UpdateProgressEvent>("vessel://update-progress", (ev) => {
-      if (active) {
-        setProgress(ev.payload);
-      }
-    }).then((fn) => {
-      if (active) unlisten = fn;
-      else fn();
+    return subscribeTauriEvent("vessel://update-progress", (payload) => {
+      setProgress(payload);
     });
-
-    return () => {
-      active = false;
-      if (unlisten) unlisten();
-    };
   }, [isOpen]);
 
   if (!isOpen || !updateInfo) return null;
@@ -160,8 +149,9 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
     });
     try {
       await installVerifiedUpdate(updateInfo);
-    } catch (err: any) {
-      setInstallError(String(err?.message ?? err ?? "Не удалось установить обновление"));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err ?? "Не удалось установить обновление");
+      setInstallError(msg || "Не удалось установить обновление");
       setInstalling(false);
     }
   };
@@ -189,7 +179,7 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
     return `Загрузка обновления… ${formatMegabytes(progress.downloaded)} МБ`;
   })();
 
-  return (
+  return createPortal(
     <div
       className="update-modal-backdrop"
       onClick={() => {
@@ -341,6 +331,7 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

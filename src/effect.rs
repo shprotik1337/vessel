@@ -1,46 +1,25 @@
-use std::path::PathBuf;
-
-use crate::{
-    credentials::CredentialKind,
-    model::{SearchProvider, TrackRef},
-    onboarding::zapret::ZapretPlan,
-};
+use crate::model::TrackRef;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum AppEffect {
-    Search {
-        query: String,
-        provider: SearchProvider,
-        immediate: bool,
-    },
-    ControlSearch {
-        query: String,
-        provider: SearchProvider,
-    },
-    GenerateWave,
-    ControlWave,
     SetLiked {
         track: Box<TrackRef>,
         liked: bool,
     },
-    SaveCredential {
-        kind: CredentialKind,
-        value: String,
+    Play {
+        track: Box<TrackRef>,
+        generation: u64,
     },
-    ImportPlaylist(String),
-    ProbeSoundCloud,
-    PlanZapret(PathBuf),
-    ApplyZapret(Box<ZapretPlan>),
-    SelectAudioOutput {
-        output: Option<String>,
-        volume_percent: u8,
-    },
-    Play(Box<TrackRef>),
     /// Принудительный онлайн-запуск трека в обход локального кэша (fallback при сбое кэш-файла)
-    PlayWithoutCache(Box<TrackRef>),
+    PlayWithoutCache {
+        track: Box<TrackRef>,
+        generation: u64,
+    },
     Pause,
     Resume,
     Seek(u64),
     SetVolume(u8),
-    Stop,
+    Stop {
+        generation: u64,
+    },
 }

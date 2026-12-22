@@ -1,36 +1,6 @@
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::collections::HashSet;
 
-use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle, time::sleep};
-
-use crate::{
-    model::{SearchProvider, TrackRef},
-    provider::{ProviderRegistry, SearchPage},
-};
-
-use super::message::RuntimeMessage;
-
-pub(super) fn spawn_search(
-    providers: Arc<ProviderRegistry>,
-    sender: UnboundedSender<RuntimeMessage>,
-    generation: u64,
-    query: String,
-    provider: SearchProvider,
-    delay: Duration,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        if !delay.is_zero() {
-            sleep(delay).await;
-        }
-        let pages = providers.search(&query, provider).await;
-        let (tracks, failures) = merge_pages(pages);
-        let _ = sender.send(RuntimeMessage::SearchFinished {
-            generation,
-            query,
-            tracks,
-            failures,
-        });
-    })
-}
+use crate::{model::TrackRef, provider::SearchPage};
 
 pub fn merge_pages(
     pages: Vec<(crate::model::ProviderKind, anyhow::Result<SearchPage>)>,

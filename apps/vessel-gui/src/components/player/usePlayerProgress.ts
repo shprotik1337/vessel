@@ -6,7 +6,7 @@ interface UsePlayerProgressOptions {
   positionMs: number;
   durationMs: number;
   playerStatus?: string;
-  refresh: () => Promise<void>;
+  refresh?: () => Promise<void>;
   showToast: (msg: string, isError?: boolean) => void;
 }
 
@@ -14,7 +14,6 @@ export function usePlayerProgress({
   positionMs,
   durationMs,
   playerStatus,
-  refresh,
   showToast,
 }: UsePlayerProgressOptions) {
   const { posMs, setImmediatePosMs } = useInterpolatedProgress({
@@ -73,7 +72,6 @@ export function usePlayerProgress({
       try {
         await api.seek(targetMs);
         setImmediatePosMs(targetMs);
-        await refresh();
       } catch (err) {
         showToast(String(err), true);
       }

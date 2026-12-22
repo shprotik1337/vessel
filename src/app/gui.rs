@@ -1,7 +1,7 @@
 use super::{App, PlaybackStatus, now_ms};
 use crate::{
     effect::AppEffect,
-    model::{Playlist, RepeatMode, SearchProvider, TrackRef},
+    model::{Playlist, RepeatMode, TrackRef},
     util::shuffle_slice,
 };
 
@@ -13,28 +13,19 @@ impl App {
             return false;
         }
         let index = start.min(tracks.len() - 1);
-        if self.player.shuffle {
+        let target_index = if self.player.shuffle {
             self.unshuffled_queue = Some(tracks.clone());
             let selected = tracks.remove(index);
             shuffle_slice(&mut tracks);
             tracks.insert(0, selected);
             self.queue = tracks;
-            self.queue_index = Some(0);
+            0
         } else {
             self.unshuffled_queue = None;
             self.queue = tracks;
-            self.queue_index = Some(index);
-        }
-        let track = self.queue[self.queue_index.unwrap()].clone();
-        self.bump_playback_generation();
-        self.failed_cache_fallbacks.clear();
-        self.now_playing = Some(track.clone());
-        self.player.position_ms = 0;
-        self.player.buffered_ms = 0;
-        self.player.duration_ms = track.duration_ms.unwrap_or_default();
-        self.player.status = PlaybackStatus::Buffering;
-        self.queue_dirty = true;
-        self.effects.push(AppEffect::Play(Box::new(track)));
+            index
+        };
+        self.start_track_at(target_index, true);
         true
     }
 
@@ -42,17 +33,7 @@ impl App {
         if self.queue.is_empty() || index >= self.queue.len() {
             return false;
         }
-        self.queue_index = Some(index);
-        let track = self.queue[index].clone();
-        self.bump_playback_generation();
-        self.failed_cache_fallbacks.clear();
-        self.now_playing = Some(track.clone());
-        self.player.position_ms = 0;
-        self.player.buffered_ms = 0;
-        self.player.duration_ms = track.duration_ms.unwrap_or_default();
-        self.player.status = PlaybackStatus::Buffering;
-        self.queue_dirty = true;
-        self.effects.push(AppEffect::Play(Box::new(track)));
+        self.start_track_at(index, true);
         true
     }
 
@@ -114,10 +95,10 @@ impl App {
             }
             self.queue_index = match self.queue_index {
                 Some(current) if current == index => {
-                    self.bump_playback_generation();
+                    let generation = self.bump_playback_generation();
                     self.now_playing = None;
                     self.player.status = PlaybackStatus::Stopped;
-                    self.effects.push(AppEffect::Stop);
+                    self.effects.push(AppEffect::Stop { generation });
                     None
                 }
                 Some(current) if current > index => Some(current - 1),
@@ -135,7 +116,8 @@ impl App {
 
     /// Полностью сбрасывает пользовательское состояние сессии при выходе или смене аккаунта.
     pub fn gui_reset_session(&mut self) {
-        self.bump_playback_generation();
+        let generation = self.bump_playback_generation();
+        crate::recommendation::clear_session_recommendation_memory();
         self.consecutive_playback_failures = 0;
         self.failed_cache_fallbacks.clear();
         self.library.clear();
@@ -144,6 +126,7 @@ impl App {
         self.queue.clear();
         self.queue_index = None;
         self.now_playing = None;
+        self.now_playing_is_cached = false;
         self.unshuffled_queue = None;
         self.player.status = PlaybackStatus::Stopped;
         self.player.position_ms = 0;
@@ -151,7 +134,12 @@ impl App {
         self.player.duration_ms = 0;
         self.queue_dirty = false;
         self.playlists_dirty = false;
-        self.effects.push(AppEffect::Stop);
+        self.dirty_playlist_ids.clear();
+        self.user_dirty = false;
+        // Очищаем накопленные эффекты предыдущего аккаунта (например, SetLiked),
+        // чтобы они не выполнились против SQLite/облака следующего аккаунта.
+        self.effects.clear();
+        self.effects.push(AppEffect::Stop { generation });
     }
 
     pub fn gui_move_queue_item(&mut self, from: usize, to: usize) {
@@ -159,7 +147,17 @@ impl App {
             return;
         }
         let track = self.queue.remove(from);
+        let moved_key = track.provider_key();
         self.queue.insert(to, track);
+        if !self.player.shuffle {
+            self.unshuffled_queue = None;
+        } else if let Some(orig) = &mut self.unshuffled_queue {
+            if let Some(orig_from) = orig.iter().position(|t| t.provider_key() == moved_key) {
+                let item = orig.remove(orig_from);
+                let orig_to = to.min(orig.len());
+                orig.insert(orig_to, item);
+            }
+        }
         if let Some(current) = self.queue_index {
             self.queue_index = Some(match (from, current, to) {
                 (_, _, _) if from == current => to,
@@ -216,28 +214,47 @@ impl App {
     }
 
     pub fn gui_apply_smart_shuffle(&mut self, mut recommendations: Vec<TrackRef>) -> Vec<TrackRef> {
+        if self.queue.is_empty() {
+            return self.queue.clone();
+        }
         if self.unshuffled_queue.is_none() {
             self.unshuffled_queue = Some(self.queue.clone());
         }
+        self.player.shuffle = true;
 
-        if let Some(current) = self.queue_index {
-            if current + 1 < self.queue.len() {
-                shuffle_slice(&mut self.queue[current + 1..]);
+        for r in &mut recommendations {
+            r.origin = crate::model::TrackOrigin::SmartShuffle;
+        }
 
-                for r in &mut recommendations {
-                    r.origin = crate::model::TrackOrigin::SmartShuffle;
-                }
-
-                let unplayed = self.queue[current + 1..].to_vec();
+        if let Some(current) = self.queue_index.filter(|&i| i < self.queue.len()) {
+            let mut unplayed: Vec<TrackRef> = self.queue[current + 1..]
+                .iter()
+                .filter(|t| t.origin != crate::model::TrackOrigin::SmartShuffle)
+                .cloned()
+                .collect();
+            self.queue.truncate(current + 1);
+            if unplayed.is_empty() {
+                self.queue.extend(recommendations);
+            } else {
+                shuffle_slice(&mut unplayed);
                 let shuffle_res = crate::wave::SmartShuffleInterleaver::interleave(
                     &unplayed,
                     &recommendations,
                     2,
                 );
-
-                self.queue.truncate(current + 1);
                 self.queue.extend(shuffle_res.interleaved_queue);
             }
+        } else {
+            let mut base: Vec<TrackRef> = self
+                .queue
+                .iter()
+                .filter(|t| t.origin != crate::model::TrackOrigin::SmartShuffle)
+                .cloned()
+                .collect();
+            shuffle_slice(&mut base);
+            let shuffle_res =
+                crate::wave::SmartShuffleInterleaver::interleave(&base, &recommendations, 2);
+            self.queue = shuffle_res.interleaved_queue;
         }
         self.queue_dirty = true;
         self.queue.clone()
@@ -261,7 +278,7 @@ impl App {
         let playlist = Playlist::new(title, now_ms());
         let id = playlist.id;
         self.playlists.insert(0, playlist);
-        self.playlists_dirty = true;
+        self.mark_playlist_dirty(id);
         id
     }
 
@@ -272,7 +289,7 @@ impl App {
             }
             playlist.title = title;
             playlist.updated_at_ms = now_ms();
-            self.playlists_dirty = true;
+            self.mark_playlist_dirty(id);
         }
     }
 
@@ -283,13 +300,13 @@ impl App {
             }
             playlist.description = description;
             playlist.updated_at_ms = now_ms();
-            self.playlists_dirty = true;
+            self.mark_playlist_dirty(id);
         }
     }
 
     pub fn gui_delete_playlist(&mut self, id: uuid::Uuid) {
         self.playlists.retain(|item| item.id != id);
-        self.playlists_dirty = true;
+        self.dirty_playlist_ids.remove(&id);
     }
 
     pub fn gui_set_playlist_cover(&mut self, id: uuid::Uuid, cover_url: Option<url::Url>) {
@@ -299,7 +316,7 @@ impl App {
             }
             playlist.cover_url = cover_url;
             playlist.updated_at_ms = now_ms();
-            self.playlists_dirty = true;
+            self.mark_playlist_dirty(id);
         }
     }
 
@@ -307,7 +324,7 @@ impl App {
         if let Some(playlist) = self.playlists.iter_mut().find(|item| item.id == id) {
             if playlist.push_unique(track) {
                 playlist.updated_at_ms = now_ms();
-                self.playlists_dirty = true;
+                self.mark_playlist_dirty(id);
                 return true;
             }
         }
@@ -320,7 +337,7 @@ impl App {
         {
             playlist.tracks.remove(index);
             playlist.updated_at_ms = now_ms();
-            self.playlists_dirty = true;
+            self.mark_playlist_dirty(id);
         }
     }
 
@@ -333,16 +350,8 @@ impl App {
             let track = playlist.tracks.remove(from);
             playlist.tracks.insert(to, track);
             playlist.updated_at_ms = now_ms();
-            self.playlists_dirty = true;
+            self.mark_playlist_dirty(id);
         }
-    }
-
-    pub fn gui_search(&mut self, query: String, provider: SearchProvider, immediate: bool) {
-        self.effects.push(AppEffect::Search {
-            query,
-            provider,
-            immediate,
-        });
     }
 
     pub fn gui_dispatch(&mut self, effect: AppEffect) {

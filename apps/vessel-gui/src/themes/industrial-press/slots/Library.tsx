@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import type { Playlist, TrackRef } from "../../../api/types";
 import { catalogueNumber, editionNumber, longDate, minuteCount, totalMinutes } from "../edition";
 
@@ -16,7 +16,7 @@ export function LibrarySummary({
   albums: Playlist[];
   artistCount: number;
 }) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const minutes = totalMinutes(favorites);
   const changed = Math.max(0, ...playlists.map((p) => p.updated_at_ms), ...albums.map((p) => p.updated_at_ms));
@@ -54,7 +54,7 @@ export function LibraryEntry({ playlist }: { playlist: Playlist }) {
 
 /** Графы каталожного списка: номер, длительность, дата последней правки. */
 export function LibraryRecord({ playlist }: { playlist: Playlist }) {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const minutes = totalMinutes(playlist.tracks);
   const id = playlist.source_url || playlist.id;

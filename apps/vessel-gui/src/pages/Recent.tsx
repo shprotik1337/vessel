@@ -1,6 +1,6 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { PlaylistCover } from "../components/PlaylistCover";
 import { trackKey, relativeTime, formatDuration } from "../lib/utils";
@@ -9,11 +9,14 @@ import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 
 export function Recent() {
-  const { state, playTracks, showToast, refresh, navigateTo, goBack, lang } = useApp();
-  if (!state) return null;
+  const { nowPlaying, playTracks } = usePlaybackState();
+  const { libraryLoaded, history } = useLibrary();
+  const { lang } = useSession();
+  const { navigateTo, goBack } = useNavigation();
+  const { showToast } = useToastActions();
+  if (!libraryLoaded) return null;
 
-  const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
-  const history = state.history;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
 
   // unique by track key, keep most recent occurrence, ordered by most recent
   const uniqueHistory = (() => {
@@ -41,7 +44,6 @@ export function Recent() {
   const clearAll = async () => {
     try {
       await api.clearHistory();
-      await refresh();
       showToast(t(lang, "recent.cleared"));
     } catch (error) {
       showToast(String(error), true);
@@ -49,7 +51,7 @@ export function Recent() {
   };
 
   const totalMs = uniqueHistory.reduce((sum, h) => sum + (h.track.duration_ms ?? 0), 0);
-  const glowArt = uniqueHistory[0]?.track.artwork_url || state.now_playing?.artwork_url;
+  const glowArt = uniqueHistory[0]?.track.artwork_url || nowPlaying?.artwork_url;
 
   return (
     <div className="view">

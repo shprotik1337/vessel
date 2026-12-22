@@ -8,7 +8,7 @@
     background:
       linear-gradient(rgba(18, 7, 13, 0.5), rgba(18, 7, 13, 0.74)),
       var(--sk-scene) 50% 100% / cover no-repeat,
-      var(--sk-night) !important;
+      var(--sk-night);
     --sk-scene: url("../assets/scene-town.svg");
   }
 
@@ -29,14 +29,14 @@
   .library-list-stack,
   .player-queue-card,
   .search-all-section:has(.trow) {
-    border-radius: 30px !important;
-    background: var(--sk-cloth) !important;
-    box-shadow: inset 0 0 0 3px #8d3a63, 0 10px 18px rgba(8, 2, 5, 0.6) !important;
+    border-radius: 30px;
+    background: var(--sk-cloth);
+    box-shadow: inset 0 0 0 3px #8d3a63, 0 10px 18px rgba(8, 2, 5, 0.6);
   }
 
   .tracklist,
   .library-list-stack {
-    padding: 10px !important;
+    padding: 10px;
   }
 
   .search-all-section:has(.trow) {
@@ -45,12 +45,12 @@
 
   .search-all-section .tracklist {
     padding: 0;
-    background: none !important;
-    box-shadow: none !important;
+    background: none;
+    box-shadow: none;
   }
 
   .player-queue-card {
-    padding: 22px 20px !important;
+    padding: 22px 20px;
   }
 
   /* Вещи стоят перед сценой, поэтому отбрасывают тень */
@@ -70,13 +70,13 @@
     .search-artist-name, .search-collection-title, .search-collection-sub, .search-all-more-link,
     .library-card-title, .library-card-sub, .library-card-count, .library-artist-name,
     .artist-release-title, .artist-release-sub, .sec-link, .view-sub, .themes-page header p) {
-    color: var(--sk-milk) !important;
+    color: var(--sk-milk);
     paint-order: stroke fill;
     -webkit-text-stroke: 4px var(--sk-ink);
   }
 
   :is(.home-section-sub, .home-rec-artist, .search-hero-rec-artist, .search-collection-sub, .library-card-sub, .library-card-count,
     .artist-release-sub) {
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
   }
 }

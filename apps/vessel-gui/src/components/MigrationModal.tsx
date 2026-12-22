@@ -23,9 +23,10 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
     try {
       await api.authMigrateData();
       onSuccess();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Migration error", err);
-      setErrorMsg(typeof err === "string" ? err : err?.message || "Ошибка при переносе данных");
+      const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+      setErrorMsg(msg || "Ошибка при переносе данных");
     } finally {
       setLoading(false);
     }
@@ -37,9 +38,10 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
     try {
       await api.authSkipMigration();
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Skip migration error", err);
-      setErrorMsg(typeof err === "string" ? err : err?.message || "Не удалось загрузить облачные данные");
+      const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+      setErrorMsg(msg || "Не удалось загрузить облачные данные");
     } finally {
       setLoading(false);
     }
@@ -50,7 +52,7 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 60000,
+        zIndex: "var(--z-dialog)",
         background: "rgba(0, 0, 0, 0.85)",
         backdropFilter: "blur(12px)",
         WebkitBackdropFilter: "blur(12px)",

@@ -19,7 +19,12 @@ function tryParseRichsync(raw: string): Lyric[] | null {
     if (!Array.isArray(lines) || lines.length === 0 || typeof lines[0]?.ts !== "number") {
       return null;
     }
-    return lines.map((line: any): Lyric => {
+    interface RichsyncRawLine {
+      ts: number;
+      te: number;
+      l?: { c: string; o?: number }[];
+    }
+    return (lines as RichsyncRawLine[]).map((line): Lyric => {
       const startMs = Math.round(line.ts * 1000);
       const endMs = Math.round(line.te * 1000);
       const durationMs = Math.max(0, endMs - startMs);
@@ -245,7 +250,7 @@ braccato-lyrics,
   margin: var(--fs-lyric-line-gap, 28px) 0 !important;
   line-height: 1.55 !important;
   text-align: var(--fs-lyric-align, left) !important;
-  transform-origin: var(--fs-lyric-align, left) center;
+  transform-origin: var(--fs-lyric-align, left) center !important;
   transform: perspective(820px)
     translate3d(var(--vessel-tx, 0px), var(--vessel-ty, 0px), 0)
     rotateX(var(--vessel-rx, 0deg))

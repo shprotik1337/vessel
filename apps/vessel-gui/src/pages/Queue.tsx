@@ -1,6 +1,6 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 
-import { useApp } from "../store";
+import { usePlaybackState, useRoom, useSession, useToastActions } from "../store";
 import { artistLabel, formatTime, trackKey } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import { t } from "../i18n";
@@ -12,13 +12,15 @@ import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 
 export function Queue() {
-  const { state, showToast, refresh, lang, smartTrackKeys, activeRoom } = useApp();
+  const { playbackLoaded, player, queue, queueIndex: currentIndex, smartTrackKeys } = usePlaybackState();
+  const { accountState, lang, refresh } = useSession();
+  const { activeRoom } = useRoom();
+  const { showToast } = useToastActions();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const dragStartRef = useRef<{ index: number; startY: number; isDragging: boolean } | null>(null);
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
   const myUserId =
-    state?.account_state?.kind === "authenticated" ? state.account_state.user_id : null;
+    accountState?.kind === "authenticated" ? accountState.user_id : null;
   const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
   const guardGuestLocked = () => {
     if (!guestLocked) return false;
@@ -66,14 +68,14 @@ export function Queue() {
     return null;
   };
 
-  if (!state) return null;
+  if (!playbackLoaded) return null;
 
   const isLive =
-    state.player.status === "playing" || state.player.status === "buffering";
+    player?.status === "playing" || player?.status === "buffering";
 
   const playOne = (track: TrackRef) => {
     if (guardGuestLocked()) return;
-    const idx = state.queue.findIndex((t) => trackKey(t) === trackKey(track));
+    const idx = queue.findIndex((t) => trackKey(t) === trackKey(track));
     const targetIdx = idx < 0 ? 0 : idx;
     void api.playQueueIndex(targetIdx).then(refresh).catch((error) => showToast(String(error), true));
   };
@@ -82,7 +84,6 @@ export function Queue() {
     if (guardGuestLocked()) return;
     try {
       await api.removeFromQueue(index);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
@@ -92,7 +93,6 @@ export function Queue() {
     if (guardGuestLocked()) return;
     try {
       await api.clearQueue();
-      await refresh();
       showToast(t(lang, "queue.cleared"));
     } catch (error) {
       showToast(String(error), true);
@@ -105,55 +105,9 @@ export function Queue() {
     if (guardGuestLocked()) return;
     try {
       await api.reorderQueue(ordered);
-      await refresh();
     } catch (error) {
       showToast(String(error), true);
     }
-  };
-
-  const handlePointerDown = (e: React.PointerEvent, index: number) => {
-    if (guestLocked || e.button !== 0) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("button, a, .art, .queue-play-btn, .qx")) {
-      return;
-    }
-    dragStartRef.current = { index, startY: e.clientY, isDragging: false };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragStartRef.current) return;
-    if (!dragStartRef.current.isDragging) {
-      if (Math.abs(e.clientY - dragStartRef.current.startY) > 6) {
-        dragStartRef.current.isDragging = true;
-        setDragIndex(dragStartRef.current.index);
-      }
-    }
-    if (dragStartRef.current.isDragging) {
-      const el = document.elementFromPoint(e.clientX, e.clientY);
-      const row = el?.closest("[data-qi]");
-      if (row) {
-        const targetIdx = Number(row.getAttribute("data-qi"));
-        if (!isNaN(targetIdx) && targetIdx !== dragOverIndex) {
-          setDragOverIndex(targetIdx);
-        }
-      }
-    }
-  };
-
-  const handlePointerUp = () => {
-    if (dragStartRef.current?.isDragging && dragIndex !== null && dragOverIndex !== null && dragIndex !== dragOverIndex) {
-      const ordered = [...queue];
-      const [moved] = ordered.splice(dragIndex, 1);
-      ordered.splice(dragOverIndex, 0, moved);
-      setDragIndex(null);
-      setDragOverIndex(null);
-      dragStartRef.current = null;
-      void applyOrder(ordered);
-      return;
-    }
-    setDragIndex(null);
-    setDragOverIndex(null);
-    dragStartRef.current = null;
   };
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
@@ -190,11 +144,10 @@ export function Queue() {
     setDragOverIndex(null);
   };
 
-  const queue = state.queue;
-  const currentIndex = state.queue_index;
   const current = currentIndex != null && currentIndex < queue.length ? queue[currentIndex] : null;
 
   const qrowStyle: React.CSSProperties = {
+    boxSizing: "border-box",
     display: "grid",
     gridTemplateColumns: "48px 1fr 50px 22px",
     gap: 12,
@@ -219,7 +172,6 @@ export function Queue() {
     try {
       await api.playNext(targetTrack);
       showToast(`${t(lang, "trackrow.playNextToast")} ${targetTrack.title}`);
-      await refresh();
     } catch (e) {
       showToast(String(e), true);
     }
@@ -234,7 +186,6 @@ export function Queue() {
       onDragOver={(e) => handleDragOver(e, realIndex)}
       onDrop={(e) => handleDrop(e, realIndex)}
       onDragEnd={handleDragEnd}
-      onPointerDown={(e) => handlePointerDown(e, realIndex)}
       onContextMenu={(e) => handleContextMenu(e, track, realIndex)}
       style={{
         ...qrowStyle,
@@ -318,7 +269,7 @@ export function Queue() {
                 style={{
                   ...qrowStyle,
                   gridTemplateColumns: "48px 1fr 50px",
-                  background: "rgba(255, 255, 255, 0.14)",
+                  background: "var(--sett-active-pill, var(--trow-now-bg))",
                   boxShadow: "none",
                   borderRadius: 8,
                 }}
@@ -350,11 +301,7 @@ export function Queue() {
             )}
           </div>
 
-          <div
-            className="queue-sec"
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-          >
+          <div className="queue-sec">
             <div className="qsec-hd">
               <span className="qsec-title">{t(lang, "queue.upNext")}</span>
               <span style={{ fontSize: 12, color: "var(--text3)" }}>
@@ -362,11 +309,13 @@ export function Queue() {
               </span>
             </div>
             <VirtualTrackList
-              items={queue}
+              items={queue
+                .map((track, realIndex) => ({ track, realIndex }))
+                .filter((entry) => entry.realIndex !== currentIndex)}
               itemHeight={62}
               className="queue-tracklist"
               style={{ display: "flex", flexDirection: "column" }}
-              renderItem={(track, i) => (i === currentIndex ? null : renderRow(track, i))}
+              renderItem={(entry) => renderRow(entry.track, entry.realIndex)}
             />
           </div>
         </>

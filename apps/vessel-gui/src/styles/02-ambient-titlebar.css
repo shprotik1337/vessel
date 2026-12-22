@@ -1,3 +1,4 @@
+@layer base {
 .app-shell{display:flex;flex-direction:column;height:100vh;width:100vw;overflow:hidden;background:var(--bg);position:relative}
 
 .app{display:flex;flex-direction:row;flex:1;min-height:0;overflow:hidden;position:relative;z-index:1;background:transparent}
@@ -81,7 +82,7 @@
 }
 
 /* Titlebar (Custom Frameless Window Topbar) */
-.titlebar{display:flex;align-items:center;height:34px;background:transparent !important;border:none !important;border-bottom:none !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;user-select:none;z-index: var(--z-titlebar);position:absolute;top:0;left:0;right:0;flex-shrink:0;cursor:default;padding:0;transition:background .2s ease,border-color .2s ease}
+.titlebar{display:flex;align-items:center;height:34px;background:transparent;border:none;border-bottom:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;user-select:none;z-index: var(--z-titlebar);position:absolute;top:0;left:0;right:0;flex-shrink:0;cursor:default;padding:0;transition:background .2s ease,border-color .2s ease}
 
 .titlebar-drag-space{flex:1;height:100%}
 
@@ -91,13 +92,13 @@
 
 .titlebar-btn:hover{background:var(--sett-surface, rgba(255,255,255,0.08));color:var(--text)}
 
-.titlebar-btn.close:hover{background:#e81123!important;color:#ffffff!important}
+.titlebar-btn.close:hover{background:#e81123;color:#ffffff}
 
-.titlebar-btn.close:active{background:#bf101d!important}
+.titlebar-btn.close:active{background:#bf101d}
 
 /* Seamless Ambient Glow & Art flowing under Titlebar with native layout flow */
 .titlebar {
-  background: transparent !important;
+  background: transparent;
 }
 
 /* Titlebar Update Button (Pill Capsule per Reference 1) */
@@ -139,22 +140,22 @@
 }
 
 .content:has(.search-page.mode-hero) {
-  overflow-y: hidden !important;
-  padding-bottom: 0 !important;
+  overflow-y: hidden;
+  padding-bottom: 0;
 }
 
 .content:has(.server-offline-banner) .search-page.mode-hero {
-  flex: 1 1 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: none !important;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  max-height: none;
 }
 
 .content{flex:1;overflow-y:auto;scrollbar-gutter:stable;min-width:0;min-height:0;padding-top:40px;padding-bottom:0;display:flex;flex-direction:column;position:relative;z-index:2;background:transparent}
 
 .content:has(.library-page){overflow-y:scroll}
 
-.content.no-player-bottom{padding-bottom:0 !important}
+.content.no-player-bottom{padding-bottom:0}
 
 .content-safe-bottom-spacer{display:none}
 
@@ -194,7 +195,7 @@
 /* Отступ внутри прокрутки: страница уезжает под остров, но начинается ниже него.
    С плеером сверху место уже оставлено в player.css */
 .app-main.island-safe-top .content:not(.player-dock-top) {
-  padding-top: 92px !important;
+  padding-top: 92px;
 }
 
 .app-main.island-safe-bottom {
@@ -203,33 +204,33 @@
 }
 
 .app-main.island-safe-bottom .view {
-  padding-bottom: calc(var(--safe-area-bottom, 92px) + 84px) !important;
+  padding-bottom: calc(var(--safe-area-bottom, 92px) + 84px);
 }
 
 .content.no-player-bottom {
-  padding-bottom: 0 !important;
+  padding-bottom: 0;
 }
 
 /* Contextual Dynamic Page Ambient Backdrop */
 .page-ambient-container {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  pointer-events: none !important;
-  overflow: hidden !important;
-  z-index: 0 !important;
-  user-select: none !important;
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  user-select: none;
 }
 
 .page-ambient-mask-area {
-  position: absolute !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  width: 100% !important;
-  height: min(560px, 66vh) !important;
-  overflow: hidden !important;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: min(560px, 66vh);
+  overflow: hidden;
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -237,7 +238,7 @@
     rgba(0, 0, 0, 0.42) 60%,
     rgba(0, 0, 0, 0.1) 82%,
     transparent 100%
-  ) !important;
+  );
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -245,11 +246,11 @@
     rgba(0, 0, 0, 0.42) 60%,
     rgba(0, 0, 0, 0.1) 82%,
     transparent 100%
-  ) !important;
+  );
 }
 
 .page-ambient-container.page-ambient-home .page-ambient-mask-area {
-  height: min(500px, 60vh) !important;
+  height: min(500px, 60vh);
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -257,7 +258,7 @@
     rgba(0, 0, 0, 0.36) 58%,
     rgba(0, 0, 0, 0.08) 80%,
     transparent 100%
-  ) !important;
+  );
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -265,12 +266,12 @@
     rgba(0, 0, 0, 0.36) 58%,
     rgba(0, 0, 0, 0.08) 80%,
     transparent 100%
-  ) !important;
+  );
 }
 
 /* Playlists & Albums: sharper, richer backdrop behind the hero header */
 .page-ambient-container.page-ambient-collection .page-ambient-mask-area {
-  height: min(600px, 70vh) !important;
+  height: min(600px, 70vh);
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -278,7 +279,7 @@
     rgba(0, 0, 0, 0.48) 68%,
     rgba(0, 0, 0, 0.14) 88%,
     transparent 100%
-  ) !important;
+  );
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -286,16 +287,16 @@
     rgba(0, 0, 0, 0.48) 68%,
     rgba(0, 0, 0, 0.14) 88%,
     transparent 100%
-  ) !important;
+  );
 }
 
 .page-ambient-container.page-ambient-collection .page-ambient-layer-img {
-  filter: blur(42px) saturate(132%) brightness(0.62) contrast(1.06) !important;
-  transform: scale(1.12) !important;
+  filter: blur(42px) saturate(132%) brightness(0.62) contrast(1.06);
+  transform: scale(1.12);
 }
 
 .page-ambient-container.page-ambient-collection .page-ambient-layer-img.visible {
-  opacity: 0.78 !important;
+  opacity: 0.78;
 }
 
 .page-ambient-container.page-ambient-collection .page-ambient-scrim {
@@ -311,12 +312,12 @@
       color-mix(in srgb, var(--app-bg) 10%, transparent) 0%,
       color-mix(in srgb, var(--app-bg) 24%, transparent) 54%,
       var(--app-bg) 100%
-    ) !important;
+    );
 }
 
 /* Favorites / Downloads / Local / Library: vivid blue top ambient */
 .page-ambient-container.page-ambient-library .page-ambient-mask-area {
-  height: min(600px, 70vh) !important;
+  height: min(600px, 70vh);
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -324,7 +325,7 @@
     rgba(0, 0, 0, 0.48) 68%,
     rgba(0, 0, 0, 0.14) 88%,
     transparent 100%
-  ) !important;
+  );
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -332,16 +333,16 @@
     rgba(0, 0, 0, 0.48) 68%,
     rgba(0, 0, 0, 0.14) 88%,
     transparent 100%
-  ) !important;
+  );
 }
 
 .page-ambient-container.page-ambient-library .page-ambient-layer-img {
-  filter: blur(78px) saturate(118%) brightness(0.56) !important;
-  transform: scale(1.16) !important;
+  filter: blur(78px) saturate(118%) brightness(0.56);
+  transform: scale(1.16);
 }
 
 .page-ambient-container.page-ambient-library .page-ambient-layer-img.visible {
-  opacity: 0.64 !important;
+  opacity: 0.64;
 }
 
 .page-ambient-container.page-ambient-library .page-ambient-scrim {
@@ -351,21 +352,21 @@
       color-mix(in srgb, var(--app-bg) 16%, transparent) 0%,
       color-mix(in srgb, var(--app-bg) 34%, transparent) 52%,
       var(--app-bg) 100%
-    ) !important;
+    );
 }
 
 .page-ambient-layer-img {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: cover !important;
-  filter: blur(96px) saturate(112%) brightness(0.44) contrast(1.06) !important;
-  transform: scale(1.24) !important;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(96px) saturate(112%) brightness(0.44) contrast(1.06);
+  transform: scale(1.24);
   opacity: 0;
-  pointer-events: none !important;
-  user-select: none !important;
-  will-change: opacity !important;
+  pointer-events: none;
+  user-select: none;
+  will-change: opacity;
 }
 
 .page-ambient-layer-img.visible {
@@ -373,18 +374,18 @@
 }
 
 .page-ambient-layer-palette {
-  position: absolute !important;
-  inset: -40px !important;
-  filter: blur(56px) !important;
-  pointer-events: none !important;
-  user-select: none !important;
-  will-change: opacity !important;
+  position: absolute;
+  inset: -40px;
+  filter: blur(56px);
+  pointer-events: none;
+  user-select: none;
+  will-change: opacity;
 }
 
 .page-ambient-scrim {
-  position: absolute !important;
-  inset: 0 !important;
-  pointer-events: none !important;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background:
     linear-gradient(
       to right,
@@ -397,7 +398,7 @@
       color-mix(in srgb, var(--app-bg) 14%, transparent) 0%,
       color-mix(in srgb, var(--app-bg) 32%, transparent) 58%,
       var(--app-bg) 100%
-    ) !important;
+    );
 }
 
 .page-ambient-container.page-ambient-home .page-ambient-scrim {
@@ -414,13 +415,13 @@
       color-mix(in srgb, var(--app-bg) 16%, transparent) 0%,
       color-mix(in srgb, var(--app-bg) 38%, transparent) 58%,
       var(--app-bg) 100%
-    ) !important;
+    );
 }
 
 .page-ambient-grain {
-  position: absolute !important;
-  inset: 0 !important;
-  pointer-events: none !important;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   opacity: 0.032;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -429,38 +430,39 @@
 }
 
 .page-ambient-layer-theme {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  background: radial-gradient(circle at 58% 24%, var(--accent-glow, rgba(255, 255, 255, 0.14)) 0%, transparent 68%) !important;
-  filter: blur(68px) !important;
-  pointer-events: none !important;
-  user-select: none !important;
-  will-change: opacity !important;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 58% 24%, var(--accent-glow, rgba(255, 255, 255, 0.14)) 0%, transparent 68%);
+  filter: blur(68px);
+  pointer-events: none;
+  user-select: none;
+  will-change: opacity;
 }
 
 /* Legacy compatibility classes */
 .page-ambient-glow, .page-ambient-glow-fallback, .page-ambient-glow-fav {
-  display: none !important;
+  display: none;
 }
 
 /* Artist Full-Window Canvas and Text Visibility */
 .app-shell.view-artist {
-  background: var(--bg) !important;
+  background: var(--bg);
 }
 
 .app-shell.no-player {
-  --player-height: 0px !important;
-  --safe-area-bottom: 24px !important;
+  --player-height: 0px;
+  --safe-area-bottom: 24px;
 }
 
 .app-shell.no-player .content {
-  padding-bottom: 0 !important;
+  padding-bottom: 0;
 }
 
 .app-shell.no-player .queue-drawer-right,
 .app-shell.no-player .queue-drawer-left,
 .app-shell.no-player .queue-drawer-bottom {
-  bottom: 12px !important;
+  bottom: 12px;
+}
 }

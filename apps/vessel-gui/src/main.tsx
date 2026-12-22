@@ -1,26 +1,24 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import "./styles/00-fonts.css";
-import "@braccato/core/styles/variables.css";
-import "@braccato/core/styles/lyrics.css";
-import "@braccato/core/styles/instrumental.css";
 import "./styles/index.css";
+import "@braccato/core/styles/lyrics.css";
 import "./components/auth/auth.css";
 import App from "./App";
 import "./customization/customAssets.css";
 
 import * as api from "./api/commands";
 import { applyUserFont } from "./lib/utils";
+import { STORAGE_KEYS } from "./lib/storageKeys";
 import { readInitialCustomization } from "./customization/useCustomizationSync";
 import { loadSkin } from "./themes/loader";
 
 // Restore font and UI scale on application startup
 try {
-  const savedFont = localStorage.getItem("vessel_font");
+  const savedFont = localStorage.getItem(STORAGE_KEYS.FONT);
   if (savedFont) {
     applyUserFont(savedFont);
   }
-  const savedScale = localStorage.getItem("vessel_scale") || localStorage.getItem("vessel_scale_windowed");
+  const savedScale = localStorage.getItem(STORAGE_KEYS.SCALE) || localStorage.getItem(STORAGE_KEYS.SCALE_WINDOWED);
   if (savedScale) {
     const scaleNum = parseInt(savedScale, 10);
     if (scaleNum >= 50 && scaleNum <= 200) {
@@ -28,7 +26,7 @@ try {
     }
   }
   // Clear any residual CSS zoom if it was set previously
-  (document.documentElement.style as any).zoom = "";
+  document.documentElement.style.removeProperty("zoom");
   document.documentElement.style.fontSize = "";
 } catch {
   // ignore storage errors
@@ -171,15 +169,15 @@ window.addEventListener("unhandledrejection", (e) => {
   );
 });
 
-class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: any }> {
-  constructor(props: any) {
+class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: unknown }> {
+  constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { error: null };
   }
-  static getDerivedStateFromError(error: any) {
+  static getDerivedStateFromError(error: unknown) {
     return { error };
   }
-  componentDidCatch(error: any, info: any) {
+  componentDidCatch(error: unknown, info: React.ErrorInfo) {
     console.error("ErrorBoundary caught error:", error, info);
   }
   render() {
@@ -197,7 +195,7 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
             justifyContent: "center",
             gap: 16,
             padding: 32,
-            zIndex: 999999,
+            zIndex: "var(--z-ctx-menu)",
             textAlign: "center",
           }}
         >

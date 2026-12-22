@@ -7,55 +7,16 @@ mod tests;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use serde::Serialize;
 
 use crate::{
     config::{AppConfig, HotkeyBindings},
     effect::AppEffect,
-    model::{Playlist, RepeatMode, TrackRef},
-    onboarding::OnboardingResult,
+    model::{Playlist, TrackRef},
     storage::{QueueSnapshot, Storage},
     user::UserProfile,
 };
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PlaybackStatus {
-    Playing,
-    #[default]
-    Paused,
-    Buffering,
-    Stopped,
-    /// Трек не смог включиться (матч не найден / источник недоступен).
-    /// От Stopped отличается тем, что UI показывает ошибку и предлагает
-    /// повторить; повторный Play пересоздаёт сессию с нуля.
-    Error,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct PlayerState {
-    pub status: PlaybackStatus,
-    pub position_ms: u64,
-    pub buffered_ms: u64,
-    pub duration_ms: u64,
-    pub volume_percent: u8,
-    pub shuffle: bool,
-    pub repeat: RepeatMode,
-}
-
-impl Default for PlayerState {
-    fn default() -> Self {
-        Self {
-            status: PlaybackStatus::Stopped,
-            position_ms: 0,
-            buffered_ms: 0,
-            duration_ms: 0,
-            volume_percent: 75,
-            shuffle: false,
-            repeat: RepeatMode::Off,
-        }
-    }
-}
+pub use vessel_protocol::ipc::{PlaybackStatus, PlayerState};
 
 #[derive(Debug)]
 pub struct App {
@@ -78,11 +39,12 @@ pub struct App {
     pub queue_dirty: bool,
     pub config_dirty: bool,
     pub playlists_dirty: bool,
+    /// Точечный набор изменённых плейлистов для инкрементальной записи (пустой при `playlists_dirty == true` означает полную перезапись).
+    pub dirty_playlist_ids: std::collections::HashSet<uuid::Uuid>,
     pub status_message: String,
     pub user_profile: Option<UserProfile>,
     pub user_dirty: bool,
     pub unshuffled_queue: Option<Vec<TrackRef>>,
-    pub(super) onboarding_result: Option<OnboardingResult>,
     pub(super) effects: Vec<AppEffect>,
     /// Поколение воспроизведения на стороне App для фильтрации устаревших событий AudioProgress
     pub playback_generation: u64,
@@ -129,11 +91,11 @@ impl App {
             queue_dirty: false,
             config_dirty: false,
             playlists_dirty: false,
+            dirty_playlist_ids: std::collections::HashSet::new(),
             status_message: "Готово к работе".to_string(),
             user_profile: None,
             user_dirty: false,
             unshuffled_queue: None,
-            onboarding_result: None,
             effects: Vec::new(),
             playback_generation: 0,
             now_playing_is_cached: false,
@@ -142,13 +104,10 @@ impl App {
         })
     }
 
-    pub(super) fn bump_playback_generation(&mut self) {
+    pub(super) fn bump_playback_generation(&mut self) -> u64 {
         self.playback_generation = self.playback_generation.wrapping_add(1);
         self.now_playing_is_cached = false;
-    }
-
-    pub fn take_onboarding_result(&mut self) -> Option<OnboardingResult> {
-        self.onboarding_result.take()
+        self.playback_generation
     }
 
     pub fn queue_snapshot(&self) -> QueueSnapshot {
@@ -162,6 +121,18 @@ impl App {
 
     pub fn take_effects(&mut self) -> Vec<AppEffect> {
         std::mem::take(&mut self.effects)
+    }
+
+    /// Помечает конкретный плейлист для инкрементального сохранения (вместо перезаписи всей библиотеки).
+    pub fn mark_playlist_dirty(&mut self, id: uuid::Uuid) {
+        self.playlists_dirty = true;
+        self.dirty_playlist_ids.insert(id);
+    }
+
+    /// Помечает все плейлисты для полной синхронизации с SQLite.
+    pub fn mark_all_playlists_dirty(&mut self) {
+        self.playlists_dirty = true;
+        self.dirty_playlist_ids.clear();
     }
 
     pub fn set_credentials(&mut self, _credentials: crate::credentials::CredentialState) {

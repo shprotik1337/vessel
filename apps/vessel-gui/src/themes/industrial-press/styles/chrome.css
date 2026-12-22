@@ -22,16 +22,16 @@
   /* Панель навигации: фон окна и одна тонкая линия */
   .sidebar:not(.island-dock),
   .island-dock-wrap .sidebar.island-dock {
-    background: var(--ip-grain-light), var(--ip-coal) !important;
-    backdrop-filter: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
+    background: var(--ip-grain-light), var(--ip-coal);
+    backdrop-filter: none;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   /* Выбранные пользователем «круглая» и «остров» остаются собой, но с углами темы */
   .sidebar.style-round,
   .island-dock-wrap .sidebar.island-dock {
-    border-radius: 5px !important;
+    border-radius: 5px;
   }
 
   .sidebar.rail-sidebar::before,
@@ -67,9 +67,9 @@
   .nav-item.icon-only,
   .nav-item.top-nav-item,
   .island-nav-item {
-    border-radius: 4px !important;
-    color: var(--ip-gray) !important;
-    transition: background 0.16s ease, color 0.16s ease !important;
+    border-radius: 4px;
+    color: var(--ip-gray);
+    transition: background 0.16s ease, color 0.16s ease;
   }
 
   .nav-item.top-nav-item {
@@ -82,27 +82,27 @@
   .nav-item.icon-only:hover,
   .nav-item.top-nav-item:hover,
   .island-nav-item:hover {
-    background: rgba(196, 198, 199, 0.11) !important;
-    color: var(--ip-bone) !important;
+    background: rgba(196, 198, 199, 0.11);
+    color: var(--ip-bone);
     transform: none;
   }
 
   .nav-item.icon-only:hover .nav-item-icon,
   .nav-item.top-nav-item:hover .nav-item-icon {
-    color: inherit !important;
+    color: inherit;
   }
 
   .nav-item.icon-only.active,
   .nav-item.top-nav-item.active,
   .island-nav-item.active {
-    background: var(--ip-graphite-2) !important;
-    color: var(--ip-silver-light) !important;
-    box-shadow: none !important;
+    background: var(--ip-graphite-2);
+    color: var(--ip-silver-light);
+    box-shadow: none;
   }
 
   .nav-item.icon-only.active .nav-item-icon,
   .nav-item.top-nav-item .nav-item-icon {
-    color: inherit !important;
+    color: inherit;
   }
 
   /* Баннер «нет связи» — срочное сообщение на бумажной полоске */

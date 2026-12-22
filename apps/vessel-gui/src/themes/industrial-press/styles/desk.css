@@ -1,18 +1,18 @@
 /* Страница плеера — эфирный пульт, под ним порядок выхода записей. */
 :root[data-theme="industrial-press"]:not(#_) {
   .player-main-card {
-    padding: 20px !important;
-    border: 12px solid transparent !important;
-    border-image: var(--ip-frame) 36 / 36px stretch !important;
-    background: var(--ip-grain-light) border-box, var(--ip-graphite) border-box !important;
-    box-shadow: var(--ip-panel-shadow) !important;
+    padding: 20px;
+    border: 12px solid transparent;
+    border-image: var(--ip-frame) 36 / 36px stretch;
+    background: var(--ip-grain-light) border-box, var(--ip-graphite) border-box;
+    box-shadow: var(--ip-panel-shadow);
   }
   .np-art {
-    width: clamp(200px, 27vw, 340px) !important;
-    height: clamp(200px, 27vw, 340px) !important;
+    width: clamp(200px, 27vw, 340px);
+    height: clamp(200px, 27vw, 340px);
     box-sizing: border-box;
-    border-radius: 4px !important;
-    transform: none !important;
+    border-radius: 4px;
+    transform: none;
   }
   .np-info > .ip-onair {
     margin-bottom: 18px;
@@ -23,26 +23,26 @@
     left: 80px;
   }
   .np-title {
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
     font-family: var(--ip-display);
-    font-size: clamp(30px, 3.6vw, 50px) !important;
+    font-size: clamp(30px, 3.6vw, 50px);
   }
   .np-artists {
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
     font-family: var(--ip-serif);
     font-style: italic;
   }
   .np-seek-bar {
-    height: 5px !important;
-    border-radius: 2px !important;
-    background: var(--track2) !important;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--track2);
   }
   .np-seek-fill {
-    border-radius: 2px !important;
-    background: var(--ip-silver) !important;
+    border-radius: 2px;
+    background: var(--ip-silver);
   }
   .np-times {
-    color: var(--ip-gray) !important;
+    color: var(--ip-gray);
     font-family: var(--ip-label);
     font-stretch: 75%;
   }
@@ -51,23 +51,23 @@
     gap: 14px 18px;
   }
   .np-icon-btn {
-    color: var(--ip-gray) !important;
+    color: var(--ip-gray);
   }
   .np-icon-btn.is-active,
   .np-icon-btn:hover {
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
   }
   .np-icon-btn span {
-    color: var(--ip-lamp) !important;
+    color: var(--ip-lamp);
   }
   .np-volume-bar {
-    border-radius: 0 !important;
-    background: #111213 !important;
+    border-radius: 0;
+    background: #111213;
   }
   .np-volume-fill {
     border-right: 5px solid var(--ip-silver-light);
-    border-radius: 0 !important;
-    background: var(--ip-silver) !important;
+    border-radius: 0;
+    background: var(--ip-silver);
   }
 
   .player-queue-head {
@@ -76,7 +76,7 @@
   }
   .player-queue-title {
     font-family: var(--ip-display);
-    font-size: 28px !important;
+    font-size: 28px;
   }
   .player-queue-count,
   .player-qrow-time {
@@ -84,45 +84,45 @@
     font-stretch: 75%;
   }
   .player-qrow {
-    border-bottom: 1px solid var(--ip-rule) !important;
-    border-radius: 0 !important;
+    border-bottom: 1px solid var(--ip-rule);
+    border-radius: 0;
   }
   .player-qrow-num {
     font-family: var(--ip-display);
-    font-size: 21px !important;
+    font-size: 21px;
     font-weight: 700;
   }
   .player-qrow-title,
   .qrow .ttl {
     font-family: var(--ip-serif);
-    font-weight: 700 !important;
+    font-weight: 700;
   }
   .player-qrow.is-current {
-    background: var(--ip-paper-sheet) !important;
+    background: var(--ip-paper-sheet);
   }
   .player-qrow.is-current .player-qrow-num {
-    color: var(--ip-burgundy) !important;
+    color: var(--ip-burgundy);
   }
   .queue-art-container,
   .queue-art-container * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   /* Выдвижная очередь */
   .queue-drawer {
-    border: 1px solid var(--ip-rule) !important;
-    border-radius: 2px !important;
-    background: var(--ip-grain-light), var(--ip-graphite) !important;
-    backdrop-filter: none !important;
+    border: 1px solid var(--ip-rule);
+    border-radius: 2px;
+    background: var(--ip-grain-light), var(--ip-graphite);
+    backdrop-filter: none;
   }
   .queue-drawer :is(.queue-drawer-tabs, .queue-drawer-tabs-pill, .queue-drawer-tab) {
-    border-radius: 2px !important;
+    border-radius: 2px;
   }
   .queue-track-item {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
   .queue-track-item.current-track {
-    background: rgba(159, 160, 161, 0.16) !important;
-    box-shadow: inset 3px 0 0 var(--ip-silver) !important;
+    background: rgba(159, 160, 161, 0.16);
+    box-shadow: inset 3px 0 0 var(--ip-silver);
   }
 }

@@ -1,10 +1,16 @@
-import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Component, ErrorInfo, ReactNode, Suspense, lazy, memo, useCallback, useEffect, useRef, useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { vesselQueryClient } from "./lib/queryClient";
 import { Hotkeys } from "./hotkeys/Hotkeys";
 import {
   AppProvider,
   PlaybackProgressProvider,
+  useHasActivePlayback,
+  useLibrary,
   useNavigation,
-  usePlayerCore,
+  usePlaybackState,
+  useRoom,
+  useSession,
   useToast,
   useToastActions,
 } from "./store";
@@ -14,14 +20,17 @@ import { BottomPlayer } from "./components/BottomPlayer";
 import { Home } from "./pages/Home";
 import { Titlebar } from "./components/Titlebar";
 import { QueueDrawer } from "./components/QueueDrawer";
+import { TrackContextMenuHost } from "./components/TrackContextMenuHost";
 import {
   CustomizationProvider,
   useCustomization,
+  useCustomizationLayout,
   applyLayoutMetrics,
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
 import { onAppEvent } from "./lib/appEvents";
+import { STORAGE_KEYS } from "./lib/storageKeys";
 import { ThemeSlot } from "./themes/ThemeSlot";
 
 const Search = lazy(() => import("./pages/Search").then((m) => ({ default: m.Search })));
@@ -92,7 +101,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
           fontFamily: "var(--user-font, system-ui, -apple-system, sans-serif)",
           textAlign: "center"
         }}>
-          <h2 style={{ marginBottom: "12px", color: "var(--danger, #f87171)" }}>Ошибка интерфейса Vessel</h2>
+          <h2 style={{ marginBottom: "12px", color: "var(--red, #f87171)" }}>Ошибка интерфейса Vessel</h2>
           <pre style={{
             background: "var(--card-bg, #1c1c20)",
             padding: "16px",
@@ -108,14 +117,14 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
           <div style={{ display: "flex", gap: "12px" }}>
             <button
               onClick={() => {
-                localStorage.removeItem("vessel_customization_v2");
-                localStorage.removeItem("vessel_customization_v1");
+                localStorage.removeItem(STORAGE_KEYS.CUSTOMIZATION);
+                localStorage.removeItem(STORAGE_KEYS.CUSTOMIZATION_LEGACY);
                 window.location.reload();
               }}
               style={{
                 padding: "8px 16px",
                 background: "var(--accent, #3b82f6)",
-                color: "var(--accent-fg, #000000)",
+                color: "var(--accent-contrast-text, #000000)",
                 border: "none",
                 borderRadius: "6px",
                 cursor: "pointer",
@@ -148,7 +157,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
 function AppToasts({ showBottomPlayer }: { showBottomPlayer: boolean }) {
   const { toast, toastError, toastAction, dismissToast } = useToast();
-  const { cacheProgress, lang } = usePlayerCore();
+  const { cacheProgress } = useLibrary();
+  const { lang } = useSession();
   return (
     <>
       {cacheProgress && (
@@ -199,6 +209,319 @@ function AppToasts({ showBottomPlayer }: { showBottomPlayer: boolean }) {
   );
 }
 
+interface MainPageViewProps {
+  view: string;
+  playlistId: string | null;
+  artist: string | null;
+  artistProvider: string | null;
+  artistId: string | null;
+  targetUserId: string | null;
+}
+
+const MainPageView = memo(function MainPageView({
+  view,
+  playlistId,
+  artist,
+  artistProvider,
+  artistId,
+  targetUserId,
+}: MainPageViewProps) {
+  switch (view) {
+    case "home":
+      return <Home />;
+    case "search":
+      return <Search />;
+    case "library":
+    case "playlists":
+      return <Library />;
+    case "playlist":
+      return playlistId ? <PlaylistDetail playlistId={playlistId} /> : <Library />;
+    case "artist":
+      return artist ? (
+        <Artist
+          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
+          artist={artist}
+          provider={artistProvider}
+          artistId={artistId}
+          mode="profile"
+        />
+      ) : (
+        <Home />
+      );
+    case "artist-releases":
+      return artist ? (
+        <Artist
+          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
+          artist={artist}
+          provider={artistProvider}
+          artistId={artistId}
+          mode="releases"
+        />
+      ) : (
+        <Home />
+      );
+    case "artist-singles":
+      return artist ? (
+        <Artist
+          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
+          artist={artist}
+          provider={artistProvider}
+          artistId={artistId}
+          mode="singles"
+        />
+      ) : (
+        <Home />
+      );
+    case "artist-tracks":
+      return artist ? (
+        <Artist
+          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
+          artist={artist}
+          provider={artistProvider}
+          artistId={artistId}
+          mode="tracks"
+        />
+      ) : (
+        <Home />
+      );
+    case "queue":
+      return <Queue />;
+    case "favorites":
+      return <Favorites />;
+    case "downloads":
+      return <Downloads />;
+    case "local":
+      return <LocalTracks />;
+    case "recent":
+      return <Recent />;
+    case "settings":
+      return <Home />;
+    case "wave":
+    case "player":
+      return <PlayerPage />;
+    case "community":
+      return <Community />;
+    case "workshop":
+      return <Workshop />;
+    case "themes":
+      return <Themes />;
+    case "room":
+      return <Room />;
+    case "user-profile":
+      return targetUserId ? <UserProfile key={targetUserId} userId={targetUserId} /> : <Community />;
+    default:
+      return <Home />;
+  }
+});
+
+/** Изолированный ambient-фон для PlayerPage: подписка на nowPlaying не триггерит ре-рендер AppContent. */
+function PlayerAmbientBackdrop({ hasWallpaper, ambientMode }: { hasWallpaper: boolean; ambientMode?: string }) {
+  const { nowPlaying } = usePlaybackState();
+  if (hasWallpaper || ambientMode === "off") return null;
+  if (ambientMode === "theme") {
+    return <div className="app-ambient-backdrop-theme app-ambient-backdrop-fs" />;
+  }
+  const globalAmbientArt = resolveArtworkUrl(nowPlaying?.artwork_url);
+  if (globalAmbientArt) {
+    return (
+      <div
+        className="app-ambient-backdrop app-ambient-backdrop-fs"
+        style={{ backgroundImage: safeCssUrl(globalAmbientArt) }}
+      />
+    );
+  }
+  return <div className="app-ambient-backdrop-fallback app-ambient-backdrop-fs" />;
+}
+
+/** Изолированная панель предпросмотра темы: изменения previewPreset не ре-рендерят весь shell. */
+function PreviewFloatingBar() {
+  const { isPreviewActive, previewPreset, applyPreview, cancelPreview } = useCustomization();
+  const { navigateTo } = useNavigation();
+  const { lang } = useSession();
+  if (!isPreviewActive) return null;
+  return (
+    <div className="preview-floating-bar">
+      <div className="preview-floating-info">
+        <span className="preview-pill-eye"><IconSparkles size={15} /></span>
+        <span className="preview-pill-text">
+          {lang === "ru" ? "Предпросмотр темы: " : "Previewing theme: "}
+          <strong>{previewPreset?.name || "Тема"}</strong>
+        </span>
+      </div>
+      <div className="preview-floating-actions">
+        <button
+          type="button"
+          className="preview-btn-apply"
+          onClick={() => {
+            applyPreview();
+            navigateTo("themes");
+          }}
+        >
+          {lang === "ru" ? "Применить" : "Apply"}
+        </button>
+        <button
+          type="button"
+          className="preview-btn-back"
+          onClick={() => {
+            cancelPreview();
+            navigateTo("themes");
+          }}
+        >
+          {lang === "ru" ? "Назад к темам" : "Back to themes"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Настоящий React.lazy для FullscreenPlayer: чанк загружается и монтируется только при fullscreenOpen. */
+function FullscreenPlayerHost() {
+  const { fullscreenOpen } = useNavigation();
+  const [mounted, setMounted] = useState(fullscreenOpen);
+
+  useEffect(() => {
+    if (fullscreenOpen) {
+      setMounted(true);
+    }
+  }, [fullscreenOpen]);
+
+  const handleExited = useCallback(() => {
+    setMounted(false);
+  }, []);
+
+  if (!mounted) return null;
+
+  return (
+    <ErrorBoundary>
+      <Suspense fallback={null}>
+        <FullscreenPlayer onExited={handleExited} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
+/** Изолированный shell-layout: подписан только на структурный layout-слайс (слайдеры цвета/blur/dim не ре-рендерят chrome). */
+function AppShellFrame({
+  view,
+  isPlayerPage,
+  showBottomPlayer,
+  children,
+}: {
+  view: string;
+  isPlayerPage: boolean;
+  showBottomPlayer: boolean;
+  children: ReactNode;
+}) {
+  const layout = useCustomizationLayout();
+  const safeWallpaperUrl = resolveArtworkUrl(layout.wallpaperData);
+  const hasWallpaper = Boolean(safeWallpaperUrl);
+  const isSidebarLeft =
+    layout.sidebarPosition !== "right" &&
+    layout.sidebarPosition !== "top" &&
+    layout.sidebarPosition !== "bottom";
+  const isProgressFill = layout.playerStyle === "progress_fill";
+  const effectivePlayerHeight = showBottomPlayer ? (isProgressFill ? 66 : 68) : 0;
+
+  useEffect(() => {
+    applyLayoutMetrics({
+      sidebarWidth: isSidebarLeft ? 58 : 0,
+      playerHeight: effectivePlayerHeight,
+      safeAreaBottom: showBottomPlayer ? Math.max(180, effectivePlayerHeight + 112) : 24,
+    });
+  }, [showBottomPlayer, effectivePlayerHeight, isSidebarLeft]);
+
+  return (
+    <div
+      className={`app-shell view-${view} ${hasWallpaper ? "has-wallpaper" : ""} ${
+        layout.isGlass ? "glass-active" : ""
+      } ${!showBottomPlayer ? "no-player" : ""}`}
+    >
+      {safeWallpaperUrl && view !== "auth" && (
+        <div
+          className="vessel-wallpaper-layer"
+          style={{
+            backgroundImage: safeCssUrl(safeWallpaperUrl),
+            filter: `blur(var(--wp-blur, 14px))`,
+            opacity: `calc(1 - var(--wp-dim, 0.45))`,
+          }}
+        />
+      )}
+      <div id="vessel-glow-root" className="vessel-glow-root" />
+      <ThemeSlot name="app.backdrop" />
+      {isPlayerPage && (
+        <PlayerAmbientBackdrop
+          hasWallpaper={hasWallpaper}
+          ambientMode={layout.ambientMode}
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
+function AppWorkspaceLayout({
+  showBottomPlayer,
+  contentRef,
+  children,
+}: {
+  showBottomPlayer: boolean;
+  contentRef: React.RefObject<HTMLElement>;
+  children: ReactNode;
+}) {
+  const layout = useCustomizationLayout();
+  const isSidebarRight = layout.sidebarPosition === "right";
+  const isSidebarTop = layout.sidebarPosition === "top";
+  const isSidebarBottom = layout.sidebarPosition === "bottom";
+  const isSidebarLeft = !isSidebarRight && !isSidebarTop && !isSidebarBottom;
+  const isPlayerTop = layout.playerPosition === "top";
+  const isIsland = layout.sidebarStyle === "island" || layout.sidebarStyle === "floating";
+  const islandSafeClass =
+    isIsland && !layout.sidebarAutoHide
+      ? isSidebarLeft
+        ? "island-safe-left"
+        : isSidebarRight
+          ? "island-safe-right"
+          : isSidebarTop
+            ? "island-safe-top"
+            : "island-safe-bottom"
+      : "";
+  const appFlexDirection: "row" | "column" = isSidebarTop || isSidebarBottom ? "column" : "row";
+
+  return (
+    <div
+      className={`app ${
+        isSidebarTop
+          ? "sidebar-dock-top"
+          : isSidebarBottom
+            ? "sidebar-dock-bottom"
+            : isSidebarRight
+              ? "sidebar-dock-right"
+              : "sidebar-dock-left"
+      }`}
+      style={{ flexDirection: appFlexDirection }}
+    >
+      <Sidebar />
+      <div
+        className={`app-main ${islandSafeClass} ${showBottomPlayer && isPlayerTop ? "player-at-top" : ""} ${
+          showBottomPlayer && layout.playerPosition === "left" ? "player-at-left" : ""
+        } ${showBottomPlayer && layout.playerPosition === "right" ? "player-at-right" : ""}`}
+      >
+        <main
+          ref={contentRef}
+          className={`content ${showBottomPlayer && isPlayerTop ? "player-dock-top" : ""} ${
+            showBottomPlayer && layout.playerPosition === "left" ? "player-dock-left" : ""
+          } ${showBottomPlayer && layout.playerPosition === "right" ? "player-dock-right" : ""} ${
+            !showBottomPlayer ? "no-player-bottom" : ""
+          }`}
+        >
+          {children}
+        </main>
+        {showBottomPlayer && <BottomPlayer />}
+      </div>
+    </div>
+  );
+}
+
 function AppContent() {
   const {
     view,
@@ -213,16 +536,19 @@ function AppContent() {
     goBack,
     goForward,
   } = useNavigation();
+  const isPlaybackActive = useHasActivePlayback();
   const {
-    state,
     lang,
+    accountState,
+    serverOffline,
+    needsUserSelection,
     isMigrationModalOpen,
     setIsMigrationModalOpen,
     refresh,
     resetSessionCaches,
     syncCloudSettings,
-    activeRoom,
-  } = usePlayerCore();
+  } = useSession();
+  const { activeRoom } = useRoom();
   const { showToast } = useToastActions();
 
   useEffect(() => {
@@ -241,14 +567,6 @@ function AppContent() {
     window.addEventListener("mouseup", handleMouseUp);
     return () => window.removeEventListener("mouseup", handleMouseUp);
   }, [goBack, goForward, view]);
-
-  const {
-    config,
-    isPreviewActive,
-    previewPreset,
-    applyPreview,
-    cancelPreview,
-  } = useCustomization();
 
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -285,211 +603,27 @@ function AppContent() {
     };
   }, []);
 
-  const renderPage = () => {
-    switch (view) {
-      case "home":
-        return <Home />;
-      case "search":
-        return <Search />;
-      case "library":
-        return <Library />;
-      case "playlists":
-        return <Library />;
-      case "playlist":
-        return playlistId ? <PlaylistDetail playlistId={playlistId} /> : <Library />;
-      case "artist":
-        return artist ? (
-          <Artist
-            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-            artist={artist}
-            provider={artistProvider}
-            artistId={artistId}
-            mode="profile"
-          />
-        ) : (
-          <Home />
-        );
-      case "artist-releases":
-        return artist ? (
-          <Artist
-            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-            artist={artist}
-            provider={artistProvider}
-            artistId={artistId}
-            mode="releases"
-          />
-        ) : (
-          <Home />
-        );
-      case "artist-singles":
-        return artist ? (
-          <Artist
-            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-            artist={artist}
-            provider={artistProvider}
-            artistId={artistId}
-            mode="singles"
-          />
-        ) : (
-          <Home />
-        );
-      case "artist-tracks":
-        return artist ? (
-          <Artist
-            key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-            artist={artist}
-            provider={artistProvider}
-            artistId={artistId}
-            mode="tracks"
-          />
-        ) : (
-          <Home />
-        );
-      case "queue":
-        return <Queue />;
-      case "favorites":
-        return <Favorites />;
-      case "downloads":
-        return <Downloads />;
-      case "local":
-        return <LocalTracks />;
-      case "recent":
-        return <Recent />;
-      case "settings":
-        return <Home />;
-      case "wave":
-        return <PlayerPage />;
-      case "player":
-        return <PlayerPage />;
-      case "community":
-        return <Community />;
-      case "workshop":
-        return <Workshop />;
-      case "themes":
-        return <Themes />;
-      case "room":
-        return <Room />;
-      case "user-profile":
-        return targetUserId ? <UserProfile key={targetUserId} userId={targetUserId} /> : <Community />;
-      default:
-        return <Home />;
-    }
-  };
-
-  const safeWallpaperUrl = resolveArtworkUrl(config.theme?.wallpaperData);
-  const hasWallpaper = Boolean(safeWallpaperUrl);
-  const isGlass = Boolean(config.theme?.glassMode) || (config.theme?.glassOpacity ?? 1) < 0.98 || ((config.theme?.windowOpacity ?? 100) < 100);
-  const isSidebarRight = config.sidebar?.position === "right";
-  const isSidebarTop = config.sidebar?.position === "top";
-  const isSidebarBottom = config.sidebar?.position === "bottom";
-  const isSidebarLeft = !isSidebarRight && !isSidebarTop && !isSidebarBottom;
-  const isPlayerTop = config.player?.position === "top";
-  const isPlaybackActive = Boolean(state?.now_playing);
   const isInsideRoom = view === "room" && Boolean(activeRoom);
   const isPlayerPage = view === "player" || view === "wave";
   const showBottomPlayer = !isPlayerPage && !isInsideRoom && isPlaybackActive;
-  const isProgressFill = config.player?.style === "progress_fill";
-  const effectivePlayerHeight = showBottomPlayer ? (isProgressFill ? 66 : 68) : 0;
-
-  useEffect(() => {
-    applyLayoutMetrics({
-      sidebarWidth: isSidebarLeft ? 58 : 0,
-      playerHeight: effectivePlayerHeight,
-      safeAreaBottom: showBottomPlayer ? Math.max(180, effectivePlayerHeight + 112) : 24,
-    });
-  }, [showBottomPlayer, effectivePlayerHeight, isSidebarLeft]);
-
-  const isIsland = config.sidebar?.style === "island" || config.sidebar?.style === "floating";
-  const autoHide = Boolean(config.sidebar?.autoHide);
-  const islandSafeClass = (isIsland && !autoHide)
-    ? isSidebarLeft
-      ? "island-safe-left"
-      : isSidebarRight
-      ? "island-safe-right"
-      : isSidebarTop
-      ? "island-safe-top"
-      : "island-safe-bottom"
-    : "";
-
-  const globalAmbientArt = resolveArtworkUrl(state?.now_playing?.artwork_url);
-
-  const appFlexDirection = (isSidebarTop || isSidebarBottom) ? "column" : "row";
 
   return (
-    <div
-      className={`app-shell view-${view} ${hasWallpaper ? "has-wallpaper" : ""} ${
-        isGlass ? "glass-active" : ""
-      } ${!showBottomPlayer ? "no-player" : ""}`}
+    <AppShellFrame
+      view={view}
+      isPlayerPage={isPlayerPage}
+      showBottomPlayer={showBottomPlayer}
     >
-      {safeWallpaperUrl && view !== "auth" && (
-        <div
-          className="vessel-wallpaper-layer"
-          style={{
-            backgroundImage: safeCssUrl(safeWallpaperUrl),
-            filter: `blur(var(--wp-blur, 14px))`,
-            opacity: `calc(1 - var(--wp-dim, 0.45))`,
-          }}
-        />
-      )}
-      {/* Root Ambient Glow Layer: Portaled from active page */}
-      <div id="vessel-glow-root" className="vessel-glow-root" />
-      <ThemeSlot name="app.backdrop" />
-      {/* Seamless Ambient Backdrop (fullscreen player only, disabled when custom wallpaper is set) */}
-      {!hasWallpaper && config.theme?.ambientMode !== "off" && isPlayerPage && (
-        config.theme?.ambientMode === "theme" ? (
-          <div className="app-ambient-backdrop-theme app-ambient-backdrop-fs" />
-        ) : globalAmbientArt ? (
-          <div
-            className="app-ambient-backdrop app-ambient-backdrop-fs"
-            style={{ backgroundImage: safeCssUrl(globalAmbientArt) }}
-          />
-        ) : (
-          <div className="app-ambient-backdrop-fallback app-ambient-backdrop-fs" />
-        )
-      )}
       <Titlebar
         hasUpdate={Boolean(updateInfo?.hasUpdate)}
         onOpenUpdate={() => setIsUpdateModalOpen(true)}
       />
-      {isPreviewActive && (
-        <div className="preview-floating-bar">
-          <div className="preview-floating-info">
-            <span className="preview-pill-eye"><IconSparkles size={15} /></span>
-            <span className="preview-pill-text">
-              {lang === "ru" ? "Предпросмотр темы: " : "Previewing theme: "}
-              <strong>{previewPreset?.name || "Тема"}</strong>
-            </span>
-          </div>
-          <div className="preview-floating-actions">
-            <button
-              type="button"
-              className="preview-btn-apply"
-              onClick={() => {
-                applyPreview();
-                navigateTo("themes");
-              }}
-            >
-              {lang === "ru" ? "Применить" : "Apply"}
-            </button>
-            <button
-              type="button"
-              className="preview-btn-back"
-              onClick={() => {
-                cancelPreview();
-                navigateTo("themes");
-              }}
-            >
-              {lang === "ru" ? "Назад к темам" : "Back to themes"}
-            </button>
-          </div>
-        </div>
-      )}
+      <PreviewFloatingBar />
       {view === "auth" ? (
         <Suspense fallback={null}>
           <AuthPage
             onSuccess={(hasLocalData, isRegister) => {
               resetSessionCaches("login");
-              void refresh().then(() => syncCloudSettings());
+              void refresh().then(() => syncCloudSettings(true));
               if (hasLocalData) {
                 setIsMigrationModalOpen(true);
               } else {
@@ -500,92 +634,68 @@ function AppContent() {
           />
         </Suspense>
       ) : (
-        <div
-          className={`app ${
-            isSidebarTop
-              ? "sidebar-dock-top"
-              : isSidebarBottom
-              ? "sidebar-dock-bottom"
-              : isSidebarRight
-              ? "sidebar-dock-right"
-              : "sidebar-dock-left"
-          }`}
-          style={{
-            flexDirection: appFlexDirection,
-          }}
-        >
-          <Sidebar />
-          <div
-            className={`app-main ${islandSafeClass} ${showBottomPlayer && isPlayerTop ? "player-at-top" : ""} ${
-              showBottomPlayer && config.player?.position === "left" ? "player-at-left" : ""
-            } ${showBottomPlayer && config.player?.position === "right" ? "player-at-right" : ""}`}
-          >
-            <main
-              ref={contentRef}
-              className={`content ${showBottomPlayer && isPlayerTop ? "player-dock-top" : ""} ${
-                showBottomPlayer && config.player?.position === "left" ? "player-dock-left" : ""
-              } ${showBottomPlayer && config.player?.position === "right" ? "player-dock-right" : ""} ${
-                !showBottomPlayer ? "no-player-bottom" : ""
-              }`}
-            >
-              {Boolean(state?.server_offline && state?.account_state?.kind === "authenticated") && (
-                <div className="server-offline-banner" role="status" aria-live="polite">
-                  <div className="server-offline-banner-left">
-                    <div className="server-offline-banner-icon" aria-hidden="true">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </svg>
-                    </div>
-                    <div className="server-offline-banner-copy">
-                      <span className="server-offline-banner-title">
-                        {lang === "ru"
-                          ? "Нет связи с сервером — офлайн-режим"
-                          : "Server unavailable — offline mode"}
-                      </span>
-                      <span className="server-offline-banner-sub">
-                        {lang === "ru"
-                          ? "Доступны кэшированные и локальные треки. Повторная проверка идёт автоматически."
-                          : "Cached and local tracks remain playable. Reconnecting automatically."}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="server-offline-banner-actions">
-                    {view !== "downloads" && (
-                      <button
-                        type="button"
-                        className="server-offline-banner-btn"
-                        onClick={() => navigateTo("downloads")}
-                      >
-                        {lang === "ru" ? "Загрузки" : "Downloads"}
-                      </button>
-                    )}
-                    {view !== "local" && (
-                      <button
-                        type="button"
-                        className="server-offline-banner-btn"
-                        onClick={() => navigateTo("local")}
-                      >
-                        {lang === "ru" ? "Локальные" : "Local files"}
-                      </button>
-                    )}
-                  </div>
+        <AppWorkspaceLayout showBottomPlayer={showBottomPlayer} contentRef={contentRef}>
+          {Boolean(serverOffline && accountState?.kind === "authenticated") && (
+            <div className="server-offline-banner" role="status" aria-live="polite">
+              <div className="server-offline-banner-left">
+                <div className="server-offline-banner-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
                 </div>
-              )}
-              <ErrorBoundary key={view}>
-                <Suspense fallback={null}>{renderPage()}</Suspense>
-              </ErrorBoundary>
-            </main>
-            {showBottomPlayer && <BottomPlayer />}
-          </div>
-        </div>
+                <div className="server-offline-banner-copy">
+                  <span className="server-offline-banner-title">
+                    {lang === "ru"
+                      ? "Нет связи с сервером — офлайн-режим"
+                      : "Server unavailable — offline mode"}
+                  </span>
+                  <span className="server-offline-banner-sub">
+                    {lang === "ru"
+                      ? "Доступны кэшированные и локальные треки. Повторная проверка идёт автоматически."
+                      : "Cached and local tracks remain playable. Reconnecting automatically."}
+                  </span>
+                </div>
+              </div>
+              <div className="server-offline-banner-actions">
+                {view !== "downloads" && (
+                  <button
+                    type="button"
+                    className="server-offline-banner-btn"
+                    onClick={() => navigateTo("downloads")}
+                  >
+                    {lang === "ru" ? "Загрузки" : "Downloads"}
+                  </button>
+                )}
+                {view !== "local" && (
+                  <button
+                    type="button"
+                    className="server-offline-banner-btn"
+                    onClick={() => navigateTo("local")}
+                  >
+                    {lang === "ru" ? "Локальные" : "Local files"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          <ErrorBoundary key={view}>
+            <Suspense fallback={null}>
+              <MainPageView
+                view={view}
+                playlistId={playlistId}
+                artist={artist}
+                artistProvider={artistProvider}
+                artistId={artistId}
+                targetUserId={targetUserId}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        </AppWorkspaceLayout>
       )}
-      <ErrorBoundary>
-        <Suspense fallback={null}>
-          <FullscreenPlayer />
-        </Suspense>
-      </ErrorBoundary>
+      <FullscreenPlayerHost />
       <Hotkeys />
+      <TrackContextMenuHost />
       {isSettingsOpen && (
         <ErrorBoundary>
           <Suspense fallback={null}>
@@ -594,57 +704,59 @@ function AppContent() {
         </ErrorBoundary>
       )}
       <QueueDrawer />
-      {state?.needs_user_selection && (
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <UserSelector />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-      {isMigrationModalOpen && (
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <MigrationModal
-              isOpen={isMigrationModalOpen}
-              onClose={() => {
-                setIsMigrationModalOpen(false);
-                void refresh();
-              }}
-              onSuccess={() => {
-                setIsMigrationModalOpen(false);
-                void refresh();
-                showToast("Данные успешно перенесены в облако");
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-      {isUpdateModalOpen && (
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <UpdateModal
-              isOpen={isUpdateModalOpen}
-              updateInfo={updateInfo}
-              onClose={() => setIsUpdateModalOpen(false)}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      )}
+          {needsUserSelection && (
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <UserSelector />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {isMigrationModalOpen && (
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <MigrationModal
+                  isOpen={isMigrationModalOpen}
+                  onClose={() => {
+                    setIsMigrationModalOpen(false);
+                    void refresh();
+                  }}
+                  onSuccess={() => {
+                    setIsMigrationModalOpen(false);
+                    void refresh();
+                    showToast("Данные успешно перенесены в облако");
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {isUpdateModalOpen && (
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <UpdateModal
+                  isOpen={isUpdateModalOpen}
+                  updateInfo={updateInfo}
+                  onClose={() => setIsUpdateModalOpen(false)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
       <AppToasts showBottomPlayer={showBottomPlayer} />
-    </div>
+    </AppShellFrame>
   );
 }
 
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppProvider>
-        <PlaybackProgressProvider>
-          <CustomizationProvider>
-            <AppContent />
-          </CustomizationProvider>
-        </PlaybackProgressProvider>
-      </AppProvider>
+      <QueryClientProvider client={vesselQueryClient}>
+        <AppProvider>
+          <PlaybackProgressProvider>
+            <CustomizationProvider>
+              <AppContent />
+            </CustomizationProvider>
+          </PlaybackProgressProvider>
+        </AppProvider>
+      </QueryClientProvider>
     </ErrorBoundary>
   );
 }

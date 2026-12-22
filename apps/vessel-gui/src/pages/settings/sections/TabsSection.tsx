@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { useCustomization } from "../../../customization";
 import {
   IconLayoutTop,
@@ -12,7 +12,7 @@ import {
 } from "../../../components/Icons";
 
 export function TabsSection() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const {
     config,
     setSidebarPosition,
@@ -45,18 +45,18 @@ export function TabsSection() {
           </div>
 
           <div className="sett-icon-pills">
-            {[
+            {([
               { id: "top", icon: <IconLayoutTop size={16} />, label: lang === "ru" ? "Сверху" : "Top" },
               { id: "bottom", icon: <IconLayoutBottom size={16} />, label: lang === "ru" ? "Снизу" : "Bottom" },
               { id: "left", icon: <IconLayoutLeft size={16} />, label: lang === "ru" ? "Слева" : "Left" },
               { id: "right", icon: <IconLayoutRight size={16} />, label: lang === "ru" ? "Справа" : "Right" },
-            ].map((pos) => {
+            ] as const).map((pos) => {
               const isSel = (config.sidebar?.position || "left") === pos.id;
               return (
                 <button
                   key={pos.id}
                   type="button"
-                  onClick={() => setSidebarPosition(pos.id as any)}
+                  onClick={() => setSidebarPosition(pos.id)}
                   title={pos.label}
                   className={`sett-icon-pill-btn ${isSel ? "active" : ""}`}
                 >
@@ -78,12 +78,12 @@ export function TabsSection() {
           </div>
 
           <div className="sett-tabs-style-grid">
-            {[
+            {([
               { id: "dock", title: lang === "ru" ? "По умолчанию" : "Default", desc: lang === "ru" ? "Классическая панель" : "Classic bar", icon: <IconLayoutTop size={17} /> },
               { id: "compact", title: lang === "ru" ? "Компактный" : "Compact", desc: lang === "ru" ? "Минимум места" : "Minimal space", icon: <IconDevice size={17} /> },
               { id: "round", title: lang === "ru" ? "Круглый" : "Round", desc: lang === "ru" ? "Пилюльная панель" : "Pill panel", icon: <IconDisc size={17} /> },
               { id: "island", title: lang === "ru" ? "Плавающий" : "Floating", desc: lang === "ru" ? "Парящий островок" : "Floating island", icon: <IconShapeCapsule size={17} /> },
-            ].map((st) => {
+            ] as const).map((st) => {
               const isSel =
                 (config.sidebar?.style || "dock") === st.id ||
                 (st.id === "island" && config.sidebar?.style === "floating");
@@ -92,7 +92,7 @@ export function TabsSection() {
                   key={st.id}
                   type="button"
                   className={`sett-style-option ${isSel ? "active" : ""}`}
-                  onClick={() => setSidebarStyle(st.id as any)}
+                  onClick={() => setSidebarStyle(st.id)}
                 >
                   <span className="sett-style-option-icon">{st.icon}</span>
                   <span className="sett-style-option-text">

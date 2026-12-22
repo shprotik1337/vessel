@@ -1,7 +1,8 @@
 import type { CustomizationConfig } from "./types";
 import { sanitizeConfig } from "./configSanitizer";
+import { STORAGE_KEYS } from "../lib/storageKeys";
 
-const SAVED_CUSTOM_PRESETS_KEY = "vessel_saved_custom_presets_v1";
+const SAVED_CUSTOM_PRESETS_KEY = STORAGE_KEYS.SAVED_CUSTOM_PRESETS;
 export const SAVED_PRESETS_EVENT = "vessel:saved-presets-changed";
 
 export interface SavedCustomPreset {

@@ -1,5 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { NavEntry } from "./storeTypes";
+import { STORAGE_KEYS } from "../lib/storageKeys";
+
+const MAX_NAV_HISTORY = 100;
 
 export function useNavigationState() {
   const [view, setView] = useState<string>("home");
@@ -13,22 +16,44 @@ export function useNavigationState() {
   const canGoBack = history.length > 0;
   const canGoForward = forwardHistory.length > 0;
 
+  const navRef = useRef({
+    view,
+    playlistId,
+    artist,
+    artistProvider,
+    artistId,
+    targetUserId,
+    history,
+    forwardHistory,
+  });
+  navRef.current = {
+    view,
+    playlistId,
+    artist,
+    artistProvider,
+    artistId,
+    targetUserId,
+    history,
+    forwardHistory,
+  };
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("vessel_sidebar_collapsed") === "true";
+      return localStorage.getItem(STORAGE_KEYS.SIDEBAR_COLLAPSED) === "true";
     } catch {
       return false;
     }
   });
+  const sidebarCollapsedRef = useRef(sidebarCollapsed);
+  sidebarCollapsedRef.current = sidebarCollapsed;
 
   const toggleSidebarCollapsed = useCallback(() => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("vessel_sidebar_collapsed", String(next));
-      } catch {}
-      return next;
-    });
+    const next = !sidebarCollapsedRef.current;
+    sidebarCollapsedRef.current = next;
+    setSidebarCollapsed(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.SIDEBAR_COLLAPSED, String(next));
+    } catch {}
   }, []);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -50,10 +75,17 @@ export function useNavigationState() {
         setIsSettingsOpen(true);
         return;
       }
-      setHistory((h) => [
-        ...h,
-        { view, playlistId, artist, artistProvider, artistId, targetUserId },
-      ]);
+      const cur = navRef.current;
+      const entry: NavEntry = {
+        view: cur.view,
+        playlistId: cur.playlistId,
+        artist: cur.artist,
+        artistProvider: cur.artistProvider,
+        artistId: cur.artistId,
+        targetUserId: cur.targetUserId,
+      };
+      const nextHistory = [...cur.history, entry].slice(-MAX_NAV_HISTORY);
+      setHistory(nextHistory);
       setForwardHistory([]);
       if (target === "playlist" && params?.playlistId) {
         setPlaylistId(params.playlistId);
@@ -68,51 +100,72 @@ export function useNavigationState() {
       }
       setView(target);
     },
-    [view, playlistId, artist, artistProvider, artistId, targetUserId],
+    [],
   );
 
   const goBack = useCallback(() => {
-    setHistory((h) => {
-      const prev = h[h.length - 1];
-      if (!prev) {
-        setView("home");
-        return h;
-      }
-      setForwardHistory((f) => [
-        ...f,
-        { view, playlistId, artist, artistProvider, artistId, targetUserId },
-      ]);
-      setView(prev.view);
-      setPlaylistId(prev.playlistId);
-      setArtist(prev.artist);
-      setArtistProvider(prev.artistProvider);
-      setArtistId(prev.artistId);
-      setTargetUserId(prev.targetUserId);
-      return h.slice(0, -1);
-    });
-  }, [view, playlistId, artist, artistProvider, artistId, targetUserId]);
+    const cur = navRef.current;
+    const prev = cur.history[cur.history.length - 1];
+    if (!prev) {
+      setView("home");
+      return;
+    }
+    const currentEntry: NavEntry = {
+      view: cur.view,
+      playlistId: cur.playlistId,
+      artist: cur.artist,
+      artistProvider: cur.artistProvider,
+      artistId: cur.artistId,
+      targetUserId: cur.targetUserId,
+    };
+    setHistory(cur.history.slice(0, -1));
+    setForwardHistory([...cur.forwardHistory, currentEntry].slice(-MAX_NAV_HISTORY));
+    setView(prev.view);
+    setPlaylistId(prev.playlistId);
+    setArtist(prev.artist);
+    setArtistProvider(prev.artistProvider);
+    setArtistId(prev.artistId);
+    setTargetUserId(prev.targetUserId);
+  }, []);
 
   const goForward = useCallback(() => {
-    setForwardHistory((f) => {
-      const next = f[f.length - 1];
-      if (!next) return f;
-      setHistory((h) => [
-        ...h,
-        { view, playlistId, artist, artistProvider, artistId, targetUserId },
-      ]);
-      setView(next.view);
-      setPlaylistId(next.playlistId);
-      setArtist(next.artist);
-      setArtistProvider(next.artistProvider);
-      setArtistId(next.artistId);
-      setTargetUserId(next.targetUserId);
-      return f.slice(0, -1);
-    });
-  }, [view, playlistId, artist, artistProvider, artistId, targetUserId]);
+    const cur = navRef.current;
+    const next = cur.forwardHistory[cur.forwardHistory.length - 1];
+    if (!next) return;
+    const currentEntry: NavEntry = {
+      view: cur.view,
+      playlistId: cur.playlistId,
+      artist: cur.artist,
+      artistProvider: cur.artistProvider,
+      artistId: cur.artistId,
+      targetUserId: cur.targetUserId,
+    };
+    setForwardHistory(cur.forwardHistory.slice(0, -1));
+    setHistory([...cur.history, currentEntry].slice(-MAX_NAV_HISTORY));
+    setView(next.view);
+    setPlaylistId(next.playlistId);
+    setArtist(next.artist);
+    setArtistProvider(next.artistProvider);
+    setArtistId(next.artistId);
+    setTargetUserId(next.targetUserId);
+  }, []);
+
+  const resetToView = useCallback((target: string) => {
+    setHistory([]);
+    setForwardHistory([]);
+    setPlaylistId(null);
+    setArtist(null);
+    setArtistProvider(null);
+    setArtistId(null);
+    setTargetUserId(null);
+    setIsSettingsOpen(false);
+    setView(target);
+  }, []);
 
   return {
     view,
     setView,
+    resetToView,
     playlistId,
     setPlaylistId,
     artist,

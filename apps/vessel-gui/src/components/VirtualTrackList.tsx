@@ -38,6 +38,7 @@ export function VirtualTrackList<T>({
   onMouseLeave,
 }: VirtualTrackListProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollParentRef = useRef<HTMLElement | Window | null>(null);
   const [range, setRange] = useState<{ start: number; end: number }>({
     start: 0,
     end: Math.min(items.length, 30),
@@ -58,7 +59,8 @@ export function VirtualTrackList<T>({
     }
 
     const container = containerRef.current;
-    const scrollParent = findScrollParent(container);
+    // Используем закэшированный scrollParent (ноль `getComputedStyle` на rAF скролла).
+    const scrollParent = scrollParentRef.current ?? (scrollParentRef.current = findScrollParent(container));
 
     let scrollTop = 0;
     let viewportHeight = window.innerHeight;
@@ -92,11 +94,11 @@ export function VirtualTrackList<T>({
   }, [totalCount, itemHeight, overscan]);
 
   useEffect(() => {
-    updateRange();
-
     const container = containerRef.current;
     if (!container) return;
     const scrollParent = findScrollParent(container);
+    scrollParentRef.current = scrollParent;
+    updateRange();
 
     let rafId: number | null = null;
     const onScroll = () => {
@@ -110,11 +112,20 @@ export function VirtualTrackList<T>({
     const target: EventTarget = scrollParent;
     target.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
+    const ro =
+      typeof ResizeObserver !== "undefined" && scrollParent instanceof HTMLElement
+        ? new ResizeObserver(onScroll)
+        : null;
+    if (ro && scrollParent instanceof HTMLElement) {
+      ro.observe(scrollParent);
+    }
 
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
       target.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      scrollParentRef.current = null;
     };
   }, [updateRange]);
 

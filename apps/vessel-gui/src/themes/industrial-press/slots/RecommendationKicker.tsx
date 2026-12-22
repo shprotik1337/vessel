@@ -1,4 +1,4 @@
-import { useApp } from "../../../store";
+import { useLibrary } from "../../../store";
 import type { TrackRef } from "../../../api/types";
 import { trackKey } from "../../../lib/utils";
 import { recentTracks } from "../../shared/recent";
@@ -30,11 +30,11 @@ export function RecommendationKicker({
   index: number;
   tracks: TrackRef[];
 }) {
-  const { state } = useApp();
-  if (!state) return null;
+  const { libraryLoaded, library: libraryTracks, history } = useLibrary();
+  if (!libraryLoaded) return null;
 
-  const library = artistsOf(state.library, () => state.library);
-  const recent = artistsOf(state.history, () => recentTracks(state.history, 40));
+  const library = artistsOf(libraryTracks, () => libraryTracks);
+  const recent = artistsOf(history, () => recentTracks(history, 40));
   const isNew = (t: TrackRef) => !library.has(artistKey(t)) && !recent.has(artistKey(t));
 
   if (index === 0) return <div className="ip-kicker">Editor&rsquo;s pick</div>;

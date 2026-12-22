@@ -1,16 +1,16 @@
 /*
  * Исполнитель — журнальный профиль: снимок, крупное имя, биография и
- * личная статистика слушателя. Исходная шапка свёрстана инлайном, отсюда !important.
+ * личная статистика слушателя. Исходная шапка свёрстана инлайном, отсюда.
  */
 :root[data-theme="industrial-press"]:not(#_) {
   .artist-hero-top {
-    padding: 20px 36px 18px !important;
+    padding: 20px 36px 18px;
   }
 
   .artist-header-row {
     --ip-photo: 380px;
 
-    display: grid !important;
+    display: grid;
     grid-template-areas:
       "photo folio folio"
       "photo name name"
@@ -19,15 +19,15 @@
       "photo bio index";
     grid-template-columns: 300px minmax(0, 1fr) 268px;
     grid-template-rows: auto auto auto auto 1fr;
-    align-items: start !important;
-    gap: 0 34px !important;
-    padding: 0 36px 46px !important;
+    align-items: start;
+    gap: 0 34px;
+    padding: 0 36px 46px;
   }
 
   .artist-hero-main,
   .artist-hero-details,
   .artist-hero-title {
-    display: contents !important;
+    display: contents;
   }
 
   .artist-header-row .ip-folio {
@@ -37,38 +37,38 @@
 
   .artist-round-avatar {
     grid-area: photo;
-    width: 300px !important;
-    height: var(--ip-photo) !important;
-    border: 11px solid #cececd !important;
-    border-bottom-width: 34px !important;
-    border-radius: 1px !important;
-    background: #cececd !important;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5) !important;
-    overflow: visible !important;
+    width: 300px;
+    height: var(--ip-photo);
+    border: 11px solid #cececd;
+    border-bottom-width: 34px;
+    border-radius: 1px;
+    background: #cececd;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+    overflow: visible;
     rotate: -1.4deg;
   }
 
   .artist-round-avatar > div {
-    color: var(--ip-silver) !important;
+    color: var(--ip-silver);
     font-family: var(--ip-display);
-    font-size: 150px !important;
+    font-size: 150px;
   }
 
   .artist-hero-name {
     grid-area: name;
     padding-bottom: 0.2em;
     font-family: var(--ip-display);
-    font-size: clamp(50px, 7.2vw, 104px) !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.05em !important;
-    line-height: 0.82 !important;
+    font-size: clamp(50px, 7.2vw, 104px);
+    font-weight: 700;
+    letter-spacing: -0.05em;
+    line-height: 0.82;
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
 
   .ip-folio[data-long] ~ .artist-hero-title .artist-hero-name {
-    font-size: clamp(42px, 5.6vw, 82px) !important;
-    line-height: 0.88 !important;
+    font-size: clamp(42px, 5.6vw, 82px);
+    line-height: 0.88;
   }
 
   /* Штамп поперёк нижнего поля снимка */
@@ -100,58 +100,58 @@
 
   .artist-hero-listeners {
     grid-area: fans;
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
     font-family: var(--ip-label);
     font-stretch: 75%;
-    font-size: 17px !important;
-    font-weight: 600 !important;
+    font-size: 17px;
+    font-weight: 600;
     letter-spacing: 0.07em;
     text-transform: uppercase;
   }
 
   .artist-hero-actions {
     grid-area: acts;
-    gap: 8px !important;
-    margin-top: 18px !important;
+    gap: 8px;
+    margin-top: 18px;
     padding-bottom: 22px;
   }
 
   .artist-hero-btn {
-    border: 1px solid var(--ip-rule-2) !important;
-    border-radius: 2px !important;
-    background: var(--ip-graphite) !important;
-    color: var(--ip-bone) !important;
-    backdrop-filter: none !important;
+    border: 1px solid var(--ip-rule-2);
+    border-radius: 2px;
+    background: var(--ip-graphite);
+    color: var(--ip-bone);
+    backdrop-filter: none;
   }
 
   .artist-hero-btn:hover {
-    border-color: var(--ip-silver) !important;
-    background: var(--ip-graphite-3) !important;
+    border-color: var(--ip-silver);
+    background: var(--ip-graphite-3);
   }
 
   .artist-hero-btn.is-active {
-    border-color: transparent !important;
-    background: var(--ip-graphite-3) !important;
-    color: var(--ip-silver-light) !important;
+    border-color: transparent;
+    background: var(--ip-graphite-3);
+    color: var(--ip-silver-light);
   }
 
   .artist-hero-btn.is-excluded {
-    border-color: var(--ip-burgundy-light) !important;
-    background: var(--ip-burgundy) !important;
-    color: #e6e6e5 !important;
+    border-color: var(--ip-burgundy-light);
+    background: var(--ip-burgundy);
+    color: #e6e6e5;
   }
 
   /* Врезка с биографией */
   .artist-bio-card {
     grid-area: bio;
-    width: auto !important;
-    padding: 14px 0 0 !important;
-    border: none !important;
-    border-top: 1px solid var(--ip-rule-2) !important;
-    border-radius: 0 !important;
-    background: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    width: auto;
+    padding: 14px 0 0;
+    border: none;
+    border-top: 1px solid var(--ip-rule-2);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .artist-header-row:not(:has(.ip-listening)) .artist-bio-card {
@@ -160,7 +160,7 @@
 
   .artist-bio-head {
     order: 2;
-    justify-content: flex-start !important;
+    justify-content: flex-start;
     margin-top: 6px;
   }
 
@@ -169,26 +169,26 @@
   }
 
   .artist-bio-head button {
-    border-bottom: 1px solid var(--ip-silver-dark) !important;
-    color: var(--ip-silver-light) !important;
+    border-bottom: 1px solid var(--ip-silver-dark);
+    color: var(--ip-silver-light);
     font-family: var(--ip-serif);
-    font-size: 14.5px !important;
-    font-weight: 400 !important;
+    font-size: 14.5px;
+    font-weight: 400;
     font-style: italic;
   }
 
   .artist-bio-head button:hover {
-    border-color: var(--ip-silver-light) !important;
-    color: var(--ip-bone) !important;
+    border-color: var(--ip-silver-light);
+    color: var(--ip-bone);
   }
 
   .artist-bio-text {
     max-width: 68ch;
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
     font-family: var(--ip-serif);
-    font-size: 16px !important;
-    line-height: 1.55 !important;
-    -webkit-line-clamp: 4 !important;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-line-clamp: 4;
   }
 
 
@@ -259,16 +259,16 @@
 
   /* Разделы профиля */
   .artist-content {
-    padding: 0 36px !important;
+    padding: 0 36px;
   }
 
   .artist-view .section {
-    margin-bottom: 42px !important;
+    margin-bottom: 42px;
   }
 
   .sec-head {
-    align-items: flex-end !important;
-    margin-bottom: 6px !important;
+    align-items: flex-end;
+    margin-bottom: 6px;
     padding-top: 12px;
     border-top: 1px solid var(--ip-rule-2);
   }
@@ -284,45 +284,45 @@
 
   .sec-link {
     border-bottom: 1px solid var(--ip-silver-dark);
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
     font-family: var(--ip-serif);
-    font-size: 14px !important;
-    font-weight: 400 !important;
+    font-size: 14px;
+    font-weight: 400;
     font-style: italic;
   }
 
   .sec-link:hover {
     border-color: var(--ip-silver-light);
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
   }
 
   /* Дискография */
   .artist-release-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
-    gap: 24px 20px !important;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 24px 20px;
     margin-top: 18px;
   }
 
   .artist-release-item {
-    width: auto !important;
-    min-width: 0 !important;
+    width: auto;
+    min-width: 0;
     max-width: 210px;
-    gap: 3px !important;
+    gap: 3px;
   }
 
   .artist-release-art {
     margin-bottom: 8px;
-    border-radius: 0 !important;
+    border-radius: 0;
     box-shadow: none;
   }
 
   .artist-release-art * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .artist-release-title {
     font-family: var(--ip-serif);
-    font-size: 15.5px !important;
+    font-size: 15.5px;
     line-height: 1.25;
   }
 
@@ -334,10 +334,10 @@
   }
 
   .artist-release-sub {
-    color: var(--ip-gray) !important;
+    color: var(--ip-gray);
     font-family: var(--ip-label);
     font-stretch: 75%;
-    font-size: 13px !important;
+    font-size: 13px;
     letter-spacing: 0.05em;
     text-transform: uppercase;
   }
@@ -345,21 +345,21 @@
   .artist-view .big-title {
     flex-wrap: wrap;
     font-family: var(--ip-display);
-    font-size: clamp(38px, 5vw, 66px) !important;
+    font-size: clamp(38px, 5vw, 66px);
     font-weight: 700;
     letter-spacing: -0.045em;
     line-height: 0.92;
   }
 
   .artist-view .big-title span + span {
-    color: var(--ip-silver-light) !important;
-    font-size: 0.5em !important;
-    font-weight: 400 !important;
+    color: var(--ip-silver-light);
+    font-size: 0.5em;
+    font-weight: 400;
     letter-spacing: -0.02em;
   }
 
   .artist-skeleton-row .skel {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 }
 
@@ -377,13 +377,13 @@
         "index index";
       grid-template-columns: 232px minmax(0, 1fr);
       grid-template-rows: auto auto auto 1fr auto auto;
-      gap: 0 28px !important;
+      gap: 0 28px;
     }
 
     .artist-round-avatar {
-      width: 232px !important;
-      border-width: 9px !important;
-      border-bottom-width: 34px !important;
+      width: 232px;
+      border-width: 9px;
+      border-bottom-width: 34px;
     }
 
     .artist-bio-card {

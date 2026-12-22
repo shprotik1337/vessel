@@ -17,8 +17,8 @@
   .library-artist-avatar,
   .library-list-avatar,
   .artist-round-avatar {
-    border-radius: 50% !important;
-    box-shadow: none !important;
+    border-radius: 50%;
+    box-shadow: none;
     -webkit-mask: var(--oa-portrait);
     mask: var(--oa-portrait);
   }
@@ -50,8 +50,8 @@
   .search-collection-art-wrap,
   .fav-cover-large,
   .hero-ref-cover {
-    border-radius: 0 !important;
-    box-shadow: none !important;
+    border-radius: 0;
+    box-shadow: none;
     -webkit-mask: var(--oa-veil);
     mask: var(--oa-veil);
   }
@@ -82,7 +82,7 @@
       .home-explore-card-cover
     )
     :is(div, img) {
-    border-radius: 0 !important;
-    box-shadow: none !important;
+    border-radius: 0;
+    box-shadow: none;
   }
 }

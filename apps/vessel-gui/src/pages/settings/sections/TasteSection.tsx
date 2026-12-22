@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useApp } from "../../../store";
+import { useSession, useToastActions } from "../../../store";
 import * as api from "../../../api/commands";
 import type {
   TasteClusterInfo,
@@ -7,6 +7,7 @@ import type {
   UserTasteResponse,
 } from "../../../api/types";
 import { resolveArtworkUrl } from "../../../lib/utils";
+import { STORAGE_KEYS } from "../../../lib/storageKeys";
 
 const PREF_OPTIONS: Array<{
   id: TastePreference;
@@ -73,7 +74,8 @@ function ShadeCollage({ cluster }: { cluster: TasteClusterInfo }) {
 }
 
 export function TasteSection() {
-  const { lang, showToast } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
   const [data, setData] = useState<UserTasteResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -123,9 +125,9 @@ export function TasteSection() {
       });
       setData(updated);
       try {
-        localStorage.removeItem("vessel_wave_cache_v1");
-        localStorage.removeItem("vessel_home_recs_v1");
-        localStorage.removeItem("vessel_home_explore_v1");
+        localStorage.removeItem(STORAGE_KEYS.WAVE_CACHE);
+        localStorage.removeItem(STORAGE_KEYS.HOME_RECS);
+        localStorage.removeItem(STORAGE_KEYS.HOME_EXPLORE);
       } catch {}
       window.dispatchEvent(new CustomEvent("vessel:taste-changed"));
     } catch (err) {

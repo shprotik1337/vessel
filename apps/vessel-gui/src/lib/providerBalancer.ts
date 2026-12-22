@@ -5,7 +5,8 @@ export function balanceItemsOrganicRandom<T>(
   items: T[],
   targetCount: number,
   activeProviders?: string[],
-  getProvider: (item: T) => string = (item: any) => item?.provider || "unknown",
+  getProvider: (item: T) => string = (item) =>
+    ((item as { provider?: string } | null)?.provider) || "unknown",
 ): T[] {
   if (!items || items.length === 0 || targetCount <= 0) return [];
 
@@ -89,13 +90,26 @@ export function balanceItemsOrganicRandom<T>(
   return result;
 }
 
-export function balanceCollectionsOrganic(
-  items: any[],
+export interface BalanceableCollectionItem {
+  provider: string;
+  id?: string | number | null;
+  web_url?: string | null;
+  title?: string | null;
+  subtitle?: string | null;
+  author?: string | null;
+  artist?: string | null;
+  cover_url?: string | null;
+  artwork_url?: string | null;
+  coverUrl?: string | null;
+}
+
+export function balanceCollectionsOrganic<T extends BalanceableCollectionItem>(
+  items: T[],
   targetCount: number,
   activeProviders?: string[],
-): any[] {
+): T[] {
   const seen = new Set<string>();
-  const deduped: any[] = [];
+  const deduped: T[] = [];
 
   for (const item of items) {
     if (!item || !item.title) continue;

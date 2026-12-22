@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useApp } from "../../../store";
+import { useSession, useToastActions } from "../../../store";
 import { IconSearch } from "../../../components/Icons";
 import { actionsFor, type HotkeyAction, type HotkeyActionId, type HotkeyScope } from "../../../hotkeys/actions";
 import { VOLUME_STEPS, comboOf } from "../../../hotkeys/bindings";
@@ -118,7 +118,8 @@ interface Recording {
 }
 
 export function HotkeysSection() {
-  const { lang, showToast } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
   const ru = lang === "ru";
   const { settings, busy } = useHotkeyState();
   const [scope, setScope] = useState<HotkeyScope>("app");

@@ -32,6 +32,8 @@ export function TextInputModal({
 }) {
   const [value, setValue] = useState(initial);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  submittingRef.current = submitting;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -39,7 +41,7 @@ export function TextInputModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onCloseRef.current();
+        if (!submittingRef.current) onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -107,6 +109,8 @@ export function ConfirmModal({
   onConfirm: () => void | Promise<void>;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  submittingRef.current = submitting;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -114,7 +118,7 @@ export function ConfirmModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onCloseRef.current();
+        if (!submittingRef.current) onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -184,14 +188,20 @@ export function PathModal({
 }) {
   const [value, setValue] = useState(initial);
   const [browsing, setBrowsing] = useState(false);
+  const browsingRef = useRef(false);
+  browsingRef.current = browsing;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        if (!browsingRef.current) onCloseRef.current();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
   const browse = async () => {

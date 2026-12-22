@@ -1,10 +1,10 @@
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { issueNumber, longDate, pad } from "../edition";
 import { useToday } from "../../shared/useToday";
 
 /** Шапка первой полосы: название, номер выпуска и дата. */
 export function Masthead() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const today = useToday();
 
   return (

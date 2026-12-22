@@ -63,7 +63,7 @@
   }
 
   .search-pill-input:focus-visible {
-    outline: none !important;
+    outline: none;
   }
 
   .search-pill-input::placeholder {
@@ -125,7 +125,7 @@
   .search-page.mode-hero .search-interactive-group:is(:hover, :focus-within) .search-cat-pills-zone {
     justify-content: center;
     max-height: none;
-    margin: 0 !important;
+    margin: 0;
     overflow: visible;
     opacity: 1;
     pointer-events: auto;
@@ -136,13 +136,13 @@
   .search-page.mode-hero .search-cat-pills {
     justify-content: center;
     gap: 2px;
-    margin: 14px 0 0 !important;
+    margin: 14px 0 0;
   }
 
   .search-cat-pill {
     height: 34px;
     padding: 0 16px;
-    border: none !important;
+    border: none;
     border-radius: 99px;
     background: none;
     box-shadow: none;
@@ -159,10 +159,10 @@
   }
 
   .search-cat-pill.active {
-    background: rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 0 22px rgba(255, 255, 255, 0.14) !important;
-    color: #fff !important;
-    font-weight: 600 !important;
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 0 22px rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-weight: 600;
   }
 
   .search-cat-icon {
@@ -207,7 +207,7 @@
   }
 
   .search-hero-rec-art {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .search-hero-rec-title {
@@ -329,7 +329,7 @@
   }
 
   .search-artist-avatar-img {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .search-artist-name,
@@ -350,10 +350,10 @@
   .search-collection-card {
     width: 160px;
     min-width: 160px;
-    padding: 0 !important;
+    padding: 0;
     border-radius: 0;
-    background: none !important;
-    box-shadow: none !important;
+    background: none;
+    box-shadow: none;
   }
 
   .search-collection-sub {
@@ -367,7 +367,7 @@
     min-height: 380px;
     background:
       radial-gradient(60% 46% at 50% 82%, #000 40%, transparent),
-      url("../assets/skull.webp") 50% 0 / auto 92% no-repeat !important;
+      url("../assets/skull.webp") 50% 0 / auto 92% no-repeat;
   }
 
   .search-page .empty > * {

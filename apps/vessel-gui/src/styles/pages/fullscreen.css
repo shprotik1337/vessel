@@ -1,3 +1,4 @@
+@layer pages {
 /* ========================================================
    Fullscreen Player & Synchronized Lyrics Modal
    ======================================================== */
@@ -83,7 +84,7 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  border: none !important;
+  border: none;
   outline: none;
   background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(16px);
@@ -112,7 +113,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   background: var(--card-bg, #000000);
-  border: none !important;
+  border: none;
   border-radius: 16px;
   padding: 12px;
   box-shadow: 0 20px 54px rgba(0, 0, 0, 0.75);
@@ -152,7 +153,7 @@
   padding: 7px 10px;
   border-radius: 10px;
   border: none;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--sett-surface, rgba(255, 255, 255, 0.05));
   color: var(--text, #ffffff);
   cursor: pointer;
   text-align: left;
@@ -160,12 +161,12 @@
 }
 
 .fs-vq-option:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--sett-surface-hover, rgba(255, 255, 255, 0.1));
 }
 
 .fs-vq-option.active {
-  background: rgba(255, 255, 255, 0.9);
-  color: #000000;
+  background: var(--accent, rgba(255, 255, 255, 0.9));
+  color: var(--accent-contrast-text, #000000);
 }
 
 .fs-vq-divider {
@@ -435,7 +436,7 @@
 }
 
 .fs-artwork-wrap {
-  width: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px) !important;
+  width: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px);
   aspect-ratio: 1 / 1;
   max-width: 100%;
   max-height: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px);
@@ -443,9 +444,9 @@
   min-height: 140px;
   border-radius: clamp(12px, 1.8vh, 18px);
   overflow: hidden;
-  box-shadow: none !important;
-  border: none !important;
-  outline: none !important;
+  box-shadow: none;
+  border: none;
+  outline: none;
   flex-shrink: 0;
   background: transparent;
 }
@@ -461,7 +462,7 @@
 .fs-progress-wrap,
 .fs-controls,
 .fs-bottom-bar {
-  width: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px) !important;
+  width: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px);
   max-width: 100%;
   min-width: 140px;
   box-sizing: border-box;
@@ -527,12 +528,12 @@
 }
 
 .fs-heart-btn.active {
-  color: #ff4060 !important;
+  color: #ff4060;
 }
 
 .fs-heart-btn.active svg {
-  fill: #ff4060 !important;
-  stroke: #ff4060 !important;
+  fill: #ff4060;
+  stroke: #ff4060;
   animation: heartPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
@@ -652,8 +653,8 @@
   height: 46px;
   padding: 0;
   border-radius: 0;
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
   color: #ffffff;
   opacity: 0.78;
   filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.22));
@@ -717,7 +718,7 @@
   width: clamp(48px, min(5.2vw, 6.4vh), 60px);
   height: clamp(48px, min(5.2vw, 6.4vh), 60px);
   border-radius: 0;
-  background: transparent !important;
+  background: transparent;
   color: #ffffff;
   border: none;
   padding: 0;
@@ -726,7 +727,7 @@
   justify-content: center;
   cursor: pointer;
   opacity: 0.94;
-  box-shadow: none !important;
+  box-shadow: none;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.28));
   transition: opacity 150ms ease, color 150ms ease;
 }
@@ -739,7 +740,7 @@
 .fs-play-btn:hover {
   opacity: 1;
   transform: none;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 .fs-play-btn:active {
@@ -847,10 +848,10 @@
   overflow-x: hidden;
   padding: 24vh 0;
   scroll-behavior: smooth;
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: none;
+  -webkit-mask-image: none;
   box-sizing: border-box;
 }
 
@@ -895,18 +896,18 @@
 
 .fs-right:not(.no-lyrics-blur) .fs-lyrics-container,
 .fs-right:not(.no-lyrics-blur) braccato-lyrics.fs-lyrics-container {
-  mask-image: linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%) !important;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%) !important;
+  mask-image: linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 25%, black 75%, transparent 100%);
 }
 
 .fs-right.no-lyrics-blur .fs-lyrics-blur-top,
 .fs-right.no-lyrics-blur .fs-lyrics-blur-bottom {
-  display: none !important;
+  display: none;
 }
 
 .fs-lyrics-container.scrolled-top {
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 
 .fs-lyrics-container::-webkit-scrollbar,
@@ -914,29 +915,29 @@
 .fs-plain-lyrics::-webkit-scrollbar,
 braccato-lyrics::-webkit-scrollbar,
 .blyrics-container::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 braccato-lyrics.fs-lyrics-container,
 .fs-plain-lyrics,
 .blyrics-container {
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 braccato-lyrics.fs-lyrics-container {
   display: block;
-  background: transparent !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
-  padding: 0 !important;
+  background: transparent;
+  mask-image: none;
+  -webkit-mask-image: none;
+  padding: 0;
 }
 
 braccato-lyrics .blyrics-container {
-  padding-top: 2rem !important;
-  background: transparent !important;
+  padding-top: 2rem;
+  background: transparent;
 }
 
 .fs-plain-lyrics {
@@ -947,8 +948,8 @@ braccato-lyrics .blyrics-container {
   overflow-x: hidden;
   padding: 32px 0;
   scroll-behavior: smooth;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
+  mask-image: none;
+  -webkit-mask-image: none;
   box-sizing: border-box;
 }
 
@@ -970,8 +971,8 @@ braccato-lyrics .blyrics-container {
 }
 
 .fs-lyric-line {
-  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px)) !important;
-  font-weight: var(--fs-lyric-font-weight, 600) !important;
+  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px));
+  font-weight: var(--fs-lyric-font-weight, 600);
   line-height: 1.55;
   color: rgba(255, 255, 255, 0.35);
   opacity: 0.35;
@@ -982,7 +983,7 @@ braccato-lyrics .blyrics-container {
     transform var(--vessel-tr-dur, 0.4s) var(--vessel-tr-ease, cubic-bezier(0.22, 1, 0.36, 1)),
     filter 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   padding: 4px 8px;
-  margin: var(--fs-lyric-line-gap, clamp(14px, 2.4vh, 28px)) 0 !important;
+  margin: var(--fs-lyric-line-gap, clamp(14px, 2.4vh, 28px)) 0;
   border-radius: 8px;
   letter-spacing: -0.01em;
   transform-origin: var(--fs-lyric-align, left) center;
@@ -990,14 +991,14 @@ braccato-lyrics .blyrics-container {
     translate3d(var(--vessel-tx, 0px), var(--vessel-ty, 0px), 0)
     rotateX(var(--vessel-rx, 0deg))
     scale(var(--vessel-scale, 1));
-  text-align: var(--fs-lyric-align, left) !important;
-  justify-content: var(--fs-lyric-justify, flex-start) !important;
+  text-align: var(--fs-lyric-align, left);
+  justify-content: var(--fs-lyric-justify, flex-start);
 }
 
 .fs-lyric-line:hover {
   color: var(--text);
-  opacity: 0.85 !important;
-  filter: blur(0px) !important;
+  opacity: 0.85;
+  filter: blur(0px);
   background: var(--hover);
 }
 
@@ -1007,14 +1008,14 @@ braccato-lyrics .blyrics-container {
 }
 
 .fs-lyric-line.active {
-  color: #ffffff !important;
-  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px)) !important;
-  font-weight: var(--fs-lyric-font-weight, 700) !important;
-  opacity: 1 !important;
-  filter: blur(0px) !important;
-  background: none !important;
-  text-align: var(--fs-lyric-align, left) !important;
-  justify-content: var(--fs-lyric-justify, flex-start) !important;
+  color: #ffffff;
+  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px));
+  font-weight: var(--fs-lyric-font-weight, 700);
+  opacity: 1;
+  filter: blur(0px);
+  background: none;
+  text-align: var(--fs-lyric-align, left);
+  justify-content: var(--fs-lyric-justify, flex-start);
   --vessel-tx: 0px;
   --vessel-ty: 0px;
   --vessel-rx: 0deg;
@@ -1068,9 +1069,9 @@ braccato-lyrics .blyrics-container {
 }
 
 .fs-lyrics-container[data-lyrics-sync="line"] .fs-lyric-line-fill {
-  background: none !important;
-  -webkit-text-fill-color: var(--text) !important;
-  color: var(--text) !important;
+  background: none;
+  -webkit-text-fill-color: var(--text);
+  color: var(--text);
 }
 
 /* Smooth state-transition line animations for fallback JSX in line sync mode (zero keyframe jerks) */
@@ -1127,7 +1128,7 @@ braccato-lyrics .blyrics-container {
 
 .fs-lyrics-container[data-lyrics-sync="word"][data-lyrics-anim="blur"] .fs-lyric-word.future {
   filter: blur(2.4px);
-  opacity: 0.56 !important;
+  opacity: 0.56;
 }
 
 .fs-lyrics-container[data-lyrics-sync="word"][data-lyrics-anim="blur"] .fs-lyric-word.current,
@@ -1152,7 +1153,7 @@ braccato-lyrics .blyrics-container {
 
 .fs-lyrics-container[data-lyrics-sync="word"][data-lyrics-anim="flip3d"] .fs-lyric-word.future {
   transform: perspective(600px) rotateX(-74deg) scale(0.93);
-  opacity: 0.45 !important;
+  opacity: 0.45;
 }
 
 .fs-lyrics-container[data-lyrics-sync="word"][data-lyrics-anim="flip3d"] .fs-lyric-word.current,
@@ -1173,7 +1174,7 @@ braccato-lyrics .blyrics-container {
 
 .fs-lyrics-container[data-lyrics-sync="word"][data-lyrics-anim="drift"] .fs-lyric-word.future {
   transform: translate3d(-0.1em, 0.07em, 0);
-  opacity: 0.56 !important;
+  opacity: 0.56;
 }
 
 .fs-lyrics-container[data-lyrics-sync="word"][data-lyrics-anim="drift"] .fs-lyric-word.current,
@@ -1182,16 +1183,16 @@ braccato-lyrics .blyrics-container {
 }
 
 .blyrics-container > div {
-  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px)) !important;
-  font-weight: var(--fs-lyric-font-weight, 600) !important;
-  margin: var(--fs-lyric-line-gap, clamp(14px, 2.4vh, 28px)) 0 !important;
-  text-align: var(--fs-lyric-align, left) !important;
+  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px));
+  font-weight: var(--fs-lyric-font-weight, 600);
+  margin: var(--fs-lyric-line-gap, clamp(14px, 2.4vh, 28px)) 0;
+  text-align: var(--fs-lyric-align, left);
 }
 
 .blyrics-container > div.blyrics--active {
-  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px)) !important;
-  font-weight: var(--fs-lyric-font-weight, 700) !important;
-  text-align: var(--fs-lyric-align, left) !important;
+  font-size: var(--fs-lyric-font-size, clamp(19px, min(2.2vw, 2.65vh), 28px));
+  font-weight: var(--fs-lyric-font-weight, 700);
+  text-align: var(--fs-lyric-align, left);
 }
 
 .fs-lyric-word {
@@ -1202,25 +1203,25 @@ braccato-lyrics .blyrics-container {
     var(--text) var(--word-progress, 0%),
     var(--text3) var(--word-progress, 0%),
     var(--text3) 100%
-  ) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
   transition: opacity 0.18s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .fs-lyric-word.done {
-  --word-progress: 100% !important;
-  opacity: 1 !important;
+  --word-progress: 100%;
+  opacity: 1;
 }
 
 .fs-lyric-word.current {
-  opacity: 1 !important;
+  opacity: 1;
 }
 
 .fs-lyric-word.future {
-  --word-progress: 0% !important;
-  opacity: 0.45 !important;
+  --word-progress: 0%;
+  opacity: 0.45;
 }
 
 .fs-lyric-line-fill {
@@ -1231,10 +1232,10 @@ braccato-lyrics .blyrics-container {
     var(--text) var(--line-progress, 0%),
     var(--text3) var(--line-progress, 0%),
     var(--text3) 100%
-  ) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .fs-lyric-space {
@@ -1283,8 +1284,8 @@ braccato-lyrics .blyrics-container {
 }
 
 .fs-overlay.is-closing {
-  animation: fsFadeOut 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
-  pointer-events: none !important;
+  animation: fsFadeOut 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
 }
 
 @media (max-width: 768px) {
@@ -1309,8 +1310,8 @@ braccato-lyrics .blyrics-container {
     padding: 0 16px;
   }
   .fs-lyrics-container {
-    mask-image: none !important;
-    -webkit-mask-image: none !important;
+    mask-image: none;
+    -webkit-mask-image: none;
     padding-bottom: 60px;
   }
 }
@@ -1323,25 +1324,25 @@ braccato-lyrics .blyrics-container {
     var(--text) var(--word-progress, 0%),
     var(--text3) var(--word-progress, 0%),
     var(--text3) 100%
-  ) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
   transition: opacity 0.18s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .queue-drawer-lyric-line .fs-lyric-word.done {
-  --word-progress: 100% !important;
-  opacity: 1 !important;
+  --word-progress: 100%;
+  opacity: 1;
 }
 
 .queue-drawer-lyric-line .fs-lyric-word.current {
-  opacity: 1 !important;
+  opacity: 1;
 }
 
 .queue-drawer-lyric-line .fs-lyric-word.future {
-  --word-progress: 0% !important;
-  opacity: 0.45 !important;
+  --word-progress: 0%;
+  opacity: 0.45;
 }
 
 .queue-drawer-lyric-line .fs-lyric-line-fill {
@@ -1352,10 +1353,10 @@ braccato-lyrics .blyrics-container {
     var(--text) var(--line-progress, 0%),
     var(--text3) var(--line-progress, 0%),
     var(--text3) 100%
-  ) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .fs-ctrl-btn.smart-shuffle {
@@ -1388,4 +1389,5 @@ braccato-lyrics .blyrics-container {
   --border2: rgba(255, 255, 255, 0.20);
   --accent: #ffffff;
   --accent-contrast-text: #111114;
+}
 }

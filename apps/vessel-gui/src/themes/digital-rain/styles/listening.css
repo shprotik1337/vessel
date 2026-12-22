@@ -5,11 +5,11 @@
   }
 
   .fs-backdrop-scrim {
-    background: none !important;
+    background: none;
   }
 
   .kawarp-canvas {
-    display: none !important;
+    display: none;
   }
 
   .fs-left {
@@ -33,11 +33,11 @@
   .fs-artwork-wrap {
     border-radius: 0;
     background: var(--dr-black);
-    box-shadow: 0 0 0 1px var(--dr-line-2), 0 0 44px rgba(37, 242, 109, 0.3) !important;
+    box-shadow: 0 0 0 1px var(--dr-line-2), 0 0 44px rgba(37, 242, 109, 0.3);
   }
 
   .fs-artwork-wrap * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .fs-track-title {
@@ -103,12 +103,12 @@
   }
 
   .fs-ctrl-btn.active {
-    color: var(--dr-code) !important;
+    color: var(--dr-code);
     filter: drop-shadow(0 0 5px rgba(37, 242, 109, 0.8));
   }
 
   :is(.fs-ctrl-btn, .fs-vol-btn, .fs-heart-btn):hover {
-    background: var(--dr-fern) !important;
+    background: var(--dr-fern);
     color: var(--dr-white);
     transform: none;
   }
@@ -127,7 +127,7 @@
 
   .fs-close-btn,
   .fs-island-blur-btn {
-    border: 1px solid var(--dr-line-2) !important;
+    border: 1px solid var(--dr-line-2);
     border-radius: 0;
     background: var(--dr-black);
     color: var(--dr-mint);
@@ -227,7 +227,7 @@
   }
 
   .fs-lyric-line.active {
-    color: #fff !important;
+    color: #fff;
     text-shadow: 0 0 14px rgba(37, 242, 109, 0.7);
   }
 
@@ -270,7 +270,7 @@
 
   /* Настройка текста */
   .fs-visual-quality-popover {
-    border: 1px solid var(--dr-line-2) !important;
+    border: 1px solid var(--dr-line-2);
     border-radius: 0;
     background: var(--dr-void);
     box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7);

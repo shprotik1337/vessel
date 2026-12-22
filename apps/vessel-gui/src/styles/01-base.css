@@ -122,11 +122,6 @@ button{font-family:inherit}
   100% { transform: scale(1.05); opacity: 1; }
 }
 
-@keyframes waveBarBounce {
-  0% { transform: scaleY(0.3); }
-  100% { transform: scaleY(1); }
-}
-
 @keyframes pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.06); }
@@ -191,8 +186,8 @@ button{font-family:inherit}
 
 /* Modal and Tab Animations */
 @keyframes modalBackdropFadeIn {
-  from { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
-  to { opacity: 1; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes eqPopoverOpenUp {

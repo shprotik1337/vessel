@@ -45,24 +45,37 @@ export function inferProviderFromUrl(url: string): string | null {
 export const SAFE_RASTER_DATA_RE =
   /^data:image\/(png|jpeg|jpg|webp|gif|bmp|avif);base64,[A-Za-z0-9+/=]+$/i;
 
+function isLocalAssetOrProxyHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const protocol = parsed.protocol.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+    return (
+      (protocol === "http:" || protocol === "https:") &&
+      (host === "vessel-img.localhost" || host === "asset.localhost")
+    );
+  } catch {
+    return /^https?:\/\/(?:vessel-img|asset)\.localhost(?:[/:?#]|$)/i.test(url);
+  }
+}
+
 export function resolveArtworkUrl(url: string | null | undefined): string | undefined {
   if (!url || typeof url !== "string") return undefined;
   const trimmed = url.trim();
   if (!trimmed) return undefined;
 
-  if (trimmed.startsWith("data:")) {
+  const lower = trimmed.toLowerCase();
+
+  if (lower.startsWith("data:")) {
     return SAFE_RASTER_DATA_RE.test(trimmed) ? trimmed : undefined;
   }
 
   if (
-    trimmed.startsWith("blob:") ||
+    lower.startsWith("blob:") ||
     (trimmed.startsWith("/") && !trimmed.startsWith("//")) ||
-    trimmed.startsWith("asset:") ||
-    trimmed.startsWith("https://asset.localhost/") ||
-    trimmed.startsWith("http://asset.localhost/") ||
-    trimmed.startsWith("http://vessel-img.localhost/") ||
-    trimmed.startsWith("http://vessel-img.localhost?") ||
-    trimmed.startsWith("vessel-img://")
+    lower.startsWith("asset:") ||
+    lower.startsWith("vessel-img://") ||
+    isLocalAssetOrProxyHttpUrl(trimmed)
   ) {
     return trimmed;
   }

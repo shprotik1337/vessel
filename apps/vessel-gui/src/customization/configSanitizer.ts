@@ -21,6 +21,18 @@ function asRecord(value: unknown): RawRecord | null {
     : null;
 }
 
+function clampFinite(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(min, Math.min(max, value))
+    : fallback;
+}
+
+export function sanitizePersistedAssetUrl(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 524_288) return null;
+  if (raw.trim().toLowerCase().startsWith("blob:")) return null;
+  return resolveArtworkUrl(raw) ?? null;
+}
+
 function isForbiddenProtoKey(key: string): boolean {
   return key === "__proto__" || key === "constructor" || key === "prototype";
 }
@@ -78,7 +90,9 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
   const sidebarHeight = 58;
   const sidebarCollapsed = false;
   const horizontalNavButtons = Array.isArray(rawSidebar?.horizontalNavButtons)
-    ? rawSidebar.horizontalNavButtons.filter((b): b is string => typeof b === "string")
+    ? rawSidebar.horizontalNavButtons
+        .filter((b): b is string => typeof b === "string" && b.length <= 32)
+        .slice(0, 16)
     : ["player", "home", "wave", "search", "favorites", "playlists", "recent", "queue"];
 
   const validPlayerPositions = ["bottom", "top"] as const;
@@ -111,13 +125,17 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
   const defaultOrder = ["wave", "recommendations", "mixes", "explore", "library"];
   let blockOrder: string[] = [];
   if (Array.isArray(rawHome?.blockOrder)) {
-    blockOrder = rawHome.blockOrder.filter((b): b is string => typeof b === "string");
+    blockOrder = rawHome.blockOrder
+      .filter((b): b is string => typeof b === "string" && b.length <= 32)
+      .slice(0, 20);
   } else {
     blockOrder = [...defaultOrder];
   }
 
   const hiddenBlocks = Array.isArray(rawHome?.hiddenBlocks)
-    ? rawHome.hiddenBlocks.filter((b): b is string => typeof b === "string")
+    ? rawHome.hiddenBlocks
+        .filter((b): b is string => typeof b === "string" && b.length <= 32)
+        .slice(0, 20)
     : [];
 
   const validWidths: BlockWidth[] = ["third", "half", "two-thirds", "full"];
@@ -150,9 +168,9 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
   };
   const rawGridColumns = asRecord(rawHome?.gridColumns);
   if (rawGridColumns) {
-    if (typeof rawGridColumns.recent === "number") gridColumns.recent = rawGridColumns.recent;
-    if (typeof rawGridColumns.playlists === "number") gridColumns.playlists = rawGridColumns.playlists;
-    if (typeof rawGridColumns.library === "number") gridColumns.library = rawGridColumns.library;
+    gridColumns.recent = Math.round(clampFinite(rawGridColumns.recent, 1, 8, gridColumns.recent));
+    gridColumns.playlists = Math.round(clampFinite(rawGridColumns.playlists, 1, 8, gridColumns.playlists));
+    gridColumns.library = Math.round(clampFinite(rawGridColumns.library, 1, 4, gridColumns.library));
   }
 
   const sidebarTopVariant = "compact" as const;
@@ -178,12 +196,22 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
             ? (wp as BlockWidth)
             : undefined;
         canvasPositions[k] = {
-          x: typeof item.x === "number" ? item.x : 0,
-          y: typeof item.y === "number" ? item.y : 0,
-          w: typeof item.w === "number" || typeof item.w === "string" ? item.w : "100%",
-          h: typeof item.h === "number" || typeof item.h === "string" ? item.h : undefined,
+          x: clampFinite(item.x, -4000, 4000, 0),
+          y: clampFinite(item.y, -4000, 12000, 0),
+          w:
+            typeof item.w === "number" && Number.isFinite(item.w)
+              ? Math.max(120, Math.min(4000, item.w))
+              : typeof item.w === "string" && item.w.length <= 16
+                ? item.w
+                : "100%",
+          h:
+            typeof item.h === "number" && Number.isFinite(item.h)
+              ? Math.max(40, Math.min(4000, item.h))
+              : typeof item.h === "string" && item.h.length <= 16
+                ? item.h
+                : undefined,
           widthPreset,
-          offsetX: typeof item.offsetX === "number" ? item.offsetX : 0,
+          offsetX: clampFinite(item.offsetX, -2000, 2000, 0),
         };
       }
     }
@@ -206,53 +234,35 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
     themeMode,
     skin: isThemeSkinId(rawTheme?.skin) ? rawTheme.skin : null,
     accentColor: sanitizeHexColor(rawTheme?.accentColor, "#ffffff"),
+    ...(typeof rawTheme?.secondaryColor === "string"
+      ? { secondaryColor: sanitizeHexColor(rawTheme.secondaryColor, "#000000") }
+      : {}),
     appBgColor: sanitizeHexColor(rawTheme?.appBgColor, "#000000"),
     sidebarBgColor: sanitizeHexColor(rawTheme?.sidebarBgColor, "#000000"),
     playerBgColor: sanitizeHexColor(rawTheme?.playerBgColor, "#000000"),
     cardBgColor: sanitizeHexColor(rawTheme?.cardBgColor, "#000000"),
     textColor: sanitizeHexColor(rawTheme?.textColor, "#ffffff"),
-    wallpaperData:
-      typeof rawTheme?.wallpaperData === "string"
-        ? (resolveArtworkUrl(rawTheme.wallpaperData) ?? null)
-        : null,
-    wallpaperBlur: typeof rawTheme?.wallpaperBlur === "number" && Number.isFinite(rawTheme.wallpaperBlur)
-      ? Math.max(0, Math.min(40, rawTheme.wallpaperBlur))
-      : 0,
-    wallpaperDim: typeof rawTheme?.wallpaperDim === "number" && Number.isFinite(rawTheme.wallpaperDim)
-      ? Math.max(0, Math.min(90, rawTheme.wallpaperDim))
-      : 0,
+    wallpaperData: sanitizePersistedAssetUrl(rawTheme?.wallpaperData),
+    wallpaperBlur: clampFinite(rawTheme?.wallpaperBlur, 0, 40, 0),
+    wallpaperDim: clampFinite(rawTheme?.wallpaperDim, 0, 90, 0),
     glassMode: rawTheme?.glassMode !== undefined ? Boolean(rawTheme.glassMode) : true,
-    glassOpacity: typeof rawTheme?.glassOpacity === "number" && Number.isFinite(rawTheme.glassOpacity)
-      ? Math.max(0.1, Math.min(0.95, rawTheme.glassOpacity))
-      : 0.35,
-    trackRowOpacity: typeof rawTheme?.trackRowOpacity === "number" ? Math.max(0, Math.min(1, rawTheme.trackRowOpacity)) : 0,
+    glassOpacity: clampFinite(rawTheme?.glassOpacity, 0.1, 0.95, 0.35),
+    trackRowOpacity: clampFinite(rawTheme?.trackRowOpacity, 0, 1, 0),
     trackRowStyle: rawTheme?.trackRowStyle === "glass" ? "glass" : "none",
-    trackRowActiveOpacity: typeof rawTheme?.trackRowActiveOpacity === "number" ? Math.max(0, Math.min(1, rawTheme.trackRowActiveOpacity)) : 0.08,
+    trackRowActiveOpacity: clampFinite(rawTheme?.trackRowActiveOpacity, 0, 1, 0.08),
     trackRowActiveStyle: (rawTheme?.trackRowActiveStyle === "accent" || rawTheme?.trackRowActiveStyle === "dark")
       ? rawTheme.trackRowActiveStyle
       : "glass",
     ambientMode: "dynamic",
-    windowOpacity: typeof rawTheme?.windowOpacity === "number" ? Math.max(0, Math.min(100, rawTheme.windowOpacity)) : 35,
-    glassForce: typeof rawTheme?.glassForce === "number" ? Math.max(0, Math.min(100, rawTheme.glassForce)) : 55,
-    backdropBlur: typeof rawTheme?.backdropBlur === "number" ? Math.max(0, Math.min(40, rawTheme.backdropBlur)) : 10,
-    customTrackArt:
-      typeof rawTheme?.customTrackArt === "string"
-        ? (resolveArtworkUrl(rawTheme.customTrackArt) ?? null)
-        : null,
+    windowOpacity: clampFinite(rawTheme?.windowOpacity, 0, 100, 35),
+    glassForce: clampFinite(rawTheme?.glassForce, 0, 100, 55),
+    backdropBlur: clampFinite(rawTheme?.backdropBlur, 0, 40, 10),
+    customTrackArt: sanitizePersistedAssetUrl(rawTheme?.customTrackArt),
     customTrackArtMode:
       rawTheme?.customTrackArtMode === "missing_only" ? "missing_only" : "always",
-    customCursor:
-      typeof rawTheme?.customCursor === "string"
-        ? (resolveArtworkUrl(rawTheme.customCursor) ?? null)
-        : null,
-    customCursorSourceUrl:
-      typeof rawTheme?.customCursorSourceUrl === "string"
-        ? (resolveArtworkUrl(rawTheme.customCursorSourceUrl) ?? null)
-        : null,
-    customThumb:
-      typeof rawTheme?.customThumb === "string"
-        ? (resolveArtworkUrl(rawTheme.customThumb) ?? null)
-        : null,
+    customCursor: sanitizePersistedAssetUrl(rawTheme?.customCursor),
+    customCursorSourceUrl: sanitizePersistedAssetUrl(rawTheme?.customCursorSourceUrl),
+    customThumb: sanitizePersistedAssetUrl(rawTheme?.customThumb),
   };
 
   const validAligns: BlockAlign[] = ["left", "center", "right"];
@@ -307,7 +317,7 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
         .filter((item): item is RawRecord => Boolean(item && typeof item.id === "string" && typeof item.url === "string"))
         .map((item) => ({
           id: item.id as string,
-          url: resolveArtworkUrl(item.url as string) ?? "",
+          url: sanitizePersistedAssetUrl(item.url) ?? "",
           name: typeof item.name === "string" ? item.name : "Изображение",
           kind: item.kind === "gif" ? ("gif" as const) : ("image" as const),
         }))
@@ -419,10 +429,9 @@ export function sanitizeThemePreset(raw: unknown): ThemePreset | null {
     ...(typeof obj.backdropBlur === "number" && Number.isFinite(obj.backdropBlur)
       ? { backdropBlur: Math.max(0, Math.min(40, obj.backdropBlur)) }
       : {}),
-    wallpaperData:
-      typeof obj.wallpaperData === "string"
-        ? (resolveArtworkUrl(obj.wallpaperData) ?? null)
-        : null,
+    ...(obj.wallpaperData !== undefined
+      ? { wallpaperData: sanitizePersistedAssetUrl(obj.wallpaperData) }
+      : {}),
     ...(typeof obj.wallpaperBlur === "number" && Number.isFinite(obj.wallpaperBlur)
       ? { wallpaperBlur: Math.max(0, Math.min(40, obj.wallpaperBlur)) }
       : {}),
@@ -431,10 +440,9 @@ export function sanitizeThemePreset(raw: unknown): ThemePreset | null {
       : {}),
     borderRadius,
     ...(ambientMode ? { ambientMode } : {}),
-    customTrackArt:
-      typeof obj.customTrackArt === "string"
-        ? (resolveArtworkUrl(obj.customTrackArt) ?? null)
-        : null,
+    ...(obj.customTrackArt !== undefined
+      ? { customTrackArt: sanitizePersistedAssetUrl(obj.customTrackArt) }
+      : {}),
   };
 }
 
@@ -442,7 +450,16 @@ export function sanitizeUserPresets(raw: unknown): (ThemePreset | null)[] {
   if (!Array.isArray(raw)) return [null, null, null];
   const slots: (ThemePreset | null)[] = [null, null, null];
   for (let i = 0; i < 3; i++) {
-    slots[i] = sanitizeThemePreset(raw[i]);
+    const preset = sanitizeThemePreset(raw[i]);
+    // TOML strips null keys on save; restore absent device/art fields to explicit null
+    // so applying a saved user preset without wallpaper/custom art clears prior values.
+    slots[i] = preset
+      ? {
+          ...preset,
+          wallpaperData: preset.wallpaperData ?? null,
+          customTrackArt: preset.customTrackArt ?? null,
+        }
+      : null;
   }
   return slots;
 }

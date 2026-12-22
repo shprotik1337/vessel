@@ -1,4 +1,5 @@
 import * as api from "../../api/commands";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 
 export type SettingsGroup = "account" | "player" | "interface" | "integrations" | "app";
 
@@ -34,7 +35,7 @@ export const SERVICE_META: Record<string, { key: string; hint: string; bg: strin
   },
   youtube_music: {
     key: "youtube_music",
-    hint: "YouTube Music работает публично (гостевой доступ). Вход / cookies браузера нужны только для переноса лайков и личных треков.",
+    hint: "YouTube Music работает публично через сервер Vessel (гостевой доступ): поиск, прослушивание и импорт плейлистов.",
     bg: "#FF0000",
     brandColor: "#FF0000",
   },
@@ -109,7 +110,7 @@ export interface SettingsNavItemMeta {
 }
 
 /** Вкладка, с которой откроются настройки. */
-export const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
+export const LAST_SETTINGS_TAB_KEY = STORAGE_KEYS.SETTINGS_LAST_TAB;
 
 export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
   {

@@ -1,27 +1,27 @@
 /*
  * Исполнитель: слева фото и имя, справа герой уходит от пуль. Исходная шапка
- * свёрстана инлайном, отсюда !important.
+ * свёрстана инлайном, отсюда.
  */
 :root[data-theme="digital-rain"]:not(#_) {
   .artist-hero-top,
   .artist-header-row {
-    padding-inline: 32px !important;
+    padding-inline: 32px;
   }
 
   .artist-header-row {
-    display: grid !important;
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 18px !important;
+    gap: 18px;
     align-content: center;
     min-height: clamp(380px, 29vw, 480px);
     margin-top: -64px;
-    padding-top: 64px !important;
-    padding-bottom: 24px !important;
+    padding-top: 64px;
+    padding-bottom: 24px;
     isolation: isolate;
   }
 
   .artist-hero-top {
-    z-index: 3 !important;
+    z-index: 3;
   }
 
   /* Под шапкой чёрное: дождь не спорит с именем */
@@ -55,29 +55,29 @@
   }
 
   .artist-hero-main {
-    gap: 24px !important;
+    gap: 24px;
     max-width: 760px;
   }
 
   .artist-round-avatar {
-    width: 200px !important;
-    height: 200px !important;
-    border-radius: 0 !important;
-    background: var(--dr-code-tile) #000 !important;
-    box-shadow: 0 0 0 1px var(--dr-code), 0 0 0 5px #000, 0 0 40px rgba(37, 242, 109, 0.35) !important;
+    width: 200px;
+    height: 200px;
+    border-radius: 0;
+    background: var(--dr-code-tile) #000;
+    box-shadow: 0 0 0 1px var(--dr-code), 0 0 0 5px #000, 0 0 40px rgba(37, 242, 109, 0.35);
   }
 
   .artist-round-avatar > div {
-    color: var(--dr-mint) !important;
-    font-size: 96px !important;
-    font-weight: 400 !important;
+    color: var(--dr-mint);
+    font-size: 96px;
+    font-weight: 400;
     text-shadow: 0 0 10px #000, 0 0 10px #000, var(--dr-text-glow);
   }
 
   .artist-hero-name {
-    color: var(--dr-white) !important;
-    font-size: clamp(32px, 4.1vw, 58px) !important;
-    line-height: 1.04 !important;
+    color: var(--dr-white);
+    font-size: clamp(32px, 4.1vw, 58px);
+    line-height: 1.04;
     overflow-wrap: anywhere;
     text-shadow: 0 0 6px #000, 0 0 16px #000, 0 0 22px rgba(37, 242, 109, 0.8);
   }
@@ -91,8 +91,8 @@
   }
 
   .artist-hero-listeners {
-    color: var(--dr-text) !important;
-    font-weight: 400 !important;
+    color: var(--dr-text);
+    font-weight: 400;
     text-shadow: 0 0 6px #000, 0 0 6px #000;
   }
 
@@ -122,51 +122,51 @@
   }
 
   .artist-hero-btn {
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: #000 !important;
-    color: var(--dr-mint) !important;
-    backdrop-filter: none !important;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: #000;
+    color: var(--dr-mint);
+    backdrop-filter: none;
   }
 
   .artist-hero-btn:hover {
-    border-color: var(--dr-code) !important;
-    background: var(--dr-fern) !important;
-    color: var(--dr-white) !important;
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    color: var(--dr-white);
   }
 
   .artist-hero-btn.is-active {
-    background: var(--dr-code) !important;
-    color: var(--dr-black) !important;
+    background: var(--dr-code);
+    color: var(--dr-black);
   }
 
   .artist-hero-btn.is-excluded {
-    border-color: var(--dr-red) !important;
-    color: var(--dr-red) !important;
+    border-color: var(--dr-red);
+    color: var(--dr-red);
   }
 
   .artist-bio-card {
-    width: 100% !important;
-    max-width: 640px !important;
-    padding: 10px 14px 12px !important;
-    border: 1px solid var(--dr-line) !important;
-    border-radius: 0 !important;
-    background: rgba(0, 0, 0, 0.86) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    width: 100%;
+    max-width: 640px;
+    padding: 10px 14px 12px;
+    border: 1px solid var(--dr-line);
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.86);
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .artist-bio-head span {
-    color: var(--dr-mint) !important;
-    font-size: 13px !important;
-    font-weight: 400 !important;
-    letter-spacing: 0 !important;
-    text-transform: none !important;
+    color: var(--dr-mint);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .artist-bio-head button {
-    color: var(--dr-code) !important;
-    font-weight: 400 !important;
+    color: var(--dr-code);
+    font-weight: 400;
   }
 
   .artist-bio-head button:hover {
@@ -174,70 +174,70 @@
   }
 
   .artist-bio-text {
-    color: var(--dr-text) !important;
-    line-height: 1.5 !important;
+    color: var(--dr-text);
+    line-height: 1.5;
   }
 
   /* Разделы: такие же экраны, как на главной; у списка внутри своей рамки нет */
   .artist-content {
-    padding-inline: 32px !important;
+    padding-inline: 32px;
   }
 
   .artist-content .section {
-    margin-bottom: 22px !important;
+    margin-bottom: 22px;
     padding: 16px 18px 18px;
     border: 1px solid var(--dr-line);
     background: var(--dr-screen);
   }
 
   .artist-content .tracklist {
-    background: none !important;
-    box-shadow: none !important;
+    background: none;
+    box-shadow: none;
   }
 
   .sec-head {
-    align-items: baseline !important;
-    margin-bottom: 12px !important;
+    align-items: baseline;
+    margin-bottom: 12px;
   }
 
   .sec-title {
-    color: var(--dr-mint) !important;
+    color: var(--dr-mint);
     font-size: 25px;
   }
 
   .sec-link {
-    color: var(--dr-code) !important;
-    font-size: 13px !important;
+    color: var(--dr-code);
+    font-size: 13px;
   }
 
   .sec-link:hover {
-    color: var(--dr-white) !important;
+    color: var(--dr-white);
     text-decoration: underline;
   }
 
   .artist-release-grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
-    gap: 16px !important;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 16px;
   }
 
   .artist-release-item {
-    width: auto !important;
-    min-width: 0 !important;
+    width: auto;
+    min-width: 0;
     max-width: 220px;
-    gap: 0 !important;
-    padding-bottom: 9px !important;
-    border: 1px solid var(--dr-line) !important;
-    background: var(--dr-black) !important;
+    gap: 0;
+    padding-bottom: 9px;
+    border: 1px solid var(--dr-line);
+    background: var(--dr-black);
   }
 
   .artist-release-item:hover {
-    border-color: var(--dr-code) !important;
-    box-shadow: var(--dr-glow) !important;
+    border-color: var(--dr-code);
+    box-shadow: var(--dr-glow);
   }
 
   .artist-release-art,
   .artist-release-art * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .artist-release-art {
@@ -246,30 +246,30 @@
   }
 
   .artist-release-art > div {
-    background: none !important;
+    background: none;
   }
 
   .artist-release-art span {
-    color: var(--dr-mint) !important;
-    font-weight: 400 !important;
+    color: var(--dr-mint);
+    font-weight: 400;
     text-shadow: 0 0 10px #000, 0 0 10px #000;
   }
 
   .artist-release-title {
     padding: 0 10px;
-    color: var(--dr-mint) !important;
-    font-weight: 400 !important;
+    color: var(--dr-mint);
+    font-weight: 400;
     letter-spacing: -0.02em;
   }
 
   .artist-release-item:hover .artist-release-title {
-    color: var(--dr-white) !important;
+    color: var(--dr-white);
   }
 
   .artist-release-sub {
     padding: 2px 10px 0;
-    color: var(--text2) !important;
-    font-weight: 400 !important;
+    color: var(--text2);
+    font-weight: 400;
   }
 
   .artist-release-sub span:last-child {
@@ -279,37 +279,37 @@
 
   .artist-view .big-title {
     flex-wrap: wrap;
-    font-size: clamp(32px, 4vw, 52px) !important;
+    font-size: clamp(32px, 4vw, 52px);
     overflow-wrap: anywhere;
   }
 
   .artist-view .big-title span + span {
-    color: var(--text2) !important;
-    font-size: 0.5em !important;
+    color: var(--text2);
+    font-size: 0.5em;
   }
 
   /* Загрузка: те же прямые экраны вместо круга и стекла */
   .artist-skeleton-view :is(.skel, .artist-skeleton-row > div, .tracklist > div) {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .artist-skeleton-view .artist-skeleton-row > div:last-child {
-    border-color: var(--dr-line) !important;
-    background: var(--dr-screen) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    border-color: var(--dr-line);
+    background: var(--dr-screen);
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .artist-skeleton-view h1 {
-    color: var(--dr-mint) !important;
-    font-weight: 400 !important;
+    color: var(--dr-mint);
+    font-weight: 400;
     text-shadow: var(--dr-text-glow);
   }
 }
 
 @media (max-width: 960px) {
   :root[data-theme="digital-rain"]:not(#_) .artist-round-avatar {
-    width: 150px !important;
-    height: 150px !important;
+    width: 150px;
+    height: 150px;
   }
 }

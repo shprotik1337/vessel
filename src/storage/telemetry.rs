@@ -19,35 +19,75 @@ impl TelemetryRepository {
             params![event.event_id, payload_json, event.occurred_at_ms],
         )?;
 
-        // Ограничиваем размер офлайн-очереди, чтобы БД не росла бесконечно без сети.
-        let count: i64 =
-            conn.query_row("SELECT COUNT(*) FROM telemetry_outbox", [], |row| row.get(0))?;
-        if count > MAX_OUTBOX_ROWS {
-            let to_drop = count - MAX_OUTBOX_ROWS;
+        // Ограничиваем размер офлайн-очереди без полного `SELECT COUNT(*)` на каждую вставку:
+        // проверяем наличие (MAX_OUTBOX_ROWS + 1)-й строки через LIMIT 1 OFFSET MAX_OUTBOX_ROWS.
+        let overflow: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM telemetry_outbox ORDER BY occurred_at_ms DESC, id DESC LIMIT 1 OFFSET ?1",
+                params![MAX_OUTBOX_ROWS],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if overflow.is_some() {
             conn.execute(
                 "DELETE FROM telemetry_outbox WHERE id IN (
-                     SELECT id FROM telemetry_outbox ORDER BY occurred_at_ms ASC, id ASC LIMIT ?1
+                     SELECT id FROM telemetry_outbox ORDER BY occurred_at_ms DESC, id DESC LIMIT -1 OFFSET ?1
                  )",
-                params![to_drop],
+                params![MAX_OUTBOX_ROWS],
             )?;
         }
         Ok(())
     }
 
-    /// Возвращает до `limit` старейших неотправленных событий для батч-доставки.
+    /// Вычисляет минимальную задержку ретрая (экспоненциальный backoff 5с..300с).
+    pub fn retry_backoff_ms(attempts: i64) -> i64 {
+        if attempts <= 0 {
+            return 0;
+        }
+        let shift = (attempts - 1).clamp(0, 6) as u32;
+        (5_000i64 << shift).min(300_000)
+    }
+
+    /// Возвращает до `limit` старейших готовых к отправке событий для батч-доставки
+    /// с учётом экспоненциального backoff для ранее провалившихся попыток.
     pub fn peek_batch(
         conn: &Connection,
         limit: usize,
     ) -> Result<Vec<(i64, TelemetryEventPayload)>> {
-        let limit = limit.clamp(1, 200) as i64;
-        let mut stmt = conn.prepare(
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        Self::peek_batch_at(conn, limit, now_ms)
+    }
+
+    pub fn peek_batch_at(
+        conn: &Connection,
+        limit: usize,
+        now_ms: i64,
+    ) -> Result<Vec<(i64, TelemetryEventPayload)>> {
+        let limit = limit.clamp(1, 200);
+        // Фильтрация backoff прямо в SQL исключает head-of-line блокировку свежих событий
+        // за большим числом старых записей, находящихся в экспоненциальном backoff.
+        let mut stmt = conn.prepare_cached(
             "SELECT id, payload_json
              FROM telemetry_outbox
+             WHERE attempts <= 0
+                OR last_attempt_ms IS NULL
+                OR (?1 - last_attempt_ms) >= CASE
+                    WHEN attempts = 1 THEN 5000
+                    WHEN attempts = 2 THEN 10000
+                    WHEN attempts = 3 THEN 20000
+                    WHEN attempts = 4 THEN 40000
+                    WHEN attempts = 5 THEN 80000
+                    WHEN attempts = 6 THEN 160000
+                    ELSE 300000
+                END
              ORDER BY occurred_at_ms ASC, id ASC
-             LIMIT ?1",
+             LIMIT ?2",
         )?;
         let rows = stmt
-            .query_map(params![limit], |row| {
+            .query_map(params![now_ms, limit as i64], |row| {
                 Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -83,23 +123,38 @@ impl TelemetryRepository {
         if ids.is_empty() {
             return Ok(());
         }
-        for chunk in ids.chunks(100) {
-            let placeholders = chunk.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-            let sql = format!(
-                "UPDATE telemetry_outbox
-                 SET attempts = attempts + 1, last_attempt_ms = ?
-                 WHERE id IN ({placeholders})"
-            );
-            let mut params_vec: Vec<i64> = Vec::with_capacity(chunk.len() + 1);
-            params_vec.push(now_ms);
-            params_vec.extend_from_slice(chunk);
-            conn.execute(&sql, rusqlite::params_from_iter(params_vec))?;
+        conn.execute_batch("SAVEPOINT telemetry_mark_failed;")?;
+        let res = (|| -> Result<()> {
+            for chunk in ids.chunks(100) {
+                let placeholders = chunk.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+                let sql = format!(
+                    "UPDATE telemetry_outbox
+                     SET attempts = attempts + 1, last_attempt_ms = ?
+                     WHERE id IN ({placeholders})"
+                );
+                let mut params_vec: Vec<i64> = Vec::with_capacity(chunk.len() + 1);
+                params_vec.push(now_ms);
+                params_vec.extend_from_slice(chunk);
+                conn.execute(&sql, rusqlite::params_from_iter(params_vec))?;
+            }
+            conn.execute(
+                "DELETE FROM telemetry_outbox WHERE attempts > ?1",
+                params![MAX_ATTEMPTS],
+            )?;
+            Ok(())
+        })();
+        match res {
+            Ok(()) => {
+                conn.execute_batch("RELEASE SAVEPOINT telemetry_mark_failed;")?;
+                Ok(())
+            }
+            Err(err) => {
+                let _ = conn.execute_batch(
+                    "ROLLBACK TO SAVEPOINT telemetry_mark_failed; RELEASE SAVEPOINT telemetry_mark_failed;",
+                );
+                Err(err)
+            }
         }
-        conn.execute(
-            "DELETE FROM telemetry_outbox WHERE attempts > ?1",
-            params![MAX_ATTEMPTS],
-        )?;
-        Ok(())
     }
 
     pub fn pending_count(conn: &Connection) -> Result<usize> {
@@ -223,5 +278,51 @@ mod tests {
             classify_playback_outcome(5_000, Some(180_000), false, true),
             TelemetryOutcome::Error
         );
+    }
+
+    #[test]
+    fn c4_telemetry_outbox_peek_skips_backoff_rows_without_hol_blocking() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        initialize_schema(&conn).unwrap();
+        let now_ms = 1_700_000_000_000i64;
+
+        let make_ev = |id: &str| TelemetryEventPayload {
+            event_id: id.to_string(),
+            track: sample_track(id),
+            outcome: TelemetryOutcome::Completed,
+            context: TelemetryContext::Search,
+            active_played_ms: 150_000,
+            duration_ms: Some(150_000),
+            occurred_at_ms: now_ms,
+            wave_session_id: None,
+            context_playlist_id: None,
+            context_playlist_url: None,
+            context_playlist_title: None,
+            context_playlist_author: None,
+            context_playlist_cover: None,
+            context_is_album: None,
+        };
+
+        // Заполняем >800 старых строк в backoff (attempts=5 => backoff 80s),
+        // чтобы при наивном LIMIT 800 свежие строки в конце оказались заблокированы (HoL).
+        let tx = conn.transaction().unwrap();
+        for i in 0..850 {
+            let ev = make_ev(&format!("backoff_{i}"));
+            let payload = serde_json::to_string(&ev).unwrap();
+            tx.execute(
+                "INSERT INTO telemetry_outbox(event_id, payload_json, occurred_at_ms, attempts, last_attempt_ms)
+                 VALUES (?1, ?2, ?3, 5, ?4)",
+                params![ev.event_id, payload, now_ms - 10_000 + i as i64, now_ms - 1_000],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+
+        TelemetryRepository::enqueue(&conn, &make_ev("fresh_1")).unwrap();
+        TelemetryRepository::enqueue(&conn, &make_ev("fresh_2")).unwrap();
+
+        let batch = TelemetryRepository::peek_batch_at(&conn, 10, now_ms).unwrap();
+        let ids: Vec<&str> = batch.iter().map(|(_, e)| e.event_id.as_str()).collect();
+        assert_eq!(ids, vec!["fresh_1", "fresh_2"]);
     }
 }

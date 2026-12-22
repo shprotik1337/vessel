@@ -26,7 +26,7 @@ mod win_pipe {
     use std::time::{Duration, Instant};
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn PeekNamedPipe(
             hNamedPipe: *mut c_void,
             lpBuffer: *mut c_void,

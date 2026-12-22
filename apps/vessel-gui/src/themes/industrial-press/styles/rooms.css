@@ -10,20 +10,20 @@
   .comm-empty-title,
   .room-fs-title,
   .room-fs-subhead {
-    font-family: var(--ip-display) !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
+    font-family: var(--ip-display);
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   .comm-section-title,
   .comm-section-title-btn {
-    font-size: 30px !important;
-    line-height: 1.05 !important;
+    font-size: 30px;
+    line-height: 1.05;
   }
 
   .stats-card-title {
-    font-size: 22px !important;
-    line-height: 1.1 !important;
+    font-size: 22px;
+    line-height: 1.1;
   }
 
   .ov-title,
@@ -34,8 +34,8 @@
   }
 
   .sett-page-title {
-    font-size: 30px !important;
-    line-height: 1.1 !important;
+    font-size: 30px;
+    line-height: 1.1;
   }
 
   .comm-room-card-title,
@@ -54,12 +54,12 @@
   .sett-sidebar-group-title,
   .comm-listeners-col-title,
   .comm-my-room-caption {
-    color: var(--ip-silver) !important;
-    font-family: var(--ip-label) !important;
-    font-size: 12.5px !important;
+    color: var(--ip-silver);
+    font-family: var(--ip-label);
+    font-size: 12.5px;
     font-stretch: 75%;
-    font-weight: 600 !important;
-    letter-spacing: 0.07em !important;
+    font-weight: 600;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
   }
 
@@ -78,66 +78,66 @@
   .ov-card,
   .create-import-playlist-card,
   .auth-card {
-    border-radius: 4px !important;
+    border-radius: 4px;
   }
 
   .stats-card,
   .comm-listeners-card {
-    background: var(--ip-graphite) !important;
-    box-shadow: inset 0 0 0 1px var(--ip-rule) !important;
+    background: var(--ip-graphite);
+    box-shadow: inset 0 0 0 1px var(--ip-rule);
   }
 
   .stats-header-row > :first-child {
-    color: var(--ip-bone) !important;
-    font-family: var(--ip-display) !important;
-    font-size: 28px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     text-transform: none;
   }
 
   /* Строки рейтинга — ведомость с линейками, а не стопка плашек */
   .comm-listener-row,
   .stats-track-row {
-    border-radius: 0 !important;
-    border-bottom: 1px solid var(--ip-rule) !important;
+    border-radius: 0;
+    border-bottom: 1px solid var(--ip-rule);
   }
 
   .comm-listener-row:last-child,
   .stats-track-row:last-child {
-    border-bottom-color: transparent !important;
+    border-bottom-color: transparent;
   }
 
   .comm-listener-rank,
   .stats-rank,
   .stats-artist-rank {
-    color: var(--ip-gray) !important;
-    font-family: var(--ip-display) !important;
-    font-size: 19px !important;
-    font-weight: 700 !important;
+    color: var(--ip-gray);
+    font-family: var(--ip-display);
+    font-size: 19px;
+    font-weight: 700;
   }
 
   .comm-listener-row:nth-child(1) .comm-listener-rank,
   .stats-track-row:first-child .stats-rank {
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
   }
 
   .comm-listener-hours,
   .stats-duration-badge,
   .stats-play-count,
   .stats-recent-age {
-    border: none !important;
-    background: none !important;
-    color: var(--ip-gray) !important;
+    border: none;
+    background: none;
+    color: var(--ip-gray);
     font-family: var(--ip-label);
-    font-size: 13.5px !important;
+    font-size: 13.5px;
     font-stretch: 75%;
   }
 
   .stats-cover,
   .room-sugg-art,
   .room-fs-art {
-    border-radius: 3px !important;
+    border-radius: 3px;
   }
 
   .comm-primary-btn,
@@ -161,39 +161,39 @@
   .auth-field-input,
   :is(.ov-card, .create-import-playlist-card) :is(button, input, textarea),
   .settings-modal-window :is(button, input[type="text"], input[type="search"], input:not([type])):not([role="switch"], .sett-switch) {
-    border-radius: 4px !important;
+    border-radius: 4px;
   }
 
   .room-progress-bar {
-    border-radius: 2px !important;
-    background: var(--track2) !important;
+    border-radius: 2px;
+    background: var(--track2);
   }
 
   .room-progress-fill {
-    border-radius: 2px !important;
-    background: var(--ip-silver) !important;
+    border-radius: 2px;
+    background: var(--ip-silver);
   }
 
   /* Вход: форма на ровном фоне, справа город вместо узора */
   .auth-left {
-    background: var(--ip-coal) !important;
+    background: var(--ip-coal);
   }
 
   .auth-right {
     background:
       linear-gradient(90deg, var(--ip-coal), transparent 30%),
       linear-gradient(0deg, rgba(38, 39, 40, 0.7), transparent 60%),
-      url("../assets/bridge.webp") 46% 40% / cover no-repeat !important;
+      url("../assets/bridge.webp") 46% 40% / cover no-repeat;
   }
 
   .auth-right > * {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .create-import-playlist-card,
   .ov-card {
-    background: var(--ip-graphite) !important;
-    box-shadow: 0 24px 60px rgba(15, 16, 17, 0.6) !important;
+    background: var(--ip-graphite);
+    box-shadow: 0 24px 60px rgba(15, 16, 17, 0.6);
   }
 
   .mini-ctx-menu [fill="#ff4060"] {
@@ -202,76 +202,76 @@
   }
 
   .form-title {
-    color: var(--ip-bone) !important;
-    font-family: var(--ip-display) !important;
-    font-size: 36px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.025em !important;
-    line-height: 1.05 !important;
+    color: var(--ip-bone);
+    font-family: var(--ip-display);
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.05;
   }
 
   .form-subtitle {
-    color: var(--ip-gray) !important;
+    color: var(--ip-gray);
   }
 
   .tab-switcher {
-    border: none !important;
-    border-radius: 4px !important;
-    background: var(--ip-graphite) !important;
-    box-shadow: none !important;
+    border: none;
+    border-radius: 4px;
+    background: var(--ip-graphite);
+    box-shadow: none;
   }
 
   .tab-switcher .tab-pill {
-    border-radius: 3px !important;
-    background: var(--ip-graphite-3) !important;
-    box-shadow: none !important;
+    border-radius: 3px;
+    background: var(--ip-graphite-3);
+    box-shadow: none;
   }
 
   .tab-switcher .tab-btn {
-    color: var(--ip-gray) !important;
+    color: var(--ip-gray);
   }
 
   .tab-switcher .tab-btn.is-active {
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
   }
 
   .auth-field-input {
-    border: 1px solid var(--ip-rule-2) !important;
-    background: var(--ip-graphite) !important;
-    color: var(--ip-bone) !important;
+    border: 1px solid var(--ip-rule-2);
+    background: var(--ip-graphite);
+    color: var(--ip-bone);
   }
 
   .auth-field-input:focus {
-    border-color: var(--ip-silver) !important;
-    box-shadow: none !important;
+    border-color: var(--ip-silver);
+    box-shadow: none;
   }
 
   .auth-submit-btn {
-    background: var(--ip-silver) !important;
-    color: var(--ip-coal) !important;
+    background: var(--ip-silver);
+    color: var(--ip-coal);
   }
 
   /* Профиль слушателя */
   .user-prof-name {
-    font-family: var(--ip-display) !important;
-    font-size: 44px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.03em !important;
-    line-height: 1 !important;
+    font-family: var(--ip-display);
+    font-size: 44px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
   }
 
   .user-prof-sec-title {
-    font-family: var(--ip-display) !important;
-    font-size: 24px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
+    font-family: var(--ip-display);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   .user-prof-stat-val {
-    color: var(--ip-silver-light) !important;
-    font-family: var(--ip-display) !important;
-    font-size: 30px !important;
-    font-weight: 700 !important;
+    color: var(--ip-silver-light);
+    font-family: var(--ip-display);
+    font-size: 30px;
+    font-weight: 700;
   }
 
   .user-prof-hero,
@@ -281,6 +281,6 @@
   .user-prof-period-btn,
   .user-prof-status-pill,
   .user-prof-now-listening {
-    border-radius: 4px !important;
+    border-radius: 4px;
   }
 }

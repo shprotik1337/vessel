@@ -1,5 +1,11 @@
 import { invokeCommand } from "../invoke";
-import type { EqBand, PlaybackCollectionContext, RepeatMode, TrackRef } from "../types";
+import type {
+  EqBand,
+  PlaybackCollectionContext,
+  RepeatMode,
+  ServerLyricsResponse,
+  TrackRef,
+} from "../types";
 
 export async function play(
   track: TrackRef,
@@ -93,6 +99,11 @@ export async function addToQueue(track: TrackRef): Promise<void> {
   return invokeCommand("add_to_queue", { track });
 }
 
+export async function addToQueueBatch(tracks: TrackRef[]): Promise<void> {
+  if (tracks.length === 0) return;
+  return invokeCommand("add_to_queue_batch", { tracks });
+}
+
 export async function playNext(track: TrackRef): Promise<void> {
   return invokeCommand("play_next", { track });
 }
@@ -120,8 +131,8 @@ export async function fetchServerLyrics(params: {
   duration?: number;
   q?: string;
   search?: boolean;
-}): Promise<any> {
-  return invokeCommand<any>("fetch_server_lyrics", {
+}): Promise<ServerLyricsResponse> {
+  return invokeCommand<ServerLyricsResponse>("fetch_server_lyrics", {
     trackName: params.trackName ?? null,
     artistName: params.artistName ?? null,
     albumName: params.albumName ?? null,

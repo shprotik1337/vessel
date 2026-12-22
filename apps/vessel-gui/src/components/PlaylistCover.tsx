@@ -129,14 +129,14 @@ export function PlaylistCover({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#0B0B0C",
+              color: "var(--app-bg)",
               cursor: "pointer",
             }}
           >
             {isPlaying ? (
               <span style={{ display: "flex", gap: 3 }}>
-                <span style={{ width: 3, height: 14, background: "#0B0B0C", borderRadius: 1 }} />
-                <span style={{ width: 3, height: 14, background: "#0B0B0C", borderRadius: 1 }} />
+                <span style={{ width: 3, height: 14, background: "var(--app-bg)", borderRadius: 1 }} />
+                <span style={{ width: 3, height: 14, background: "var(--app-bg)", borderRadius: 1 }} />
               </span>
             ) : (
               <span
@@ -145,7 +145,7 @@ export function PlaylistCover({
                   height: 0,
                   borderTop: "7px solid transparent",
                   borderBottom: "7px solid transparent",
-                  borderLeft: "11px solid #0B0B0C",
+                  borderLeft: "11px solid var(--app-bg)",
                   marginLeft: 3,
                 }}
               />

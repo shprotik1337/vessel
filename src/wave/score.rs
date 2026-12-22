@@ -1,4 +1,4 @@
-use std::{cmp::Ordering, collections::HashSet};
+use std::collections::HashSet;
 
 use crate::model::TrackRef;
 
@@ -176,8 +176,7 @@ pub fn rank_candidates(input: WaveRankInput<'_>) -> Vec<RankedWaveTrack> {
     ranked.sort_by(|left, right| {
         right
             .score
-            .partial_cmp(&left.score)
-            .unwrap_or(Ordering::Equal)
+            .total_cmp(&left.score)
             .then_with(|| left.key.cmp(&right.key))
     });
     ranked

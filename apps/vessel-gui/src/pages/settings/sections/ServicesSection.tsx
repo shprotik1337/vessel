@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useApp } from "../../../store";
+import { useSession, useToastActions } from "../../../store";
 import { PlatformIcon } from "../../../components/PlatformIcon";
 import {
   SERVICE_META,
@@ -14,11 +14,11 @@ interface ServicesSectionProps {
 }
 
 export function ServicesSection({ activeTab }: ServicesSectionProps) {
-  const { state, refresh, showToast, lang } = useApp();
+  const { providers, serverOffline: isOffline, lang } = useSession();
+  const { showToast } = useToastActions();
 
   const [tokenInputs, setTokenInputs] = useState<Record<string, string>>({});
   const [savingService, setSavingService] = useState<string | null>(null);
-  const [authPollingService, setAuthPollingService] = useState<BrowserLoginKind | null>(null);
   const [credProbeStatus, setCredProbeStatus] = useState<"idle" | "valid" | "invalid">("idle");
 
   const serviceKey = activeTab.replace("service_", "");
@@ -28,7 +28,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     bg: "var(--accent)",
     brandColor: "var(--accent)",
   };
-  const providerStatus = state?.providers.find((p) => p.kind === serviceKey);
+  const providerStatus = providers.find((p) => p.kind === serviceKey);
   const isYt = serviceKey === "youtube_music";
   const isSpotify = serviceKey === "spotify";
   const isYandex = serviceKey === "yandex";
@@ -39,42 +39,23 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
   const isGuest = !hasCredentials && (Boolean(providerStatus?.guest) || isGuestCapable);
   const hasBrowserLogin = serviceKey in BROWSER_LOGIN;
 
-  const isOffline = Boolean(state?.server_offline);
-
   useEffect(() => {
     setCredProbeStatus("idle");
     if (!hasCredentials || isYt || isOffline) return;
     let cancelled = false;
-    const providerKey = serviceKey === "youtube_music" ? "you_tube_music" : serviceKey;
     void api
-      .probeSavedCredential(providerKey)
+      .probeSavedCredential(serviceKey)
       .then((ok) => {
-        if (!cancelled) setCredProbeStatus(ok ? "valid" : "idle");
+        if (!cancelled) setCredProbeStatus(ok ? "valid" : "invalid");
       })
       .catch(() => {
-        if (!cancelled) setCredProbeStatus("invalid");
+        // Сетевая/временная ошибка проверки не означает, что ключ недействителен
+        if (!cancelled) setCredProbeStatus("idle");
       });
     return () => {
       cancelled = true;
     };
   }, [serviceKey, hasCredentials, isYt, isOffline]);
-
-  useEffect(() => {
-    if (!authPollingService) return;
-    const svc = authPollingService;
-    const timer = window.setInterval(async () => {
-      try {
-        const stillOpen = await BROWSER_LOGIN[svc].open();
-        if (!stillOpen) {
-          setAuthPollingService(null);
-          await refresh();
-        }
-      } catch {
-        setAuthPollingService(null);
-      }
-    }, 900);
-    return () => window.clearInterval(timer);
-  }, [authPollingService, refresh]);
 
   const displayName =
     serviceKey === "youtube_music"
@@ -113,8 +94,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
           : `${displayName} account is connected and active.`)
     : isYt
     ? (lang === "ru"
-        ? "Работает через сервер Vessel без личного входа. Вход нужен только для переноса лайков."
-        : "Works via Vessel Server without personal sign-in. Sign-in is only needed to transfer liked tracks.")
+        ? "Работает через сервер Vessel без личного входа: поиск, прослушивание и импорт плейлистов."
+        : "Works via Vessel Server without personal sign-in for search, playback and playlist import.")
     : isYandex && isGuest
     ? (lang === "ru"
         ? "Активен серверный пул. Поиск, прослушивание и импорт плейлистов (включая «Мне нравится» по ссылке) работают без входа."
@@ -147,7 +128,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
     const val = tokenInputs[sKey]?.trim() || "";
     setSavingService(sKey);
     try {
-      const providerKey = sKey === "youtube_music" ? "you_tube_music" : sKey;
+      const providerKey = sKey === "soundcloud" ? "soundcloud_oauth" : sKey;
       if (val) {
         try {
           await api.probeCredential(providerKey, val);
@@ -155,12 +136,10 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
           setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
           showToast(lang === "ru" ? "Токен сохранён и проверен" : "Token saved and verified");
         } catch (probeErr) {
-          await api.saveCredential(providerKey, val);
-          setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
           showToast(
             lang === "ru"
-              ? `Токен сохранён (проверка сервера: ${probeErr})`
-              : `Token saved (server probe: ${probeErr})`,
+              ? `Токен не прошёл проверку и не сохранён: ${probeErr}`
+              : `Token verification failed and was not saved: ${probeErr}`,
             true,
           );
         }
@@ -168,7 +147,6 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
         await api.removeCredential(providerKey);
         showToast(lang === "ru" ? "Данные входа удалены" : "Credentials removed");
       }
-      await refresh();
     } catch (e) {
       showToast(String(e), true);
     } finally {
@@ -178,10 +156,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
 
   const disconnectService = async (sKey: string) => {
     try {
-      const providerKey = sKey === "youtube_music" ? "you_tube_music" : sKey;
-      await api.removeCredential(providerKey);
+      await api.removeCredential(sKey);
       setTokenInputs((prev) => ({ ...prev, [sKey]: "" }));
-      await refresh();
       showToast(lang === "ru" ? "Вход отключён" : "Signed out");
     } catch (e) {
       showToast(String(e), true);
@@ -199,8 +175,8 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
                 : "Spotify sign-in is only needed to transfer liked tracks — playlists and albums work via the official server pool.")
             : isYt
             ? (lang === "ru"
-                ? "Подключение аккаунта YouTube нужно только для переноса лайков — поиск, воспроизведение и плейлисты работают без входа."
-                : "YouTube sign-in is only needed to transfer liked tracks — search, playback and playlists work without signing in.")
+                ? "Поиск, воспроизведение и импорт публичных плейлистов из YouTube Music работают через сервер Vessel без входа."
+                : "Search, playback and public playlist import from YouTube Music work via Vessel Server without signing in.")
             : isYandex
             ? (lang === "ru"
                 ? "Поиск, прослушивание и импорт плейлистов и альбомов из Yandex Music (лайки можно импортировать по ссылке на плейлист)."
@@ -277,14 +253,12 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
                   try {
                     const kind = serviceKey as BrowserLoginKind;
                     await BROWSER_LOGIN[kind].login();
-                    setAuthPollingService(kind);
                     showToast(
                       lang === "ru"
                         ? "Окно авторизации открыто. Выполните вход в браузере."
                         : "Login window opened. Sign in via browser.",
                     );
                   } catch (e) {
-                    setAuthPollingService(null);
                     showToast(String(e), true);
                   }
                 }}
@@ -321,7 +295,7 @@ export function ServicesSection({ activeTab }: ServicesSectionProps) {
               <button
                 type="button"
                 className="sett-btn-primary"
-                disabled={savingService === serviceKey}
+                disabled={savingService === serviceKey || !(tokenInputs[serviceKey]?.trim())}
                 onClick={() => void saveServiceToken(serviceKey)}
               >
                 {savingService === serviceKey ? "…" : (lang === "ru" ? "Сохранить" : "Save")}

@@ -1,24 +1,41 @@
-import { useEffect, useState } from "react";
-import { useApp } from "../../../store";
+import { useEffect, useRef, useState } from "react";
+import { useSession, useToastActions } from "../../../store";
 import { PlatformIcon } from "../../../components/PlatformIcon";
-import { clearExploreCache } from "../../home_sections/ExploreSection";
-import { clearPersonalMixesCache } from "../../home_sections/PersonalMixesSection";
+import { invalidateHomeRecommendationCaches } from "../../../lib/queryClient";
+import { PLAYBACK_SETTINGS_CHANGED_EVENT, STORAGE_KEYS } from "../../../lib/storageKeys";
 import { UNIFIED_PLATFORMS } from "../types";
 import * as api from "../../../api/commands";
 import { emitAppEvent } from "../../../lib/appEvents";
 
 export function PlaybackSection() {
-  const { lang, showToast } = useApp();
+  const { lang } = useSession();
+  const { showToast } = useToastActions();
 
-  const [autoSimilar, setAutoSimilar] = useState(() => localStorage.getItem("vessel_auto_similar") !== "false");
-  const [restoreQueue, setRestoreQueue] = useState(() => localStorage.getItem("vessel_restore_queue") !== "false");
-  const [autoplayLast, setAutoplayLast] = useState(() => localStorage.getItem("vessel_autoplay_last") === "true");
-  const [audioAgc, setAudioAgc] = useState(() => localStorage.getItem("vessel_audio_agc") === "true");
-  const [crossfadeEnabled, setCrossfadeEnabled] = useState(() => localStorage.getItem("vessel_crossfade_enabled") === "true");
-  const [crossfadeSec, setCrossfadeSec] = useState(() => Number(localStorage.getItem("vessel_crossfade_sec") || 5));
-  const [autoCache, setAutoCache] = useState(() => localStorage.getItem("vessel_auto_cache") !== "false");
-  const [autostart, setAutostart] = useState(() => localStorage.getItem("vessel_autostart") === "true");
-  const [minimizeToTray, setMinimizeToTray] = useState(() => localStorage.getItem("vessel_tray") !== "false");
+  const [autoSimilar, setAutoSimilar] = useState(() => localStorage.getItem(STORAGE_KEYS.AUTO_SIMILAR) !== "false");
+  const [autoplayLast, setAutoplayLast] = useState(() => localStorage.getItem(STORAGE_KEYS.AUTOPLAY_LAST) === "true");
+  const [audioAgc, setAudioAgc] = useState(() => localStorage.getItem(STORAGE_KEYS.AUDIO_AGC) === "true");
+  const [crossfadeEnabled, setCrossfadeEnabled] = useState(() => localStorage.getItem(STORAGE_KEYS.CROSSFADE_ENABLED) === "true");
+  const [crossfadeSec, setCrossfadeSec] = useState(() => Number(localStorage.getItem(STORAGE_KEYS.CROSSFADE_SEC) || 5));
+  const [autoCache, setAutoCache] = useState(() => localStorage.getItem(STORAGE_KEYS.AUTO_CACHE) !== "false");
+  const crossfadeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setAutoSimilar(localStorage.getItem(STORAGE_KEYS.AUTO_SIMILAR) !== "false");
+      setAutoplayLast(localStorage.getItem(STORAGE_KEYS.AUTOPLAY_LAST) === "true");
+      setAudioAgc(localStorage.getItem(STORAGE_KEYS.AUDIO_AGC) === "true");
+      setCrossfadeEnabled(localStorage.getItem(STORAGE_KEYS.CROSSFADE_ENABLED) === "true");
+      setCrossfadeSec(Number(localStorage.getItem(STORAGE_KEYS.CROSSFADE_SEC) || 5));
+    };
+    window.addEventListener(PLAYBACK_SETTINGS_CHANGED_EVENT, syncFromStorage);
+    return () => {
+      window.removeEventListener(PLAYBACK_SETTINGS_CHANGED_EVENT, syncFromStorage);
+      if (crossfadeTimerRef.current !== null) {
+        window.clearTimeout(crossfadeTimerRef.current);
+        crossfadeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const [selectedRecProviders, setSelectedRecProviders] = useState<string[]>(() => UNIFIED_PLATFORMS.map((p) => p.key));
   const [allSelectedRec, setAllSelectedRec] = useState(true);
@@ -26,7 +43,7 @@ export function PlaybackSection() {
   useEffect(() => {
     void api.getAutoCache().then((val) => {
       setAutoCache(val);
-      localStorage.setItem("vessel_auto_cache", String(val));
+      localStorage.setItem(STORAGE_KEYS.AUTO_CACHE, String(val));
     }).catch(() => {});
   }, []);
 
@@ -40,7 +57,33 @@ export function PlaybackSection() {
           setAllSelectedRec(true);
           setSelectedRecProviders(UNIFIED_PLATFORMS.map((p) => p.key));
         } else {
-          const list = provVal.split(",").filter((k) => UNIFIED_PLATFORMS.some((p) => p.key === k));
+          const normalizeUnifiedKey = (raw: string): string => {
+            switch (raw.trim().toLowerCase()) {
+              case "yandex_music":
+              case "yandex":
+                return "yandex";
+              case "you_tube_music":
+              case "youtube":
+              case "youtube_music":
+                return "youtube_music";
+              case "sound_cloud":
+              case "soundcloud":
+                return "soundcloud";
+              case "vk":
+              case "vk_music":
+                return "vk_music";
+              default:
+                return raw.trim().toLowerCase();
+            }
+          };
+          const list = Array.from(
+            new Set(
+              provVal
+                .split(",")
+                .map(normalizeUnifiedKey)
+                .filter((k) => UNIFIED_PLATFORMS.some((p) => p.key === k)),
+            ),
+          );
           setAllSelectedRec(list.length === UNIFIED_PLATFORMS.length);
           setSelectedRecProviders(list);
         }
@@ -51,24 +94,19 @@ export function PlaybackSection() {
 
   const toggleAutoSimilar = (val: boolean) => {
     setAutoSimilar(val);
-    localStorage.setItem("vessel_auto_similar", String(val));
+    localStorage.setItem(STORAGE_KEYS.AUTO_SIMILAR, String(val));
     window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
-  };
-
-  const handleSetRestoreQueue = (val: boolean) => {
-    setRestoreQueue(val);
-    localStorage.setItem("vessel_restore_queue", String(val));
   };
 
   const toggleAutoplayLast = (val: boolean) => {
     setAutoplayLast(val);
-    localStorage.setItem("vessel_autoplay_last", String(val));
+    localStorage.setItem(STORAGE_KEYS.AUTOPLAY_LAST, String(val));
     window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
   };
 
   const toggleAudioAgc = (val: boolean) => {
     setAudioAgc(val);
-    localStorage.setItem("vessel_audio_agc", String(val));
+    localStorage.setItem(STORAGE_KEYS.AUDIO_AGC, String(val));
     void api.setAudioAgc(val);
     window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
     showToast(
@@ -80,7 +118,7 @@ export function PlaybackSection() {
 
   const toggleCrossfade = (val: boolean) => {
     setCrossfadeEnabled(val);
-    localStorage.setItem("vessel_crossfade_enabled", String(val));
+    localStorage.setItem(STORAGE_KEYS.CROSSFADE_ENABLED, String(val));
     void api.setCrossfade(val ? crossfadeSec * 1000 : 0);
     window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
     showToast(
@@ -92,28 +130,23 @@ export function PlaybackSection() {
 
   const changeCrossfadeSec = (sec: number) => {
     setCrossfadeSec(sec);
-    localStorage.setItem("vessel_crossfade_sec", String(sec));
-    if (crossfadeEnabled) {
-      void api.setCrossfade(sec * 1000);
+    if (crossfadeTimerRef.current !== null) {
+      window.clearTimeout(crossfadeTimerRef.current);
     }
-    window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
+    crossfadeTimerRef.current = window.setTimeout(() => {
+      crossfadeTimerRef.current = null;
+      localStorage.setItem(STORAGE_KEYS.CROSSFADE_SEC, String(sec));
+      if (crossfadeEnabled) {
+        void api.setCrossfade(sec * 1000);
+      }
+      window.dispatchEvent(new CustomEvent("vessel:settings-dirty"));
+    }, 150);
   };
 
   const toggleAutoCache = (val: boolean) => {
     setAutoCache(val);
-    localStorage.setItem("vessel_auto_cache", String(val));
+    localStorage.setItem(STORAGE_KEYS.AUTO_CACHE, String(val));
     void api.setAutoCache(val);
-  };
-
-  const toggleAutostart = (val: boolean) => {
-    setAutostart(val);
-    localStorage.setItem("vessel_autostart", String(val));
-    showToast(val ? (lang === "ru" ? "Автозапуск включён" : "Autostart enabled") : (lang === "ru" ? "Автозапуск выключен" : "Autostart disabled"));
-  };
-
-  const toggleMinimizeToTray = (val: boolean) => {
-    setMinimizeToTray(val);
-    localStorage.setItem("vessel_tray", String(val));
   };
 
   const handleToggleAllRec = async () => {
@@ -124,8 +157,7 @@ export function PlaybackSection() {
     try {
       const val = nextAll ? "all" : nextList.join(",");
       await Promise.all([api.setRecommendationProviders(val), api.setWaveProviders(val)]);
-      clearExploreCache();
-      clearPersonalMixesCache();
+      invalidateHomeRecommendationCaches();
       emitAppEvent("vessel:providers-changed", val);
       emitAppEvent("vessel:wave-providers-changed", val);
       showToast(lang === "ru" ? "Платформы обновлены" : "Platforms updated");
@@ -157,8 +189,7 @@ export function PlaybackSection() {
     try {
       const val = isAll ? "all" : next.join(",");
       await Promise.all([api.setRecommendationProviders(val), api.setWaveProviders(val)]);
-      clearExploreCache();
-      clearPersonalMixesCache();
+      invalidateHomeRecommendationCaches();
       emitAppEvent("vessel:providers-changed", val);
       emitAppEvent("vessel:wave-providers-changed", val);
       showToast(lang === "ru" ? "Платформы обновлены" : "Platforms updated");
@@ -201,35 +232,6 @@ export function PlaybackSection() {
             />
             <span className="sett-slider" />
           </label>
-        </div>
-
-        <div className="sett-row">
-          <div className="sett-row-info">
-            <div className="sett-row-title">
-              {lang === "ru" ? "Контекст воспроизведения по умолчанию" : "Default Playback Context"}
-            </div>
-            <div className="sett-row-desc">
-              {lang === "ru"
-                ? "Восстанавливать последнюю очередь при запуске или начинать пустым."
-                : "Restore the last queue on startup or start empty."}
-            </div>
-          </div>
-          <div className="sett-pill-switch">
-            <button
-              type="button"
-              className={`sett-pill-opt ${restoreQueue ? "active" : ""}`}
-              onClick={() => handleSetRestoreQueue(true)}
-            >
-              {lang === "ru" ? "Восстановить очередь" : "Restore queue"}
-            </button>
-            <button
-              type="button"
-              className={`sett-pill-opt ${!restoreQueue ? "active" : ""}`}
-              onClick={() => handleSetRestoreQueue(false)}
-            >
-              {lang === "ru" ? "Начать пустым" : "Start empty"}
-            </button>
-          </div>
         </div>
 
         <div className="sett-row">
@@ -389,48 +391,6 @@ export function PlaybackSection() {
               );
             })}
           </div>
-        </div>
-
-        <div className="sett-row">
-          <div className="sett-row-info">
-            <div className="sett-row-title">
-              {lang === "ru" ? "Автозапуск приложения" : "Launch on Startup"}
-            </div>
-            <div className="sett-row-desc">
-              {lang === "ru"
-                ? "Автоматически запускать Vessel при входе в систему Windows."
-                : "Automatically launch Vessel on Windows login."}
-            </div>
-          </div>
-          <label className="sett-switch">
-            <input
-              type="checkbox"
-              checked={autostart}
-              onChange={(e) => toggleAutostart(e.target.checked)}
-            />
-            <span className="sett-slider" />
-          </label>
-        </div>
-
-        <div className="sett-row">
-          <div className="sett-row-info">
-            <div className="sett-row-title">
-              {lang === "ru" ? "Сворачивать в трей" : "Minimize to Tray"}
-            </div>
-            <div className="sett-row-desc">
-              {lang === "ru"
-                ? "При закрытии окна сворачивать приложение в системный трей."
-                : "Minimize to system tray instead of quitting when closing the window."}
-            </div>
-          </div>
-          <label className="sett-switch">
-            <input
-              type="checkbox"
-              checked={minimizeToTray}
-              onChange={(e) => toggleMinimizeToTray(e.target.checked)}
-            />
-            <span className="sett-slider" />
-          </label>
         </div>
       </div>
     </div>

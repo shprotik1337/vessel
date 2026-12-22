@@ -372,15 +372,15 @@
   .home-rec-play-btn,
   .home-rec-play-btn:hover {
     border-radius: 50%;
-    background: var(--oa-white) !important;
+    background: var(--oa-white);
     box-shadow: var(--oa-glow);
-    color: var(--oa-black) !important;
+    color: var(--oa-black);
     transform: none;
   }
 
   .home-rec-play-btn svg {
-    color: var(--oa-black) !important;
-    fill: var(--oa-black) !important;
+    color: var(--oa-black);
+    fill: var(--oa-black);
   }
 
   .home-rec-empty {
@@ -437,23 +437,23 @@
   }
 
   .home-mix-cover-img {
-    position: absolute !important;
-    inset: auto auto 20px 50% !important;
-    width: 92px !important;
-    height: 92px !important;
+    position: absolute;
+    inset: auto auto 20px 50%;
+    width: 92px;
+    height: 92px;
     overflow: hidden;
-    border-radius: 50% !important;
+    border-radius: 50%;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 0 26px rgba(255, 255, 255, 0.2);
-    transform: translateX(-50%) !important;
+    transform: translateX(-50%);
   }
 
   .home-mix-pill {
     inset: auto 0 118px;
     height: auto;
     padding: 0;
-    background: none !important;
+    background: none;
     box-shadow: none;
-    color: var(--oa-white) !important;
+    color: var(--oa-white);
     font-family: var(--oa-display);
     font-size: 46px;
     font-weight: 400;
@@ -515,7 +515,7 @@
 
   .home-explore-card-cover,
   .home-explore-card-cover * {
-    border-radius: 0 !important;
+    border-radius: 0;
     box-shadow: none;
   }
 
@@ -524,7 +524,7 @@
   }
 
   .home-artist-avatar-wrap * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .home-artist-card:hover .home-artist-avatar-img {

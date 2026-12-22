@@ -41,6 +41,7 @@ export function isCacheablePersonalMixes(
     | ReadonlyArray<{
         tracks?: ReadonlyArray<{ artwork_url?: string | null }>;
         cover_url?: string | null;
+        coverUrl?: string | null;
       }>
     | null
     | undefined,
@@ -49,7 +50,7 @@ export function isCacheablePersonalMixes(
   if (isOffline || !Array.isArray(mixes) || mixes.length === 0) return false;
   return mixes.some(
     (m) =>
-      hasArtworkUrl({ artwork_url: m?.cover_url ?? null }) ||
+      hasArtworkUrl({ artwork_url: m?.coverUrl ?? m?.cover_url ?? null }) ||
       (Array.isArray(m?.tracks) && m.tracks.some((t: ArtworkLike) => hasArtworkUrl(t))),
   );
 }

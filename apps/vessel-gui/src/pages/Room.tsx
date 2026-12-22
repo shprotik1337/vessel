@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useRoom, useSession, useToastActions } from "../store";
 import { useCustomization } from "../customization";
 import { isRoomCoHost, isRoomHost } from "../lib/roomPermissions";
 import { useAudioEffectsActive } from "../components/player/usePlaybackRate";
@@ -7,7 +7,7 @@ import { KawarpBackground } from "../components/fullscreen";
 import { MiniContextMenu, type MiniContextMenuState } from "../components/MiniContextMenu";
 import { useQueueReorder, PlayerQueueCard } from "./player";
 import { usePlayerVolume } from "../components/player/usePlayerVolume";
-import { isFavorite, resolveArtworkUrl } from "../lib/utils";
+import { resolveArtworkUrl, trackKey } from "../lib/utils";
 import * as api from "../api/commands";
 import anim from "./RoomTransitions.module.css";
 import { RoomSuggestSearch, RoomSuggestionRow } from "./room/RoomSuggestSearch";
@@ -20,24 +20,24 @@ import { RoomSuggestionActions } from "./room/RoomSuggestionActions";
 
 export function Room() {
   const {
-    state,
-    lang,
-    navigateTo,
-    showToast,
-    refresh,
-    activeRoom,
-    setActiveRoom,
+    player,
+    nowPlaying,
+    queue: localQueue,
+    queueIndex,
     playTracks,
     playNextTrack,
-    fullscreenOpen,
-    setFullscreenOpen,
     smartShuffle,
     cycleShuffleMode,
-  } = useApp();
+  } = usePlaybackState();
+  const { favoriteKeysSet } = useLibrary();
+  const { accountState, serverOffline, lang, refresh } = useSession();
+  const { activeRoom, setActiveRoom } = useRoom();
+  const { navigateTo, fullscreenOpen, setFullscreenOpen } = useNavigation();
+  const { showToast } = useToastActions();
   const { config } = useCustomization();
 
   const myUserId =
-    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+    accountState?.kind === "authenticated" ? accountState.user_id : null;
 
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [roomLoading, setRoomLoading] = useState(() => !activeRoom);
@@ -55,7 +55,6 @@ export function Room() {
   const isCoHost = isRoomCoHost(room, myUserId);
   const canControl = isHost || isCoHost;
 
-  const localQueue = state?.queue || [];
   const roomQueue = canControl
     ? localQueue.length > 0
       ? localQueue
@@ -97,7 +96,8 @@ export function Room() {
     openMemberContextMenu,
   } = useRoomActions({
     room,
-    state,
+    player,
+    queueIndex,
     lang,
     isHost,
     canControl,
@@ -118,7 +118,7 @@ export function Room() {
     onVolPointerDown,
     handleMute,
   } = usePlayerVolume({
-    volumePercent: state?.player.volume_percent ?? 100,
+    volumePercent: player?.volume_percent ?? 100,
     refresh,
   });
 
@@ -148,13 +148,23 @@ export function Room() {
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setContextMenu(null);
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setContextMenu(null);
+      }
     };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", onKey);
+    const dismiss = () => setContextMenu(null);
+    window.addEventListener("mousedown", close, true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("blur", dismiss);
+    window.addEventListener("scroll", dismiss, true);
     return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", close, true);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("blur", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
     };
   }, [contextMenu]);
 
@@ -162,17 +172,24 @@ export function Room() {
     if (!settingsOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        e.stopPropagation();
+        // RoomSettingsModal сам рендерит `.ov.vessel-dialog-ov.show`, поэтому игнорируем Escape
+        // только когда поверх открыт дочерний диалог (>1 overlay) или контекстное меню.
+        if (
+          document.querySelector(".mini-ctx-menu") ||
+          document.querySelectorAll(".ov.vessel-dialog-ov.show").length > 1
+        ) {
+          return;
+        }
         setSettingsOpen(false);
       }
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [settingsOpen]);
 
   const roomQueueIndex = canControl
     ? localQueue.length > 0
-      ? state?.queue_index ?? -1
+      ? queueIndex ?? -1
       : room?.playback.queue_index ?? -1
     : room?.playback.queue_index ?? -1;
 
@@ -189,13 +206,13 @@ export function Room() {
   });
 
   const roomTrack = canControl
-    ? (state?.now_playing?.provider !== "local" ? state?.now_playing : room?.playback.track) ??
+    ? (nowPlaying?.provider !== "local" ? nowPlaying : room?.playback.track) ??
       room?.playback.track ??
       null
     : room?.playback.track ?? null;
 
   const isPlaying = canControl
-    ? state?.player.status === "playing" || state?.player.status === "buffering"
+    ? player?.status === "playing" || player?.status === "buffering"
     : Boolean(room?.playback.is_playing);
 
   if (!room) {
@@ -220,7 +237,7 @@ export function Room() {
     );
   }
 
-  const fav = roomTrack && state ? isFavorite(state.library, roomTrack) : false;
+  const fav = roomTrack ? favoriteKeysSet.has(trackKey(roomTrack)) : false;
   const ambientCover = resolveArtworkUrl(roomTrack?.artwork_url);
 
   const pendingSuggestions = (room.suggestions || []).filter((s) => s.status === "pending");
@@ -345,7 +362,7 @@ export function Room() {
           <RoomPlayerStage
             roomTrack={roomTrack}
             roomPlayback={room.playback}
-            player={state?.player}
+            player={player ?? undefined}
             canControl={canControl}
             isPlaying={isPlaying}
             fav={fav}
@@ -384,7 +401,7 @@ export function Room() {
                         : `Queue suggestions (${pendingSuggestions.length})`}
                     </h3>
                     <div className="room-sugg-list">
-                      {room.suggestions.map((s) => (
+                      {pendingSuggestions.map((s) => (
                         <RoomSuggestionRow
                           key={s.id}
                           suggestion={s}
@@ -406,7 +423,7 @@ export function Room() {
                   <RoomSuggestSearch
                     lang={lang}
                     mode="control"
-                    isOffline={Boolean(state?.server_offline)}
+                    isOffline={serverOffline}
                     onQueueTrack={handleControlQueueTrack}
                     onPlayNowTrack={handleControlPlayNowTrack}
                     onQueueCollection={handleControlQueueCollection}
@@ -459,7 +476,7 @@ export function Room() {
                   </h3>
                   <RoomSuggestSearch
                     lang={lang}
-                    isOffline={Boolean(state?.server_offline)}
+                    isOffline={serverOffline}
                     onSuggestTrack={handleSuggestTrack}
                     onSuggestCollection={handleSuggestCollection}
                   />

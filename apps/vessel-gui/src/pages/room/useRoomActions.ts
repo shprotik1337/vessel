@@ -4,7 +4,7 @@ import type { Lang } from "../../i18n";
 import type { MiniContextMenuState } from "../../components/MiniContextMenu";
 import type { MemberContextMenu } from "./RoomMembersPanel";
 import type {
-  FullState,
+  PlayerState,
   RoomDetail,
   RoomMemberInfo,
   RoomTrackSuggestion,
@@ -13,14 +13,15 @@ import type {
 
 export interface UseRoomActionsOptions {
   room: RoomDetail | null;
-  state: FullState | null;
+  player: PlayerState | null;
+  queueIndex: number | null;
   lang: Lang;
   isHost: boolean;
   canControl: boolean;
   myUserId: string | null;
   roomQueueLength: number;
   setActiveRoom: (room: RoomDetail | null) => void;
-  navigateTo: (view: string, params?: Record<string, any>) => void;
+  navigateTo: (view: string, params?: Record<string, unknown>) => void;
   showToast: (msg: string, isError?: boolean) => void;
   refresh: () => Promise<void>;
   playTracks: (tracks: TrackRef[], start?: number) => Promise<void>;
@@ -30,7 +31,8 @@ export interface UseRoomActionsOptions {
 
 export function useRoomActions({
   room,
-  state,
+  player,
+  queueIndex,
   lang,
   isHost,
   canControl,
@@ -146,12 +148,11 @@ export function useRoomActions({
 
   const handleControlQueueTrack = async (track: TrackRef) => {
     try {
-      if (state?.queue_index != null) {
+      if (queueIndex != null) {
         await api.playNext(track);
       } else {
         await api.addToQueue(track);
       }
-      await refresh();
       showToast(
         lang === "ru"
           ? `«${track.title}» добавлен в очередь комнаты`
@@ -165,7 +166,6 @@ export function useRoomActions({
   const handleControlPlayNowTrack = async (track: TrackRef) => {
     try {
       await playTracks([track], 0);
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
@@ -174,7 +174,7 @@ export function useRoomActions({
   const handleControlQueueCollection = async (tracks: TrackRef[], title: string) => {
     if (tracks.length === 0) return;
     try {
-      if (state?.queue_index != null) {
+      if (queueIndex != null) {
         for (const tr of [...tracks].reverse()) {
           await api.playNext(tr);
         }
@@ -183,7 +183,6 @@ export function useRoomActions({
           await api.addToQueue(tr);
         }
       }
-      await refresh();
       showToast(
         lang === "ru"
           ? `Альбом «${title}» (${tracks.length} треков) добавлен в очередь`
@@ -198,7 +197,6 @@ export function useRoomActions({
     if (tracks.length === 0) return;
     try {
       await playTracks(tracks, 0);
-      await refresh();
       showToast(lang === "ru" ? `Включён альбом «${title}»` : `Playing "${title}"`);
     } catch (err) {
       showToast(String(err), true);
@@ -218,23 +216,21 @@ export function useRoomActions({
         approve,
         playImmediately,
       });
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
   };
 
   const handleHostRepeat = async () => {
-    if (!canControl || !state?.player) return;
+    if (!canControl || !player) return;
     const next =
-      state.player.repeat === "off"
+      player.repeat === "off"
         ? "all"
-        : state.player.repeat === "all"
+        : player.repeat === "all"
           ? "one"
           : "off";
     try {
       await api.setRepeat(next);
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     }
@@ -243,7 +239,6 @@ export function useRoomActions({
   const handleClearQueue = async () => {
     try {
       await api.clearQueue();
-      await refresh();
       showToast(lang === "ru" ? "Очередь очищена" : "Queue cleared");
     } catch (err) {
       showToast(String(err), true);
@@ -273,7 +268,6 @@ export function useRoomActions({
     setQueueMenu(null);
     try {
       await api.playNext(targetTrack);
-      await refresh();
       showToast(`${lang === "ru" ? "Будет играть следующим:" : "Play next:"} ${targetTrack.title}`);
     } catch (e) {
       showToast(String(e), true);
@@ -284,7 +278,6 @@ export function useRoomActions({
     setQueueMenu(null);
     try {
       await api.removeFromQueue(index);
-      await refresh();
     } catch (e) {
       showToast(String(e), true);
     }

@@ -1,31 +1,31 @@
 /* Страница плеера: экран WMP с северным сиянием и стеклянная очередь. */
 :root[data-theme="frutiger-aero"]:not(#_) {
   .player-main-card {
-    padding: 26px 30px !important;
-    border: none !important;
-    border-radius: 16px !important;
+    padding: 26px 30px;
+    border: none;
+    border-radius: 16px;
     background:
       linear-gradient(rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0.06) 49%, transparent 49.5%) 0 0 / 100% 60px no-repeat,
       linear-gradient(90deg, rgba(0, 40, 82, 0.35), rgba(0, 40, 82, 0.72)),
-      url("../assets/aurora.webp") 50% 38% / cover !important;
+      url("../assets/aurora.webp") 50% 38% / cover;
     box-shadow:
       inset 0 0 0 1px rgba(196, 240, 255, 0.65),
       0 0 0 1px #07314f,
-      0 14px 34px rgba(0, 44, 78, 0.5) !important;
+      0 14px 34px rgba(0, 44, 78, 0.5);
   }
 
   .np-art {
-    width: clamp(200px, 25vw, 320px) !important;
-    height: clamp(200px, 25vw, 320px) !important;
-    overflow: visible !important;
-    border-radius: 12px !important;
-    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 0 0 5px rgba(0, 28, 56, 0.8), 0 0 30px rgba(120, 232, 255, 0.55) !important;
-    transform: none !important;
+    width: clamp(200px, 25vw, 320px);
+    height: clamp(200px, 25vw, 320px);
+    overflow: visible;
+    border-radius: 12px;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 0 0 5px rgba(0, 28, 56, 0.8), 0 0 30px rgba(120, 232, 255, 0.55);
+    transform: none;
     -webkit-box-reflect: below 8px linear-gradient(transparent 80%, rgba(0, 0, 0, 0.35));
   }
 
   .np-art > * {
-    border-radius: 12px !important;
+    border-radius: 12px;
   }
 
   .np-art::after {
@@ -49,23 +49,23 @@
   }
 
   .np-title {
-    color: #fff !important;
-    font-size: clamp(28px, 3.4vw, 46px) !important;
-    font-weight: 300 !important;
+    color: #fff;
+    font-size: clamp(28px, 3.4vw, 46px);
+    font-weight: 300;
     text-shadow: 0 2px 4px rgba(0, 24, 50, 0.9), 0 0 22px rgba(0, 40, 80, 0.8);
   }
 
   .np-artists {
-    color: #c5f6ff !important;
+    color: #c5f6ff;
     text-shadow: 0 1px 3px rgba(0, 24, 50, 0.95);
   }
 
   .np-seek-bar {
-    height: 9px !important;
+    height: 9px;
   }
 
   .np-times {
-    color: #fff !important;
+    color: #fff;
     text-shadow: 0 1px 2px rgba(0, 24, 50, 0.95);
   }
 
@@ -75,7 +75,7 @@
   }
 
   .np-transport {
-    gap: 12px !important;
+    gap: 12px;
     height: 44px;
     padding: 0 16px;
     border: 1px solid #07314f;
@@ -85,75 +85,75 @@
   }
 
   .np-transport :is(.np-icon-btn, .np-skip-btn) {
-    color: #0d4a78 !important;
+    color: #0d4a78;
     filter: drop-shadow(0 1px 0 #fff);
   }
 
   .np-transport .np-icon-btn:not(.is-active) {
-    color: #54788f !important;
+    color: #54788f;
   }
 
   .np-transport :is(.np-icon-btn, .np-skip-btn):hover {
-    color: #0b74c4 !important;
+    color: #0b74c4;
   }
 
   .np-play-btn {
-    width: 58px !important;
-    height: 58px !important;
+    width: 58px;
+    height: 58px;
   }
 
   .np-tools .np-icon-btn {
-    color: #fff !important;
+    color: #fff;
     filter: drop-shadow(0 1px 2px rgba(0, 24, 50, 0.95));
   }
 
   .np-tools .np-icon-btn:hover {
-    color: #a6f6ff !important;
+    color: #a6f6ff;
   }
 
   .np-tools .np-heart.is-active {
-    color: var(--fa-heart) !important;
+    color: var(--fa-heart);
   }
 
   .np-volume-bar {
-    height: 8px !important;
+    height: 8px;
   }
 
   /* Очередь */
   .player-queue-title {
-    color: var(--text) !important;
-    font-size: 23px !important;
-    font-weight: 400 !important;
+    color: var(--text);
+    font-size: 23px;
+    font-weight: 400;
   }
 
   .player-queue-count {
-    color: var(--text2) !important;
+    color: var(--text2);
   }
 
   /* Строки очереди светлые и в комнате, где вокруг них тёмное стекло */
   .player-qrow {
-    --text: var(--fa-navy) !important;
-    --text2: var(--fa-navy-2) !important;
-    --text3: var(--fa-navy-3) !important;
-    --accent: #0b74c4 !important;
-    --hover: rgba(30, 150, 232, 0.14) !important;
-    --elev: rgba(30, 150, 232, 0.14) !important;
+    --text: var(--fa-navy);
+    --text2: var(--fa-navy-2);
+    --text3: var(--fa-navy-3);
+    --accent: #0b74c4;
+    --hover: rgba(30, 150, 232, 0.14);
+    --elev: rgba(30, 150, 232, 0.14);
 
     color: var(--fa-navy);
-    border: 1px solid rgba(60, 140, 186, 0.35) !important;
-    border-radius: 8px !important;
-    background: rgba(250, 254, 255, 0.86) !important;
+    border: 1px solid rgba(60, 140, 186, 0.35);
+    border-radius: 8px;
+    background: rgba(250, 254, 255, 0.86);
     box-shadow: var(--fa-edge);
   }
 
   .player-qrow.is-current {
-    border-color: #58b4e0 !important;
-    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
+    border-color: #58b4e0;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
   }
 
   .player-qrow-title,
   .qrow .ttl {
-    font-weight: 600 !important;
+    font-weight: 600;
   }
 
   .queue-drawer-tabs-pill {
@@ -171,25 +171,25 @@
   }
 
   .queue-drawer {
-    border: 1px solid #07314f !important;
-    border-radius: 14px !important;
+    border: 1px solid #07314f;
+    border-radius: 14px;
     background:
       linear-gradient(rgba(122, 182, 212, 0.9) 0, rgba(44, 111, 149, 0.9) 24px, rgba(12, 66, 104, 0) 25px) 0 0 / 100% 52px no-repeat,
-      linear-gradient(#0d466d 0 52px, rgba(250, 254, 255, 0.97) 52px) !important;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 16px 44px rgba(0, 40, 72, 0.55) !important;
-    backdrop-filter: none !important;
+      linear-gradient(#0d466d 0 52px, rgba(250, 254, 255, 0.97) 52px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 16px 44px rgba(0, 40, 72, 0.55);
+    backdrop-filter: none;
   }
 
   .queue-track-item {
-    border-radius: 7px !important;
+    border-radius: 7px;
   }
 
   .queue-track-item:hover {
-    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff) !important;
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff);
   }
 
   .queue-track-item.current-track {
-    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
-    box-shadow: inset 0 0 0 1px #58b4e0 !important;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
+    box-shadow: inset 0 0 0 1px #58b4e0;
   }
 }

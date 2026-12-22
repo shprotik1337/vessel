@@ -10,7 +10,7 @@
   .settings-modal-window :not(svg, svg *, .sett-theme-preview *, .theme-card *, .sett-color-dot, .sett-custom-chip-swatch),
   .workshop-page :not(svg, svg *, .theme-card *),
   [data-workshop-portal] :not(svg, svg *, .theme-card *) {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .sett-sidebar {
@@ -111,7 +111,7 @@
   }
 
   .sett-sidebar-search-input:focus-visible {
-    outline: none !important;
+    outline: none;
   }
 
   .sett-dropdown-menu {

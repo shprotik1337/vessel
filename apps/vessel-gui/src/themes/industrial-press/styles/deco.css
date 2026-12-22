@@ -35,9 +35,9 @@
   .empty,
   .comm-empty-state,
   .comm-auth-banner {
-    border: 12px solid transparent !important;
-    border-image: var(--ip-frame) 36 / 36px stretch !important;
-    background: var(--ip-sunburst) padding-box, var(--ip-graphite) padding-box !important;
+    border: 12px solid transparent;
+    border-image: var(--ip-frame) 36 / 36px stretch;
+    background: var(--ip-sunburst) padding-box, var(--ip-graphite) padding-box;
   }
 
   /* Карточка темы и диалоги — в той же рамке */
@@ -71,7 +71,7 @@
   .create-import-playlist-card,
   .ov-card {
     position: relative;
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .create-import-playlist-card::after,

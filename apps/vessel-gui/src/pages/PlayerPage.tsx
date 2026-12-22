@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useRoom, useSession, useToastActions } from "../store";
 import { useCustomization, resolveEffectiveTrackArt } from "../customization";
-import { isFavorite } from "../lib/utils";
+import { trackKey } from "../lib/utils";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
@@ -16,26 +16,24 @@ import {
 
 export function PlayerPage() {
   const {
-    state,
-    refresh,
-    showToast,
-    navigateTo,
-    lang,
-    fullscreenOpen,
-    setFullscreenOpen,
+    player,
+    nowPlaying: track,
+    queue,
+    queueIndex,
     smartShuffle,
     cycleShuffleMode,
     playNextTrack,
-    activeRoom,
-  } = useApp();
+  } = usePlaybackState();
+  const { favoriteKeysSet } = useLibrary();
+  const { accountState, lang, refresh } = useSession();
+  const { activeRoom } = useRoom();
+  const { navigateTo, fullscreenOpen, setFullscreenOpen } = useNavigation();
+  const { showToast } = useToastActions();
   const { config } = useCustomization();
-  const track = state?.now_playing;
-  const player = state?.player;
-  const myUserId = state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+  const myUserId = accountState?.kind === "authenticated" ? accountState.user_id : null;
   const guestLocked = isRoomGuestLocked(activeRoom, myUserId);
-  const queue = state?.queue || [];
-  const currentIndex = state?.queue_index ?? -1;
-  const fav = track && state ? isFavorite(state.library, track) : false;
+  const currentIndex = queueIndex ?? -1;
+  const fav = track ? favoriteKeysSet.has(trackKey(track)) : false;
   const playing = player?.status === "playing" || player?.status === "buffering";
 
   // Volume & Mute
@@ -83,7 +81,6 @@ export function PlayerPage() {
   const handleClearQueue = async () => {
     try {
       await api.clearQueue();
-      await refresh();
       showToast(lang === "ru" ? "Очередь очищена" : "Queue cleared");
     } catch (err) {
       showToast(String(err), true);
@@ -110,7 +107,6 @@ export function PlayerPage() {
     setMenu(null);
     try {
       await api.playNext(targetTrack);
-      await refresh();
       showToast(`${lang === "ru" ? "Будет играть следующим:" : "Play next:"} ${targetTrack.title}`);
     } catch (e) {
       showToast(String(e), true);
@@ -121,7 +117,6 @@ export function PlayerPage() {
     setMenu(null);
     try {
       await api.removeFromQueue(index);
-      await refresh();
     } catch (e) {
       showToast(String(e), true);
     }
@@ -137,7 +132,7 @@ export function PlayerPage() {
         fav={fav}
         muted={muted}
         smartShuffle={smartShuffle}
-        queuePosition={state?.queue_index ?? null}
+        queuePosition={queueIndex ?? null}
         fullscreenOpen={fullscreenOpen}
         guestLocked={guestLocked}
         lang={lang}

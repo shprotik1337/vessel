@@ -1,7 +1,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
-use super::codec::{decode_track, encode_track, load_track_column};
+use super::codec::{decode_track_opt, encode_track, load_track_column};
 use crate::model::TrackRef;
 
 pub struct LibraryRepository;
@@ -37,12 +37,13 @@ impl LibraryRepository {
 
     pub fn reorder(connection: &mut Connection, order: &[String]) -> Result<()> {
         let transaction = connection.transaction()?;
-        let base = i64::from(1_000_000_000u32) + order.len() as i64;
-        for (index, key) in order.iter().enumerate() {
-            transaction.execute(
-                "UPDATE library_tracks SET liked_at_ms = ?1 WHERE provider_key = ?2",
-                params![base - index as i64, key],
+        {
+            let mut stmt = transaction.prepare_cached(
+                "UPDATE library_tracks SET sort_position = ?1 WHERE provider_key = ?2",
             )?;
+            for (index, key) in order.iter().enumerate() {
+                stmt.execute(params![index as i64, key])?;
+            }
         }
         transaction.commit()?;
         Ok(())
@@ -51,14 +52,16 @@ impl LibraryRepository {
     pub fn list(connection: &Connection) -> Result<Vec<TrackRef>> {
         load_track_column(
             connection,
-            "SELECT track_json FROM library_tracks ORDER BY liked_at_ms DESC",
+            "SELECT track_json FROM library_tracks
+             ORDER BY sort_position IS NOT NULL ASC, sort_position ASC, liked_at_ms DESC",
             &[],
         )
     }
 
     pub fn list_with_time(connection: &Connection) -> Result<Vec<(TrackRef, i64)>> {
-        let mut statement = connection.prepare(
-            "SELECT track_json, liked_at_ms FROM library_tracks ORDER BY liked_at_ms DESC",
+        let mut statement = connection.prepare_cached(
+            "SELECT track_json, liked_at_ms FROM library_tracks
+             ORDER BY sort_position IS NOT NULL ASC, sort_position ASC, liked_at_ms DESC",
         )?;
         let rows = statement.query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
@@ -66,7 +69,9 @@ impl LibraryRepository {
         let mut tracks = Vec::new();
         for row in rows {
             let (track, liked_at_ms) = row?;
-            tracks.push((decode_track(&track)?, liked_at_ms));
+            if let Some(decoded) = decode_track_opt(&track) {
+                tracks.push((decoded, liked_at_ms));
+            }
         }
         Ok(tracks)
     }

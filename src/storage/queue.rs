@@ -45,6 +45,7 @@ impl QueueRepository {
     }
 
     pub fn load(connection: &Connection) -> Result<QueueSnapshot> {
+        let _snap = super::codec::ReadSnapshotGuard::begin(connection)?;
         let tracks = load_track_column(
             connection,
             "SELECT track_json FROM queue_tracks ORDER BY position",

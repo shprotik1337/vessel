@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { useApp } from "../store";
+import { useLibrary, useNavigation, usePlaybackState, useSession } from "../store";
 import { WaveSection, type WaveAmbientInfo } from "../components/WaveSection";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
@@ -14,7 +14,10 @@ import {
 } from "./home_sections";
 
 export function Home() {
-  const { state, navigateTo, lang } = useApp();
+  const { playbackLoaded, player, nowPlaying } = usePlaybackState();
+  const { library, playlists } = useLibrary();
+  const { lang } = useSession();
+  const { navigateTo } = useNavigation();
   const [selectedMix, setSelectedMix] = useState<MixItem | null>(null);
   const [waveAmbient, setWaveAmbient] = useState<WaveAmbientInfo | null>(null);
 
@@ -32,11 +35,11 @@ export function Home() {
     });
   }, []);
 
-  if (!state) return null;
+  if (!playbackLoaded) return null;
 
-  const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
   const isLive =
-    state?.player.status === "playing" || state?.player.status === "buffering";
+    player?.status === "playing" || player?.status === "buffering";
 
   if (selectedMix) {
     return (
@@ -79,7 +82,7 @@ export function Home() {
         </div>
 
         {/* 3. Personal Mixes Section */}
-        {((state?.library?.length ?? 0) > 0 || (state?.playlists?.length ?? 0) > 0) && (
+        {(library.length > 0 || playlists.length > 0) && (
           <div className="home-row-line">
             <div className="home-block-wrapper" data-block-id="mixes" data-width="full">
               <MixesBlockContent
@@ -102,7 +105,7 @@ export function Home() {
         </div>
 
         {/* 5. Explore Section ("You might like") */}
-        {((state?.library?.length ?? 0) > 0 || (state?.playlists?.length ?? 0) > 0) && (
+        {(library.length > 0 || playlists.length > 0) && (
           <div className="home-row-line">
             <div className="home-block-wrapper" data-block-id="explore" data-width="full">
               <ExploreBlockContent

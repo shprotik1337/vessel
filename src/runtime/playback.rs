@@ -17,12 +17,16 @@ pub(super) fn spawn_playback(
     sender: UnboundedSender<RuntimeMessage>,
     generation: u64,
     track: TrackRef,
+    allow_cache: bool,
     auto_cache: bool,
     session: String,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
-        // 1. Если трек уже в локальном кэше — играем локально сразу
-        if let Some(mut cached) = crate::provider::cache::cached_source(&track) {
+        // 1. Единственная асинхронная проверка локального кэша (в `spawn_blocking`, без блокировки Tokio
+        //    и без повторного вызова в Runtime/ServerProvider).
+        if allow_cache
+            && let Some(mut cached) = crate::media::cache::cached_source_async(track.clone()).await
+        {
             if cached.duration_ms.is_none() {
                 cached.duration_ms = track.duration_ms;
             }
@@ -35,8 +39,14 @@ pub(super) fn spawn_playback(
             return;
         }
 
-        // 2. Получаем поток от серверного провайдера (Spotify/stand-in резолвятся на сервере)
-        let mut source = match provider.playback_source(&track).await {
+        // 2. Получаем поток от провайдера (allow_cache: false — кэш уже проверен выше один раз)
+        let source_res = provider
+            .playback_source_with_options(
+                &track,
+                crate::provider::PlaybackResolveOptions { allow_cache: false },
+            )
+            .await;
+        let mut source = match source_res {
             Ok(s) => s,
             Err(error) => {
                 crate::dlog!(
@@ -113,20 +123,16 @@ impl Runtime {
         }
     }
 
-    #[allow(dead_code)]
-    pub(super) fn start_playback(&mut self, track: TrackRef, actions: &mut Vec<Action>) {
-        self.start_playback_with_cache_flag(track, true, actions);
-    }
-
     pub(super) fn start_playback_with_cache_flag(
         &mut self,
         track: TrackRef,
+        generation: u64,
         allow_cache: bool,
         actions: &mut Vec<Action>,
     ) {
         self.record_current(false, true);
         self.telemetry_tracker.reset_track();
-        self.cancel_playback();
+        self.cancel_playback(generation);
 
         // Session id для корреляции логов всего playback-пайплайна
         self.playback_session_id = format!("p{:04x}", self.playback_session_counter);
@@ -142,20 +148,29 @@ impl Runtime {
 
         // Защита от SMB/Net-NTLMv2 утечек: удалённый трек никогда не может ссылаться на file://.
         if track.provider != ProviderKind::Local && track.web_url.scheme() == "file" {
-            actions.push(Action::PlaybackFailed(format!(
-                "Недопустимый URL file:// для удалённого трека «{}»",
-                track.title
-            )));
+            if let Some(audio) = &self.audio {
+                audio.reset_for_generation(generation);
+            }
+            actions.push(Action::PlaybackFailed {
+                generation,
+                error: format!("Недопустимый URL file:// для удалённого трека «{}»", track.title),
+            });
             return;
         }
 
         // Локальные файлы (строго ProviderKind::Local, без UNC/сетевых путей) играются напрямую с диска.
         if track.provider == ProviderKind::Local {
             if track.web_url.scheme() != "file" || is_remote_or_unc_file_url(&track.web_url) {
-                actions.push(Action::PlaybackFailed(format!(
-                    "Сетевые и UNC-пути запрещены для локального трека «{}»",
-                    track.title
-                )));
+                if let Some(audio) = &self.audio {
+                    audio.reset_for_generation(generation);
+                }
+                actions.push(Action::PlaybackFailed {
+                    generation,
+                    error: format!(
+                        "Сетевые и UNC-пути запрещены для локального трека «{}»",
+                        track.title
+                    ),
+                });
                 return;
             }
             let file_path = match track.web_url.to_file_path() {
@@ -168,20 +183,29 @@ impl Runtime {
                     p
                 }
                 _ => {
-                    actions.push(Action::PlaybackFailed(format!(
-                        "Локальный файл для «{}» не найден на диске",
-                        track.title
-                    )));
+                    if let Some(audio) = &self.audio {
+                        audio.reset_for_generation(generation);
+                    }
+                    actions.push(Action::PlaybackFailed {
+                        generation,
+                        error: format!("Локальный файл для «{}» не найден на диске", track.title),
+                    });
                     return;
                 }
             };
-            let mut local_source = match crate::provider::cache::cache_file_source(&file_path) {
+            let mut local_source = match crate::media::cache::cache_file_source(&file_path) {
                 Ok(src) => src,
                 Err(error) => {
-                    actions.push(Action::PlaybackFailed(format!(
-                        "Не удалось открыть локальный файл «{}»: {error:#}",
-                        track.title
-                    )));
+                    if let Some(audio) = &self.audio {
+                        audio.reset_for_generation(generation);
+                    }
+                    actions.push(Action::PlaybackFailed {
+                        generation,
+                        error: format!(
+                            "Не удалось открыть локальный файл «{}»: {error:#}",
+                            track.title
+                        ),
+                    });
                     return;
                 }
             };
@@ -189,11 +213,14 @@ impl Runtime {
                 local_source.duration_ms = track.duration_ms;
             }
             if let Some(audio) = &self.audio {
-                audio.reset();
+                audio.reset_for_generation(generation);
             }
             self.current_track = Some(track);
             self.current_track_started = false;
-            actions.push(Action::Audio(crate::audio::AudioEvent::Buffering));
+            actions.push(Action::Audio {
+                generation,
+                event: crate::audio::AudioEvent::Buffering,
+            });
             let sender = self.sender.clone();
             let generation = self.playback_generation;
             self.playback_task = Some(tokio::spawn(async move {
@@ -207,47 +234,59 @@ impl Runtime {
             return;
         }
 
-        // Мгновенный офлайн-старт из локального кэша для ЛЮБОГО провайдера (YouTube/SC/Yandex/Deezer/Spotify),
-        // даже когда сервер или сеть сейчас недоступны.
-        if allow_cache
-            && let Some(mut cached_source) = crate::provider::cache::cached_source(&track)
-        {
-            if cached_source.duration_ms.is_none() {
-                cached_source.duration_ms = track.duration_ms;
-            }
-            crate::dlog!(
-                "[Playback][{session}] трек «{}» найден в локальном кэше — играем напрямую",
-                track.title
-            );
-            if let Some(audio) = &self.audio {
-                audio.reset();
-            }
-            self.current_track = Some(track.clone());
-            self.current_track_started = false;
-            actions.push(Action::Audio(crate::audio::AudioEvent::Buffering));
-            let sender = self.sender.clone();
-            let generation = self.playback_generation;
-            self.playback_task = Some(tokio::spawn(async move {
-                let _ = sender.send(RuntimeMessage::PlaybackReady {
-                    generation,
-                    source: cached_source,
-                    video_only_notice: None,
-                    replaced_track: None,
-                });
-            }));
-            return;
-        }
-
-        // Все стриминговые треки (включая Spotify и stand-in) резолвятся строго на сервере.
+        // Все стриминговые треки проверяют локальный кэш один раз в `spawn_playback`
+        // (асинхронно в `spawn_blocking`, без синхронного `symphonia`-проба на вызывающем потоке).
         match self.providers.get(track.provider) {
             Some(provider) => {
-                self.start_native_playback(provider, track, actions);
+                self.start_native_playback(provider, track, allow_cache, actions);
+            }
+            None if allow_cache => {
+                // Офлайн-фолбэк: даже без подключения к серверу пробуем поднять трек из локального кэша асинхронно.
+                if let Some(audio) = &self.audio {
+                    audio.reset_for_generation(generation);
+                }
+                self.current_track = Some(track.clone());
+                self.current_track_started = false;
+                actions.push(Action::Audio {
+                    generation,
+                    event: crate::audio::AudioEvent::Buffering,
+                });
+                let sender = self.sender.clone();
+                self.playback_task = Some(tokio::spawn(async move {
+                    if let Some(mut cached) =
+                        crate::media::cache::cached_source_async(track.clone()).await
+                    {
+                        if cached.duration_ms.is_none() {
+                            cached.duration_ms = track.duration_ms;
+                        }
+                        let _ = sender.send(RuntimeMessage::PlaybackReady {
+                            generation,
+                            source: cached,
+                            video_only_notice: None,
+                            replaced_track: None,
+                        });
+                    } else {
+                        let _ = sender.send(RuntimeMessage::PlaybackFailed {
+                            generation,
+                            error: format!(
+                                "{} недоступен без подключения к серверу Vessel",
+                                track.provider.label()
+                            ),
+                        });
+                    }
+                }));
             }
             None => {
-                actions.push(Action::PlaybackFailed(format!(
-                    "{} недоступен без подключения к серверу Vessel",
-                    track.provider.label()
-                )));
+                if let Some(audio) = &self.audio {
+                    audio.reset_for_generation(generation);
+                }
+                actions.push(Action::PlaybackFailed {
+                    generation,
+                    error: format!(
+                        "{} недоступен без подключения к серверу Vessel",
+                        track.provider.label()
+                    ),
+                });
             }
         }
     }
@@ -257,10 +296,11 @@ impl Runtime {
         &mut self,
         provider: Arc<dyn MusicProvider>,
         track: TrackRef,
+        allow_cache: bool,
         _actions: &mut Vec<Action>,
     ) {
         if let Some(audio) = &self.audio {
-            audio.reset();
+            audio.reset_for_generation(self.playback_generation);
         }
         self.current_track = Some(track.clone());
         self.current_track_started = false;
@@ -270,12 +310,13 @@ impl Runtime {
             self.sender.clone(),
             self.playback_generation,
             track,
+            allow_cache,
             self.config.auto_cache,
             session,
         ));
     }
 
-    pub(super) fn cancel_playback(&mut self) {
+    pub(super) fn cancel_playback(&mut self, generation: u64) {
         if let Some(task) = self.playback_task.take() {
             task.abort();
             crate::dlog!("[Playback][{}] session cancelled", self.playback_session_id);
@@ -283,23 +324,14 @@ impl Runtime {
         if let Some(task) = self.auto_cache_task.take() {
             task.abort();
         }
-        if let Some(task) = self.control_search_task.take() {
-            task.abort();
-        }
-        if let Some(task) = self.control_wave_task.take() {
-            task.abort();
-        }
-        if let Some(task) = self.wave_task.take() {
-            task.abort();
-        }
-        self.playback_generation = self.playback_generation.wrapping_add(1);
+        self.playback_generation = generation;
         self.stream_recovery_attempts = 0;
         self.last_audio_status = None;
     }
 
     /// BUG-3: при протухании relay/YouTube URL или 401/403/410 в середине/хвосте трека
     /// прозрачно перерезолвливаем `PlaybackSource` (до 2 попыток на трек) и продолжаем с `position_ms`.
-    pub(super) fn try_recover_expired_stream(&mut self, err_msg: &str) -> bool {
+    pub(super) fn try_recover_expired_stream(&mut self, error: &crate::audio::AudioError) -> bool {
         const MAX_STREAM_RECOVERY_ATTEMPTS: u8 = 2;
         if self.stream_recovery_attempts >= MAX_STREAM_RECOVERY_ATTEMPTS {
             return false;
@@ -307,7 +339,7 @@ impl Runtime {
         let Some(track) = self.current_track.clone() else {
             return false;
         };
-        if track.provider == ProviderKind::Local || !is_recoverable_stream_error(err_msg) {
+        if track.provider == ProviderKind::Local || !error.is_recoverable_stream() {
             return false;
         }
         let Some(provider) = self.providers.get(track.provider) else {
@@ -324,13 +356,23 @@ impl Runtime {
         let session = self.playback_session_id.clone();
         let attempt = self.stream_recovery_attempts;
         crate::dlog!(
-            "[Playback][{session}] BUG-3 recovery #{attempt} at {resume_ms}ms after error: {err_msg}"
+            "[Playback][{session}] BUG-3 recovery #{attempt} at {resume_ms}ms after error ({:?}): {error}",
+            error.kind
         );
         if let Some(old_task) = self.playback_task.take() {
             old_task.abort();
         }
+        if let Some(old_cache) = self.auto_cache_task.take() {
+            old_cache.abort();
+        }
         self.playback_task = Some(tokio::spawn(async move {
-            match provider.playback_source(&track).await {
+            match provider
+                .playback_source_with_options(
+                    &track,
+                    crate::provider::PlaybackResolveOptions { allow_cache: false },
+                )
+                .await
+            {
                 Ok(mut source) => {
                     if source.duration_ms.is_none() {
                         source.duration_ms = track.duration_ms;
@@ -413,17 +455,20 @@ impl Runtime {
             context_playlist_cover: coll.as_ref().and_then(|c| c.cover_url.clone()),
             context_is_album: coll.as_ref().map(|c| c.is_album),
         };
+        let entry = HistoryEntry {
+            track,
+            played_at_ms,
+            completed: true,
+            skipped: false,
+        };
+        let started_at_ms = self.current_track_started_at_ms.take();
         let storage = self.storage.clone();
-        std::thread::spawn(move || {
-            if let Err(error) = storage.record_history(&HistoryEntry {
-                track,
-                played_at_ms,
-                completed: true,
-                skipped: false,
-            }) {
+        let expected_gen = crate::session_guard::current_account_generation();
+        crate::storage::enqueue_persist_job(move || {
+            if let Err(error) = storage.finish_history_if_gen(expected_gen, &entry, started_at_ms) {
                 crate::dlog!("[vessel] record_history error: {error}");
             }
-            if let Err(error) = storage.enqueue_telemetry(&event) {
+            if let Err(error) = storage.enqueue_telemetry_if_gen(expected_gen, &event) {
                 crate::dlog!("[vessel] enqueue_telemetry error: {error}");
             }
         });
@@ -440,10 +485,12 @@ impl Runtime {
             return;
         };
         if !self.current_track_started {
+            self.current_track_started_at_ms = None;
             self.telemetry_tracker.reset_track();
             return;
         }
         self.current_track_started = false;
+        let started_at_ms = self.current_track_started_at_ms.take();
         let active_ms = self.telemetry_tracker.take_active_ms();
         let context = self.telemetry_tracker.context;
         let wave_session_id = self.telemetry_tracker.wave_session_id.clone();
@@ -476,16 +523,21 @@ impl Runtime {
             context_is_album: coll.as_ref().map(|c| c.is_album),
         };
         let storage = self.storage.clone();
-        std::thread::spawn(move || {
-            if let Err(error) = storage.record_history(&HistoryEntry {
-                track,
-                played_at_ms,
-                completed,
-                skipped,
-            }) {
-                crate::dlog!("[vessel] record_history error: {error}");
+        let expected_gen = crate::session_guard::current_account_generation();
+        crate::storage::enqueue_persist_job(move || {
+            if let Err(error) = storage.finish_history_if_gen(
+                expected_gen,
+                &HistoryEntry {
+                    track,
+                    played_at_ms,
+                    completed,
+                    skipped,
+                },
+                started_at_ms,
+            ) {
+                crate::dlog!("[vessel] finish_history error: {error}");
             }
-            if let Err(error) = storage.enqueue_telemetry(&event) {
+            if let Err(error) = storage.enqueue_telemetry_if_gen(expected_gen, &event) {
                 crate::dlog!("[vessel] enqueue_telemetry error: {error}");
             }
         });
@@ -559,23 +611,6 @@ fn is_unc_fs_path(path: &std::path::Path) -> bool {
     )
 }
 
-fn is_recoverable_stream_error(err: &str) -> bool {
-    let low = err.to_ascii_lowercase();
-    low.contains("401")
-        || low.contains("403")
-        || low.contains("404")
-        || low.contains("410")
-        || low.contains("429")
-        || low.contains("отклонил")
-        || low.contains("усечённый")
-        || low.contains("ошибка загрузки при перемотке")
-        || low.contains("timed out")
-        || low.contains("таймаут")
-        || low.contains("unexpected eof")
-        || low.contains("обрезан сервером")
-        || low.contains("не поддерживает http range")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,12 +641,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let cache_dir = temp.path().join("track-cache");
         std::fs::create_dir_all(&cache_dir).unwrap();
-        crate::provider::cache::set_track_cache_dir(Some(cache_dir.clone()));
+        crate::media::cache::set_track_cache_dir(Some(cache_dir.clone()));
 
         struct CacheDirReset;
         impl Drop for CacheDirReset {
             fn drop(&mut self) {
-                crate::provider::cache::set_track_cache_dir(None);
+                crate::media::cache::set_track_cache_dir(None);
             }
         }
         let _reset = CacheDirReset;
@@ -622,7 +657,7 @@ mod tests {
         std::fs::write(
             cache_dir.join(format!(
                 "{}.mp3",
-                crate::provider::cache::cache_stem(&yt_track)
+                crate::media::cache::cache_stem(&yt_track)
             )),
             &payload,
         )
@@ -630,7 +665,7 @@ mod tests {
         std::fs::write(
             cache_dir.join(format!(
                 "{}.mp3",
-                crate::provider::cache::cache_stem(&sp_track)
+                crate::media::cache::cache_stem(&sp_track)
             )),
             &payload,
         )
@@ -645,38 +680,29 @@ mod tests {
             audio: None,
             sender,
             receiver: tokio::sync::mpsc::unbounded_channel().1,
-            search_task: None,
             playback_task: None,
             auto_cache_task: None,
-            wave_task: None,
-            control_search_task: None,
-            control_wave_task: None,
-            import_task: None,
-            onboarding_task: None,
-            search_generation: 0,
             playback_generation: 0,
             playback_session_id: String::new(),
             playback_session_counter: 0,
-            wave_generation: 0,
-            control_search_generation: 0,
-            control_wave_generation: 0,
-            import_generation: 0,
-            onboarding_generation: 0,
-            search_delay: std::time::Duration::ZERO,
             last_audio_status: None,
             notices: Vec::new(),
             storage: crate::storage::Storage::new(temp.path().join("library.sqlite3")),
             current_track: None,
             current_track_started: false,
+            current_track_started_at_ms: None,
             stream_recovery_attempts: 0,
             telemetry_tracker: crate::runtime::PlaybackTelemetryTracker::default(),
+            providers_revision: 1,
         };
 
         for (i, tr) in [yt_track, sp_track].into_iter().enumerate() {
             let mut actions = Vec::new();
-            runtime.start_playback_with_cache_flag(tr, true, &mut actions);
+            runtime.start_playback_with_cache_flag(tr, (i + 1) as u64, true, &mut actions);
             assert!(
-                actions.iter().all(|a| !matches!(a, Action::PlaybackFailed(_))),
+                actions
+                    .iter()
+                    .all(|a| !matches!(a, Action::PlaybackFailed { .. })),
                 "track {i} should not fail offline from cache: {:?}",
                 actions
             );
@@ -694,9 +720,26 @@ mod tests {
         }
 
         // Некешированный трек при пустом реестре падает с явным сообщением вместо локального фолбэка
+        // (асинхронно после проверки кэша в `spawn_blocking`, не блокируя вызывающий поток)
         let uncached = dummy_track(ProviderKind::YouTubeMusic, "yt_uncached_offline");
         let mut actions = Vec::new();
-        runtime.start_playback_with_cache_flag(uncached, true, &mut actions);
-        assert!(actions.iter().any(|a| matches!(a, Action::PlaybackFailed(_))));
+        runtime.start_playback_with_cache_flag(uncached.clone(), 3, true, &mut actions);
+        let msg = tokio::time::timeout(std::time::Duration::from_secs(2), receiver.recv())
+            .await
+            .expect("uncached failure timeout")
+            .expect("channel closed");
+        assert!(
+            matches!(msg, RuntimeMessage::PlaybackFailed { generation: 3, .. }),
+            "expected async PlaybackFailed for uncached track"
+        );
+
+        // При allow_cache=false и пустом реестре ошибка возвращается немедленно синхронно
+        let mut actions_no_cache = Vec::new();
+        runtime.start_playback_with_cache_flag(uncached, 4, false, &mut actions_no_cache);
+        assert!(
+            actions_no_cache
+                .iter()
+                .any(|a| matches!(a, Action::PlaybackFailed { generation: 4, .. }))
+        );
     }
 }

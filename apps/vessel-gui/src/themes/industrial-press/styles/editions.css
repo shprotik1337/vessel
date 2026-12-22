@@ -4,18 +4,18 @@
  */
 :root[data-theme="industrial-press"]:not(#_) {
   .page-panel-header:has(.hero-ref) {
-    padding: 0 0 34px !important;
+    padding: 0 0 34px;
   }
 
   .hero-ref {
-    align-items: stretch !important;
-    gap: 40px !important;
+    align-items: stretch;
+    gap: 40px;
     padding: 0;
   }
 
   .hero-ref-info {
     justify-content: flex-start;
-    gap: 0 !important;
+    gap: 0;
   }
 
   /* Колонтитул: серия слева, номер справа */
@@ -40,33 +40,33 @@
   }
 
   .hero-ref-title {
-    max-width: none !important;
+    max-width: none;
     margin-bottom: 14px;
     font-family: var(--ip-display);
-    font-size: clamp(44px, 5.8vw, 84px) !important;
-    font-weight: 700 !important;
+    font-size: clamp(44px, 5.8vw, 84px);
+    font-weight: 700;
     letter-spacing: -0.045em;
-    line-height: 0.88 !important;
+    line-height: 0.88;
     overflow-wrap: anywhere;
     text-wrap: balance;
-    word-break: normal !important;
+    word-break: normal;
   }
 
   .ip-folio[data-long] ~ .hero-ref-title {
-    font-size: clamp(34px, 3.7vw, 54px) !important;
+    font-size: clamp(34px, 3.7vw, 54px);
     letter-spacing: -0.035em;
-    line-height: 0.95 !important;
+    line-height: 0.95;
   }
 
   .hero-ref-subtitle {
     order: 1;
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
     font-family: var(--ip-serif);
-    font-size: 17px !important;
-    font-weight: 400 !important;
-    letter-spacing: 0 !important;
+    font-size: 17px;
+    font-weight: 400;
+    letter-spacing: 0;
     line-height: 1.35;
-    text-transform: none !important;
+    text-transform: none;
     font-style: italic;
   }
 
@@ -119,32 +119,32 @@
   }
 
   .hero-ref-meta:not(:has(button)) {
-    display: none !important;
+    display: none;
   }
 
   .hero-ref-meta > button {
-    border: 1px solid currentColor !important;
-    border-radius: 0 !important;
-    background: none !important;
-    color: var(--ip-silver-light) !important;
+    border: 1px solid currentColor;
+    border-radius: 0;
+    background: none;
+    color: var(--ip-silver-light);
     font-family: var(--ip-label);
     font-stretch: 75%;
-    font-size: 12.5px !important;
-    font-weight: 600 !important;
+    font-size: 12.5px;
+    font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
   .hero-ref-meta > button:not(.playlist-meta-pill) {
-    color: var(--ip-burgundy-light) !important;
+    color: var(--ip-burgundy-light);
   }
 
   .hero-ref-meta > button:hover {
-    background: rgba(196, 198, 199, 0.1) !important;
+    background: rgba(196, 198, 199, 0.1);
   }
 
   .hero-ref-actions {
-    margin-top: auto !important;
+    margin-top: auto;
     padding-top: 22px;
     order: 4;
   }
@@ -164,7 +164,7 @@
 
   .hero-ref-cover > div,
   .hero-ref-cover img {
-    border-radius: 4px !important;
+    border-radius: 4px;
   }
 
 
@@ -215,7 +215,7 @@
   }
 
   .fav-cover-large svg {
-    --text: var(--ip-bone) !important;
+    --text: var(--ip-bone);
     
     position: absolute;
     top: 22px;
@@ -311,7 +311,7 @@
 @media (max-width: 1020px), (max-height: 640px) {
   :root[data-theme="industrial-press"]:not(#_) {
     .hero-ref {
-      gap: 30px !important;
+      gap: 30px;
     }
 
     .hero-ref-cover,

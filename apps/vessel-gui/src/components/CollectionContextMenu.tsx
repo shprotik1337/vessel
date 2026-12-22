@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Lang } from "../i18n";
 import type { Playlist } from "../api/types";
-import { useApp } from "../store";
+import { useRoom, useSession, useToastActions } from "../store";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
 
@@ -63,13 +63,15 @@ export function CollectionContextMenu({
   onCopyLink,
   onDelete,
 }: CollectionContextMenuProps) {
-  const { state, activeRoom, showToast } = useApp();
+  const { accountState } = useSession();
+  const { activeRoom } = useRoom();
+  const { showToast } = useToastActions();
   const menuRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   const myUserId =
-    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+    accountState?.kind === "authenticated" ? accountState.user_id : null;
   const isRoomGuest = Boolean(activeRoom && myUserId && isRoomGuestLocked(activeRoom, myUserId));
 
   useEffect(() => {
@@ -136,7 +138,7 @@ export function CollectionContextMenu({
       <div
         ref={menuRef}
         className="mini-ctx-menu show collection-ctx-menu"
-        style={{ position: "fixed", left: menu.x, top: menu.y, zIndex: 99999 }}
+        style={{ position: "fixed", left: menu.x, top: menu.y, zIndex: "var(--z-ctx-menu)" }}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
@@ -223,7 +225,7 @@ export function CollectionContextMenu({
     <div
       ref={menuRef}
       className="mini-ctx-menu show collection-ctx-menu"
-      style={{ position: "fixed", left: menu.x, top: menu.y, zIndex: 99999 }}
+      style={{ position: "fixed", left: menu.x, top: menu.y, zIndex: "var(--z-ctx-menu)" }}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}

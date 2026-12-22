@@ -16,12 +16,12 @@
   }
 
   & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
-    outline: 2px solid var(--oa-white) !important;
+    outline: 2px solid var(--oa-white);
     outline-offset: 3px;
   }
 
   .app-shell {
-    background: var(--oa-black) !important;
+    background: var(--oa-black);
   }
 
   /* Обложки печатаются чёрно-белыми; под указателем видно оригинал.
@@ -72,7 +72,7 @@
   .page-ambient-layer-palette,
   .page-ambient-layer-theme,
   .app-ambient-backdrop {
-    opacity: 0 !important;
+    opacity: 0;
   }
 
   .page-ambient-grain {
@@ -106,9 +106,9 @@
   .create-import-playlist-card h3 {
     color: var(--oa-white);
     font-family: var(--oa-display);
-    font-weight: 400 !important;
-    letter-spacing: 0 !important;
-    line-height: 1.05 !important;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.05;
     text-shadow: 0 0 26px rgba(255, 255, 255, 0.28);
     text-transform: none;
   }
@@ -130,12 +130,12 @@
   .local-empty-state {
     position: relative;
     min-height: 320px;
-    border: none !important;
-    border-radius: 0 !important;
+    border: none;
+    border-radius: 0;
     background:
       linear-gradient(transparent 34%, #000 62%),
       url("../assets/crow-2.webp") calc(50% + 52px) 22px / auto 44% no-repeat,
-      url("../assets/moon.webp") 50% 0 / auto 64% no-repeat !important;
+      url("../assets/moon.webp") 50% 0 / auto 64% no-repeat;
   }
 
   :is(.empty, .library-empty-box, .comm-empty-state, .local-empty-state) > * {
@@ -157,20 +157,20 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    padding-inline: 4px !important;
-    border: none !important;
-    background: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    color: var(--oa-bone) !important;
+    padding-inline: 4px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    color: var(--oa-bone);
     font-family: var(--oa-serif);
-    font-size: 17px !important;
+    font-size: 17px;
     font-weight: 600;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    color: var(--oa-white) !important;
+    color: var(--oa-white);
   }
 
   /* Кнопки: бледная — главное, тёмная дымка — остальное */
@@ -198,11 +198,11 @@
 
   .btn-pill.btn-pill-primary,
   .artist-hero-play {
-    border: none !important;
-    border-radius: 99px !important;
-    background: var(--oa-white) !important;
-    box-shadow: none !important;
-    color: var(--oa-black) !important;
+    border: none;
+    border-radius: 99px;
+    background: var(--oa-white);
+    box-shadow: none;
+    color: var(--oa-black);
     font-weight: 700;
   }
 
@@ -212,8 +212,8 @@
 
   .btn-pill.btn-pill-primary:hover,
   .artist-hero-play:hover {
-    box-shadow: var(--oa-glow) !important;
-    transform: none !important;
+    box-shadow: var(--oa-glow);
+    transform: none;
   }
 
   .btn-pill.btn-pill-active {
@@ -229,13 +229,13 @@
   /* «Любимое» отмечено заливкой: красного в архиве нет */
   :is(.heart, .fs-heart-btn).active,
   .np-heart.is-active {
-    color: currentColor !important;
+    color: currentColor;
   }
 
   :is(.heart, .fs-heart-btn).active svg,
   .np-heart.is-active svg {
-    fill: currentColor !important;
-    stroke: currentColor !important;
+    fill: currentColor;
+    stroke: currentColor;
   }
 
   [fill="#ff4060"] {

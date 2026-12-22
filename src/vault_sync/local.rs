@@ -1,4 +1,4 @@
-use super::{account_secret_key, account_version_key, lock_vault_sync};
+use super::{VaultSyncGuard, account_secret_key, account_version_key, with_vault_sync_lock};
 use crate::{
     credentials::CredentialKind,
     protocol::UserProviderCredentialItem,
@@ -231,8 +231,6 @@ pub fn apply_server_credential_to_local(
             return;
         }
         if local_ver == item.version && !local_credential_matches_server(user_id, item, secrets) {
-            let conflict_key = format!("vessel:account:{user_id}:conflict:{}", item.provider_kind);
-            let _ = secrets.set_named(&conflict_key, "divergent_content_same_version");
             crate::dlog!(
                 "[vault_sync] version match ({}) but divergent content for {}, preserving local",
                 local_ver,
@@ -243,8 +241,6 @@ pub fn apply_server_credential_to_local(
     } else if has_local_credential(user_id, &item.provider_kind, secrets)
         && !local_credential_matches_server(user_id, item, secrets)
     {
-        let conflict_key = format!("vessel:account:{user_id}:conflict:{}", item.provider_kind);
-        let _ = secrets.set_named(&conflict_key, "unversioned_local_conflict");
         crate::dlog!(
             "[vault_sync] unversioned local credential differs from server for {}, preserving local",
             item.provider_kind
@@ -292,34 +288,119 @@ pub fn apply_server_credential_to_local(
             }
         }
         "soundcloud" => {
-            if let Some(tok) = item.payload.get("oauth_token").and_then(|v| v.as_str()) {
-                let ns_key = account_secret_key(user_id, SecretKey::SoundCloudOAuthToken.name());
-                let _ = secrets.set_named(&ns_key, tok);
+            let server_tok = item
+                .payload
+                .get("oauth_token")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let server_cid = item
+                .payload
+                .get("client_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+
+            let ns_tok = account_secret_key(user_id, SecretKey::SoundCloudOAuthToken.name());
+            if let Some(tok) = server_tok {
+                let _ = secrets.set_named(&ns_tok, tok);
                 let _ = secrets.set(SecretKey::SoundCloudOAuthToken, tok);
+            } else {
+                let _ = secrets.remove_named(&ns_tok);
+                let _ = secrets.remove(SecretKey::SoundCloudOAuthToken);
             }
-            if let Some(cid) = item.payload.get("client_id").and_then(|v| v.as_str()) {
-                let ns_key =
-                    account_secret_key(user_id, SecretKey::SoundCloudClientIdOverride.name());
-                let _ = secrets.set_named(&ns_key, cid);
+
+            let ns_cid =
+                account_secret_key(user_id, SecretKey::SoundCloudClientIdOverride.name());
+            if let Some(cid) = server_cid {
+                let _ = secrets.set_named(&ns_cid, cid);
                 let _ = secrets.set(SecretKey::SoundCloudClientIdOverride, cid);
+            } else {
+                let _ = secrets.remove_named(&ns_cid);
+                let _ = secrets.remove(SecretKey::SoundCloudClientIdOverride);
             }
         }
         _ => {}
     }
 }
 
-/// Очищает локальные секреты конкретного аккаунта при выходе (logout).
+/// Собирает актуальный JSON payload для повторной отправки отложенного сохранения (`pending_save`)
+/// из локального хранилища аккаунта.
+pub fn local_payload_for_provider(
+    user_id: &str,
+    provider_kind: &str,
+    secrets: &SecretStore,
+) -> Option<serde_json::Value> {
+    match provider_kind {
+        "spotify" => {
+            let val = secrets
+                .get_named(&account_secret_key(user_id, SecretKey::SpotifySpDc.name()))
+                .ok()
+                .flatten()?;
+            Some(serde_json::json!({ "sp_dc": val }))
+        }
+        "yandex_music" => {
+            let val = secrets
+                .get_named(&account_secret_key(user_id, SecretKey::YandexToken.name()))
+                .ok()
+                .flatten()?;
+            Some(serde_json::json!({ "token": val }))
+        }
+        "deezer" => {
+            let val = secrets
+                .get_named(&account_secret_key(user_id, SecretKey::DeezerArl.name()))
+                .ok()
+                .flatten()?;
+            Some(serde_json::json!({ "arl": val }))
+        }
+        "soundcloud" => {
+            let tok = secrets
+                .get_named(&account_secret_key(
+                    user_id,
+                    SecretKey::SoundCloudOAuthToken.name(),
+                ))
+                .ok()
+                .flatten();
+            let cid = secrets
+                .get_named(&account_secret_key(
+                    user_id,
+                    SecretKey::SoundCloudClientIdOverride.name(),
+                ))
+                .ok()
+                .flatten();
+            if tok.is_none() && cid.is_none() {
+                return None;
+            }
+            let mut map = serde_json::Map::new();
+            if let Some(t) = tok {
+                map.insert("oauth_token".to_string(), serde_json::Value::String(t));
+            }
+            if let Some(c) = cid {
+                map.insert("client_id".to_string(), serde_json::Value::String(c));
+            }
+            Some(serde_json::Value::Object(map))
+        }
+        _ => None,
+    }
+}
+
+/// Очищает локальные секреты конкретного аккаунта при выходе (logout) одной пакетной операцией,
+/// требуя уже удержанный `VaultSyncGuard` (исключает self-deadlock на уровне типов).
 ///
 /// Удаляет:
-/// - Записи в пространстве `vessel:account:{user_id}:*`
-/// - Активные секреты рантайма, предотвращая их утечку к следующему пользователю или гостю.
+/// - Записи в пространстве `vessel:account:{user_id}:*` и метаданные версий/флагов
+/// - Активные секреты рантайма (включая `SpotifyOAuthRefreshToken`), предотвращая их утечку
+///   к следующему пользователю или гостю.
 ///
 /// НЕ удаляет:
 /// - Серверные credentials (они сохраняются в облачном Vault).
 /// - Секреты других пользователей или гостя.
-/// - `SpotifyOAuthRefreshToken` (сохраняет обратную совместимость).
-pub fn clear_account_local_secrets(user_id: &str, secrets: &SecretStore) {
-    let _guard = lock_vault_sync();
+pub fn clear_account_local_secrets_locked(
+    guard: &mut VaultSyncGuard<'_>,
+    user_id: &str,
+    secrets: &SecretStore,
+) {
+    guard.reset_provider_ops(user_id);
     let providers = [
         "spotify",
         "yandex_music",
@@ -339,27 +420,20 @@ pub fn clear_account_local_secrets(user_id: &str, secrets: &SecretStore) {
         SecretKey::YouTubeOAuthRefresh.name(),
     ];
 
+    let mut keys_to_remove: Vec<String> = Vec::with_capacity(40);
     for sub in account_keys {
-        let key = account_secret_key(user_id, sub);
-        if let Err(err) = secrets.remove_named(&key) {
-            crate::dlog!("[vault_sync] failed to remove namespaced secret {key}: {err}");
-        }
+        keys_to_remove.push(account_secret_key(user_id, sub));
     }
-
     for prov in providers {
         for sub in [
             format!("version:{prov}"),
             format!("pending_delete:{prov}"),
+            format!("pending_save:{prov}"),
             format!("conflict:{prov}"),
         ] {
-            let key = account_secret_key(user_id, &sub);
-            if let Err(err) = secrets.remove_named(&key) {
-                crate::dlog!("[vault_sync] failed to remove metadata key {key}: {err}");
-            }
+            keys_to_remove.push(account_secret_key(user_id, &sub));
         }
     }
-
-    // Очищаем все активные секреты рантайма, предотвращая межаккаунтную утечку.
     let runtime_keys = [
         SecretKey::SpotifySpDc,
         SecretKey::SpotifyOAuthRefreshToken,
@@ -372,8 +446,46 @@ pub fn clear_account_local_secrets(user_id: &str, secrets: &SecretStore) {
         SecretKey::YouTubeOAuthRefresh,
     ];
     for key in runtime_keys {
-        if let Err(err) = secrets.remove(key) {
-            crate::dlog!("[vault_sync] failed to remove runtime secret {}: {err}", key.name());
-        }
+        keys_to_remove.push(key.name().to_string());
     }
+
+    let ops: Vec<(&str, Option<&str>)> = keys_to_remove
+        .iter()
+        .map(|k| (k.as_str(), None))
+        .collect();
+    if let Err(err) = secrets.update_batch(&ops) {
+        crate::dlog!("[vault_sync] failed to batch-clear local secrets for {user_id}: {err:#}");
+    }
+}
+
+/// Очищает только активные runtime-секреты провайдеров (используется при переходе Гость -> Vessel Account,
+/// чтобы гостевые куки/токены не утекли в облачный аккаунт).
+pub fn clear_runtime_provider_secrets_locked(
+    _guard: &mut VaultSyncGuard<'_>,
+    secrets: &SecretStore,
+) {
+    let runtime_keys = [
+        SecretKey::SpotifySpDc,
+        SecretKey::SpotifyOAuthRefreshToken,
+        SecretKey::YandexToken,
+        SecretKey::DeezerArl,
+        SecretKey::SoundCloudOAuthToken,
+        SecretKey::SoundCloudClientIdOverride,
+        SecretKey::SoundCloudClientId,
+        SecretKey::YouTubeCookie,
+        SecretKey::YouTubeOAuthRefresh,
+    ];
+    let ops: Vec<(&str, Option<&str>)> = runtime_keys
+        .iter()
+        .map(|k| (k.name(), None))
+        .collect();
+    if let Err(err) = secrets.update_batch(&ops) {
+        crate::dlog!("[vault_sync] failed to batch-clear runtime guest provider secrets: {err:#}");
+    }
+}
+
+/// Удобная внешняя обёртка: захватывает `VAULT_SYNC_LOCK` и вызывает `clear_account_local_secrets_locked`.
+/// Внутри `with_vault_sync_lock` / `with_vault_sync_blocking` использовать строго `clear_account_local_secrets_locked`!
+pub fn clear_account_local_secrets(user_id: &str, secrets: &SecretStore) {
+    with_vault_sync_lock(|guard| clear_account_local_secrets_locked(guard, user_id, secrets));
 }

@@ -1,5 +1,6 @@
 ﻿import { isPlayCountString } from "./utils";
 import { fetchServerLyrics } from "../api/commands";
+import type { ServerLyricsCandidate, ServerLyricsEntry } from "../api/types";
 import { parseRawLyrics } from "./lyricsEngine";
 import type { Lyric } from "@braccato/parsers";
 
@@ -36,7 +37,34 @@ export interface LyricsData {
   instrumental?: boolean;
 }
 
-const lyricsCache = new Map<string, LyricsData | null>();
+interface LyricsCacheEntry {
+  data: LyricsData | null;
+  expiresAt: number;
+}
+const MAX_LYRICS_CACHE_ENTRIES = 200;
+const NEGATIVE_LYRICS_TTL_MS = 60_000;
+const lyricsCache = new Map<string, LyricsCacheEntry>();
+
+function getCachedLyrics(key: string): { hit: boolean; data: LyricsData | null } {
+  const entry = lyricsCache.get(key);
+  if (!entry) return { hit: false, data: null };
+  if (entry.expiresAt > 0 && Date.now() > entry.expiresAt) {
+    lyricsCache.delete(key);
+    return { hit: false, data: null };
+  }
+  return { hit: true, data: entry.data };
+}
+
+function setCachedLyrics(key: string, data: LyricsData | null): void {
+  if (lyricsCache.size >= MAX_LYRICS_CACHE_ENTRIES && !lyricsCache.has(key)) {
+    const oldestKey = lyricsCache.keys().next().value;
+    if (oldestKey !== undefined) lyricsCache.delete(oldestKey);
+  }
+  lyricsCache.set(key, {
+    data,
+    expiresAt: data ? 0 : Date.now() + NEGATIVE_LYRICS_TTL_MS,
+  });
+}
 
 /**
  * Synthesizes word-by-word timing for lines that only contain line-level timestamps.
@@ -208,8 +236,9 @@ export async function fetchLyrics(
 
   const displaySource = sourceId === "cadence" ? "Cadence" : "LRCLIB";
   const cacheKey = `${sourceId}:${(primaryArtist || effectiveArtist).toLowerCase()} - ${title.toLowerCase()}`;
-  if (lyricsCache.has(cacheKey)) {
-    return lyricsCache.get(cacheKey) ?? null;
+  const cached = getCachedLyrics(cacheKey);
+  if (cached.hit) {
+    return cached.data;
   }
 
   const cleanedTitle = cleanTitle(title);
@@ -224,10 +253,10 @@ export async function fetchLyrics(
       search: false,
     }).catch(() => null);
 
-    if (exactData && !exactData.detail) {
+    if (exactData && !Array.isArray(exactData) && !exactData.detail) {
       const parsed = processLyricsResponse(exactData, displaySource);
       if (parsed) {
-        lyricsCache.set(cacheKey, parsed);
+        setCachedLyrics(cacheKey, parsed);
         return parsed;
       }
     }
@@ -240,10 +269,10 @@ export async function fetchLyrics(
     }).catch(() => null);
 
     if (Array.isArray(searchData) && searchData.length > 0) {
-      let best = searchData.find((item: any) => item.syncedLyrics) || searchData[0];
+      const best = searchData.find((item) => item.syncedLyrics) || searchData[0];
       const parsed = processLyricsResponse(best, displaySource);
       if (parsed) {
-        lyricsCache.set(cacheKey, parsed);
+        setCachedLyrics(cacheKey, parsed);
         return parsed;
       }
     }
@@ -258,10 +287,10 @@ export async function fetchLyrics(
     }).catch(() => null);
 
     if (Array.isArray(queryData) && queryData.length > 0) {
-      let best = queryData.find((item: any) => item.syncedLyrics) || queryData[0];
+      const best = queryData.find((item) => item.syncedLyrics) || queryData[0];
       const parsed = processLyricsResponse(best, displaySource);
       if (parsed) {
-        lyricsCache.set(cacheKey, parsed);
+        setCachedLyrics(cacheKey, parsed);
         return parsed;
       }
     }
@@ -269,11 +298,11 @@ export async function fetchLyrics(
     console.warn(`Failed to fetch lyrics from ${displaySource}:`, err);
   }
 
-  lyricsCache.set(cacheKey, null);
+  setCachedLyrics(cacheKey, null);
   return null;
 }
 
-function processLyricsResponse(data: any, sourceName: string): LyricsData | null {
+function processLyricsResponse(data: ServerLyricsEntry | null, sourceName: string): LyricsData | null {
   if (!data) return null;
 
   if (data.instrumental) {
@@ -381,8 +410,8 @@ export async function fetchLyricsMulti(
       search: false,
     });
 
-    if (data && Array.isArray(data.candidates) && data.candidates.length > 0) {
-      const candidates: LyricsCandidateOption[] = data.candidates.map((c: any) => ({
+    if (data && !Array.isArray(data) && Array.isArray(data.candidates) && data.candidates.length > 0) {
+      const candidates: LyricsCandidateOption[] = data.candidates.map((c: ServerLyricsCandidate) => ({
         provider: c.provider,
         syncLevel: c.sync_level,
         format: c.format,
@@ -401,13 +430,14 @@ export async function fetchLyricsMulti(
     }
 
     // Fallback if legacy response returned
-    if (data && (data.syncedLyrics || data.plainLyrics)) {
+    if (data && !Array.isArray(data) && (data.syncedLyrics || data.plainLyrics)) {
       const parsed = processLyricsResponse(data, "Vessel");
+      const content = data.syncedLyrics || data.plainLyrics || "";
       const singleCandidate: LyricsCandidateOption = {
         provider: "Vessel",
         syncLevel: data.syncedLyrics ? "line_level" : "plain",
         format: data.syncedLyrics ? "lrc" : "plain",
-        content: data.syncedLyrics || data.plainLyrics,
+        content,
       };
       return {
         candidates: [singleCandidate],

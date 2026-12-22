@@ -18,23 +18,23 @@
 
   .sidebar:not(.island-dock),
   .island-dock-wrap .sidebar.island-dock {
-    background: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   /* «Круглую» и «остров» выбрал пользователь: панель остаётся отдельной */
   .sidebar.style-round,
   .island-dock-wrap .sidebar.island-dock {
-    background: var(--oa-coal) !important;
+    background: var(--oa-coal);
   }
 
   .nav-item.icon-only,
   .nav-item.top-nav-item,
   .island-nav-item {
-    border-radius: 50% !important;
-    color: var(--oa-bone) !important;
-    transition: color 0.3s ease, box-shadow 0.4s ease !important;
+    border-radius: 50%;
+    color: var(--oa-bone);
+    transition: color 0.3s ease, box-shadow 0.4s ease;
   }
 
   .nav-item.top-nav-item {
@@ -47,23 +47,23 @@
   .nav-item.icon-only:hover,
   .nav-item.top-nav-item:hover,
   .island-nav-item:hover {
-    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), transparent) !important;
-    color: var(--oa-white) !important;
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), transparent);
+    color: var(--oa-white);
     transform: none;
   }
 
   .nav-item.icon-only .nav-item-icon,
   .nav-item.top-nav-item .nav-item-icon {
-    color: inherit !important;
+    color: inherit;
   }
 
   /* Открытый раздел — взошедшая луна */
   .nav-item.icon-only.active,
   .nav-item.top-nav-item.active,
   .island-nav-item.active {
-    background: linear-gradient(rgba(222, 222, 222, 0.62) 0 0), var(--oa-moon) !important;
-    box-shadow: 0 0 20px rgba(255, 255, 255, 0.32) !important;
-    color: var(--oa-black) !important;
+    background: linear-gradient(rgba(222, 222, 222, 0.62) 0 0), var(--oa-moon);
+    box-shadow: 0 0 20px rgba(255, 255, 255, 0.32);
+    color: var(--oa-black);
   }
 
   .server-offline-banner {

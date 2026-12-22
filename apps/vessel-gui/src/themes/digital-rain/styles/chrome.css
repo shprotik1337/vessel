@@ -10,8 +10,8 @@
   }
 
   .titlebar-btn.close:hover {
-    background: var(--dr-red) !important;
-    color: var(--dr-black) !important;
+    background: var(--dr-red);
+    color: var(--dr-black);
   }
 
   .titlebar-update-btn {
@@ -23,24 +23,24 @@
 
   .sidebar:not(.island-dock),
   .island-dock-wrap .sidebar.island-dock {
-    border-color: var(--dr-line) !important;
-    background: rgba(0, 0, 0, 0.78) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    border-color: var(--dr-line);
+    background: rgba(0, 0, 0, 0.78);
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .sidebar.style-round,
   .island-dock-wrap .sidebar.island-dock {
-    border: 1px solid var(--dr-line) !important;
-    border-radius: 0 !important;
-    background: var(--dr-void) !important;
+    border: 1px solid var(--dr-line);
+    border-radius: 0;
+    background: var(--dr-void);
   }
 
   .nav-item.icon-only,
   .nav-item.top-nav-item,
   .island-nav-item {
-    border-radius: 0 !important;
-    color: var(--dr-dim) !important;
+    border-radius: 0;
+    color: var(--dr-dim);
   }
 
   .nav-item.top-nav-item {
@@ -51,22 +51,22 @@
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item):hover {
-    background: var(--dr-moss) !important;
-    color: var(--dr-mint) !important;
+    background: var(--dr-moss);
+    color: var(--dr-mint);
     transform: none;
   }
 
   .nav-item.icon-only .nav-item-icon,
   .nav-item.top-nav-item .nav-item-icon {
-    color: inherit !important;
+    color: inherit;
   }
 
   /* Открытый раздел: на кнопке код */
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
     position: relative;
-    background: none !important;
-    box-shadow: inset 0 0 0 1px var(--dr-line-2), var(--dr-glow) !important;
-    color: var(--dr-white) !important;
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--dr-line-2), var(--dr-glow);
+    color: var(--dr-white);
     isolation: isolate;
   }
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { subscribeWebviewDragDrop } from "../api/events";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
-import { useApp } from "../store";
+import { useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { artistLabel, formatDuration, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
@@ -14,14 +14,10 @@ type SortMode = "default" | "title" | "artist";
 type SortDir = "asc" | "desc";
 
 export function LocalTracks() {
-  const {
-    state,
-    playTracks,
-    smartShuffle,
-    showToast,
-    goBack,
-    lang,
-  } = useApp();
+  const { playbackLoaded, player, nowPlaying, playTracks, smartShuffle } = usePlaybackState();
+  const { lang } = useSession();
+  const { goBack } = useNavigation();
+  const { showToast } = useToastActions();
 
   const [tracks, setTracks] = useState<TrackRef[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,21 +50,17 @@ export function LocalTracks() {
   }, [sortDropdownOpen]);
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
     let active = true;
-
-    void getCurrentWebview()
-      .onDragDropEvent(async (event) => {
-        if (!active) return;
-        const payload = event.payload;
-        if (payload.type === "enter" || payload.type === "over") {
-          setDragHover(true);
-        } else if (payload.type === "leave") {
-          setDragHover(false);
-        } else if (payload.type === "drop") {
-          setDragHover(false);
-          if (payload.paths.length === 0) return;
-          setAdding(true);
+    const unlisten = subscribeWebviewDragDrop((payload) => {
+      if (payload.type === "enter" || payload.type === "over") {
+        setDragHover(true);
+      } else if (payload.type === "leave") {
+        setDragHover(false);
+      } else if (payload.type === "drop") {
+        setDragHover(false);
+        if (payload.paths.length === 0) return;
+        setAdding(true);
+        void (async () => {
           try {
             const updated = await api.addLocalTrackPaths(payload.paths);
             if (!active) return;
@@ -84,20 +76,13 @@ export function LocalTracks() {
           } finally {
             if (active) setAdding(false);
           }
-        }
-      })
-      .then((fn) => {
-        if (active) {
-          unlisten = fn;
-        } else {
-          fn();
-        }
-      })
-      .catch(() => {});
+        })();
+      }
+    });
 
     return () => {
       active = false;
-      if (unlisten) unlisten();
+      unlisten();
     };
   }, [lang, showToast, tracks.length]);
 
@@ -113,9 +98,9 @@ export function LocalTracks() {
     return arr;
   }, [tracks, sort, dir]);
 
-  if (!state) return null;
+  if (!playbackLoaded) return null;
 
-  const nowKey = state.now_playing ? trackKey(state.now_playing) : null;
+  const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
   const totalMs = tracks.reduce((sum, item) => sum + (item.duration_ms ?? 0), 0);
 
   const playOne = (track: TrackRef) => {
@@ -130,7 +115,7 @@ export function LocalTracks() {
 
   const shufflePlay = async () => {
     if (visible.length === 0) return;
-    if (!state.player.shuffle && !smartShuffle) {
+    if (!player?.shuffle && !smartShuffle) {
       try {
         await api.setShuffle(true);
       } catch {}

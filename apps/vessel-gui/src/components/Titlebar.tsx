@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { usePlayerCore } from "../store";
+import { useSession } from "../store";
 import { t } from "../i18n";
 import * as api from "../api/commands";
 
@@ -19,7 +19,7 @@ const UPDATE_DOWNLOAD_SVG = (
 const MAXIMIZE_GUARD_MS = 350;
 
 export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
-  const { lang } = usePlayerCore();
+  const { lang } = useSession();
   const [isMaximized, setIsMaximized] = useState(false);
   const lastMaximizeAtRef = useRef<number>(0);
 

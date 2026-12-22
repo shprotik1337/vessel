@@ -1,29 +1,29 @@
 /* Настройки: панель управления Windows. Раздел «Темы». */
 :root[data-theme="frutiger-aero"]:not(#_) {
   .sett-page-title {
-    font-size: 28px !important;
+    font-size: 28px;
   }
 
   .sett-section-title,
   .sett-section-label,
   .sett-sidebar-group-title {
-    color: #075a9c !important;
-    font-weight: 600 !important;
+    color: #075a9c;
+    font-weight: 600;
   }
 
   .sett-group-card,
   .sett-profile-preview-card,
   .sett-discord-preview-card {
-    border: 1px solid #a9cddf !important;
-    border-radius: 10px !important;
-    background: linear-gradient(#fff, #f5fbfe) !important;
-    box-shadow: 0 1px 3px rgba(0, 56, 98, 0.14) !important;
+    border: 1px solid #a9cddf;
+    border-radius: 10px;
+    background: linear-gradient(#fff, #f5fbfe);
+    box-shadow: 0 1px 3px rgba(0, 56, 98, 0.14);
   }
 
   .theme-card {
-    border: 1px solid #5f9dbf !important;
+    border: 1px solid #5f9dbf;
     border-radius: 13px;
-    background: var(--fa-glass) !important;
+    background: var(--fa-glass);
     box-shadow: var(--fa-edge), var(--fa-shadow);
     transition: box-shadow 0.2s ease, translate 0.25s var(--fa-ease);
   }
@@ -34,7 +34,7 @@
   }
 
   .theme-card[aria-pressed="true"] {
-    border-color: #0b74c4 !important;
+    border-color: #0b74c4;
     box-shadow: inset 0 0 0 1px #fff, 0 0 0 3px #2fa4ea, 0 0 22px rgba(60, 196, 250, 0.9);
   }
 
@@ -60,12 +60,12 @@
 
   :is(.sett-nav-item, .sett-sidebar-item):hover {
     border-color: #9bd2ee;
-    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff) !important;
+    background: linear-gradient(#fbfeff, #e2f5ff 48%, #d2eefd 52%, #e9f8ff);
   }
 
   :is(.sett-nav-item, .sett-sidebar-item).active {
     border-color: #58b4e0;
-    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75);
   }
 
@@ -77,17 +77,17 @@
 
   /* Объёмный переключатель: желоб и металлическая ручка */
   .sett-slider {
-    background: linear-gradient(#7d98a8, #c3d5df) !important;
+    background: linear-gradient(#7d98a8, #c3d5df);
     box-shadow: inset 0 2px 4px rgba(0, 30, 56, 0.5), 0 1px 0 #fff;
   }
 
   .sett-switch input:checked + .sett-slider {
-    background: linear-gradient(#3f8d12, #a4e03e) !important;
+    background: linear-gradient(#3f8d12, #a4e03e);
   }
 
   .sett-slider::before {
-    background: radial-gradient(circle at 50% 22%, #fff 30%, #cfe1ea 52%, #93b4c5 60%, #e9f6fc) !important;
-    box-shadow: 0 0 0 1px #56809a, 0 2px 4px rgba(0, 30, 56, 0.55) !important;
+    background: radial-gradient(circle at 50% 22%, #fff 30%, #cfe1ea 52%, #93b4c5 60%, #e9f6fc);
+    box-shadow: 0 0 0 1px #56809a, 0 2px 4px rgba(0, 30, 56, 0.55);
   }
 
   .sett-pill-switch {

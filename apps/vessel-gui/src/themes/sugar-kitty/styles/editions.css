@@ -4,20 +4,20 @@
  */
 :root[data-theme="sugar-kitty"]:not(#_) {
   .page-panel-header:has(.hero-ref) {
-    padding: 0 0 8px !important;
+    padding: 0 0 8px;
   }
 
   .hero-ref {
     position: relative;
-    align-items: center !important;
-    gap: 30px !important;
-    padding: 26px 150px 84px 30px !important;
+    align-items: center;
+    gap: 30px;
+    padding: 26px 150px 84px 30px;
     isolation: isolate;
   }
 
   .hero-ref-info {
     position: static;
-    gap: 0 !important;
+    gap: 0;
   }
 
   .sk-edition {
@@ -67,27 +67,27 @@
   }
 
   .hero-ref-title {
-    max-width: 860px !important;
+    max-width: 860px;
     margin: 0 0 8px -7px;
     padding: 3px 7px 6px;
-    font-size: clamp(34px, 4.6vw, 62px) !important;
+    font-size: clamp(34px, 4.6vw, 62px);
     overflow-wrap: anywhere;
     text-wrap: balance;
-    word-break: normal !important;
+    word-break: normal;
     -webkit-text-stroke: 11px var(--sk-ink);
   }
 
   .sk-edition[data-long] ~ .hero-ref-title {
-    font-size: clamp(26px, 3.2vw, 42px) !important;
+    font-size: clamp(26px, 3.2vw, 42px);
   }
 
   .hero-ref-subtitle,
   .hero-ref-meta {
-    color: var(--sk-ink) !important;
-    font-size: 13.5px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0 !important;
-    text-transform: none !important;
+    color: var(--sk-ink);
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .hero-ref-meta * {
@@ -95,57 +95,57 @@
   }
 
   .hero-ref-meta > button {
-    border: none !important;
-    border-radius: 11px !important;
-    background: var(--sk-milk) !important;
-    color: var(--sk-ink) !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
+    border: none;
+    border-radius: 11px;
+    background: var(--sk-milk);
+    color: var(--sk-ink);
+    font-size: 12px;
+    font-weight: 700;
   }
 
   .hero-ref-actions {
-    margin-top: 0 !important;
+    margin-top: 0;
     padding-top: 14px;
   }
 
   .hero-ref-actions .btn-pill {
-    background: var(--sk-milk) !important;
-    box-shadow: inset 0 -4px 0 #f3b3d0 !important;
-    color: var(--sk-ink) !important;
+    background: var(--sk-milk);
+    box-shadow: inset 0 -4px 0 #f3b3d0;
+    color: var(--sk-ink);
   }
 
   .hero-ref-actions .btn-pill.btn-pill-primary {
-    background: var(--sk-ink) !important;
-    box-shadow: inset 0 -4px 0 var(--sk-night) !important;
-    color: var(--sk-blush) !important;
+    background: var(--sk-ink);
+    box-shadow: inset 0 -4px 0 var(--sk-night);
+    color: var(--sk-blush);
   }
 
   .hero-ref-actions .btn-pill.btn-pill-active {
-    background: var(--sk-hot) !important;
-    box-shadow: inset 0 -4px 0 var(--sk-syrup) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    box-shadow: inset 0 -4px 0 var(--sk-syrup);
+    color: #fff;
   }
 
   .hero-ref-cover,
   .fav-cover-large {
     flex: none;
-    width: 208px !important;
+    width: 208px;
     min-width: 208px;
-    height: 208px !important;
+    height: 208px;
     min-height: 0;
     rotate: -4deg;
   }
 
   .hero-ref-cover > div,
   .hero-ref-cover img {
-    width: 100% !important;
+    width: 100%;
     max-width: 100%;
-    height: 100% !important;
+    height: 100%;
   }
 
   /* На розовом подушка белая: иначе её оборка сольётся с глазурью */
   .hero-ref-cover {
-    background: var(--sk-milk) !important;
+    background: var(--sk-milk);
   }
 
   .hero-ref:has([data-kind="favorites"]) .fav-cover-large { --sk-treat: url("../assets/heart.svg"); }
@@ -153,7 +153,7 @@
   .hero-ref:has([data-kind="local"]) .fav-cover-large { --sk-treat: url("../assets/cupcake.svg"); }
 
   .hero-ref .fav-cover-large {
-    background: var(--sk-treat) 50% 50% / 66% no-repeat, var(--sk-gingham), var(--sk-milk) !important;
+    background: var(--sk-treat) 50% 50% / 66% no-repeat, var(--sk-gingham), var(--sk-milk);
   }
 
   .sk-edition[data-kind="favorites"] .sk-edition-treat,
@@ -172,7 +172,7 @@
 @media (max-width: 1000px) {
   :root[data-theme="sugar-kitty"]:not(#_) {
     .hero-ref {
-      padding-right: 30px !important;
+      padding-right: 30px;
     }
 
     .sk-edition-treat {
@@ -183,8 +183,8 @@
 
 @media (max-height: 640px) {
   :root[data-theme="sugar-kitty"]:not(#_) :is(.hero-ref-cover, .fav-cover-large) {
-    width: 150px !important;
+    width: 150px;
     min-width: 150px;
-    height: 150px !important;
+    height: 150px;
   }
 }

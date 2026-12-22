@@ -1,15 +1,15 @@
 /* Нижний плеер: чёрный экран с рамкой, прослушанная часть заполнена кодом. */
 :root[data-theme="digital-rain"]:not(#_) {
   .player.bg-theme {
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: var(--dr-black) !important;
-    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7) !important;
-    backdrop-filter: none !important;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7);
+    backdrop-filter: none;
   }
 
   .player.bg-theme.playback-error {
-    border-color: var(--dr-red) !important;
+    border-color: var(--dr-red);
   }
 
   .player.style-progress-fill .pl-progress-fill-bg {
@@ -21,36 +21,36 @@
   }
 
   .player .pl-art {
-    border-radius: 0 !important;
-    box-shadow: 0 0 0 1px var(--dr-line-2) !important;
+    border-radius: 0;
+    box-shadow: 0 0 0 1px var(--dr-line-2);
   }
 
   .player .pl-art * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .player.bg-theme .ttl {
-    color: var(--dr-white) !important;
-    font-size: 15px !important;
-    font-weight: 400 !important;
+    color: var(--dr-white);
+    font-size: 15px;
+    font-weight: 400;
     letter-spacing: -0.02em;
     text-shadow: 0 0 4px #000, 0 0 8px #000;
   }
 
   .player.bg-theme .pl-sub {
-    color: var(--dr-mint) !important;
+    color: var(--dr-mint);
     font-size: 12px;
     text-shadow: 0 0 4px #000, 0 0 8px #000;
   }
 
   .player :is(.pl-title-link, .pl-artist-link):hover {
-    color: var(--dr-code) !important;
+    color: var(--dr-code);
   }
 
   .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn) {
     border-radius: 0;
     background: transparent;
-    color: var(--dr-mint) !important;
+    color: var(--dr-mint);
     opacity: 1;
     filter: none;
     transform: none;
@@ -58,12 +58,12 @@
   }
 
   .player.bg-theme .ctrl-btn.muted {
-    color: var(--dr-dim) !important;
+    color: var(--dr-dim);
   }
 
   .player.bg-theme :is(.ctrl-btn, .vol-btn, .pl-fullscreen-btn):hover {
     background: var(--dr-fern);
-    color: var(--dr-white) !important;
+    color: var(--dr-white);
   }
 
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn):disabled {
@@ -72,7 +72,7 @@
 
   /* Включённый режим */
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
-    color: var(--dr-code) !important;
+    color: var(--dr-code);
     filter: drop-shadow(0 0 5px rgba(37, 242, 109, 0.8));
   }
 
@@ -88,30 +88,30 @@
   }
 
   .smart-sparkle-badge {
-    color: currentColor !important;
+    color: currentColor;
   }
 
   .player .p-play,
   .np-play-btn,
   .fs-play-btn {
-    border-radius: 0 !important;
-    background: var(--dr-code) !important;
-    box-shadow: none !important;
-    color: var(--dr-black) !important;
+    border-radius: 0;
+    background: var(--dr-code);
+    box-shadow: none;
+    color: var(--dr-black);
     opacity: 1;
     filter: none;
-    transform: none !important;
-    transition: background 0.12s, box-shadow 0.12s !important;
+    transform: none;
+    transition: background 0.12s, box-shadow 0.12s;
   }
 
   :is(.player .p-play, .np-play-btn, .fs-play-btn) svg {
-    color: var(--dr-black) !important;
-    fill: var(--dr-black) !important;
+    color: var(--dr-black);
+    fill: var(--dr-black);
   }
 
   :is(.player .p-play, .np-play-btn, .fs-play-btn):hover {
-    background: var(--dr-mint) !important;
-    box-shadow: var(--dr-glow) !important;
+    background: var(--dr-mint);
+    box-shadow: var(--dr-glow);
   }
 
   .player .pl-left .heart {
@@ -126,8 +126,8 @@
 
   :is(.heart, .fs-heart-btn).active svg,
   .np-heart.is-active svg {
-    fill: var(--dr-red) !important;
-    stroke: var(--dr-red) !important;
+    fill: var(--dr-red);
+    stroke: var(--dr-red);
   }
 
   .player .vol-bar,
@@ -164,6 +164,6 @@
   }
 
   .player .err-banner span:first-child {
-    color: var(--dr-black) !important;
+    color: var(--dr-black);
   }
 }

@@ -240,7 +240,7 @@
   }
 
   /*
-   * Облёт. Место обложки приложение задаёт инлайном, поэтому !important; дальность
+   * Облёт. Место обложки приложение задаёт инлайном, поэтому; дальность
    * узнаём по z-index, сторону — по знаку сдвига. Всё в долях главной обложки.
    */
   .wave-cover-item {
@@ -264,7 +264,7 @@
       translate(calc(var(--dr-x) * var(--dr-side) * 1%), var(--dr-y))
       perspective(700px)
       rotateY(calc(var(--dr-turn) * var(--dr-side) * -1))
-      scale(var(--dr-scale)) !important;
+      scale(var(--dr-scale));
     transition: transform 0.7s var(--dr-ease), opacity 0.5s, filter 0.3s;
   }
 
@@ -319,7 +319,7 @@
 
   .wave-cover-item:not(.active):hover {
     box-shadow: 0 0 0 2px var(--dr-code), var(--dr-glow);
-    filter: brightness(1.3) !important;
+    filter: brightness(1.3);
   }
 
   .wave-cover-item img {
@@ -414,13 +414,13 @@
   .home-mix-cover-wrap,
   .home-explore-card-cover,
   .home-artist-avatar-wrap {
-    border-radius: 0 !important;
+    border-radius: 0;
     background: var(--dr-code-tile), var(--dr-black);
     box-shadow: 0 0 0 1px var(--dr-line);
   }
 
   :is(.home-rec-cover-wrap, .home-mix-cover-wrap, .home-explore-card-cover, .home-artist-avatar-wrap) * {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .home-rec-card:hover .home-rec-cover-wrap,
@@ -455,15 +455,15 @@
 
   .home-rec-play-btn,
   .home-rec-play-btn:hover {
-    background: var(--dr-code) !important;
+    background: var(--dr-code);
     box-shadow: none;
-    color: var(--dr-black) !important;
+    color: var(--dr-black);
     transform: none;
   }
 
   .home-rec-play-btn svg {
-    color: var(--dr-black) !important;
-    fill: var(--dr-black) !important;
+    color: var(--dr-black);
+    fill: var(--dr-black);
   }
 
   .home-rec-empty {
@@ -472,9 +472,9 @@
   }
 
   .home-mix-pill {
-    background: var(--dr-black) !important;
+    background: var(--dr-black);
     box-shadow: none;
-    color: var(--dr-code) !important;
+    color: var(--dr-code);
     font-size: 14px;
     font-weight: 400;
     letter-spacing: -0.02em;

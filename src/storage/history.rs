@@ -1,17 +1,8 @@
 use anyhow::Result;
 use rusqlite::{Connection, params};
-use serde::{Deserialize, Serialize};
 
-use super::codec::{decode_track, encode_track};
-use crate::model::TrackRef;
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct HistoryEntry {
-    pub track: TrackRef,
-    pub played_at_ms: i64,
-    pub completed: bool,
-    pub skipped: bool,
-}
+use super::codec::{decode_track_opt, encode_track};
+pub use vessel_protocol::ipc::HistoryEntry;
 
 pub struct HistoryRepository;
 
@@ -36,6 +27,44 @@ impl HistoryRepository {
         )?;
         Self::prune(connection, history_limit)?;
         Ok(())
+    }
+
+    /// Завершает ранее созданную стартовую запись прослушивания (`completed = 0, skipped = 0`)
+    /// вместо вставки второй дублирующей строки за тот же трек. Если стартовая запись уже удалена
+    /// (например, пользователь очистил историю во время трека), вставляет новую запись.
+    pub fn finish_or_record(
+        connection: &Connection,
+        entry: &HistoryEntry,
+        started_at_ms: Option<i64>,
+        history_limit: usize,
+    ) -> Result<()> {
+        if let Some(start_ms) = started_at_ms {
+            let updated = connection.execute(
+                "
+                UPDATE history
+                SET completed = ?1, skipped = ?2
+                WHERE id = (
+                    SELECT id FROM history
+                    WHERE provider_key = ?3
+                      AND played_at_ms = ?4
+                      AND completed = 0
+                      AND skipped = 0
+                    ORDER BY id DESC
+                    LIMIT 1
+                )
+                ",
+                params![
+                    entry.completed,
+                    entry.skipped,
+                    entry.track.provider_key(),
+                    start_ms,
+                ],
+            )?;
+            if updated > 0 {
+                return Ok(());
+            }
+        }
+        Self::record(connection, entry, history_limit)
     }
 
     pub fn prune(connection: &Connection, limit: usize) -> Result<usize> {
@@ -68,8 +97,11 @@ impl HistoryRepository {
         let mut history = Vec::new();
         for row in rows {
             let (track, played_at_ms, completed, skipped) = row?;
+            let Some(track) = decode_track_opt(&track) else {
+                continue;
+            };
             history.push(HistoryEntry {
-                track: decode_track(&track)?,
+                track,
                 played_at_ms,
                 completed,
                 skipped,
@@ -107,8 +139,11 @@ impl HistoryRepository {
         let mut history = Vec::new();
         for row in rows {
             let (track, played_at_ms, completed, skipped) = row?;
+            let Some(track) = decode_track_opt(&track) else {
+                continue;
+            };
             history.push(HistoryEntry {
-                track: decode_track(&track)?,
+                track,
                 played_at_ms,
                 completed,
                 skipped,

@@ -334,20 +334,20 @@
   }
 
   .home-rec-play-btn {
-    background: var(--ip-silver-plate) !important;
+    background: var(--ip-silver-plate);
     box-shadow: var(--ip-silver-shadow);
-    color: var(--ip-ink) !important;
+    color: var(--ip-ink);
   }
 
   .home-rec-play-btn:hover {
-    background: var(--ip-silver-plate) !important;
+    background: var(--ip-silver-plate);
     filter: brightness(1.12);
     transform: none;
   }
 
   .home-rec-play-btn svg {
-    color: var(--ip-ink) !important;
-    fill: var(--ip-ink) !important;
+    color: var(--ip-ink);
+    fill: var(--ip-ink);
   }
 
   .home-rec-empty {
@@ -384,10 +384,10 @@
   }
 
   .home-mix-cover-img {
-    position: absolute !important;
+    position: absolute;
     inset: 76px 18px auto;
-    width: 168px !important;
-    height: 168px !important;
+    width: 168px;
+    height: 168px;
   }
 
   .home-mix-card:hover .home-mix-cover-img {
@@ -402,7 +402,7 @@
     height: auto;
     padding: 0;
     border-radius: 0;
-    background: none !important;
+    background: none;
     box-shadow: none;
     font-family: var(--ip-display);
     font-size: 44px;

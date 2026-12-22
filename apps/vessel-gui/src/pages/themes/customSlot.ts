@@ -1,7 +1,8 @@
 import { useCustomization } from "../../customization";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 import { withThemeTransition } from "./themeTransition";
 
-const LAST_PALETTE_KEY = "vessel_last_custom_palette";
+const LAST_PALETTE_KEY = STORAGE_KEYS.LAST_CUSTOM_PALETTE;
 
 /** Какую сохранённую палитру включает Custom: последнюю выбранную, а если её удалили — любую. */
 export function useCustomSlot() {

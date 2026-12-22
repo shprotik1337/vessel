@@ -1,21 +1,26 @@
-mod endpoints;
+#[cfg(feature = "desktop-client")]
 mod paths;
+#[cfg(feature = "desktop-client")]
 mod release_sig;
+#[cfg(feature = "desktop-client")]
 mod settings;
-mod ssrf;
 
-pub use endpoints::*;
+pub use vessel_common::config::ProviderRuntimeConfig;
+pub use vessel_common::ssrf::*;
+
+#[cfg(feature = "desktop-client")]
+pub use crate::endpoints::*;
+#[cfg(feature = "desktop-client")]
 pub use paths::*;
+#[cfg(feature = "desktop-client")]
 pub use release_sig::*;
+#[cfg(feature = "desktop-client")]
 pub use settings::*;
-pub use ssrf::*;
 
-#[cfg(test)]
-use endpoints::{
+#[cfg(all(test, feature = "desktop-client"))]
+use crate::endpoints::{
     collect_unique_entries, probe_official_health, select_best_candidate_with_probe,
 };
-#[cfg(test)]
-use ssrf::is_forbidden_dns_result_ip;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop-client"))]
 mod tests;

@@ -70,6 +70,13 @@ export function useAutoplayAndQueue({
   }
   queueRefs.current.repeatMode = state?.player?.repeat ?? "off";
 
+  const stateRef = useRef<FullState | null>(state);
+  stateRef.current = state;
+  const isWaveActiveRef = useRef(isWaveActive);
+  isWaveActiveRef.current = isWaveActive;
+  const activeMixContextRef = useRef<MixContext | null>(null);
+  const smartShuffleRef = useRef(false);
+
   const setIsWaveActive = useCallback((active: boolean) => {
     if (active && waveRefs.current) {
       waveRefs.current.activatedAt = Date.now();
@@ -78,9 +85,11 @@ export function useAutoplayAndQueue({
   }, []);
 
   const [activeMixContext, setActiveMixContext] = useState<MixContext | null>(null);
+  activeMixContextRef.current = activeMixContext;
   const [externalPlaylist, setExternalPlaylist] = useState<Playlist | null>(null);
   const [smartTrackKeys, setSmartTrackKeys] = useState<Set<string>>(() => new Set());
   const [smartShuffle, setSmartShuffleState] = useState<boolean>(readInitialSmartShuffle);
+  smartShuffleRef.current = smartShuffle;
 
   const setSmartShuffle = useCallback((val: boolean) => {
     setSmartShuffleState(val);
@@ -128,26 +137,35 @@ export function useAutoplayAndQueue({
 
       const targetTrack = tracks[start];
 
+      const curState = stateRef.current;
+      const curIsWaveActive = isWaveActiveRef.current;
+      const curMixContext = activeMixContextRef.current;
+      const curSmartShuffle = smartShuffleRef.current;
+
       // Если кликнутый трек уже в текущей очереди того же контекста (не Волны/микса, если не запрошено явно),
       // плавно переключаемся без пересоздания очереди.
       if (
         !forceNewQueue &&
         targetTrack &&
-        state?.queue &&
-        state.queue.length > 0 &&
-        (opts?.preserveWave || !isWaveActive) &&
-        (opts?.preserveMix || !activeMixContext) &&
-        (tracks.length > 1 || state.queue.length === 1) &&
-        tracks.every((orig) => state.queue.some((q) => trackKey(q) === trackKey(orig)))
+        curState?.queue &&
+        curState.queue.length > 0 &&
+        (opts?.preserveWave || !curIsWaveActive) &&
+        (opts?.preserveMix || !curMixContext) &&
+        (tracks.length > 1 || curState.queue.length === 1)
       ) {
-        const existingIdx = state.queue.findIndex((t) => trackKey(t) === trackKey(targetTrack));
+        const queueKeyIndex = new Map<string, number>();
+        for (let qi = 0; qi < curState.queue.length; qi += 1) {
+          const k = trackKey(curState.queue[qi]);
+          if (!queueKeyIndex.has(k)) queueKeyIndex.set(k, qi);
+        }
+        const allInQueue = tracks.every((orig) => queueKeyIndex.has(trackKey(orig)));
+        const existingIdx = allInQueue ? (queueKeyIndex.get(trackKey(targetTrack)) ?? -1) : -1;
         if (existingIdx >= 0) {
           try {
             const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
             const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
             await api.setPlaybackContext(playContext, waveSid, opts?.collection).catch(() => {});
             await api.playQueueIndex(existingIdx, playContext, waveSid);
-            await refresh();
             return;
           } catch (e) {
             console.warn("playQueueIndex error, falling back to full playTracks:", e);
@@ -168,7 +186,7 @@ export function useAutoplayAndQueue({
         setActiveMixContext(null);
       }
 
-      if (smartShuffle && tracks.length > 0) {
+      if (curSmartShuffle && tracks.length > 0) {
         // Умное перемешивание остаётся включённым!
         try {
           const pool = [...tracks];
@@ -182,7 +200,9 @@ export function useAutoplayAndQueue({
           const baseShuffledQueue = [selected, ...pool];
 
           const rawProviders = await api.getRecommendationProviders().catch(() => "all");
-          const res = await api.applySmartShuffle(baseShuffledQueue, 0, rawProviders).catch(() => null);
+          const res = await api
+            .applySmartShuffle(baseShuffledQueue, 0, rawProviders, false)
+            .catch(() => null);
           if (qr.generation !== gen) return;
 
           const finalQueue = res && res.interleaved_queue && res.interleaved_queue.length > 0
@@ -193,17 +213,17 @@ export function useAutoplayAndQueue({
             setSmartTrackKeys(new Set(res.injected_track_keys));
           }
 
-          if (state?.player?.shuffle) {
-            await api.setShuffle(false);
+          if (stateRef.current?.player?.shuffle) {
+            await api.setShuffle(false).catch(() => {});
           }
           if (qr.generation !== gen) return;
           const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
           const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
           await api.playTracks(finalQueue, 0, playContext, waveSid, opts?.collection);
-          await refresh();
           return;
         } catch (error) {
-          console.warn("Smart shuffle playTracks error:", error);
+          showToast(String(error), true);
+          return;
         }
       }
 
@@ -216,19 +236,12 @@ export function useAutoplayAndQueue({
         const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
         const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
         await api.playTracks(tracks, start, playContext, waveSid, opts?.collection);
-        await refresh();
       } catch (error) {
         showToast(String(error), true);
       }
     },
     [
-      activeMixContext,
-      isWaveActive,
-      refresh,
       showToast,
-      smartShuffle,
-      state?.player?.shuffle,
-      state?.queue,
       setHasEverPlayed,
       waveRefsNonNull,
       queueRefsNonNull,

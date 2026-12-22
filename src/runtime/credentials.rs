@@ -16,29 +16,39 @@ impl Runtime {
     }
 
     pub fn remove_credential(&mut self, key: SecretKey) -> anyhow::Result<()> {
-        let active_user_id = self
-            .secrets
+        Self::remove_credential_from_store(&self.secrets, key)?;
+        self.reload_providers();
+        Ok(())
+    }
+
+    /// Удаляет ключ и связанные с ним платформенные/аккаунтные секреты напрямую из `SecretStore`.
+    /// Безопасно вызывать в `spawn_blocking` вне `Mutex<GuiCore>`.
+    pub fn remove_credential_from_store(
+        secrets: &SecretStore,
+        key: SecretKey,
+    ) -> anyhow::Result<()> {
+        let active_user_id = secrets
             .get_named(crate::secrets::SECRET_USER_ID)
             .ok()
             .flatten()
             .filter(|v| !v.trim().is_empty());
 
         let remove_key = |k: SecretKey| {
-            if let Err(err) = self.secrets.remove(k) {
+            if let Err(err) = secrets.remove(k) {
                 crate::dlog!("[credentials] failed to remove {}: {err}", k.name());
             }
             if let Some(ref uid) = active_user_id {
                 let ns = crate::vault_sync::account_secret_key(uid, k.name());
-                if let Err(err) = self.secrets.remove_named(&ns) {
+                if let Err(err) = secrets.remove_named(&ns) {
                     crate::dlog!("[credentials] failed to remove {ns}: {err}");
                 }
             }
         };
 
-        self.secrets.remove(key)?;
+        secrets.remove(key)?;
         if let Some(ref uid) = active_user_id {
             let ns = crate::vault_sync::account_secret_key(uid, key.name());
-            if let Err(err) = self.secrets.remove_named(&ns) {
+            if let Err(err) = secrets.remove_named(&ns) {
                 crate::dlog!("[credentials] failed to remove {ns}: {err}");
             }
         }
@@ -56,30 +66,12 @@ impl Runtime {
             remove_key(SecretKey::YouTubeCookie);
             remove_key(SecretKey::YouTubeOAuthRefresh);
         }
-        match key {
-            SecretKey::SoundCloudClientIdOverride
-            | SecretKey::SoundCloudClientId
-            | SecretKey::SoundCloudOAuthToken
-            | SecretKey::YandexToken
-            | SecretKey::DeezerArl
-            | SecretKey::SpotifySpDc
-            | SecretKey::SpotifyOAuthRefreshToken
-            | SecretKey::YouTubeCookie
-            | SecretKey::YouTubeOAuthRefresh => {}
-            _ => {}
-        }
-        self.reload_providers();
         Ok(())
     }
 
-    pub fn save_credential(&mut self, kind: CredentialKind, value: &str) -> Result<(), String> {
-        let value = value.trim();
-        if value.is_empty() {
-            return Err("ключ пустой".to_string());
-        }
-        self.secrets
-            .set(kind.secret_key(), value)
-            .map_err(|error| error.to_string())?;
+    /// Применяет in-memory конфигурацию после того, как секрет уже записан в `SecretStore`
+    /// вне `Mutex<GuiCore>` (через `spawn_blocking`).
+    pub fn apply_saved_credential_config(&mut self, kind: CredentialKind) {
         match kind {
             CredentialKind::SoundCloudClientId | CredentialKind::SoundCloudOAuthToken => {
                 self.config.soundcloud_enabled = true;
@@ -96,22 +88,24 @@ impl Runtime {
             }
         }
         self.reload_providers();
+    }
+
+    pub fn save_credential(&mut self, kind: CredentialKind, value: &str) -> Result<(), String> {
+        let value = value.trim();
+        if value.is_empty() {
+            return Err("ключ пустой".to_string());
+        }
+        self.secrets
+            .set(kind.secret_key(), value)
+            .map_err(|error| error.to_string())?;
+        self.apply_saved_credential_config(kind);
         Ok(())
     }
 
-    /// Включает/выключает провайдера по флагу конфига и сразу пересобирает реестр,
-    /// чтобы переключение в Настройках действовало без перезапуска приложения.
+    /// Обновляет флаг отображения провайдера в конфиге (реестр серверных провайдеров
+    /// всегда держит все платформы активными, поэтому пересборка реестра не требуется).
     pub fn set_provider_enabled(&mut self, kind: ProviderKind, enabled: bool) {
-        match kind {
-            ProviderKind::SoundCloud => self.config.soundcloud_enabled = enabled,
-            ProviderKind::YandexMusic => self.config.yandex_enabled = enabled,
-            ProviderKind::Deezer => self.config.deezer_enabled = enabled,
-            ProviderKind::Spotify => self.config.spotify_enabled = enabled,
-            ProviderKind::YouTubeMusic => self.config.youtube_music_enabled = enabled,
-            ProviderKind::VkMusic => self.config.vk_music_enabled = enabled,
-            ProviderKind::Local => {}
-        }
-        self.reload_providers();
+        self.config.set_provider_enabled(kind, enabled);
     }
 
     pub fn save_named_secret(&self, name: &str, value: &str) -> Result<(), anyhow::Error> {

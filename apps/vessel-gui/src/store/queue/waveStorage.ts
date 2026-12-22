@@ -1,6 +1,7 @@
 import type { TrackRef } from "../../api/types";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 
-export const WAVE_CACHE_STORAGE_KEY = "vessel_wave_cache_v1";
+export const WAVE_CACHE_STORAGE_KEY = STORAGE_KEYS.WAVE_CACHE;
 export const WAVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 export function readPersistedWave(accountKey: string): { sessionId: string | null; tracks: TrackRef[] } | null {
@@ -49,7 +50,7 @@ export function clearPersistedWave() {
 
 export function readInitialWaveLanguage(): string {
   try {
-    return localStorage.getItem("vessel_wave_language") || "any";
+    return localStorage.getItem(STORAGE_KEYS.WAVE_LANGUAGE) || "any";
   } catch {
     return "any";
   }
@@ -57,14 +58,14 @@ export function readInitialWaveLanguage(): string {
 
 export function clearLegacyWaveStyle(): null {
   try {
-    localStorage.removeItem("vessel_wave_style");
+    localStorage.removeItem(STORAGE_KEYS.WAVE_STYLE_LEGACY);
   } catch {}
   return null;
 }
 
 export function readInitialWaveNovelty(): "familiar" | "balance" | "fresh" {
   try {
-    const saved = localStorage.getItem("vessel_wave_novelty");
+    const saved = localStorage.getItem(STORAGE_KEYS.WAVE_NOVELTY);
     return saved === "familiar" || saved === "fresh" ? saved : "balance";
   } catch {
     return "balance";
@@ -73,7 +74,7 @@ export function readInitialWaveNovelty(): "familiar" | "balance" | "fresh" {
 
 export function readInitialSmartShuffle(): boolean {
   try {
-    return localStorage.getItem("vessel_smart_shuffle") === "true";
+    return localStorage.getItem(STORAGE_KEYS.SMART_SHUFFLE) === "true";
   } catch {
     return false;
   }
@@ -82,9 +83,9 @@ export function readInitialSmartShuffle(): boolean {
 export function writeSmartShuffle(val: boolean) {
   try {
     if (val) {
-      localStorage.setItem("vessel_smart_shuffle", "true");
+      localStorage.setItem(STORAGE_KEYS.SMART_SHUFFLE, "true");
     } else {
-      localStorage.removeItem("vessel_smart_shuffle");
+      localStorage.removeItem(STORAGE_KEYS.SMART_SHUFFLE);
     }
   } catch {
     // ignore

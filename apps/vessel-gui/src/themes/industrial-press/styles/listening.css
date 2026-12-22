@@ -7,13 +7,13 @@
     background:
       linear-gradient(90deg, rgba(27, 28, 29, 0.5), rgba(27, 28, 29, 0.78) 58%),
       linear-gradient(0deg, rgba(27, 28, 29, 0.88), transparent 62%),
-      url("../assets/manhattan.webp") 50% 40% / cover no-repeat !important;
+      url("../assets/manhattan.webp") 50% 40% / cover no-repeat;
   }
   .fs-artwork-wrap {
     box-sizing: border-box;
-    border: clamp(7px, 1.3vh, 14px) solid var(--ip-paper-light) !important;
+    border: clamp(7px, 1.3vh, 14px) solid var(--ip-paper-light);
     border-radius: 0;
-    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65) !important;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65);
   }
   .fs-track-info > .ip-record {
     position: absolute;
@@ -52,7 +52,7 @@
     border-radius: 0;
     background: var(--ip-lamp);
     box-shadow: 0 0 8px rgba(177, 179, 180, 0.7);
-    transform: translate(-50%, -50%) !important;
+    transform: translate(-50%, -50%);
   }
   .fs-time-row {
     color: var(--ip-gray);
@@ -61,18 +61,18 @@
   .fs-ctrl-btn,
   .fs-vol-btn,
   .fs-heart-btn {
-    color: var(--ip-bone) !important;
+    color: var(--ip-bone);
   }
   .fs-ctrl-btn.active {
-    color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light);
   }
   .fs-ctrl-btn.active::after {
     background: var(--ip-lamp);
   }
   .fs-play-btn {
     border-radius: 50%;
-    background: radial-gradient(circle at 36% 28%, #e4e4e3, #adafb0 46%, #707273) !important;
-    box-shadow: 0 0 0 4px #1b1d1e, 0 0 0 5px rgba(196, 198, 199, 0.26), 0 6px 14px rgba(0, 0, 0, 0.5) !important;
+    background: radial-gradient(circle at 36% 28%, #e4e4e3, #adafb0 46%, #707273);
+    box-shadow: 0 0 0 4px #1b1d1e, 0 0 0 5px rgba(196, 198, 199, 0.26), 0 6px 14px rgba(0, 0, 0, 0.5);
     color: var(--ip-ink);
     filter: none;
     opacity: 1;
@@ -161,7 +161,7 @@
     opacity: 0.74;
   }
   .fs-lyric-line.active {
-    color: var(--ip-ink) !important;
+    color: var(--ip-ink);
   }
   .fs-lyrics-spinner {
     border-color: var(--ip-ink-rule);
@@ -178,7 +178,7 @@
     .fs-track-info,
     .fs-progress-wrap,
     .fs-controls {
-      width: min(20vw, 34vh) !important;
+      width: min(20vw, 34vh);
     }
     .fs-right {
       width: auto;

@@ -7,7 +7,7 @@
   .fs-backdrop-scrim {
     background:
       linear-gradient(rgba(18, 7, 13, 0.45), rgba(18, 7, 13, 0.78)),
-      url("../assets/scene-sky.svg") 50% 100% / cover no-repeat !important;
+      url("../assets/scene-sky.svg") 50% 100% / cover no-repeat;
   }
 
   .fs-left {
@@ -16,7 +16,7 @@
   }
 
   .fs-artwork-wrap {
-    background: var(--sk-milk) !important;
+    background: var(--sk-milk);
   }
 
   .fs-track-info {
@@ -82,17 +82,17 @@
   .fs-ctrl-btn,
   .fs-vol-btn,
   .fs-heart-btn {
-    color: var(--sk-blush) !important;
+    color: var(--sk-blush);
     opacity: 1;
   }
 
   .fs-ctrl-btn.active {
-    color: #ffe3f0 !important;
+    color: #ffe3f0;
     filter: var(--sk-tube);
   }
 
   :is(.fs-ctrl-btn, .fs-vol-btn):hover {
-    color: #fff !important;
+    color: #fff;
   }
 
   .fs-play-btn {
@@ -219,7 +219,7 @@
   }
 
   .fs-lyric-line.active {
-    color: #fff !important;
+    color: #fff;
     text-shadow: var(--sk-glow);
   }
 
@@ -242,11 +242,11 @@
   }
 
   .fs-visual-quality-popover {
-    border: 2px solid var(--sk-icing) !important;
-    border-radius: 22px !important;
-    background: var(--sk-plum) !important;
-    box-shadow: 0 14px 40px #000 !important;
-    backdrop-filter: none !important;
+    border: 2px solid var(--sk-icing);
+    border-radius: 22px;
+    background: var(--sk-plum);
+    box-shadow: 0 14px 40px #000;
+    backdrop-filter: none;
   }
 
   .fs-vq-slider {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useApp } from "../../../store";
+import { useSession } from "../../../store";
 import { longDate } from "../../shared/text";
 import { Clock } from "../components/Clock";
 
@@ -22,7 +22,7 @@ function greeting(hour: number, ru: boolean): string {
 
 /** Главная: приветствие, дата и часы. */
 export function Welcome() {
-  const { lang } = useApp();
+  const { lang } = useSession();
   const ru = lang === "ru";
   const now = useMinute();
 

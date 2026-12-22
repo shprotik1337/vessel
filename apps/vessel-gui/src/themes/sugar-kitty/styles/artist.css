@@ -1,15 +1,15 @@
 /*
  * Исполнитель: плакат из комнаты поклонницы. Справа портрет-сердце в неоне, слева
- * имя. Исходная шапка свёрстана инлайном, отсюда !important.
+ * имя. Исходная шапка свёрстана инлайном, отсюда.
  */
 :root[data-theme="sugar-kitty"]:not(#_) {
   .artist-header-row {
     position: relative;
-    flex-direction: row-reverse !important;
-    align-items: center !important;
-    gap: 30px !important;
-    margin: 8px 30px 26px !important;
-    padding: 22px 34px !important;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 30px;
+    margin: 8px 30px 26px;
+    padding: 22px 34px;
     border-radius: 40px;
     background: var(--sk-gingham), #2b1220;
   }
@@ -26,36 +26,36 @@
   }
 
   .artist-round-avatar {
-    flex: none !important;
-    width: clamp(200px, 25vw, 310px) !important;
-    height: clamp(200px, 25vw, 310px) !important;
-    margin: 0 !important;
+    flex: none;
+    width: clamp(200px, 25vw, 310px);
+    height: clamp(200px, 25vw, 310px);
+    margin: 0;
   }
 
   .artist-round-avatar > div {
-    color: #fff !important;
+    color: #fff;
     font-family: var(--sk-display);
-    font-size: 110px !important;
+    font-size: 110px;
   }
 
   .artist-hero-name {
-    overflow: visible !important;
+    overflow: visible;
     padding: 34px 6px 4px;
-    font-size: clamp(38px, 5.4vw, 74px) !important;
+    font-size: clamp(38px, 5.4vw, 74px);
     overflow-wrap: anywhere;
     text-wrap: balance;
-    white-space: normal !important;
+    white-space: normal;
     -webkit-text-stroke: 12px var(--sk-hot);
   }
 
   .artist-hero-verified {
-    display: none !important;
+    display: none;
   }
 
   .artist-hero-listeners {
-    color: var(--sk-blush) !important;
-    font-size: 14.5px !important;
-    font-weight: 700 !important;
+    color: var(--sk-blush);
+    font-size: 14.5px;
+    font-weight: 700;
   }
 
   .sk-fan {
@@ -86,12 +86,12 @@
   }
 
   .artist-hero-btn {
-    border: none !important;
-    border-radius: 16px !important;
-    background: var(--sk-jam) !important;
-    box-shadow: inset 0 -4px 0 rgba(18, 7, 13, 0.4) !important;
-    color: var(--sk-blush) !important;
-    backdrop-filter: none !important;
+    border: none;
+    border-radius: 16px;
+    background: var(--sk-jam);
+    box-shadow: inset 0 -4px 0 rgba(18, 7, 13, 0.4);
+    color: var(--sk-blush);
+    backdrop-filter: none;
   }
 
   .artist-hero-btn:hover {
@@ -99,35 +99,35 @@
   }
 
   .artist-hero-btn.is-active {
-    background: var(--sk-blush) !important;
-    color: var(--sk-ink) !important;
+    background: var(--sk-blush);
+    color: var(--sk-ink);
   }
 
   .artist-hero-btn.is-excluded {
-    background: var(--sk-hot) !important;
-    color: #fff !important;
+    background: var(--sk-hot);
+    color: #fff;
   }
 
   .artist-bio-card {
-    border: none !important;
-    border-radius: 24px !important;
-    background: rgba(18, 7, 13, 0.78) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    border: none;
+    border-radius: 24px;
+    background: rgba(18, 7, 13, 0.78);
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .artist-bio-head button {
-    color: var(--sk-icing) !important;
+    color: var(--sk-icing);
   }
 
   .artist-bio-text {
-    color: var(--sk-blush) !important;
-    font-size: 13px !important;
-    line-height: 1.55 !important;
+    color: var(--sk-blush);
+    font-size: 13px;
+    line-height: 1.55;
   }
 
   .artist-content {
-    padding: 0 30px !important;
+    padding: 0 30px;
   }
 
   .sec-title {
@@ -135,36 +135,36 @@
   }
 
   .sec-link {
-    color: var(--sk-icing) !important;
-    font-size: 13px !important;
+    color: var(--sk-icing);
+    font-size: 13px;
     font-weight: 700;
   }
 
   .sec-link:hover {
-    color: #fff !important;
+    color: #fff;
   }
 
   .artist-release-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
-    gap: 22px 20px !important;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 22px 20px;
     margin-top: 14px;
   }
 
   .artist-release-item {
-    width: auto !important;
-    min-width: 0 !important;
+    width: auto;
+    min-width: 0;
     max-width: 210px;
   }
 
   .artist-release-title {
-    font-size: 14.5px !important;
-    font-weight: 700 !important;
+    font-size: 14.5px;
+    font-weight: 700;
     line-height: 1.25;
   }
 
   .artist-release-sub {
-    color: var(--sk-rose) !important;
-    font-size: 12px !important;
+    color: var(--sk-rose);
+    font-size: 12px;
     font-weight: 500;
   }
 
@@ -172,12 +172,12 @@
     flex-wrap: wrap;
     overflow: visible;
     padding-left: 6px;
-    font-size: clamp(36px, 4.6vw, 60px) !important;
+    font-size: clamp(36px, 4.6vw, 60px);
   }
 
   .artist-view .big-title span + span {
-    color: var(--sk-rose) !important;
-    font-size: 0.45em !important;
+    color: var(--sk-rose);
+    font-size: 0.45em;
     -webkit-text-stroke: 0;
   }
 }
@@ -186,22 +186,22 @@
 @media (max-width: 1080px) {
   :root[data-theme="sugar-kitty"]:not(#_) {
     .artist-header-row {
-      display: grid !important;
+      display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 14px 22px !important;
+      gap: 14px 22px;
     }
 
     .artist-header-row > * {
       grid-row: 1;
       grid-column: 1;
-      width: auto !important;
-      max-width: none !important;
+      width: auto;
+      max-width: none;
     }
 
     .artist-header-row > .artist-round-avatar {
       grid-column: 2;
-      width: 200px !important;
-      height: 200px !important;
+      width: 200px;
+      height: 200px;
     }
 
     .artist-header-row > .artist-bio-card {
@@ -210,7 +210,7 @@
     }
 
     .artist-hero-name {
-      font-size: clamp(32px, 5vw, 50px) !important;
+      font-size: clamp(32px, 5vw, 50px);
     }
   }
 }

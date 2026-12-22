@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { useApp } from "../../store";
+import { useQuery } from "@tanstack/react-query";
+import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../../store";
+import { queryKeys } from "../../lib/queryClient";
 import { Artwork } from "../../components/Artwork";
 import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
 import { ThemeSlot } from "../../themes/ThemeSlot";
@@ -19,9 +21,10 @@ import type {
 } from "../../api/types";
 import type { Lang } from "../../i18n";
 import * as api from "../../api/commands";
+import { STORAGE_KEYS } from "../../lib/storageKeys";
 
-const CHARTS_CACHE_KEY = "vessel_platform_charts_v4";
-const CHARTS_TS_KEY = "vessel_platform_charts_ts_v4";
+const CHARTS_CACHE_KEY = STORAGE_KEYS.PLATFORM_CHARTS;
+const CHARTS_TS_KEY = STORAGE_KEYS.PLATFORM_CHARTS_TS;
 const CHARTS_TTL_MS = 5 * 60 * 1000;
 
 function readCachedCharts(): PlatformChartsResponse | null {
@@ -221,61 +224,33 @@ export function ChartsSection({
   isLive: boolean;
   lang: Lang;
 }) {
-  const { state, playTracks, navigateTo, setExternalPlaylist, showToast } = useApp();
-  const isOffline = Boolean(state?.server_offline);
-  const [charts, setCharts] = useState<PlatformChartsResponse | null>(() => readCachedCharts());
-  const [loading, setLoading] = useState<boolean>(() => !readCachedCharts());
+  const { serverOffline: isOffline } = useSession();
+  const { playTracks } = usePlaybackState();
+  const { navigateTo } = useNavigation();
+  const { setExternalPlaylist } = useLibrary();
+  const { showToast } = useToastActions();
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
 
-  useEffect(() => {
-    const onReconnected = () => {
-      setReloadTick((t) => t + 1);
-    };
-    window.addEventListener("vessel:server-reconnected", onReconnected);
-    return () => {
-      window.removeEventListener("vessel:server-reconnected", onReconnected);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (isOffline) {
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    const load = async (force: boolean) => {
-      const hasCached = Boolean(readCachedCharts());
-      if (!force && hasCached && Date.now() - readChartsTimestamp() < CHARTS_TTL_MS) {
-        setLoading(false);
-        return;
+  const chartsQuery = useQuery<PlatformChartsResponse | null>({
+    queryKey: queryKeys.charts(10),
+    enabled: !isOffline,
+    staleTime: CHARTS_TTL_MS,
+    refetchInterval: isOffline ? false : CHARTS_TTL_MS,
+    initialData: () => readCachedCharts() ?? undefined,
+    initialDataUpdatedAt: () => readChartsTimestamp() || undefined,
+    queryFn: async () => {
+      const live = await api.getPlatformCharts(10);
+      if (live) {
+        writeCachedCharts(live);
+        return live;
       }
-      try {
-        const live = await api.getPlatformCharts(10);
-        if (!cancelled && live) {
-          setCharts(live);
-          writeCachedCharts(live);
-        }
-      } catch {
-        // Тихо оставляем кэш, если сервер временно недоступен
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
+      return readCachedCharts();
+    },
+  });
 
-    void load(reloadTick > 0);
-    const interval = window.setInterval(() => {
-      void load(true);
-    }, CHARTS_TTL_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [isOffline, reloadTick]);
+  const charts = chartsQuery.data ?? readCachedCharts();
+  const loading = chartsQuery.isLoading && !charts;
 
   const hasAnyData = Boolean(
     charts &&
@@ -355,7 +330,9 @@ export function ChartsSection({
           ...pl,
           is_album: false,
           is_public: true,
-          artist_name: pl.artist_name || item.author_name || providerDisplayName(item.provider),
+          artist_name: pl.artist_name || item.author_name || null,
+          author_url: pl.author_url || item.author_url || null,
+          author_id: null,
         });
         navigateTo("playlist", { playlistId: "external" });
       } else if (item.kind === "vessel") {
@@ -366,6 +343,8 @@ export function ChartsSection({
           is_album: false,
           is_public: true,
           artist_name: resp.author_name || resp.playlist.artist_name || null,
+          author_id: resp.author_id || item.author_id || null,
+          author_url: null,
         });
         navigateTo("playlist", { playlistId: "external" });
       }
@@ -394,7 +373,9 @@ export function ChartsSection({
         const matches = await api.searchCollections(
           query,
           "albums",
-          item.provider && item.provider !== "local" ? item.provider : undefined,
+          item.provider && item.provider !== "local" && item.provider !== "spotify"
+            ? item.provider
+            : undefined,
         );
         targetUrl = matches[0]?.web_url ?? null;
       }
@@ -583,6 +564,41 @@ export function ChartsSection({
                 {charts.playlists.slice(0, 10).map((item) => {
                   const busy = openingKey === `pl:${item.kind}:${item.id}`;
                   const subtitle = item.author_name || providerDisplayName(item.provider);
+                  const isGenericPlatform = (name: string | null | undefined) => {
+                    if (!name) return true;
+                    const norm = name.trim().toLowerCase();
+                    return (
+                      norm === "" ||
+                      norm === "spotify" ||
+                      norm === "soundcloud" ||
+                      norm === "deezer" ||
+                      norm === "youtube music" ||
+                      norm === "vk музыка" ||
+                      norm === "vk music" ||
+                      norm === "яндекс музыка" ||
+                      norm === "yandex music" ||
+                      norm === "vessel"
+                    );
+                  };
+                  const canOpenVesselAuthor = item.kind === "vessel" && Boolean(item.author_id);
+                  const canOpenExternalAuthor =
+                    item.kind === "external" && !isGenericPlatform(item.author_name);
+                  const safeProvider =
+                    item.provider && item.provider !== "local"
+                      ? item.provider
+                      : undefined;
+                  const handleAuthorClick = (e: React.MouseEvent) => {
+                    if (canOpenVesselAuthor && item.author_id) {
+                      e.stopPropagation();
+                      navigateTo("user-profile", { userId: item.author_id });
+                    } else if (canOpenExternalAuthor && item.author_name) {
+                      e.stopPropagation();
+                      navigateTo("artist", {
+                        artist: item.author_name,
+                        provider: safeProvider,
+                      });
+                    }
+                  };
                   return (
                     <div
                       key={`${item.kind}:${item.id}`}
@@ -608,7 +624,25 @@ export function ChartsSection({
                           {item.title}
                         </div>
                         <div className="vessel-chart-secondary" title={subtitle}>
-                          {subtitle}
+                          {canOpenVesselAuthor || canOpenExternalAuthor ? (
+                            <span
+                              className="vessel-chart-artist-link"
+                              onClick={handleAuthorClick}
+                              title={
+                                canOpenVesselAuthor
+                                  ? lang === "ru"
+                                    ? `Открыть профиль ${subtitle}`
+                                    : `Open ${subtitle}'s profile`
+                                  : lang === "ru"
+                                    ? `Открыть карточку ${subtitle}`
+                                    : `Open ${subtitle}`
+                              }
+                            >
+                              {subtitle}
+                            </span>
+                          ) : (
+                            subtitle
+                          )}
                         </div>
                         <ThemeSlot
                           name="charts.entry"

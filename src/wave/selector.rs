@@ -4,18 +4,41 @@ use crate::model::{ProviderKind, TrackRef};
 
 use super::{RankedWaveTrack, WaveBucket, WaveMode, WaveQueueQuotas, WaveSettings, WaveSourceMode};
 
+struct PrecomputedWaveItem {
+    ranked: RankedWaveTrack,
+    artists: Vec<String>,
+    language: &'static str,
+}
+
+impl PrecomputedWaveItem {
+    fn from_ranked(ranked: RankedWaveTrack) -> Self {
+        let artists = normalized_track_artists(&ranked.track);
+        let language = detect_language(&ranked.track.title, &ranked.track.display_artist());
+        Self {
+            ranked,
+            artists,
+            language,
+        }
+    }
+}
+
 pub fn select_ranked(
     ranked: Vec<RankedWaveTrack>,
     settings: &WaveSettings,
     quotas: WaveQueueQuotas,
 ) -> Vec<RankedWaveTrack> {
+    let pool: Vec<PrecomputedWaveItem> = ranked
+        .into_iter()
+        .map(PrecomputedWaveItem::from_ranked)
+        .collect();
     let mut state = SelectionState {
-        final_tracks: Vec::new(),
-        pool: ranked,
+        final_tracks: Vec::with_capacity(settings.size),
+        pool,
         picked_new_tracks: 0,
         liked_exact_picked: 0,
         language_cursor: 0,
         provider_picks: HashMap::new(),
+        artist_counts: HashMap::new(),
     };
     let liked_exact_cap = if settings.mode == WaveMode::Favorites
         || settings.source_mode == WaveSourceMode::LibraryOnly
@@ -52,16 +75,18 @@ pub fn select_ranked(
     ] {
         pick_from_pool(bucket, count, &mut state, &rules);
     }
-    state.final_tracks
+    state.final_tracks.into_iter().map(|i| i.ranked).collect()
 }
 
 struct SelectionState {
-    final_tracks: Vec<RankedWaveTrack>,
-    pool: Vec<RankedWaveTrack>,
+    final_tracks: Vec<PrecomputedWaveItem>,
+    pool: Vec<PrecomputedWaveItem>,
     picked_new_tracks: usize,
     liked_exact_picked: usize,
     language_cursor: usize,
     provider_picks: HashMap<ProviderKind, usize>,
+    /// Инкрементальный счётчик треков по каждому нормализованному артисту (O(1) проверка cap).
+    artist_counts: HashMap<String, usize>,
 }
 
 struct SelectionRules<'a> {
@@ -106,35 +131,33 @@ fn pick_from_pool(
                     break;
                 }
                 for (index, item) in state.pool.iter().enumerate() {
-                    if target_bucket.is_some_and(|bucket| item.bucket != bucket)
+                    let ranked = &item.ranked;
+                    if target_bucket.is_some_and(|bucket| ranked.bucket != bucket)
                         || (!rules.allowed_providers.is_empty()
-                            && !rules.allowed_providers.contains(&item.track.provider))
+                            && !rules.allowed_providers.contains(&ranked.track.provider))
                         || !artist_streak_allowed(
                             &state.final_tracks,
-                            item,
+                            &item.artists,
                             rules.max_artist_streak,
                         )
-                        || !artist_cap_allowed(&state.final_tracks, item, effective_cap)
-                        || item.is_liked_exact
+                        || !artist_cap_allowed(&state.artist_counts, &item.artists, effective_cap)
+                        || ranked.is_liked_exact
                             && (state.liked_exact_picked >= rules.liked_exact_cap
                                 || state
                                     .final_tracks
                                     .last()
-                                    .is_some_and(|track| track.is_liked_exact))
+                                    .is_some_and(|track| track.ranked.is_liked_exact))
                         || target_bucket == Some(WaveBucket::Discovery)
                             && state.picked_new_tracks.saturating_add(1) <= rules.target_new_tracks
-                            && !item.is_new_artist
+                            && !ranked.is_new_artist
                         || require_language
-                            && preferred_language.is_some_and(|language| {
-                                detect_language(&item.track.title, &item.track.display_artist())
-                                    != language
-                            })
+                            && preferred_language.is_some_and(|language| item.language != language)
                     {
                         continue;
                     }
                     let picks = state
                         .provider_picks
-                        .get(&item.track.provider)
+                        .get(&ranked.track.provider)
                         .copied()
                         .unwrap_or(0);
                     candidates.push((index, picks));
@@ -149,12 +172,12 @@ fn pick_from_pool(
         }
 
         let pick_index = if rules.mixed_providers {
-            let last_provider = state.final_tracks.last().map(|t| t.track.provider);
+            let last_provider = state.final_tracks.last().map(|t| t.ranked.track.provider);
             let streak = state
                 .final_tracks
                 .iter()
                 .rev()
-                .take_while(|t| Some(t.track.provider) == last_provider)
+                .take_while(|t| Some(t.ranked.track.provider) == last_provider)
                 .count();
 
             let min_picks = candidates.iter().map(|(_, p)| *p).min().unwrap_or(0);
@@ -166,17 +189,17 @@ fn pick_from_pool(
             let keep_run = streak < 2
                 && viable
                     .iter()
-                    .any(|(idx, _)| Some(state.pool[*idx].track.provider) == last_provider);
+                    .any(|(idx, _)| Some(state.pool[*idx].ranked.track.provider) == last_provider);
 
             if keep_run && streak > 0 {
                 viable
                     .iter()
-                    .find(|(idx, _)| Some(state.pool[*idx].track.provider) == last_provider)
+                    .find(|(idx, _)| Some(state.pool[*idx].ranked.track.provider) == last_provider)
                     .map(|(index, _)| *index)
             } else {
                 viable
                     .iter()
-                    .filter(|(idx, _)| Some(state.pool[*idx].track.provider) != last_provider)
+                    .filter(|(idx, _)| Some(state.pool[*idx].ranked.track.provider) != last_provider)
                     .min_by_key(|(_, picks)| *picks)
                     .or_else(|| viable.first())
                     .map(|(index, _)| *index)
@@ -190,12 +213,15 @@ fn pick_from_pool(
         let picked = state.pool.remove(index);
         *state
             .provider_picks
-            .entry(picked.track.provider)
+            .entry(picked.ranked.track.provider)
             .or_default() += 1;
-        if picked.is_new_artist {
+        for artist in &picked.artists {
+            *state.artist_counts.entry(artist.clone()).or_default() += 1;
+        }
+        if picked.ranked.is_new_artist {
             state.picked_new_tracks = state.picked_new_tracks.saturating_add(1);
         }
-        if picked.is_liked_exact {
+        if picked.ranked.is_liked_exact {
             state.liked_exact_picked = state.liked_exact_picked.saturating_add(1);
         }
         state.final_tracks.push(picked);
@@ -214,70 +240,61 @@ fn normalize_artist_name(s: &str) -> String {
         .collect()
 }
 
-fn track_has_shared_artist(a: &TrackRef, b: &TrackRef) -> bool {
-    let mut a_artists: Vec<String> = a
+fn normalized_track_artists(track: &TrackRef) -> Vec<String> {
+    let mut artists: Vec<String> = track
         .artists
         .iter()
         .map(|s| normalize_artist_name(s))
         .filter(|s| s.len() >= 2)
         .collect();
-    if a_artists.is_empty() {
-        let d = normalize_artist_name(&a.display_artist());
+    if artists.is_empty() {
+        let d = normalize_artist_name(&track.display_artist());
         if !d.is_empty() {
-            a_artists.push(d);
+            artists.push(d);
         }
     }
-    let mut b_artists: Vec<String> = b
-        .artists
-        .iter()
-        .map(|s| normalize_artist_name(s))
-        .filter(|s| s.len() >= 2)
-        .collect();
-    if b_artists.is_empty() {
-        let d = normalize_artist_name(&b.display_artist());
-        if !d.is_empty() {
-            b_artists.push(d);
-        }
-    }
-    for a_art in &a_artists {
-        for b_art in &b_artists {
-            if a_art == b_art {
-                return true;
-            }
+    artists.sort();
+    artists.dedup();
+    artists
+}
+
+fn slices_share_artist(a: &[String], b: &[String]) -> bool {
+    for a_art in a {
+        if b.iter().any(|b_art| b_art == a_art) {
+            return true;
         }
     }
     false
 }
 
 fn artist_streak_allowed(
-    current: &[RankedWaveTrack],
-    item: &RankedWaveTrack,
+    current: &[PrecomputedWaveItem],
+    item_artists: &[String],
     max_artist_streak: usize,
 ) -> bool {
     let Some(last) = current.last() else {
         return true;
     };
-    if !track_has_shared_artist(&last.track, &item.track) {
+    if !slices_share_artist(&last.artists, item_artists) {
         return true;
     }
     current
         .iter()
         .rev()
-        .take_while(|track| track_has_shared_artist(&track.track, &item.track))
+        .take(max_artist_streak)
+        .take_while(|track| slices_share_artist(&track.artists, item_artists))
         .count()
         < max_artist_streak
 }
 
 fn artist_cap_allowed(
-    current: &[RankedWaveTrack],
-    item: &RankedWaveTrack,
+    artist_counts: &HashMap<String, usize>,
+    item_artists: &[String],
     max_per_artist: usize,
 ) -> bool {
-    let count = current
+    item_artists
         .iter()
-        .filter(|track| track_has_shared_artist(&track.track, &item.track))
-        .count();
-    count < max_per_artist
+        .all(|art| artist_counts.get(art).copied().unwrap_or(0) < max_per_artist)
 }
 
 fn detect_language(title: &str, artist: &str) -> &'static str {

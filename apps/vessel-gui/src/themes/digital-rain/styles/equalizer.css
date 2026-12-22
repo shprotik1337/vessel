@@ -1,12 +1,12 @@
 /* Эквалайзер: имя профиля и выключатель, две шкалы из клеток, график. */
 :root[data-theme="digital-rain"]:not(#_) {
   .equalizer-popover {
-    padding: 16px 18px 18px !important;
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: var(--dr-void) !important;
-    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7), 0 0 50px rgba(37, 242, 109, 0.14) !important;
-    backdrop-filter: none !important;
+    padding: 16px 18px 18px;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-void);
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7), 0 0 50px rgba(37, 242, 109, 0.14);
+    backdrop-filter: none;
   }
 
   .dr-eq-head {
@@ -64,7 +64,7 @@
   .eq-speed > div:first-child span,
   .eq-track,
   .eq-bar label {
-    display: none !important;
+    display: none;
   }
 
   .eq-speed > div:first-child button {
@@ -73,13 +73,13 @@
     right: 18px;
     width: 30px;
     height: 30px;
-    border-radius: 0 !important;
-    color: var(--dr-mint) !important;
+    border-radius: 0;
+    color: var(--dr-mint);
   }
 
   .eq-speed > div:first-child button:hover {
-    background: var(--dr-fern) !important;
-    color: var(--dr-white) !important;
+    background: var(--dr-fern);
+    color: var(--dr-white);
   }
 
   .dr-eq-panel {
@@ -136,62 +136,62 @@
   /* Кнопки */
   .eq-chip,
   .eq-bar button {
-    border: 1px solid var(--dr-line) !important;
-    border-radius: 0 !important;
-    background: var(--dr-black) !important;
-    color: var(--text2) !important;
-    font-size: 12px !important;
-    font-weight: 400 !important;
+    border: 1px solid var(--dr-line);
+    border-radius: 0;
+    background: var(--dr-black);
+    color: var(--text2);
+    font-size: 12px;
+    font-weight: 400;
     letter-spacing: -0.03em;
   }
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    border-color: var(--dr-code) !important;
-    background: var(--dr-fern) !important;
-    color: var(--dr-white) !important;
+    border-color: var(--dr-code);
+    background: var(--dr-fern);
+    color: var(--dr-white);
   }
 
   .eq-chip.is-active {
-    border-color: var(--dr-code) !important;
-    background: var(--dr-code) !important;
-    color: var(--dr-black) !important;
-    font-weight: 700 !important;
+    border-color: var(--dr-code);
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 700;
   }
 
   .eq-bar > div:first-child > div {
-    font-size: 12px !important;
-    font-weight: 400 !important;
+    font-size: 12px;
+    font-weight: 400;
   }
 
   .eq-bar > div:first-child > div:first-child {
-    color: var(--dr-mint) !important;
-    font-size: 14px !important;
+    color: var(--dr-mint);
+    font-size: 14px;
   }
 
   .eq-tabs {
-    padding: 0 !important;
+    padding: 0;
     border-bottom: 1px solid var(--dr-line);
-    border-radius: 0 !important;
-    background: none !important;
+    border-radius: 0;
+    background: none;
   }
 
   .eq-tab {
-    border-radius: 0 !important;
-    color: var(--text2) !important;
-    font-size: 12px !important;
-    font-weight: 400 !important;
+    border-radius: 0;
+    color: var(--text2);
+    font-size: 12px;
+    font-weight: 400;
     letter-spacing: -0.03em;
   }
 
   .eq-tab:hover {
-    color: var(--dr-white) !important;
+    color: var(--dr-white);
   }
 
   .eq-tab.is-active {
-    background: var(--dr-fern) !important;
-    box-shadow: inset 0 -2px var(--dr-code) !important;
-    color: var(--dr-white) !important;
+    background: var(--dr-fern);
+    box-shadow: inset 0 -2px var(--dr-code);
+    color: var(--dr-white);
   }
 
   /* График */

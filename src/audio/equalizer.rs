@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
+use std::sync::{Arc, Mutex};
 
 /// Ears Audio Toolkit 11-band equalizer configuration.
 pub const EARS_BAND_COUNT: usize = 11;
@@ -130,9 +130,25 @@ pub struct BiquadState {
 impl BiquadState {
     #[inline(always)]
     pub fn process(&mut self, x: f64, c: &BiquadCoeffs) -> f64 {
-        let y = c.b0 * x + self.s1;
-        self.s1 = c.b1 * x - c.a1 * y + self.s2;
-        self.s2 = c.b2 * x - c.a2 * y;
+        let mut y = c.b0 * x + self.s1;
+        let mut s1 = c.b1 * x - c.a1 * y + self.s2;
+        let mut s2 = c.b2 * x - c.a2 * y;
+        if !y.is_finite() || !s1.is_finite() || !s2.is_finite() {
+            self.reset();
+            return 0.0;
+        }
+        // Защита от денормалов (subnormal flush-to-zero) на x86/ARM.
+        if s1.abs() < 1e-18 {
+            s1 = 0.0;
+        }
+        if s2.abs() < 1e-18 {
+            s2 = 0.0;
+        }
+        if y.abs() < 1e-18 {
+            y = 0.0;
+        }
+        self.s1 = s1;
+        self.s2 = s2;
         y
     }
 
@@ -231,24 +247,76 @@ pub fn compute_biquad_coeffs(
     }
 }
 
+pub struct AtomicBiquadCoeffs {
+    b0: AtomicU64,
+    b1: AtomicU64,
+    b2: AtomicU64,
+    a1: AtomicU64,
+    a2: AtomicU64,
+}
+
+impl Default for AtomicBiquadCoeffs {
+    fn default() -> Self {
+        let d = BiquadCoeffs::default();
+        Self {
+            b0: AtomicU64::new(d.b0.to_bits()),
+            b1: AtomicU64::new(d.b1.to_bits()),
+            b2: AtomicU64::new(d.b2.to_bits()),
+            a1: AtomicU64::new(d.a1.to_bits()),
+            a2: AtomicU64::new(d.a2.to_bits()),
+        }
+    }
+}
+
+impl AtomicBiquadCoeffs {
+    fn store(&self, c: BiquadCoeffs) {
+        self.b0.store(c.b0.to_bits(), Ordering::Release);
+        self.b1.store(c.b1.to_bits(), Ordering::Release);
+        self.b2.store(c.b2.to_bits(), Ordering::Release);
+        self.a1.store(c.a1.to_bits(), Ordering::Release);
+        self.a2.store(c.a2.to_bits(), Ordering::Release);
+    }
+
+    #[inline]
+    fn load(&self) -> BiquadCoeffs {
+        BiquadCoeffs {
+            b0: f64::from_bits(self.b0.load(Ordering::Acquire)),
+            b1: f64::from_bits(self.b1.load(Ordering::Acquire)),
+            b2: f64::from_bits(self.b2.load(Ordering::Acquire)),
+            a1: f64::from_bits(self.a1.load(Ordering::Acquire)),
+            a2: f64::from_bits(self.a2.load(Ordering::Acquire)),
+        }
+    }
+}
+
 pub struct SharedEqualizer {
+    write_lock: Mutex<()>,
     pub enabled: AtomicBool,
     pub master_gain: AtomicU32,
     pub frequencies: [AtomicU32; EARS_BAND_COUNT],
     pub gains: [AtomicU32; EARS_BAND_COUNT],
     pub qs: [AtomicU32; EARS_BAND_COUNT],
+    /// Предвычисленные на control-потоке biquad-коэффициенты для RT-колбэка (0 powf/sin/cos в RT).
+    coeffs_sample_rate: AtomicU32,
+    precomputed_active: [AtomicBool; EARS_BAND_COUNT],
+    precomputed_coeffs: [AtomicBiquadCoeffs; EARS_BAND_COUNT],
+    /// Seqlock-счётчик версий: чётное значение = стабильный снимок, нечётное = идёт запись.
     pub version: AtomicU64,
 }
 
 impl Default for SharedEqualizer {
     fn default() -> Self {
         Self {
+            write_lock: Mutex::new(()),
             enabled: AtomicBool::new(false),
             master_gain: AtomicU32::new(1.0f32.to_bits()),
             frequencies: std::array::from_fn(|i| AtomicU32::new(EARS_BANDS[i].to_bits())),
             gains: std::array::from_fn(|_| AtomicU32::new(0.0f32.to_bits())),
             qs: std::array::from_fn(|_| AtomicU32::new(EARS_DEFAULT_Q.to_bits())),
-            version: AtomicU64::new(1),
+            coeffs_sample_rate: AtomicU32::new(48_000.0f32.to_bits()),
+            precomputed_active: std::array::from_fn(|_| AtomicBool::new(false)),
+            precomputed_coeffs: std::array::from_fn(|_| AtomicBiquadCoeffs::default()),
+            version: AtomicU64::new(2),
         }
     }
 }
@@ -258,7 +326,60 @@ impl SharedEqualizer {
         Arc::new(Self::default())
     }
 
-    fn store_bands(&self, enabled: bool, bands: &[EarsBandParams; EARS_BAND_COUNT]) {
+    pub fn new_for_rate(sample_rate: f32) -> Arc<Self> {
+        let eq = Self::new();
+        eq.set_sample_rate(sample_rate);
+        eq
+    }
+
+    pub fn set_sample_rate(&self, sample_rate: f32) {
+        let sr = if sample_rate.is_finite() && sample_rate > 1.0 {
+            sample_rate
+        } else {
+            48_000.0
+        };
+        self.write_locked(|| {
+            self.coeffs_sample_rate.store(sr.to_bits(), Ordering::Release);
+            self.recompute_precomputed_inner();
+        });
+    }
+
+    fn recompute_precomputed_inner(&self) {
+        let sr = f32::from_bits(self.coeffs_sample_rate.load(Ordering::Acquire)).max(1.0);
+        let enabled = self.enabled.load(Ordering::Acquire);
+        for i in 0..EARS_BAND_COUNT {
+            let freq = sanitize_freq(
+                f32::from_bits(self.frequencies[i].load(Ordering::Acquire)),
+                EARS_BANDS[i],
+            );
+            let gain_db = if enabled {
+                sanitize_gain(f32::from_bits(self.gains[i].load(Ordering::Acquire)))
+            } else {
+                0.0
+            };
+            let q = sanitize_q(f32::from_bits(self.qs[i].load(Ordering::Acquire)));
+            let is_active = gain_db.abs() >= ACTIVE_GAIN_DB;
+            self.precomputed_active[i].store(is_active, Ordering::Release);
+            let coeffs = if is_active {
+                compute_biquad_coeffs(filter_kind_for_band(i), freq, sr, gain_db, q)
+            } else {
+                BiquadCoeffs::default()
+            };
+            self.precomputed_coeffs[i].store(coeffs);
+        }
+    }
+
+    fn write_locked(&self, f: impl FnOnce()) {
+        let _guard = self.write_lock.lock().unwrap_or_else(|p| p.into_inner());
+        // Переводим seqlock в нечётную фазу (запись в процессе) с полным барьером памяти.
+        self.version.fetch_add(1, Ordering::AcqRel);
+        fence(Ordering::SeqCst);
+        f();
+        // Завершаем запись с SeqCst: ни одна запись payload не может выехать за пределы [v_odd, v_even].
+        self.version.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn write_bands_inner(&self, enabled: bool, bands: &[EarsBandParams; EARS_BAND_COUNT]) {
         let mut is_any_gain = false;
         for (i, band) in bands.iter().enumerate() {
             let freq = sanitize_freq(band.frequency, EARS_BANDS[i]);
@@ -273,26 +394,29 @@ impl SharedEqualizer {
         }
         self.enabled
             .store(enabled && is_any_gain, Ordering::Release);
-        self.version.fetch_add(1, Ordering::Release);
+        self.recompute_precomputed_inner();
     }
 
-    /// Sets full 11-band Ears configuration (frequencies, gains, Qs, master gain).
+    /// Sets full 11-band Ears configuration (frequencies, gains, Qs, master gain) atomically via seqlock.
     pub fn set_ears_params(
         &self,
         enabled: bool,
         master_gain: f32,
         bands: &[EarsBandParams; EARS_BAND_COUNT],
     ) {
-        self.master_gain
-            .store(sanitize_master_gain(master_gain).to_bits(), Ordering::Release);
-        self.store_bands(enabled, bands);
+        self.write_locked(|| {
+            self.master_gain
+                .store(sanitize_master_gain(master_gain).to_bits(), Ordering::Release);
+            self.write_bands_inner(enabled, bands);
+        });
     }
 
     /// Sets Ears master gain multiplier (clamped to [0.00316, 10.0]).
     pub fn set_master_gain(&self, gain: f32) {
-        self.master_gain
-            .store(sanitize_master_gain(gain).to_bits(), Ordering::Release);
-        self.version.fetch_add(1, Ordering::Release);
+        self.write_locked(|| {
+            self.master_gain
+                .store(sanitize_master_gain(gain).to_bits(), Ordering::Release);
+        });
     }
 
     /// Applies the exact Ears Bass Boost preset (band 0 lowshelf @ 340 Hz, +5 dB, Q = 0.7071).
@@ -301,7 +425,9 @@ impl SharedEqualizer {
         bands[0].frequency = EARS_BASS_BOOST_FREQ;
         bands[0].gain_db = EARS_BASS_BOOST_GAIN_DB;
         bands[0].q = EARS_DEFAULT_Q;
-        self.store_bands(enabled, &bands);
+        self.write_locked(|| {
+            self.write_bands_inner(enabled, &bands);
+        });
     }
 
     /// Resets a single Ears band back to default frequency, 0 dB gain, and Q = 0.7071.
@@ -309,33 +435,99 @@ impl SharedEqualizer {
         if index >= EARS_BAND_COUNT {
             return;
         }
-        self.frequencies[index].store(EARS_BANDS[index].to_bits(), Ordering::Release);
-        self.gains[index].store(0.0f32.to_bits(), Ordering::Release);
-        self.qs[index].store(EARS_DEFAULT_Q.to_bits(), Ordering::Release);
-        let any_active = self
-            .gains
-            .iter()
-            .any(|g| f32::from_bits(g.load(Ordering::Acquire)).abs() >= 0.01);
-        if !any_active {
-            self.enabled.store(false, Ordering::Release);
-        }
-        self.version.fetch_add(1, Ordering::Release);
+        self.write_locked(|| {
+            self.frequencies[index].store(EARS_BANDS[index].to_bits(), Ordering::Release);
+            self.gains[index].store(0.0f32.to_bits(), Ordering::Release);
+            self.qs[index].store(EARS_DEFAULT_Q.to_bits(), Ordering::Release);
+            let any_active = self
+                .gains
+                .iter()
+                .any(|g| f32::from_bits(g.load(Ordering::Acquire)).abs() >= 0.01);
+            if !any_active {
+                self.enabled.store(false, Ordering::Release);
+            }
+            self.recompute_precomputed_inner();
+        });
     }
 
     /// Resets all 11 Ears bands and master gain to defaults.
     pub fn reset_all(&self) {
-        self.master_gain.store(1.0f32.to_bits(), Ordering::Release);
         let bands = std::array::from_fn(EarsBandParams::default_for_band);
-        self.store_bands(false, &bands);
+        self.write_locked(|| {
+            self.master_gain.store(1.0f32.to_bits(), Ordering::Release);
+            self.write_bands_inner(false, &bands);
+        });
     }
 
-    pub fn get_ears_params(&self) -> (bool, f32, [EarsBandParams; EARS_BAND_COUNT]) {
+    /// Неблокирующее однопроходное seqlock-чтение для RT-потока (CPAL callback).
+    /// `Acquire`-загрузки payload + `fence(SeqCst)` перед `v2` гарантируют отсутствие
+    /// переупорядочивания чтений payload после `v2` на ARM64 и x86 (исключая torn snapshot).
+    #[inline]
+    pub fn try_read_consistent(
+        &self,
+    ) -> Option<(u64, bool, f32, [EarsBandParams; EARS_BAND_COUNT])> {
+        let v1 = self.version.load(Ordering::Acquire);
+        if (v1 & 1) != 0 {
+            return None;
+        }
         let enabled = self.enabled.load(Ordering::Acquire);
         let master_gain = f32::from_bits(self.master_gain.load(Ordering::Acquire));
         let bands = std::array::from_fn(|i| EarsBandParams {
             frequency: f32::from_bits(self.frequencies[i].load(Ordering::Acquire)),
             gain_db: f32::from_bits(self.gains[i].load(Ordering::Acquire)),
             q: f32::from_bits(self.qs[i].load(Ordering::Acquire)),
+        });
+        fence(Ordering::SeqCst);
+        let v2 = self.version.load(Ordering::Acquire);
+        if v1 == v2 {
+            Some((v1, enabled, master_gain, bands))
+        } else {
+            None
+        }
+    }
+
+    /// Неблокирующее RT-чтение уже предвычисленных biquad-коэффициентов (0 powf/sin/cos/sqrt).
+    #[inline]
+    pub fn try_read_precomputed_consistent(
+        &self,
+    ) -> Option<(
+        u64,
+        f32,
+        f32,
+        [bool; EARS_BAND_COUNT],
+        [BiquadCoeffs; EARS_BAND_COUNT],
+    )> {
+        let v1 = self.version.load(Ordering::Acquire);
+        if (v1 & 1) != 0 {
+            return None;
+        }
+        let sr = f32::from_bits(self.coeffs_sample_rate.load(Ordering::Acquire));
+        let master_gain = f32::from_bits(self.master_gain.load(Ordering::Acquire));
+        let active = std::array::from_fn(|i| self.precomputed_active[i].load(Ordering::Acquire));
+        let coeffs = std::array::from_fn(|i| self.precomputed_coeffs[i].load());
+        fence(Ordering::SeqCst);
+        let v2 = self.version.load(Ordering::Acquire);
+        if v1 == v2 {
+            Some((v1, sr, master_gain, active, coeffs))
+        } else {
+            None
+        }
+    }
+
+    pub fn get_ears_params(&self) -> (bool, f32, [EarsBandParams; EARS_BAND_COUNT]) {
+        for _ in 0..64 {
+            if let Some((_, enabled, master_gain, bands)) = self.try_read_consistent() {
+                return (enabled, master_gain, bands);
+            }
+            std::hint::spin_loop();
+        }
+        let _guard = self.write_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let enabled = self.enabled.load(Ordering::Relaxed);
+        let master_gain = f32::from_bits(self.master_gain.load(Ordering::Relaxed));
+        let bands = std::array::from_fn(|i| EarsBandParams {
+            frequency: f32::from_bits(self.frequencies[i].load(Ordering::Relaxed)),
+            gain_db: f32::from_bits(self.gains[i].load(Ordering::Relaxed)),
+            q: f32::from_bits(self.qs[i].load(Ordering::Relaxed)),
         });
         (enabled, master_gain, bands)
     }
@@ -353,12 +545,12 @@ pub struct EqualizerDSP {
     cached_version: u64,
     master_gain: f64,
     target_master_gain: f64,
-    current: [EarsBandParams; EARS_BAND_COUNT],
-    target: [EarsBandParams; EARS_BAND_COUNT],
+    target_active: [bool; EARS_BAND_COUNT],
     settling: bool,
     ramp_countdown: usize,
-    smoothing: f32,
+    smoothing: f64,
     coeffs: [BiquadCoeffs; EARS_BAND_COUNT],
+    target_coeffs: [BiquadCoeffs; EARS_BAND_COUNT],
     active_flags: [bool; EARS_BAND_COUNT],
     active_indices: [usize; EARS_BAND_COUNT],
     active_count: usize,
@@ -371,19 +563,18 @@ impl EqualizerDSP {
     pub fn new(sample_rate: f32, channels: usize) -> Self {
         let ch = channels.max(1);
         let sr = sample_rate.max(1.0);
-        let flat = std::array::from_fn(EarsBandParams::default_for_band);
         Self {
             sample_rate,
             channels: ch,
             cached_version: u64::MAX,
             master_gain: 1.0,
             target_master_gain: 1.0,
-            current: flat,
-            target: flat,
+            target_active: [false; EARS_BAND_COUNT],
             settling: false,
             ramp_countdown: 0,
-            smoothing: 1.0 - (-(RAMP_FRAMES as f32) / (PARAM_SMOOTHING_SECS * sr)).exp(),
+            smoothing: f64::from(1.0 - (-(RAMP_FRAMES as f32) / (PARAM_SMOOTHING_SECS * sr)).exp()),
             coeffs: [BiquadCoeffs::default(); EARS_BAND_COUNT],
+            target_coeffs: [BiquadCoeffs::default(); EARS_BAND_COUNT],
             active_flags: [false; EARS_BAND_COUNT],
             active_indices: [0; EARS_BAND_COUNT],
             active_count: 0,
@@ -402,62 +593,109 @@ impl EqualizerDSP {
         self.limiter_gain = 1.0;
     }
 
-    /// Забирает новые параметры как цель сглаживания. Выключенный эквалайзер — это цель 0 дБ
-    /// на всех полосах. Самая первая синхронизация применяется сразу.
+    /// Забирает уже предвычисленные на control-потоке biquad-коэффициенты через seqlock
+    /// без единого вызова `powf`/`sin`/`cos`/`sqrt` на RT-потоке.
     #[inline]
     pub fn sync_from_shared(&mut self, shared: &SharedEqualizer) {
-        let new_version = shared.version.load(Ordering::Acquire);
-        if new_version == self.cached_version {
+        let current_ver = shared.version.load(Ordering::Acquire);
+        if (current_ver & 1) != 0 || current_ver == self.cached_version {
             return;
         }
         let first_sync = self.cached_version == u64::MAX;
+        if let Some((new_version, precomp_sr, master_gain, active, coeffs)) =
+            shared.try_read_precomputed_consistent()
+        {
+            if (precomp_sr - self.sample_rate).abs() < 0.5 {
+                self.cached_version = new_version;
+                self.target_master_gain = f64::from(sanitize_master_gain(master_gain));
+                self.target_active = active;
+                self.target_coeffs = coeffs;
+                if first_sync {
+                    self.coeffs = self.target_coeffs;
+                    self.master_gain = self.target_master_gain;
+                    self.settling = false;
+                    self.rebuild_active_indices(false);
+                } else {
+                    self.settling = true;
+                    self.rebuild_active_indices(true);
+                }
+                return;
+            }
+        }
+        // Резервная ветка только при несовпадении sample_rate (например, в unit-тестах без new_for_rate).
+        let Some((new_version, enabled, master_gain, bands)) = shared.try_read_consistent() else {
+            return;
+        };
         self.cached_version = new_version;
-
-        let (enabled, master_gain, bands) = shared.get_ears_params();
         self.target_master_gain = f64::from(sanitize_master_gain(master_gain));
         for (i, band) in bands.iter().enumerate() {
-            self.target[i] = EarsBandParams {
-                frequency: sanitize_freq(band.frequency, EARS_BANDS[i]),
-                gain_db: if enabled {
-                    sanitize_gain(band.gain_db)
-                } else {
-                    0.0
-                },
-                q: sanitize_q(band.q),
+            let freq = sanitize_freq(band.frequency, EARS_BANDS[i]);
+            let gain_db = if enabled {
+                sanitize_gain(band.gain_db)
+            } else {
+                0.0
             };
-            // Молчащая полоса стартует сразу с новой частоты, а не «проезжает» к ней по спектру.
-            if !self.active_flags[i] {
-                self.current[i].frequency = self.target[i].frequency;
-                self.current[i].q = self.target[i].q;
-            }
+            let q = sanitize_q(band.q);
+            let is_active = gain_db.abs() >= ACTIVE_GAIN_DB;
+            self.target_active[i] = is_active;
+            self.target_coeffs[i] = if is_active {
+                compute_biquad_coeffs(
+                    filter_kind_for_band(i),
+                    freq,
+                    self.sample_rate,
+                    gain_db,
+                    q,
+                )
+            } else {
+                BiquadCoeffs::default()
+            };
         }
 
         if first_sync {
-            self.current = self.target;
+            self.coeffs = self.target_coeffs;
             self.master_gain = self.target_master_gain;
-            self.rebuild_filters();
+            self.settling = false;
+            self.rebuild_active_indices(false);
         } else {
             self.settling = true;
+            self.rebuild_active_indices(true);
         }
     }
 
+    /// Чистая выпуклая линейная интерполяция готовых biquad-коэффициентов (0 `powf`/`sin`/`cos` в RT).
+    /// Поскольку множество устойчивых `(a1, a2)` в треугольнике Jury выпукло,
+    /// интерполяция между двумя устойчивыми biquad гарантированно сохраняет устойчивость фильтра.
     fn advance_ramp(&mut self) {
+        // 1e-4 соответствует погрешности < 0.001 дБ (-80 dBFS) и гарантирует
+        // полное затухание рампы к bypass за ~10*tau (~180 мс) без слышимых щелчков.
+        const COEFF_EPS: f64 = 1e-4;
         let k = self.smoothing;
         let mut settled = true;
-        for (cur, target) in self.current.iter_mut().zip(self.target.iter()) {
-            let gain_diff = target.gain_db - cur.gain_db;
-            let freq_ratio = target.frequency / cur.frequency;
-            let q_ratio = target.q / cur.q;
-            if gain_diff.abs() < 0.01
-                && (freq_ratio - 1.0).abs() < 1e-3
-                && (q_ratio - 1.0).abs() < 1e-3
+        for i in 0..EARS_BAND_COUNT {
+            if !self.active_flags[i] && !self.target_active[i] {
+                continue;
+            }
+            let cur = &mut self.coeffs[i];
+            let tgt = &self.target_coeffs[i];
+            let db0 = tgt.b0 - cur.b0;
+            let db1 = tgt.b1 - cur.b1;
+            let db2 = tgt.b2 - cur.b2;
+            let da1 = tgt.a1 - cur.a1;
+            let da2 = tgt.a2 - cur.a2;
+            if db0.abs() < COEFF_EPS
+                && db1.abs() < COEFF_EPS
+                && db2.abs() < COEFF_EPS
+                && da1.abs() < COEFF_EPS
+                && da2.abs() < COEFF_EPS
             {
-                *cur = *target;
+                *cur = *tgt;
             } else {
                 settled = false;
-                cur.gain_db += gain_diff * k;
-                cur.frequency *= freq_ratio.powf(k);
-                cur.q *= q_ratio.powf(k);
+                cur.b0 += db0 * k;
+                cur.b1 += db1 * k;
+                cur.b2 += db2 * k;
+                cur.a1 += da1 * k;
+                cur.a2 += da2 * k;
             }
         }
 
@@ -466,27 +704,20 @@ impl EqualizerDSP {
             self.master_gain = self.target_master_gain;
         } else {
             settled = false;
-            self.master_gain += master_diff * f64::from(k);
+            self.master_gain += master_diff * k;
         }
 
-        self.rebuild_filters();
         self.settling = !settled;
+        if settled {
+            self.rebuild_active_indices(false);
+        }
     }
 
-    fn rebuild_filters(&mut self) {
+    fn rebuild_active_indices(&mut self, keep_settling: bool) {
         self.active_count = 0;
         for i in 0..EARS_BAND_COUNT {
-            let band = self.current[i];
-            let active = band.gain_db.abs() >= ACTIVE_GAIN_DB
-                || self.target[i].gain_db.abs() >= ACTIVE_GAIN_DB;
+            let active = self.target_active[i] || (keep_settling && self.active_flags[i]);
             if active {
-                self.coeffs[i] = compute_biquad_coeffs(
-                    filter_kind_for_band(i),
-                    band.frequency,
-                    self.sample_rate,
-                    band.gain_db,
-                    band.q,
-                );
                 self.active_indices[self.active_count] = i;
                 self.active_count += 1;
             } else if self.active_flags[i] {
@@ -496,6 +727,94 @@ impl EqualizerDSP {
                 }
             }
             self.active_flags[i] = active;
+        }
+    }
+
+    /// Обрабатывает один многоканальный кадр: сначала обновляет сглаживание параметров
+    /// (раз в блок `RAMP_FRAMES`), затем прогоняет активные biquad-полосы по всем каналам.
+    #[inline(always)]
+    pub fn process_frame(&mut self, frame: &mut [f32]) {
+        if self.settling {
+            if self.ramp_countdown == 0 {
+                self.advance_ramp();
+                self.ramp_countdown = RAMP_FRAMES;
+            }
+            self.ramp_countdown -= 1;
+        }
+        let apply_master = (self.master_gain - 1.0).abs() >= 1e-4;
+        if self.active_count == 0 && !apply_master {
+            for s in frame.iter_mut() {
+                if !s.is_finite() {
+                    *s = 0.0;
+                }
+            }
+            return;
+        }
+        let n = frame.len().min(self.channels);
+        for (ch, sample_slot) in frame.iter_mut().take(n).enumerate() {
+            let states = &mut self.channel_states[ch];
+            let mut x = if sample_slot.is_finite() {
+                f64::from(*sample_slot)
+            } else {
+                0.0
+            };
+            for idx in 0..self.active_count {
+                let band = self.active_indices[idx];
+                let y = states[band].process(x, &self.coeffs[band]);
+                if y.is_finite() {
+                    x = y;
+                } else {
+                    states[band].reset();
+                    x = 0.0;
+                }
+            }
+            if apply_master {
+                x *= self.master_gain;
+            }
+            let out = x as f32;
+            *sample_slot = if out.is_finite() { out } else { 0.0 };
+        }
+    }
+
+    /// Стерео-линкованный (frame-level) пиковый лимитер: вычисляет максимальный пик
+    /// по ВСЕМ каналам кадра и применяет единый `limiter_gain` к L и R, сохраняя стереобазу.
+    /// Нижняя граница `MIN_LIMITER_GAIN = 1e-4` (-80 dB) и санитизация `!is_finite()`
+    /// математически исключают защёлкивание `limiter_gain = 0.0` (вечный mute) и пропуск `NaN`.
+    #[inline(always)]
+    pub fn limit_frame(&mut self, frame: &mut [f32], ceiling: f32) {
+        const MIN_LIMITER_GAIN: f32 = 1e-4;
+        for s in frame.iter_mut() {
+            if !s.is_finite() {
+                *s = 0.0;
+            }
+        }
+        if self.active_count == 0 && self.master_gain <= 1.0 && self.limiter_gain >= 1.0 {
+            return;
+        }
+        let safe_ceiling = if ceiling.is_finite() && ceiling > 0.0 {
+            ceiling
+        } else {
+            0.98
+        };
+        self.limiter_gain = (self.limiter_gain.max(MIN_LIMITER_GAIN) * self.limiter_release).min(1.0);
+        let mut frame_peak = 0.0f32;
+        for &s in frame.iter() {
+            let a = s.abs();
+            if a > frame_peak {
+                frame_peak = a;
+            }
+        }
+        if frame_peak * self.limiter_gain > safe_ceiling && frame_peak > 0.0 {
+            self.limiter_gain = (safe_ceiling / frame_peak).clamp(MIN_LIMITER_GAIN, 1.0);
+        }
+        let g = self.limiter_gain;
+        for s in frame.iter_mut() {
+            let out = *s * g;
+            *s = if out.is_finite() {
+                out.clamp(-safe_ceiling, safe_ceiling)
+            } else {
+                0.0
+            };
         }
     }
 
@@ -823,5 +1142,49 @@ mod tests {
             let x = 0.9 * (n as f32 * 0.1).sin();
             assert_eq!(dsp.limit_peaks(n % 2, x, 0.98), x);
         }
+    }
+
+    #[test]
+    fn d2_equalizer_precomputed_coeffs_sanitize_nan_inf_and_recover_limiter() {
+        let sr = 48_000.0f32;
+        let shared = SharedEqualizer::new_for_rate(sr);
+        let mut bands: [EarsBandParams; EARS_BAND_COUNT] =
+            std::array::from_fn(EarsBandParams::default_for_band);
+        bands[0].gain_db = 9.0;
+        bands[4].gain_db = -6.0;
+        shared.set_ears_params(true, 1.0, &bands);
+
+        let mut dsp = EqualizerDSP::new(sr, 2);
+        dsp.sync_from_shared(&shared);
+        assert!(dsp.active_count > 0, "precomputed bands must activate EQ");
+
+        // Подаём NaN, +Inf, -Inf и f32::MAX в DSP + лимитер.
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX, -f32::MAX] {
+            let mut frame = [bad, bad];
+            dsp.process_frame(&mut frame);
+            dsp.limit_frame(&mut frame, 0.98);
+            assert!(
+                frame[0].is_finite() && frame[1].is_finite(),
+                "DSP/limiter output must always be finite for input {bad}, got {frame:?}"
+            );
+            assert!(frame[0].abs() <= 0.9801 && frame[1].abs() <= 0.9801);
+        }
+
+        // После экстремальных пиков лимитер НЕ должен навсегда защёлкнуться в 0.0 (mute).
+        let mut max_recovered = 0.0f32;
+        for n in 0..48_000 {
+            let s = 0.4 * (2.0 * std::f32::consts::PI * 440.0 * n as f32 / sr).sin();
+            let mut frame = [s, s];
+            dsp.process_frame(&mut frame);
+            dsp.limit_frame(&mut frame, 0.98);
+            assert!(frame[0].is_finite() && frame[1].is_finite());
+            if n > 24_000 {
+                max_recovered = max_recovered.max(frame[0].abs());
+            }
+        }
+        assert!(
+            max_recovered > 0.1,
+            "limiter must recover after Inf/f32::MAX instead of latching at 0.0 (max={max_recovered})"
+        );
     }
 }

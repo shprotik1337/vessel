@@ -234,7 +234,9 @@ fn test_instant_start_and_full_background_preload() {
     while !buffer.is_fully_buffered() && start_time.elapsed() < Duration::from_secs(5) {
         thread::sleep(Duration::from_millis(50));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     assert!(buffer.is_fully_buffered());
     assert_eq!(buffer.cached_chunk_count(), 5);
@@ -267,7 +269,9 @@ fn test_pause_continues_background_loading_and_resume_does_not_duplicate() {
     while !buffer.is_fully_buffered() && start_time.elapsed() < Duration::from_secs(5) {
         thread::sleep(Duration::from_millis(50));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     // Загрузка полностью завершилась во время "паузы"
     assert!(buffer.is_fully_buffered());
@@ -299,7 +303,9 @@ fn test_seek_backward_and_forward_uses_shared_cache() {
     while !buffer.is_fully_buffered() {
         thread::sleep(Duration::from_millis(30));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     let initial_reqs = server.requests.lock().unwrap().len();
     assert_eq!(initial_reqs, 4);
@@ -338,7 +344,9 @@ fn test_offline_playback_and_seek_after_server_shutdown() {
     while !buffer.is_fully_buffered() {
         thread::sleep(Duration::from_millis(30));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
     assert!(buffer.is_fully_buffered());
 
     // ПОЛНОСТЬЮ ОТКЛЮЧАЕМ СЕРВЕР / СЕТЬ
@@ -410,7 +418,9 @@ fn test_seek_priority_and_no_duplicate_requests() {
     while !buffer.is_fully_buffered() {
         thread::sleep(Duration::from_millis(30));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     // Все 8 чанков загружены
     assert_eq!(buffer.cached_chunk_count(), 8);
@@ -440,7 +450,9 @@ fn test_preloader_cancellation_and_isolation() {
 
     // Прерываем preloader
     cancel.store(true, Ordering::Release);
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     let cached_after_cancel = buffer.cached_chunk_count();
     // Preloader остановился, не загрузив все 10 чанков
@@ -513,7 +525,9 @@ fn test_rapid_seeks_scenario() {
         }
         thread::sleep(Duration::from_millis(30));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     assert_eq!(buffer.cached_chunk_count(), 10);
 
@@ -601,7 +615,9 @@ fn test_provider_range_support() {
     while !range_buf.is_fully_buffered() {
         thread::sleep(Duration::from_millis(20));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
     assert_eq!(range_buf.cached_chunk_count(), 3);
     range_server.stop();
 
@@ -613,7 +629,9 @@ fn test_provider_range_support() {
     let cancel_nr = Arc::new(AtomicBool::new(false));
     let handle_nr = spawn_preloader(Arc::clone(&non_range_buf), Arc::clone(&cancel_nr));
     // Preloader должен немедленно и безопасно завершиться
-    let _ = handle_nr.join();
+    if let Some(handle_nr) = handle_nr {
+        let _ = handle_nr.join();
+    }
     non_range_server.stop();
 }
 
@@ -634,7 +652,9 @@ fn test_expired_url_preserves_buffered_chunks() {
     let handle = spawn_preloader(Arc::clone(&buffer), Arc::clone(&cancel));
 
     // Preloader останавливается при получении HTTP 403
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     assert!(!buffer.is_fully_buffered());
     assert_eq!(buffer.cached_chunk_count(), 2);
@@ -685,7 +705,9 @@ fn test_expired_url_without_refresh_stops_safely() {
     let handle = spawn_preloader(Arc::clone(&buffer), Arc::clone(&cancel));
 
     // Preloader должен быстро завершиться без зацикливания
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
     assert!(start_time.elapsed() < Duration::from_secs(2));
 
     assert!(!buffer.is_fully_buffered());
@@ -708,7 +730,9 @@ fn test_full_offline_playback_after_eof() {
     while !buffer.is_fully_buffered() {
         thread::sleep(Duration::from_millis(20));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
     assert!(buffer.is_fully_buffered());
 
     // Сервер полностью останавливается (офлайн)
@@ -896,7 +920,9 @@ fn test_concurrent_seek_and_background_preload() {
     while !buffer.is_fully_buffered() && start_time.elapsed() < Duration::from_secs(5) {
         thread::sleep(Duration::from_millis(30));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     assert!(buffer.is_fully_buffered());
     assert_eq!(buffer.cached_chunk_count(), 8);
@@ -937,7 +963,9 @@ fn test_no_duplicate_chunk_downloads() {
     while !buffer.is_fully_buffered() && start_time.elapsed() < Duration::from_secs(5) {
         thread::sleep(Duration::from_millis(30));
     }
-    let _ = handle.join();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 
     assert!(buffer.is_fully_buffered());
     assert_eq!(buffer.cached_chunk_count(), 6);
@@ -1076,4 +1104,266 @@ fn test_last_chunk_clamped_and_truncated_chunk_retried() {
         ranges.iter().any(|r| r == &expected_last_range),
         "последний Range обязан быть зажат к total-1 ({expected_last_range}), получено: {ranges:?}"
     );
+}
+
+#[test]
+fn audio_error_chain_preserves_kind_and_recovery_flags() {
+    use super::{AudioError, AudioErrorKind};
+
+    let io_err = std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        AudioError::new(
+            AudioErrorKind::StreamAuthExpired,
+            "HTTP 403 при чтении аудиопотока",
+        ),
+    );
+    let wrapped = anyhow::Error::new(io_err).context("Ошибка открытия аудиопотока");
+    let extracted = AudioError::from_anyhow(&wrapped, false);
+    assert_eq!(extracted.kind, AudioErrorKind::StreamAuthExpired);
+    assert!(extracted.is_recoverable_stream());
+    assert!(!extracted.is_local_cache());
+    assert!(extracted.message.contains("Ошибка открытия аудиопотока"));
+
+    let local_err = AudioError::from_anyhow(&anyhow::anyhow!("corrupted file"), true);
+    assert_eq!(local_err.kind, AudioErrorKind::LocalCacheCorrupt);
+    assert!(local_err.is_local_cache());
+    assert!(!local_err.is_recoverable_stream());
+
+    let timeout_err = AudioError::from_anyhow(
+        &anyhow::Error::new(std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout")),
+        false,
+    );
+    assert_eq!(timeout_err.kind, AudioErrorKind::StreamTimeout);
+    assert!(timeout_err.is_recoverable_stream());
+    assert!(!timeout_err.is_local_cache());
+
+    let decode_err = AudioError::new(AudioErrorKind::DecodeOrOther, "unsupported codec");
+    assert!(!decode_err.is_recoverable_stream());
+    assert!(!decode_err.is_local_cache());
+}
+
+#[test]
+fn a6_shared_equalizer_seqlock_never_exposes_torn_snapshots() {
+    use super::equalizer::{EARS_BAND_COUNT, EarsBandParams, SharedEqualizer};
+
+    let shared = SharedEqualizer::new();
+    let writer_shared = Arc::clone(&shared);
+    let stop = Arc::new(AtomicBool::new(false));
+    let reader_stop = Arc::clone(&stop);
+
+    let writer = thread::spawn(move || {
+        for step in 0..8_000u32 {
+            let parity = (step % 2) as f32;
+            let gain = if parity == 0.0 { 6.0 } else { -6.0 };
+            let freq = if parity == 0.0 { 120.0 } else { 480.0 };
+            let bands: [EarsBandParams; EARS_BAND_COUNT] = std::array::from_fn(|_| EarsBandParams {
+                frequency: freq,
+                gain_db: gain,
+                q: 1.5,
+            });
+            writer_shared.set_ears_params(true, 1.0 + parity * 0.5, &bands);
+        }
+        stop.store(true, Ordering::Release);
+    });
+
+    let mut consistent_reads = 0usize;
+    while !reader_stop.load(Ordering::Acquire) {
+        if let Some((_, enabled, master, bands)) = shared.try_read_consistent() {
+            if enabled {
+                let expected_gain = bands[0].gain_db;
+                let expected_freq = bands[0].frequency;
+                let expected_master = if expected_gain > 0.0 { 1.0 } else { 1.5 };
+                assert!(
+                    (master - expected_master).abs() < 1e-4,
+                    "torn master_gain read: gain={expected_gain}, master={master}"
+                );
+                for b in &bands {
+                    assert!(
+                        (b.gain_db - expected_gain).abs() < 1e-4
+                            && (b.frequency - expected_freq).abs() < 1e-4,
+                        "torn band read detected across seqlock: first=({expected_freq}, {expected_gain}), band=({}, {})",
+                        b.frequency,
+                        b.gain_db
+                    );
+                }
+                consistent_reads += 1;
+            }
+        }
+    }
+    writer.join().unwrap();
+    assert!(consistent_reads > 0, "expected at least one consistent RT seqlock read");
+}
+
+#[test]
+fn a6_http_range_source_cancel_token_aborts_read_immediately() {
+    let dummy_data: Vec<u8> = vec![0x42; 2 * HTTP_CHUNK_BYTES];
+    let server = MockHttpServer::new(dummy_data);
+    let headers = BTreeMap::new();
+    let buffer = SharedTrackBuffer::new_deferred_with_length(
+        &server.url(),
+        &headers,
+        true,
+        Some((2 * HTTP_CHUNK_BYTES) as u64),
+    )
+    .unwrap();
+    let cancel = Arc::new(AtomicBool::new(true));
+    let mut source = HttpRangeSource::from_shared_buffer_with_cancel(buffer, Some(cancel));
+    let mut buf = [0u8; 64];
+    let err = source.read(&mut buf).expect_err("cancelled source must abort read");
+    assert_eq!(err.kind(), std::io::ErrorKind::Interrupted);
+    server.stop();
+}
+
+#[test]
+fn a6_shared_track_buffer_cancel_aborts_foreground_fetch() {
+    let dummy_data: Vec<u8> = vec![0x42; 2 * HTTP_CHUNK_BYTES];
+    let server = MockHttpServer::new(dummy_data);
+    let headers = BTreeMap::new();
+    let buffer = SharedTrackBuffer::new_deferred_with_length(
+        &server.url(),
+        &headers,
+        true,
+        Some((2 * HTTP_CHUNK_BYTES) as u64),
+    )
+    .unwrap();
+    buffer.cancel();
+    assert!(buffer.is_cancelled());
+    let err = buffer
+        .ensure_chunk_foreground(0)
+        .expect_err("cancelled SharedTrackBuffer must fail foreground fetch");
+    assert_eq!(err.kind(), std::io::ErrorKind::Interrupted);
+    server.stop();
+}
+
+#[test]
+fn b2_short_valid_206_chunks_read_full_track_without_premature_eof() {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+
+    // Сервер отдаёт валидные, но короткие 206 Partial Content ответы (по 128 KiB вместо 512 KiB).
+    let total_bytes = 700 * 1024usize;
+    let max_server_chunk = 128 * 1024usize;
+    let expected_data: Vec<u8> = (0..total_bytes).map(|i| ((i * 17 + 5) % 251) as u8).collect();
+    let data_clone = expected_data.clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_clone = Arc::clone(&stop);
+    listener.set_nonblocking(true).unwrap();
+
+    let server_thread = thread::spawn(move || {
+        while !stop_clone.load(Ordering::Acquire) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let mut req_buf = [0u8; 4096];
+                    let n = stream.read(&mut req_buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&req_buf[..n]);
+                    let range = req
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.trim().eq_ignore_ascii_case("range").then(|| v.trim().to_string())
+                        })
+                        .unwrap_or_default();
+                    let (start, req_end) = range
+                        .strip_prefix("bytes=")
+                        .and_then(|r| r.split_once('-'))
+                        .map(|(s, e)| {
+                            let st = s.parse::<usize>().unwrap_or(0);
+                            let en = e.parse::<usize>().unwrap_or(data_clone.len() - 1);
+                            (st, en)
+                        })
+                        .unwrap_or((0, data_clone.len() - 1));
+                    let end = req_end
+                        .min(start + max_server_chunk - 1)
+                        .min(data_clone.len() - 1);
+                    let slice = &data_clone[start..=end];
+                    let header = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        start,
+                        end,
+                        data_clone.len(),
+                        slice.len()
+                    );
+                    let _ = stream.write_all(header.as_bytes());
+                    let _ = stream.write_all(slice);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let url = format!("http://{addr}/short206.mp3");
+    let headers = BTreeMap::new();
+    let buffer = SharedTrackBuffer::new(&url, &headers, true).unwrap();
+    let mut source = HttpRangeSource::from_shared_buffer(buffer);
+    let mut actual = Vec::new();
+    source.read_to_end(&mut actual).unwrap();
+
+    stop.store(true, Ordering::Release);
+    let _ = server_thread.join();
+
+    assert_eq!(actual.len(), expected_data.len());
+    assert_eq!(actual, expected_data);
+}
+
+#[test]
+fn b2_equalizer_stereo_linked_limiter_and_nan_recovery() {
+    use super::equalizer::{EARS_BAND_COUNT, EarsBandParams, EqualizerDSP, SharedEqualizer};
+
+    let shared = SharedEqualizer::new();
+    let bands: [EarsBandParams; EARS_BAND_COUNT] = std::array::from_fn(|i| EarsBandParams {
+        frequency: super::equalizer::EARS_BANDS[i],
+        gain_db: if i == 3 { 6.0 } else { 0.0 },
+        q: 1.0,
+    });
+    shared.set_ears_params(true, 1.0, &bands);
+
+    let mut dsp = EqualizerDSP::new(48_000.0, 2);
+    dsp.sync_from_shared(&shared);
+
+    // 1. Стерео-линкованный лимитер обязан сохранять баланс L/R (равный коэффициент усиления).
+    let mut frame = [2.0f32, 0.5f32];
+    dsp.limit_frame(&mut frame, 0.96);
+    assert!(frame[0].abs() <= 0.96 + 1e-4, "left exceeded ceiling: {}", frame[0]);
+    assert!(frame[1].abs() <= 0.96 + 1e-4, "right exceeded ceiling: {}", frame[1]);
+    let ratio = frame[0] / frame[1];
+    assert!(
+        (ratio - 4.0).abs() < 1e-3,
+        "stereo image distorted by limiter: L={}, R={}, ratio={ratio}",
+        frame[0],
+        frame[1]
+    );
+
+    // 2. BiquadState должен безопасно восстанавливаться после NaN/Inf.
+    let mut bad_frame = [f32::NAN, f32::INFINITY];
+    dsp.process_frame(&mut bad_frame);
+    assert!(bad_frame[0].is_finite() && bad_frame[1].is_finite());
+
+    let mut good_frame = [0.25f32, -0.25f32];
+    dsp.process_frame(&mut good_frame);
+    assert!(
+        good_frame[0].is_finite() && good_frame[1].is_finite(),
+        "biquad state remained poisoned after NaN/Inf: {:?}",
+        good_frame
+    );
+}
+
+#[test]
+fn b2_audio_error_not_playing_kind_preserved() {
+    use super::{AudioError, AudioErrorKind};
+
+    let err = anyhow::Error::new(AudioError::new(
+        AudioErrorKind::NotPlaying,
+        "сейчас ничего не играет",
+    ));
+    let extracted = AudioError::from_anyhow(&err, false);
+    assert_eq!(extracted.kind, AudioErrorKind::NotPlaying);
+    assert!(!extracted.is_recoverable_stream());
+    assert!(!extracted.is_local_cache());
 }

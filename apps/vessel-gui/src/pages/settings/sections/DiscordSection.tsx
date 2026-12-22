@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../../../store";
+import { usePlaybackState, useRoom, useSession, useToastActions } from "../../../store";
 import { PlatformIcon } from "../../../components/PlatformIcon";
 import { resolveArtworkUrl } from "../../../lib/utils";
 import { isRoomGuestLocked } from "../../../lib/roomPermissions";
@@ -38,7 +38,10 @@ const FORMAT_OPTIONS: Array<{
 ];
 
 export function DiscordSection() {
-  const { state, lang, showToast, activeRoom } = useApp();
+  const { player, nowPlaying } = usePlaybackState();
+  const { lang, accountState } = useSession();
+  const { activeRoom } = useRoom();
+  const { showToast } = useToastActions();
   const [discordRpc, setDiscordRpc] = useState(false);
   const [settings, setSettings] = useState<DiscordRpcSettings>(DEFAULT_SETTINGS);
   const [customArtInput, setCustomArtInput] = useState("");
@@ -186,12 +189,12 @@ export function DiscordSection() {
 
   const isRu = lang === "ru";
   const myUserId =
-    state?.account_state.kind === "authenticated" ? state.account_state.user_id : null;
+    accountState?.kind === "authenticated" ? accountState.user_id : null;
   const isGuestInRoom = isRoomGuestLocked(activeRoom, myUserId);
-  const localStopped = !state?.now_playing || state?.player?.status === "stopped";
+  const localStopped = !nowPlaying || player?.status === "stopped";
   const track =
     !localStopped
-      ? state?.now_playing
+      ? nowPlaying
       : isGuestInRoom
         ? activeRoom?.playback.track
         : undefined;
@@ -201,7 +204,7 @@ export function DiscordSection() {
   const trackArtist = track?.artists?.length ? track.artists.join(", ") : "Dayglow";
   const previewProvider = track?.provider || "spotify";
   const isPaused = !localStopped
-    ? state?.player?.status === "paused"
+    ? player?.status === "paused"
     : Boolean(track && isGuestInRoom && !activeRoom?.playback.is_playing);
   const pausedSuffix = isPaused ? (isRu ? " (Пауза)" : " (Paused)") : "";
 

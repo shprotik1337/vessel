@@ -4,12 +4,12 @@
   .sort-dropdown-menu,
   .room-member-ctx-menu,
   .playlist-picker-card {
-    padding: 4px !important;
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: var(--dr-black) !important;
-    box-shadow: 0 0 0 4px #000 !important;
-    backdrop-filter: none !important;
+    padding: 4px;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: 0 0 0 4px #000;
+    backdrop-filter: none;
   }
 
   .mini-ctx-menu,
@@ -21,11 +21,11 @@
   .sort-dropdown-item,
   .room-ctx-item,
   .playlist-picker-item {
-    border-radius: 0 !important;
-    color: var(--dr-text) !important;
-    font-size: 12.5px !important;
-    font-weight: 400 !important;
-    transition: none !important;
+    border-radius: 0;
+    color: var(--dr-text);
+    font-size: 12.5px;
+    font-weight: 400;
+    transition: none;
   }
 
   .mini-ctx-item-icon {
@@ -33,37 +33,37 @@
   }
 
   :is(.mini-ctx-item, .sort-dropdown-item, .room-ctx-item, .playlist-picker-item):hover:not(:disabled) {
-    background: var(--dr-code) !important;
-    color: var(--dr-black) !important;
+    background: var(--dr-code);
+    color: var(--dr-black);
   }
 
   .mini-ctx-item:hover .mini-ctx-item-icon,
   .sort-dropdown-item:hover * {
-    color: inherit !important;
+    color: inherit;
   }
 
   :is(.mini-ctx-item, .room-ctx-item).danger,
   .mini-ctx-item.danger .mini-ctx-item-icon {
-    color: #ff6a5c !important;
+    color: #ff6a5c;
   }
 
   :is(.mini-ctx-item, .room-ctx-item).danger:hover:not(:disabled) {
-    background: var(--dr-red) !important;
-    color: var(--dr-black) !important;
+    background: var(--dr-red);
+    color: var(--dr-black);
   }
 
   .mini-ctx-item.danger:hover .mini-ctx-item-icon {
-    color: var(--dr-black) !important;
+    color: var(--dr-black);
   }
 
   .mini-ctx-sep {
-    background: var(--dr-line) !important;
+    background: var(--dr-line);
   }
 
   .platform-switch-btn,
   .platform-switch-item {
-    border-radius: 0 !important;
-    transform: none !important;
+    border-radius: 0;
+    transform: none;
   }
 
   .platform-switch-spinner {
@@ -74,29 +74,29 @@
   /* Уведомления */
   .toast,
   .toast-item {
-    border: 1px solid var(--dr-code) !important;
-    border-radius: 0 !important;
-    background: var(--dr-black) !important;
-    box-shadow: 0 0 0 4px #000, 0 0 26px rgba(37, 242, 109, 0.25) !important;
-    color: var(--dr-mint) !important;
-    backdrop-filter: none !important;
-    font-weight: 400 !important;
+    border: 1px solid var(--dr-code);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: 0 0 0 4px #000, 0 0 26px rgba(37, 242, 109, 0.25);
+    color: var(--dr-mint);
+    backdrop-filter: none;
+    font-weight: 400;
   }
 
   .toast.error,
   .toast-item.is-warn {
-    border-color: var(--dr-red) !important;
-    box-shadow: 0 0 0 4px #000 !important;
-    color: #ff8a7e !important;
+    border-color: var(--dr-red);
+    box-shadow: 0 0 0 4px #000;
+    color: #ff8a7e;
   }
 
   .toast-dot {
-    border-radius: 0 !important;
-    background: var(--dr-code) !important;
+    border-radius: 0;
+    background: var(--dr-code);
   }
 
   .toast-item.is-warn .toast-dot {
-    background: var(--dr-red) !important;
+    background: var(--dr-red);
   }
 
   /* Диалоги */
@@ -105,22 +105,22 @@
   .update-modal-backdrop,
   .settings-modal-backdrop {
     background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: none !important;
+    backdrop-filter: none;
   }
 
   .ov-card,
   .ov-card.vessel-dialog-card,
   .create-import-playlist-card,
   .update-modal-card {
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: var(--dr-black) !important;
-    box-shadow: 0 0 60px rgba(37, 242, 109, 0.16) !important;
-    backdrop-filter: none !important;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-black);
+    box-shadow: 0 0 60px rgba(37, 242, 109, 0.16);
+    backdrop-filter: none;
   }
 
   :is(.ov-card, .create-import-playlist-card, .update-modal-card, .playlist-picker-card) :not(svg, svg *) {
-    border-radius: 0 !important;
+    border-radius: 0;
   }
 
   .ov-title,
@@ -137,8 +137,8 @@
   .create-import-playlist-card h2,
   .update-modal-app-name {
     color: var(--dr-mint);
-    font-size: 22px !important;
-    font-weight: 400 !important;
+    font-size: 22px;
+    font-weight: 400;
     text-shadow: var(--dr-text-glow);
   }
 
@@ -244,7 +244,7 @@
   /* Вход: слева форма на чёрном экране, справа виден общий фон темы */
   .auth-page-root,
   .auth-layout-root {
-    background: none !important;
+    background: none;
     user-select: none;
   }
 
@@ -257,7 +257,7 @@
   }
 
   .auth-right > * {
-    display: none !important;
+    display: none;
   }
 
   .auth-card {
@@ -268,94 +268,94 @@
   }
 
   .form-title {
-    margin-bottom: 8px !important;
-    color: var(--dr-mint) !important;
-    font-size: 26px !important;
+    margin-bottom: 8px;
+    color: var(--dr-mint);
+    font-size: 26px;
   }
 
   .form-subtitle {
-    color: var(--text2) !important;
+    color: var(--text2);
   }
 
   .tab-switcher {
-    margin-bottom: 26px !important;
-    padding: 0 !important;
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: none !important;
+    margin-bottom: 26px;
+    padding: 0;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: none;
   }
 
   .tab-switcher .tab-pill {
-    top: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    width: 50% !important;
-    border-radius: 0 !important;
-    background: var(--dr-code) !important;
-    box-shadow: none !important;
-    transition: none !important;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 50%;
+    border-radius: 0;
+    background: var(--dr-code);
+    box-shadow: none;
+    transition: none;
   }
 
   .tab-switcher .tab-btn {
-    border-radius: 0 !important;
-    color: var(--dr-mint) !important;
-    font-weight: 400 !important;
+    border-radius: 0;
+    color: var(--dr-mint);
+    font-weight: 400;
   }
 
   .tab-switcher .tab-btn:hover:not(.is-active) {
-    background: var(--dr-fern) !important;
+    background: var(--dr-fern);
   }
 
   .tab-switcher .tab-btn.is-active {
-    color: var(--dr-black) !important;
+    color: var(--dr-black);
   }
 
   .auth-field-input {
-    border: 1px solid var(--dr-line-2) !important;
-    border-radius: 0 !important;
-    background: var(--dr-void) !important;
-    color: var(--dr-white) !important;
+    border: 1px solid var(--dr-line-2);
+    border-radius: 0;
+    background: var(--dr-void);
+    color: var(--dr-white);
     caret-color: var(--dr-code);
   }
 
   .auth-field-input::placeholder {
-    color: var(--text3) !important;
+    color: var(--text3);
   }
 
   .auth-field-input:focus {
-    border-color: var(--dr-code) !important;
-    box-shadow: 0 0 18px rgba(37, 242, 109, 0.25) !important;
+    border-color: var(--dr-code);
+    box-shadow: 0 0 18px rgba(37, 242, 109, 0.25);
   }
 
   .auth-layout-root input:-webkit-autofill {
-    -webkit-text-fill-color: var(--dr-white) !important;
-    -webkit-box-shadow: 0 0 0 1000px var(--dr-void) inset !important;
+    -webkit-text-fill-color: var(--dr-white);
+    -webkit-box-shadow: 0 0 0 1000px var(--dr-void) inset;
   }
 
   .auth-field .auth-field-icon,
   .auth-field .toggle-pass-btn {
-    color: var(--dr-dim) !important;
+    color: var(--dr-dim);
   }
 
   .auth-field:focus-within .auth-field-icon,
   .auth-field .toggle-pass-btn:hover {
-    color: var(--dr-code) !important;
+    color: var(--dr-code);
   }
 
   .auth-field.is-invalid .auth-field-input {
-    border-color: var(--dr-red) !important;
+    border-color: var(--dr-red);
   }
 
   .auth-submit-btn {
-    border-radius: 0 !important;
-    background: var(--dr-code) !important;
-    color: var(--dr-black) !important;
-    font-weight: 700 !important;
+    border-radius: 0;
+    background: var(--dr-code);
+    color: var(--dr-black);
+    font-weight: 700;
   }
 
   .auth-submit-btn:hover:not(:disabled) {
-    background: var(--dr-mint) !important;
-    box-shadow: var(--dr-glow) !important;
+    background: var(--dr-mint);
+    box-shadow: var(--dr-glow);
   }
 
   .auth-captcha-box {

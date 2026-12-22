@@ -12,7 +12,6 @@ export function RoomPlaybackProgress({
   playerPositionMs,
   playerDurationMs,
   clockOffsetMs,
-  refresh,
   showToast,
 }: {
   isHost: boolean;
@@ -73,7 +72,6 @@ export function RoomPlaybackProgress({
     }
     try {
       await api.seek(Math.round(ratio * durationMs));
-      await refresh();
     } catch (err) {
       showToast(String(err), true);
     } finally {

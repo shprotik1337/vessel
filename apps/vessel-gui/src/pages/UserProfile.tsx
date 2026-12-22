@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { useApp } from "../store";
+import { subscribeTauriEvent } from "../api/events";
+import { useNavigation, usePlaybackState, useRoom, useSession, useToastActions } from "../store";
 import { Artwork } from "../components/Artwork";
 import { UserAvatar, formatDurationBadge, formatPlays } from "../components/UserAvatar";
 import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
@@ -76,18 +76,13 @@ function formatRelativeListenTime(tsMs: number, lang: "ru" | "en"): string {
 }
 
 export function UserProfile({ userId }: { userId: string }) {
-  const {
-    state,
-    lang,
-    navigateTo,
-    goBack,
-    showToast,
-    openAuthModal,
-    playTracks,
-    setActiveRoom,
-  } = useApp();
+  const { accountState, lang, openAuthModal } = useSession();
+  const { navigateTo, goBack } = useNavigation();
+  const { showToast } = useToastActions();
+  const { playTracks } = usePlaybackState();
+  const { setActiveRoom } = useRoom();
 
-  const isAuth = state?.account_state.kind === "authenticated";
+  const isAuth = accountState?.kind === "authenticated";
   const [period, setPeriod] = useState<"week" | "month" | "all">("all");
   const [profile, setProfile] = useState<CommunityUserProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,7 +115,7 @@ export function UserProfile({ userId }: { userId: string }) {
         void loadProfile(true);
       }, 300);
     };
-    const unlisten = listen<string>("vessel:community-updated", scheduleRefresh);
+    const unlisten = subscribeTauriEvent("vessel:community-updated", scheduleRefresh);
     const onProfileUpdated = () => void loadProfile(true);
     window.addEventListener("vessel:profile-updated", onProfileUpdated);
     return () => {
@@ -128,7 +123,7 @@ export function UserProfile({ userId }: { userId: string }) {
         window.clearTimeout(debounceTimer);
       }
       window.removeEventListener("vessel:profile-updated", onProfileUpdated);
-      void unlisten.then((fn) => fn());
+      unlisten();
     };
   }, [loadProfile]);
 
