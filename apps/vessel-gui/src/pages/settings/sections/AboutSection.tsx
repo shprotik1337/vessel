@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { LanguageCard } from "./LanguageCard";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "../../../store";
 import {
@@ -87,12 +86,10 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
         </h1>
         <p className="sett-page-sub">
           {lang === "ru"
-            ? "Язык, версия, обновления и сброс."
-            : "Language, version, updates and reset."}
+            ? "Прост приложение прост"
+            : "Just an app, just simple."}
         </p>
       </div>
-
-      <LanguageCard />
 
       {/* App Info & Updates */}
       <div className="sett-group-card">

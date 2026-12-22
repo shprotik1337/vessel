@@ -5,8 +5,8 @@ import { ConfirmModal, PathModal } from "../components/Modal";
 import { getHotkeyState, resetHotkeys } from "../hotkeys/store";
 import * as api from "../api/commands";
 import { applyUserFont } from "../lib/utils";
-import { notifyUiScaleFontChanged } from "./customize/useUiScaleFont";
-import { CustomizeSection } from "./Customize";
+import { notifyUiScaleFontChanged, useUiScaleFont } from "./customize/useUiScaleFont";
+import { SETTINGS_TAB_EVENT } from "./customize/customizeNav";
 
 import {
   LAST_SETTINGS_TAB_KEY,
@@ -22,7 +22,12 @@ import {
   StatsSection,
   PlaybackSection,
   HotkeysSection,
+  AppearanceSection,
+  ThemesSection,
   StorageSection,
+  PlayerSection,
+  TabsSection,
+  CustomSection,
   ServicesSection,
   DiscordSection,
   AboutSection,
@@ -31,6 +36,7 @@ import {
 export function Settings({ onClose }: { onClose?: () => void } = {}) {
   const { state, lang, refresh, showToast } = useApp();
   const { resetToDefaults } = useCustomization();
+  const { scale, font, setScale, setFont } = useUiScaleFont();
 
   const [isClosing, setIsClosing] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
@@ -52,7 +58,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
     } catch {}
   }, [activeTab]);
 
-  // openCustomize() при уже открытых настройках — переключить вкладку
+  // openSettingsTab() при уже открытых настройках — переключить вкладку
   useEffect(() => {
     const onTab = (e: Event) => {
       const next = (e as CustomEvent<unknown>).detail;
@@ -60,8 +66,8 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
         setActiveTab(next as SettingsTab);
       }
     };
-    window.addEventListener("vessel:settings-tab", onTab);
-    return () => window.removeEventListener("vessel:settings-tab", onTab);
+    window.addEventListener(SETTINGS_TAB_EVENT, onTab);
+    return () => window.removeEventListener(SETTINGS_TAB_EVENT, onTab);
   }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [profilePreview, setProfilePreview] = useState<{
@@ -145,7 +151,6 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
   }, [searchQuery]);
 
   useEffect(() => {
-    // «Кастомизация» — ссылка на отдельную страницу, её не открываем автоматически.
     const tabs: SettingsTab[] = matchingTabIds ?? [];
     if (tabs.length === 0) return;
     if (!tabs.includes(activeTab)) {
@@ -252,10 +257,15 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
             <div key={activeTab} className="sett-tab-page">
               {activeTab === "playback" && <PlaybackSection />}
               {activeTab === "hotkeys" && <HotkeysSection />}
-              {activeTab === "look_themes" && <CustomizeSection section="themes" onLeave={triggerClose} />}
-              {activeTab === "look_style" && <CustomizeSection section="look" onLeave={triggerClose} />}
-              {activeTab === "look_layout" && <CustomizeSection section="layout" onLeave={triggerClose} />}
-              {activeTab === "look_media" && <CustomizeSection section="media" onLeave={triggerClose} />}
+              {activeTab === "appearance" && (
+                <AppearanceSection scale={scale} onScale={setScale} selectedFont={font} onFontSelect={setFont} />
+              )}
+              {activeTab === "themes" && <ThemesSection />}
+              {activeTab === "player" && <PlayerSection />}
+              {activeTab === "tabs" && <TabsSection />}
+              {activeTab === "custom" && (
+                <CustomSection scale={scale} selectedFont={font} onScale={setScale} onFontSelect={setFont} />
+              )}
               {activeTab.startsWith("service_") && <ServicesSection activeTab={activeTab} />}
               {activeTab === "discord" && <DiscordSection />}
               {activeTab === "storage" && (

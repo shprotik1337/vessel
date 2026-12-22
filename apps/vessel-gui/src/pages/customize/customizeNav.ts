@@ -1,26 +1,13 @@
-/** Разделы группы «Оформление» в настройках и переход к нужному из любого места приложения. */
-export type CustomizeTab = "themes" | "look" | "layout" | "media";
-
-/** id вкладки настроек для раздела оформления */
-export const CUSTOMIZE_SETTINGS_TAB = {
-  themes: "look_themes",
-  look: "look_style",
-  layout: "look_layout",
-  media: "look_media",
-} as const;
-
-export type CustomizeSettingsTab = (typeof CUSTOMIZE_SETTINGS_TAB)[CustomizeTab];
+import { LAST_SETTINGS_TAB_KEY, type SettingsTab } from "../settings/types";
 
 /** Событие: переключить открытые настройки на вкладку (detail — id вкладки). */
 export const SETTINGS_TAB_EVENT = "vessel:settings-tab";
-const LAST_SETTINGS_TAB_KEY = "vessel_settings_last_tab";
 
-/** Открыть настройки на разделе оформления (по умолчанию — «Темы»). */
-export function openCustomize(navigateTo: (view: string) => void, tab: CustomizeTab = "themes"): void {
-  const id = CUSTOMIZE_SETTINGS_TAB[tab];
+/** Открыть настройки на нужной вкладке, даже если они уже открыты. */
+export function openSettingsTab(navigateTo: (view: string) => void, tab: SettingsTab): void {
   try {
-    localStorage.setItem(LAST_SETTINGS_TAB_KEY, id);
+    localStorage.setItem(LAST_SETTINGS_TAB_KEY, tab);
   } catch {}
-  window.dispatchEvent(new CustomEvent<string>(SETTINGS_TAB_EVENT, { detail: id }));
+  window.dispatchEvent(new CustomEvent<string>(SETTINGS_TAB_EVENT, { detail: tab }));
   navigateTo("settings");
 }

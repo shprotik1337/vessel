@@ -17,7 +17,7 @@ export interface PlatformSwitchMenuProps {
   transparent?: boolean;
   /**
    * `icon` — квадратная кнопка с логотипом (комнаты); `pill` — нейтральная пилюля
-   * «логотип + короткое имя + шеврон», чтобы её не путали с сердечком «В любимые».
+   * «логотип + короткое имя + шеврон», открывает список с названиями, как в поиске комнаты.
    */
   variant?: "icon" | "pill";
 }
@@ -44,8 +44,7 @@ function shortPlatformLabel(id: string, lang: string): string {
 
 const PILL_CHEVRON_SVG = (
   <svg className="platform-switch-pill-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M7 15l5 5 5-5" />
-    <path d="M7 9l5-5 5 5" />
+    <polyline points="6 15 12 9 18 15" />
   </svg>
 );
 
@@ -56,8 +55,8 @@ interface PlatformItem {
 }
 
 const BASE_PLATFORMS: PlatformItem[] = [
-  { id: "youtube_music", label: "YouTube Music", color: "#ff0000" },
   { id: "soundcloud", label: "SoundCloud", color: "#ff5500" },
+  { id: "youtube_music", label: "YouTube Music", color: "#ff0000" },
   { id: "deezer", label: "Deezer", color: "#a238ff" },
 ];
 const YANDEX_PLATFORM: PlatformItem = {
@@ -349,14 +348,35 @@ export function PlatformSwitchMenu({
       </button>
       )}
 
+      {/* Пилюля: список «логотип + название», как выбор площадки в поиске комнаты */}
+      {isOpen && isPill && (
+        <div className={`platform-switch-popover platform-switch-list ${direction}`} role="menu">
+          {PLATFORMS.map((platform) => {
+            const current = isCurrentPlatform(platform.id);
+            return (
+              <button
+                key={platform.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={current}
+                className={`platform-switch-opt ${current ? "active" : ""}`}
+                onClick={() => void handleSwitch(platform.id)}
+              >
+                <PlatformIcon kind={platform.id} size={16} color={platform.color} />
+                <span>{platform.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Vertical Popover Capsule: expands directly from the button upwards/downwards */}
-      {isOpen && (
+      {isOpen && !isPill && (
         <div
           className={`platform-switch-popover ${direction} ${transparent ? "transparent-glass" : ""}`}
           style={{
             position: "absolute",
-            // Пилюля остаётся видимой, поэтому капсула выезжает рядом с ней, а не поверх
-            [direction === "up" ? "bottom" : "top"]: isPill ? "calc(100% + 6px)" : 0,
+            [direction === "up" ? "bottom" : "top"]: 0,
             left: "50%",
             transform: "translateX(-50%)",
             width: capsuleWidth,

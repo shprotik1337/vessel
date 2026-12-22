@@ -5,6 +5,9 @@ import {
   IconSearch,
   IconPlay,
   IconKeyboard,
+  IconInterface,
+  IconPlayer,
+  IconTabs,
   IconDiscord,
   IconStorage,
   IconUser,
@@ -14,7 +17,6 @@ import {
   type SettingsGroup,
   type SettingsTab,
 } from "../types";
-import { CUSTOMIZE_META } from "../../Customize";
 
 interface SettingsNavProps {
   activeTab: SettingsTab;
@@ -32,7 +34,7 @@ interface SettingsNavProps {
 const GROUP_META: Array<{ id: SettingsGroup; labelRu: string; labelEn: string }> = [
   { id: "account", labelRu: "Аккаунт", labelEn: "Account" },
   { id: "player", labelRu: "Плеер", labelEn: "Player" },
-  { id: "look", labelRu: "Оформление", labelEn: "Look & feel" },
+  { id: "interface", labelRu: "Интерфейс", labelEn: "Interface" },
   { id: "integrations", labelRu: "Интеграции", labelEn: "Integrations" },
   { id: "app", labelRu: "Приложение", labelEn: "Application" },
 ];
@@ -52,14 +54,26 @@ function renderItemIcon(id: SettingsTab) {
       return <IconPlay size={16} />;
     case "hotkeys":
       return <IconKeyboard size={16} />;
-    case "look_themes":
-      return CUSTOMIZE_META.themes.icon;
-    case "look_style":
-      return CUSTOMIZE_META.look.icon;
-    case "look_layout":
-      return CUSTOMIZE_META.layout.icon;
-    case "look_media":
-      return CUSTOMIZE_META.media.icon;
+    case "appearance":
+      return <IconInterface size={16} />;
+    case "themes":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z" />
+        </svg>
+      );
+    case "player":
+      return <IconPlayer size={16} />;
+    case "tabs":
+      return <IconTabs size={16} />;
+    case "custom":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="4" />
+          <circle cx="9" cy="9" r="1.5" fill="currentColor" stroke="none" />
+          <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19" />
+        </svg>
+      );
     case "service_youtube_music":
       return <PlatformIcon kind="youtube_music" size={16} color={PLATFORM_BRAND_COLOR[id]} />;
     case "service_soundcloud":

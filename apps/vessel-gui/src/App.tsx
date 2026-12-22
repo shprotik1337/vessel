@@ -381,7 +381,7 @@ function AppContent() {
         return <Workshop />;
       case "customize":
       case "themes":
-        // Сюда не попадаем: navigateTo("customize"/"themes") открывает Настройки → Кастомизация
+        // Сюда не попадаем: navigateTo("customize"/"themes") открывает Настройки → Темы
         return <Home />;
       case "room":
         return <Room />;

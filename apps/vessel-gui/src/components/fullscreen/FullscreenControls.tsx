@@ -147,15 +147,13 @@ export function FullscreenControls({
               </span>
             ))}
           </div>
-          {/* Источник трека — пилюля «логотип + имя + ⇅», отдельно от сердечка в строке заголовка */}
+          {/* Источник трека — пилюля «логотип + имя + шеврон», отдельно от сердечка в строке заголовка */}
           <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
             <PlatformSwitchMenu
               track={track}
               positionMs={shownMs}
               size={26}
               iconSize={14}
-              direction="down"
-              transparent={true}
               variant="pill"
             />
           </div>
