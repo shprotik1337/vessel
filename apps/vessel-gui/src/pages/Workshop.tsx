@@ -18,7 +18,7 @@ import {
 import { notifySettingsDirty } from "../customization/useCustomizationSync";
 import * as api from "../api/commands";
 import type { WorkshopItem, WorkshopKind, WorkshopListResponse, WorkshopSort } from "../api/commands/workshop";
-import { openCustomize } from "./customize/customizeNav";
+import { openSettingsTab } from "./customize/customizeNav";
 import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "../customization";
 import {
   applyWorkshopItem,
@@ -821,7 +821,7 @@ export function Workshop() {
             <WorkshopPublishPanel
               lang={lang}
               initialPresetId={publishInitialPresetId}
-              onOpenCustomSettings={() => openCustomize(navigateTo, "media")}
+              onOpenCustomSettings={() => openSettingsTab(navigateTo, "custom")}
               onPublished={(created) => {
                 void queryClient.invalidateQueries({ queryKey: queryKeys.workshopAll() });
                 setPublishOpen(false);

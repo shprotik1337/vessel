@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { subscribeTauriEvent } from "../../../api/events";
 import { useSession, useToastActions } from "../../../store";
-import { LanguageCard } from "./LanguageCard";
 import {
   APP_CURRENT_VERSION,
   GITHUB_REPO,
@@ -79,12 +78,10 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
         </h1>
         <p className="sett-page-sub">
           {lang === "ru"
-            ? "Язык, версия, обновления и сброс."
-            : "Language, version, updates and reset."}
+            ? "Прост приложение прост"
+            : "Just an app, just simple."}
         </p>
       </div>
-
-      <LanguageCard />
 
       {/* App Info & Updates */}
       <div className="sett-group-card">

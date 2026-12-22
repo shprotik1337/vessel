@@ -1021,7 +1021,7 @@
 }
 
 /* ===== Platform switch pill (player page + fullscreen) =====
-   Neutral surface + short name + ⇅ glyph so it never reads as a second "like" heart. */
+   Neutral surface + short name + chevron so it never reads as a second "like" heart. */
 .platform-switch-btn.platform-switch-pill {
   display: inline-flex;
   align-items: center;
@@ -1055,6 +1055,80 @@
   opacity: 0.7;
 }
 
+.platform-switch-pill.active .platform-switch-pill-chevron {
+  transform: rotate(180deg);
+}
+
+/* Список площадок у пилюли: тот же вид, что в поиске комнаты (RoomSuggestSearch) */
+.platform-switch-list {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--app-bg) 70%, transparent);
+  transform-origin: bottom left;
+  animation: platformListIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.platform-switch-list.down {
+  top: calc(100% + 6px);
+  bottom: auto;
+  transform-origin: top left;
+}
+
+.np-platform-switch .platform-switch-list {
+  left: auto;
+  right: 0;
+  transform-origin: bottom right;
+}
+
+@keyframes platformListIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .platform-switch-list { animation: none; }
+}
+
+.platform-switch-opt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.platform-switch-opt:hover {
+  background: var(--sett-surface-hover);
+}
+
+.platform-switch-opt.active {
+  background: var(--sett-active-pill);
+  font-weight: 600;
+}
+
 .platform-switch-pill .platform-switch-spinner {
   width: 14px;
   height: 14px;
@@ -1082,6 +1156,27 @@
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.78);
   font-size: 12px;
+}
+
+.fs-overlay .platform-switch-list,
+.platform-switch-list.fs-portal {
+  background: rgba(28, 28, 31, 0.94);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.fs-overlay .platform-switch-opt,
+.platform-switch-list.fs-portal .platform-switch-opt {
+  color: #fff;
+}
+
+.fs-overlay .platform-switch-opt:hover,
+.platform-switch-list.fs-portal .platform-switch-opt:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.fs-overlay .platform-switch-opt.active,
+.platform-switch-list.fs-portal .platform-switch-opt.active {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .fs-overlay .platform-switch-btn.platform-switch-pill:hover,

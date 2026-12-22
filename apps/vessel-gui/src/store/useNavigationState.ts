@@ -75,12 +75,12 @@ export function useNavigationState() {
         setIsSettingsOpen(true);
         return;
       }
-      // Кастомизация живёт в настройках (группа «Оформление»): старые маршруты открывают «Темы».
+      // Темы живут в настройках: старые маршруты открывают «Темы».
       if (target === "customize" || target === "themes") {
         try {
-          localStorage.setItem(STORAGE_KEYS.SETTINGS_LAST_TAB, "look_themes");
+          localStorage.setItem(STORAGE_KEYS.SETTINGS_LAST_TAB, "themes");
         } catch {}
-        window.dispatchEvent(new CustomEvent("vessel:settings-tab", { detail: "look_themes" }));
+        window.dispatchEvent(new CustomEvent("vessel:settings-tab", { detail: "themes" }));
         setIsSettingsOpen(true);
         return;
       }
