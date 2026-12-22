@@ -1061,7 +1061,8 @@ pub async fn import_likes(
     const MAX_PLAYLIST_IMPORT: usize = 5_000;
 
     let emit_progress = |loaded: usize, synced: usize, done: bool| {
-        let _ = app.emit(
+        let _ = app.emit_to(
+            "main",
             "likes-import-progress",
             vessel_core::ipc::LikesImportProgressPayload {
                 provider: kind.as_str().to_string(),

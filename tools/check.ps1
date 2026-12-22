@@ -158,8 +158,12 @@ try {
     }
 
     if ($hasServerWorkspace -and -not $PublicCi) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         $serverTreeOut = cargo tree --locked --manifest-path (Join-Path $RepoRoot "apps\vessel-server\Cargo.toml") -p vessel-server 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) {
+        $serverTreeExit = $LASTEXITCODE
+        $ErrorActionPreference = $prevEap
+        if ($serverTreeExit -ne 0) {
             Write-Host $serverTreeOut
             throw "cargo tree -p vessel-server завершился с ошибкой."
         }
