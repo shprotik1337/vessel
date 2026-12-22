@@ -161,17 +161,15 @@ export function CreateOrImportPlaylistModal({
           ? "Deezer"
           : likesProvider === "spotify"
             ? "Spotify"
-            : likesProvider === "yandex"
-              ? "Яндекс Музыка"
-              : likesProvider === "vk_music"
-                ? "VK Музыка"
-                : "SoundCloud";
+            : likesProvider === "vk_music"
+              ? "VK Музыка"
+              : "SoundCloud";
       const titleTarget =
         likesTarget === "playlist"
           ? likesPlaylistTitle.trim() || `Лайки ${likesProviderLabel}`
           : undefined;
       const profileArg =
-        (likesProvider === "soundcloud" || likesProvider === "vk_music" || likesProvider === "yandex") &&
+        (likesProvider === "soundcloud" || likesProvider === "vk_music") &&
         likesProfileUrl.trim()
           ? likesProfileUrl.trim()
           : null;

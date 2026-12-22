@@ -51,8 +51,8 @@ export function ImportUrlTab({
       </div>
       <span style={{ fontSize: "11.5px", color: "var(--text3)" }}>
         {lang === "ru"
-          ? "Поддерживаются ссылки на плейлисты и альбомы Spotify, YouTube Music, Deezer, SoundCloud, Yandex Music и VK Музыки"
-          : "Supports Spotify, YouTube Music, Deezer, SoundCloud, Yandex Music & VK Music playlists & albums"}
+          ? "Поддерживаются ссылки на плейлисты, альбомы и «Мне нравится» (Яндекс Музыка) из Spotify, YouTube Music, Deezer, SoundCloud, Yandex Music и VK Музыки"
+          : "Supports playlists, albums and Liked tracks (Yandex Music) from Spotify, YouTube Music, Deezer, SoundCloud, Yandex Music & VK Music"}
       </span>
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>

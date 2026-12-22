@@ -2,7 +2,7 @@ import type { Lang } from "../../i18n";
 import { PlatformIcon } from "../PlatformIcon";
 import { SlidingSegmentedControl } from "./SlidingSegmentedControl";
 
-export type LikesProvider = "deezer" | "spotify" | "soundcloud" | "yandex" | "vk_music";
+export type LikesProvider = "deezer" | "spotify" | "soundcloud" | "vk_music";
 export type LikesTarget = "favorites" | "playlist";
 
 interface ImportLikesTabProps {
@@ -29,7 +29,6 @@ const PROVIDER_OPTIONS: ReadonlyArray<{ key: LikesProvider; label: string }> = [
   { key: "spotify", label: "Spotify" },
   { key: "deezer", label: "Deezer" },
   { key: "soundcloud", label: "SoundCloud" },
-  { key: "yandex", label: "Yandex" },
   { key: "vk_music", label: "VK" },
 ];
 
@@ -76,9 +75,7 @@ export function ImportLikesTab({
         ? "Spotify"
         : likesProvider === "vk_music"
           ? "VK Музыка"
-          : likesProvider === "yandex"
-            ? "Яндекс Музыка"
-            : "SoundCloud";
+          : "SoundCloud";
 
   return (
     <div className="modal-tab-content-anim" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -155,22 +152,6 @@ export function ImportLikesTab({
             value={likesProfileUrl}
             onChange={(e) => onLikesProfileUrlChange(e.target.value)}
             placeholder="https://soundcloud.com/username (если не авторизован)"
-            style={inputStyle}
-          />
-        </div>
-      )}
-
-      {likesProvider === "yandex" && (
-        <div style={inputBoxStyle}>
-          <input
-            type="text"
-            value={likesProfileUrl}
-            onChange={(e) => onLikesProfileUrlChange(e.target.value)}
-            placeholder={
-              lang === "ru"
-                ? "Логин или ссылка на плейлист «Мне нравится» (если не вошли в Яндекс)"
-                : "Username or Liked playlist URL (if not signed in to Yandex)"
-            }
             style={inputStyle}
           />
         </div>

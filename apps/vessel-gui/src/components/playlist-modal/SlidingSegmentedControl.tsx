@@ -20,27 +20,40 @@ export function SlidingSegmentedControl<T extends string>({
   visible = true,
   size = "md",
 }: SlidingSegmentedControlProps<T>) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [slider, setSlider] = useState({ left: 0, width: 0, opacity: 0 });
 
   useLayoutEffect(() => {
     if (!visible) return;
-    const el = btnRefs.current[value];
-    if (el) {
-      setSlider({ left: el.offsetLeft, width: el.offsetWidth, opacity: 1 });
-    }
+    const updateSlider = () => {
+      const el = btnRefs.current[value];
+      if (el) {
+        setSlider({ left: el.offsetLeft, width: el.offsetWidth, opacity: 1 });
+      }
+    };
+    updateSlider();
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateSlider);
+    ro.observe(container);
+    return () => ro.disconnect();
   }, [visible, value, options.length]);
 
   const radius = size === "sm" ? "6px" : "8px";
   const outerRadius = size === "sm" ? "8px" : "10px";
-  const padding = size === "provider" ? "8px 10px" : size === "sm" ? "6px 12px" : "7px 12px";
-  const fontSize = size === "md" ? "13px" : "12.5px";
+  const padding = size === "provider" ? "8px 8px" : size === "sm" ? "6px 12px" : "7px 12px";
+  const fontSize = size === "md" ? "13px" : size === "provider" ? "12px" : "12.5px";
 
   return (
     <div
+      ref={containerRef}
       style={{
         position: "relative",
         display: "flex",
+        width: "100%",
+        minWidth: 0,
+        boxSizing: "border-box",
         background: "transparent",
         border: "none",
         borderRadius: outerRadius,
@@ -79,11 +92,12 @@ export function SlidingSegmentedControl<T extends string>({
             style={{
               position: "relative",
               zIndex: 2,
-              flex: 1,
+              flex: size === "provider" ? "1 1 auto" : 1,
+              minWidth: 0,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: size === "provider" ? "8px" : undefined,
+              gap: size === "provider" ? "6px" : undefined,
               padding,
               border: "none",
               borderRadius: radius,
@@ -91,6 +105,7 @@ export function SlidingSegmentedControl<T extends string>({
               color: active ? "var(--text)" : size === "provider" ? "var(--text2)" : "var(--text3)",
               fontWeight: 600,
               fontSize,
+              whiteSpace: "nowrap",
               cursor: "pointer",
               transition: "color 0.15s ease",
             }}
