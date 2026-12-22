@@ -132,10 +132,20 @@ try {
         throw "Рассинхронизация версии Tauri: apps/vessel-gui/src-tauri/tauri.conf.json ($($tauriConf.version)) != Cargo.toml ($rootVer)"
     }
 
+    function Invoke-CargoTree([string[]]$CargoArgs) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $out = (& cargo tree @CargoArgs 2>&1 | Out-String)
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $prevEap
+        return @{ Output = $out; ExitCode = $code }
+    }
+
     Write-Host "==> [4/5] Проверка изоляции зависимостей и сборки клиента vessel (INV-C1 / INV-PRV-2)..."
     $env:CARGO_INCREMENTAL = "0"
-    $treeOut = cargo tree --locked -p vessel 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) {
+    $treeRes = Invoke-CargoTree @("--locked", "-p", "vessel")
+    $treeOut = $treeRes.Output
+    if ($treeRes.ExitCode -ne 0) {
         Write-Host $treeOut
         throw "cargo tree -p vessel завершился с ошибкой."
     }
@@ -148,8 +158,9 @@ try {
     cargo check --locked -p vessel
     if ($LASTEXITCODE -ne 0) { throw "cargo check -p vessel завершился с ошибкой." }
 
-    $coreTreeOut = cargo tree --locked -p vessel-core 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) {
+    $coreTreeRes = Invoke-CargoTree @("--locked", "-p", "vessel-core")
+    $coreTreeOut = $coreTreeRes.Output
+    if ($coreTreeRes.ExitCode -ne 0) {
         Write-Host $coreTreeOut
         throw "cargo tree -p vessel-core завершился с ошибкой."
     }
@@ -158,12 +169,9 @@ try {
     }
 
     if ($hasServerWorkspace -and -not $PublicCi) {
-        $prevEap = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        $serverTreeOut = cargo tree --locked --manifest-path (Join-Path $RepoRoot "apps\vessel-server\Cargo.toml") -p vessel-server 2>&1 | Out-String
-        $serverTreeExit = $LASTEXITCODE
-        $ErrorActionPreference = $prevEap
-        if ($serverTreeExit -ne 0) {
+        $serverTreeRes = Invoke-CargoTree @("--locked", "--manifest-path", (Join-Path $RepoRoot "apps\vessel-server\Cargo.toml"), "-p", "vessel-server")
+        $serverTreeOut = $serverTreeRes.Output
+        if ($serverTreeRes.ExitCode -ne 0) {
             Write-Host $serverTreeOut
             throw "cargo tree -p vessel-server завершился с ошибкой."
         }
