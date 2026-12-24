@@ -5,7 +5,9 @@ use vessel_core::protocol::{
     WorkshopInstallResponse, WorkshopItem, WorkshopListResponse, WorkshopPublishRequest,
 };
 
-use super::common::{detect_safe_raster_mime, is_safe_local_path, lock, CoreState};
+use super::common::{
+    detect_safe_raster_mime, is_safe_local_path, is_vessel_img_url, lock, CoreState, VESSEL_IMG_BASE,
+};
 use crate::community::client_with_secrets_from_core;
 
 fn validate_media_id(media_id: &str) -> Result<(&str, &str), String> {
@@ -154,7 +156,7 @@ pub async fn workshop_download_wallpaper(
 
     let path_str = target_path.to_string_lossy().to_string();
     let encoded_path = url::form_urlencoded::byte_serialize(path_str.as_bytes()).collect::<String>();
-    Ok(format!("http://vessel-img.localhost/?file={encoded_path}"))
+    Ok(format!("{VESSEL_IMG_BASE}?file={encoded_path}"))
 }
 
 #[tauri::command]
@@ -220,10 +222,7 @@ pub async fn workshop_read_wallpaper_data_url(
     let parsed = url::Url::parse(trimmed).ok();
     let local_path = parsed
         .as_ref()
-        .filter(|u| {
-            u.scheme() == "http"
-                && u.host_str() == Some("vessel-img.localhost")
-        })
+        .filter(|u| is_vessel_img_url(u))
         .and_then(|u| {
             u.query_pairs()
                 .find(|(k, _)| k == "file")
@@ -381,7 +380,7 @@ pub async fn save_custom_wallpaper_from_url(
     let path_str = target_path.to_string_lossy().to_string();
     let encoded_path = url::form_urlencoded::byte_serialize(path_str.as_bytes()).collect::<String>();
     Ok(SavedCustomFileInfo {
-        url: format!("http://vessel-img.localhost/?file={encoded_path}"),
+        url: format!("{VESSEL_IMG_BASE}?file={encoded_path}"),
         name: raw_name,
         kind: kind.to_string(),
     })

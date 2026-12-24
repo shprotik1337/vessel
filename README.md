@@ -14,7 +14,7 @@
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Storage-SQLite-07405E?style=for-the-badge&amp;logo=sqlite&amp;logoColor=white" alt="SQLite"></a>
 </p>
 
-**Vessel** — настольный музыкальный клиент для Windows с нативным аудиодвижком на Rust, объединённой библиотекой нескольких стриминговых платформ, синхронизированными текстами, совместными комнатами и гибкой кастомизацией интерфейса.
+**Vessel** — настольный музыкальный клиент для Windows и Linux с нативным аудиодвижком на Rust, объединённой библиотекой нескольких стриминговых платформ, синхронизированными текстами, совместными комнатами и гибкой кастомизацией интерфейса.
 
 [Провайдеры](#провайдеры) · [Установка](#установка) · [Сборка](#сборка-из-исходников) · [Структура проекта](#структура-проекта) · [Архитектура](#архитектура) · [Лицензия](#лицензия)
 
@@ -32,9 +32,31 @@
 
 Скачай установщик `Vessel_<version>_x64-setup.exe` (или портативный `vessel.exe`) из [Releases](https://github.com/shprotik1337/vessel/releases/latest) и запусти — NSIS-инсталлятор настроит приложение автоматически. Каждый релиз сопровождается файлом контрольных сумм `SHA256SUMS.txt` и Ed25519-подписью `SHA256SUMS.txt.sig`.
 
+### Linux
+
+Готовых пакетов в Releases пока нет — собери из исходников (см. ниже). Сборка даёт `.deb`, `.rpm` и AppImage в `target/release/bundle/`.
+
+Зависимости для сборки:
+
+```bash
+# Arch
+sudo pacman -S --needed base-devel webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg alsa-lib xdotool ffmpeg
+# Debian / Ubuntu
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxdo-dev ffmpeg
+```
+
+Адреса официальных серверов зашиваются при сборке из переменных окружения `VESSEL_OFFICIAL_SERVER_URL`, `VESSEL_OFFICIAL_SERVER_URL_PL`, `VESSEL_OFFICIAL_SERVER_URL_EU` — без них релизная сборка не подключится к официальному серверу.
+
+Отличия от Windows:
+
+- FFmpeg берётся системный (`/usr/bin/ffmpeg`); без него скачанные треки не перекодируются в MP3;
+- токены хранятся в Secret Service (GNOME Keyring, KWallet); если он недоступен — в файле с правами `0600` без шифрования;
+- глобальные горячие клавиши работают только в X11-сессии, под Wayland они недоступны;
+- автоустановки обновлений нет: приложение сообщает о новой версии и открывает страницу релиза.
+
 ## Системные требования
 
-- Windows 10/11 x64 с WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/));
+- Linux x64 с WebKitGTK 4.1 и ALSA/PipeWire либо Windows 10/11 x64 с WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/));
 - Rust (stable, edition 2024) и Node.js ≥ 22 — только для сборки из исходников.
 
 ## Сборка из исходников

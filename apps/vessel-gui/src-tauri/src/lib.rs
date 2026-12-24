@@ -72,7 +72,14 @@ pub fn run() -> anyhow::Result<()> {
     let community_mgr = Arc::new(community::CommunityManager::new());
     let core_for_img = Arc::clone(&core);
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Windows обходится именованным мьютексом в main.rs; на Linux второй запуск
+    // поднимает уже открытое окно через D-Bus. Плагин обязан регистрироваться первым.
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        tray::show_main_window(app);
+    }));
+    let builder = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("vessel-img", move |ctx, request, responder| {

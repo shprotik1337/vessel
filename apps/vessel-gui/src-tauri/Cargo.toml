@@ -11,6 +11,10 @@ dev-mcp = []
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+global-hotkey = "0.7"
+tauri-plugin-single-instance = "2"
+
 [dependencies]
 vessel-core = { path = "../../..", default-features = false, features = ["desktop-client"] }
 tauri = { version = "2", features = ["tray-icon"] }

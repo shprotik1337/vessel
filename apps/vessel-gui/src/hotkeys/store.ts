@@ -9,7 +9,7 @@ interface HotkeyState {
   settings: HotkeySettings;
   /** Человек сейчас выбирает клавишу: сами клавиши в это время молчат. */
   recording: boolean;
-  /** Глобальные сочетания, которые Windows не отдала: их держит другая программа. */
+  /** Глобальные сочетания, которые система не отдала (заняты другой программой или Wayland). */
   busy: readonly HotkeyActionId[];
 }
 

@@ -266,7 +266,107 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+/// X11: перехват через XGrabKey. Под Wayland приложению это недоступно (XWayland видел бы
+/// нажатия только в своих окнах), поэтому все сочетания честно возвращаются как незанятые.
+#[cfg(target_os = "linux")]
+mod platform {
+    use super::{is_safe, virtual_key, GlobalHotkey};
+    use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+    use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+    use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+    type Bindings = Arc<Mutex<Vec<(HotKey, String, bool)>>>;
+
+    struct State {
+        manager: GlobalHotKeyManager,
+        active: Bindings,
+    }
+
+    static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
+
+    fn is_wayland() -> bool {
+        std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland")
+    }
+
+    pub(super) fn parse(hotkey: &GlobalHotkey) -> Option<HotKey> {
+        virtual_key(&hotkey.code).filter(|key| is_safe(hotkey, *key))?;
+        // Имена `Code` совпадают с `KeyboardEvent.code`.
+        let code: Code = hotkey.code.parse().ok()?;
+        let mut modifiers = Modifiers::empty();
+        modifiers.set(Modifiers::CONTROL, hotkey.ctrl);
+        modifiers.set(Modifiers::ALT, hotkey.alt);
+        modifiers.set(Modifiers::SHIFT, hotkey.shift);
+        Some(HotKey::new(Some(modifiers), code))
+    }
+
+    fn start(on_press: impl Fn(&str) + Send + 'static) -> Option<State> {
+        let manager = GlobalHotKeyManager::new().ok()?;
+        let active: Bindings = Arc::default();
+        let listening = Arc::clone(&active);
+        std::thread::Builder::new()
+            .name("global-hotkeys".to_string())
+            .spawn(move || {
+                let mut held = std::collections::HashSet::new();
+                while let Ok(event) = GlobalHotKeyEvent::receiver().recv() {
+                    if event.state == HotKeyState::Released {
+                        held.remove(&event.id);
+                        continue;
+                    }
+                    let first = held.insert(event.id);
+                    let pressed = listening
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .iter()
+                        .find(|(key, _, repeat)| key.id() == event.id && (first || *repeat))
+                        .map(|(_, id, _)| id.clone());
+                    if let Some(id) = pressed {
+                        on_press(&id);
+                    }
+                }
+            })
+            .ok()?;
+        Some(State { manager, active })
+    }
+
+    pub fn replace(
+        on_press: impl Fn(&str) + Send + 'static,
+        hotkeys: Vec<GlobalHotkey>,
+    ) -> Result<Vec<String>, String> {
+        let all_busy =
+            |hotkeys: Vec<GlobalHotkey>| Ok(hotkeys.into_iter().map(|hotkey| hotkey.id).collect());
+        if is_wayland() {
+            return all_busy(hotkeys);
+        }
+        let mut slot = STATE
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if slot.is_none() {
+            if hotkeys.is_empty() {
+                return Ok(Vec::new());
+            }
+            *slot = start(on_press);
+        }
+        let Some(state) = slot.as_ref() else {
+            return all_busy(hotkeys);
+        };
+        let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
+        for (key, _, _) in active.drain(..) {
+            let _ = state.manager.unregister(key);
+        }
+        let mut busy = Vec::new();
+        for hotkey in hotkeys {
+            match parse(&hotkey).filter(|key| state.manager.register(*key).is_ok()) {
+                Some(key) => active.push((key, hotkey.id, hotkey.repeat)),
+                None => busy.push(hotkey.id),
+            }
+        }
+        Ok(busy)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod platform {
     use super::GlobalHotkey;
 
@@ -322,6 +422,19 @@ mod tests {
         assert!(safe("KeyA", true));
         assert!(safe("F9", false));
         assert!(safe("MediaTrackNext", false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn keyboard_event_codes_parse_on_linux() {
+        for code in [
+            "KeyP", "Digit0", "Numpad5", "F1", "F24", "ArrowRight", "Space", "Comma",
+            "Backquote", "BracketLeft", "NumpadAdd", "MediaPlayPause", "MediaTrackNext",
+            "MediaTrackPrevious", "MediaStop",
+        ] {
+            assert!(platform::parse(&hotkey(code, true)).is_some(), "{code}");
+        }
+        assert!(platform::parse(&hotkey("KeyA", false)).is_none());
     }
 
     /// Нажимает настоящие клавиши, поэтому запускается только вручную:

@@ -2,7 +2,7 @@ use tauri::{AppHandle, Emitter};
 
 use super::common::{
     approve_picked_file, approve_picked_folder, detect_safe_raster_mime, file_path_to_string, lock,
-    verify_approved_picked_file, CoreState,
+    verify_approved_picked_file, CoreState, VESSEL_IMG_BASE,
 };
 
 #[tauri::command]
@@ -562,6 +562,9 @@ pub async fn install_verified_update(
     installer_name: String,
     expected_sha256: String,
 ) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("Автоустановка обновлений доступна только в Windows".to_string());
+    }
     if UPDATE_INSTALL_IN_FLIGHT
         .compare_exchange(
             false,
@@ -861,7 +864,7 @@ pub async fn save_custom_wallpaper(
 
     let path_str = target_path.to_string_lossy().to_string();
     let encoded_path = url::form_urlencoded::byte_serialize(path_str.as_bytes()).collect::<String>();
-    Ok(format!("http://vessel-img.localhost/?file={encoded_path}"))
+    Ok(format!("{VESSEL_IMG_BASE}?file={encoded_path}"))
 }
 
 pub(crate) fn collect_referenced_wallpaper_names(

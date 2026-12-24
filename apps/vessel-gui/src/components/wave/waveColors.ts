@@ -1,3 +1,4 @@
+import { imageProxyUrl, toLocalProxyUrl } from "../../lib/imageProxy";
 import { resolveArtworkUrl, SAFE_RASTER_DATA_RE } from "../../lib/utils";
 
 export type RGB = [number, number, number];
@@ -83,10 +84,10 @@ export function corsSafeArtworkUrl(rawUrl: string | null | undefined): string | 
       (parsed.protocol === "http:" || parsed.protocol === "https:") &&
       parsed.hostname === "vessel-img.localhost"
     ) {
-      return trimmed;
+      return toLocalProxyUrl(trimmed);
     }
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return `http://vessel-img.localhost/?url=${encodeURIComponent(trimmed)}`;
+      return imageProxyUrl("url", trimmed);
     }
   } catch {
     return resolveArtworkUrl(trimmed) ?? null;
