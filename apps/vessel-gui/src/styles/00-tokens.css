@@ -1,4 +1,4 @@
-@layer vendor, tokens, base, components, pages, modes, themes, overrides;
+@layer vendor, tokens, base, components, pages, modes, modules, themes, overrides;
 
 @layer tokens {
 :root{

@@ -73,7 +73,10 @@
     animation: sk-pop 0.45s var(--sk-boing);
   }
 
+  /* Поверх глазури Главной, которая поднимается под верхний край окна */
   .server-offline-banner {
+    position: relative;
+    z-index: 1;
     border: 2px solid var(--sk-icing);
     border-radius: 20px;
     background: var(--sk-plum);

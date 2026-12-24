@@ -32,11 +32,11 @@
   }
 
   .page-ambient-layer-img.visible {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   .page-ambient-layer-theme {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   .page-ambient-grain {
@@ -61,7 +61,8 @@
   }
 
   .view {
-    animation: ip-appear 0.32s var(--ip-ease) both;
+    /* Не both: оставшийся после анимации transform сдвигает position: fixed фон комнаты на 40px */
+    animation: ip-appear 0.32s var(--ip-ease) backwards;
   }
 
   /* Пустые состояния */
@@ -80,22 +81,22 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    border-radius: 0;
-    border: none;
-    background: transparent;
-    color: var(--ip-gray);
+    border-radius: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--ip-gray) !important;
     font-family: var(--ip-label);
     font-stretch: 75%;
-    font-size: 13px;
+    font-size: 13px !important;
     letter-spacing: 0.04em;
-    padding-inline: 2px;
+    padding-inline: 2px !important;
     box-shadow: none;
-    backdrop-filter: none;
+    backdrop-filter: none !important;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    color: var(--ip-bone);
+    color: var(--ip-bone) !important;
   }
 
   /* Кнопки действий: серебро — главное, тёмная пластина — остальное, бумага — включено */

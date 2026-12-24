@@ -37,8 +37,8 @@
 
   .t-art-wrap,
   .t-art {
-    width: 46px;
-    height: 46px;
+    width: 46px !important;
+    height: 46px !important;
     border-radius: 50%;
   }
 

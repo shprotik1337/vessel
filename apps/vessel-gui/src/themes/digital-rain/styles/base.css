@@ -120,7 +120,7 @@
   .app-ambient-backdrop,
   .app-ambient-backdrop-theme,
   .app-ambient-backdrop-fallback {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   .page-ambient-grain {
@@ -154,7 +154,7 @@
   .create-import-playlist-card h3 {
     color: var(--dr-mint);
     font-family: var(--dr-mono);
-    font-weight: 400;
+    font-weight: 400 !important;
     letter-spacing: -0.02em;
     line-height: 1.15;
     text-shadow: var(--dr-text-glow);
@@ -185,7 +185,7 @@
   .local-empty-state {
     position: relative;
     min-height: 400px;
-    padding-top: 262px;
+    padding-top: 262px !important;
     border: none;
     border-radius: 0;
     background: none;
@@ -212,19 +212,19 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    border: 1px solid var(--dr-line);
-    border-radius: 0;
-    background: var(--dr-screen);
+    border: 1px solid var(--dr-line) !important;
+    border-radius: 0 !important;
+    background: var(--dr-screen) !important;
     box-shadow: none;
-    backdrop-filter: none;
-    color: var(--dr-mint);
+    backdrop-filter: none !important;
+    color: var(--dr-mint) !important;
     font-weight: 400;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    border-color: var(--dr-code);
-    background: var(--dr-moss);
+    border-color: var(--dr-code) !important;
+    background: var(--dr-moss) !important;
   }
 
   /* Кнопки: главная залита зелёным, остальные — рамка */

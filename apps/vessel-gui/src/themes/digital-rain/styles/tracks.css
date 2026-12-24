@@ -45,21 +45,21 @@
 
   .t-art-wrap,
   .t-art {
-    width: 46px;
-    height: 46px;
+    width: 46px !important;
+    height: 46px !important;
     border-radius: 0;
   }
 
   .t-art {
-    background: var(--dr-code-tile) #000;
+    background: var(--dr-code-tile) #000 !important;
     box-shadow: 0 0 0 1px var(--dr-line);
   }
 
   /* Кнопка поверх обложки: в исходнике белый круг */
   .t-art > div:last-child > div {
-    border-radius: 0;
-    background: var(--dr-code);
-    box-shadow: none;
+    border-radius: 0 !important;
+    background: var(--dr-code) !important;
+    box-shadow: none !important;
   }
 
   .ttl {

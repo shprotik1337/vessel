@@ -1,3 +1,4 @@
+@layer modules {
 /* Плавные анимации основного поиска (выбор платформы, категории, результаты) — 0 хардкода цветов */
 
 @keyframes searchFlyoutIn {
@@ -116,4 +117,5 @@
   .resultsStage {
     transition: none;
   }
+}
 }

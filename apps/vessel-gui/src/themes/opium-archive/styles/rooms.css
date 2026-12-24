@@ -258,7 +258,7 @@
   }
 
   .platform-switch-btn {
-    border-radius: 50%;
+    border-radius: 50% !important;
   }
 
   .room-progress-bar,
@@ -285,15 +285,15 @@
   .room-no-track,
   .room-fs-below > :not(.room-fs-block) {
     border: none;
-    border-radius: 36px;
-    background: rgba(4, 4, 4, 0.82);
+    border-radius: 36px !important;
+    background: rgba(4, 4, 4, 0.82) !important;
     box-shadow: none;
     backdrop-filter: none;
   }
 
   .room-fs-block,
   .room-fs-below > :not(.room-fs-block) {
-    padding: 16px 22px;
+    padding: 16px 22px !important;
   }
 
   .oa-bill {

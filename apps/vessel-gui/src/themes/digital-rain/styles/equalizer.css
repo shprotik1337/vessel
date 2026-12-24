@@ -64,7 +64,7 @@
   .eq-speed > div:first-child span,
   .eq-track,
   .eq-bar label {
-    display: none;
+    display: none !important;
   }
 
   .eq-speed > div:first-child button {
@@ -73,13 +73,13 @@
     right: 18px;
     width: 30px;
     height: 30px;
-    border-radius: 0;
-    color: var(--dr-mint);
+    border-radius: 0 !important;
+    color: var(--dr-mint) !important;
   }
 
   .eq-speed > div:first-child button:hover {
-    background: var(--dr-fern);
-    color: var(--dr-white);
+    background: var(--dr-fern) !important;
+    color: var(--dr-white) !important;
   }
 
   .dr-eq-panel {
@@ -136,62 +136,62 @@
   /* Кнопки */
   .eq-chip,
   .eq-bar button {
-    border: 1px solid var(--dr-line);
-    border-radius: 0;
-    background: var(--dr-black);
-    color: var(--text2);
-    font-size: 12px;
-    font-weight: 400;
+    border: 1px solid var(--dr-line) !important;
+    border-radius: 0 !important;
+    background: var(--dr-black) !important;
+    color: var(--text2) !important;
+    font-size: 12px !important;
+    font-weight: 400 !important;
     letter-spacing: -0.03em;
   }
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    border-color: var(--dr-code);
-    background: var(--dr-fern);
-    color: var(--dr-white);
+    border-color: var(--dr-code) !important;
+    background: var(--dr-fern) !important;
+    color: var(--dr-white) !important;
   }
 
   .eq-chip.is-active {
-    border-color: var(--dr-code);
-    background: var(--dr-code);
-    color: var(--dr-black);
-    font-weight: 700;
+    border-color: var(--dr-code) !important;
+    background: var(--dr-code) !important;
+    color: var(--dr-black) !important;
+    font-weight: 700 !important;
   }
 
   .eq-bar > div:first-child > div {
-    font-size: 12px;
-    font-weight: 400;
+    font-size: 12px !important;
+    font-weight: 400 !important;
   }
 
   .eq-bar > div:first-child > div:first-child {
-    color: var(--dr-mint);
-    font-size: 14px;
+    color: var(--dr-mint) !important;
+    font-size: 14px !important;
   }
 
   .eq-tabs {
-    padding: 0;
+    padding: 0 !important;
     border-bottom: 1px solid var(--dr-line);
-    border-radius: 0;
-    background: none;
+    border-radius: 0 !important;
+    background: none !important;
   }
 
   .eq-tab {
-    border-radius: 0;
-    color: var(--text2);
-    font-size: 12px;
-    font-weight: 400;
+    border-radius: 0 !important;
+    color: var(--text2) !important;
+    font-size: 12px !important;
+    font-weight: 400 !important;
     letter-spacing: -0.03em;
   }
 
   .eq-tab:hover {
-    color: var(--dr-white);
+    color: var(--dr-white) !important;
   }
 
   .eq-tab.is-active {
-    background: var(--dr-fern);
-    box-shadow: inset 0 -2px var(--dr-code);
-    color: var(--dr-white);
+    background: var(--dr-fern) !important;
+    box-shadow: inset 0 -2px var(--dr-code) !important;
+    color: var(--dr-white) !important;
   }
 
   /* График */

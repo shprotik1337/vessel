@@ -1,3 +1,4 @@
+@layer modules {
 .planPill {
   display: inline-flex;
   align-items: center;
@@ -30,4 +31,5 @@
 
 .planDotPaid {
   background: var(--accent);
+}
 }

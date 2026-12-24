@@ -48,11 +48,11 @@
     height: 30px;
     border: none;
     border-radius: 50%;
-    color: var(--oa-white);
+    color: var(--oa-white) !important;
   }
 
   .eq-speed > div:first-child button:hover {
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.16) !important;
   }
 
   .oa-eq-panel {
@@ -143,7 +143,7 @@
   .eq-chip,
   .eq-bar button {
     border: none;
-    border-radius: 99px;
+    border-radius: 99px !important;
     background: #191919;
     box-shadow: none;
     color: var(--oa-pale);
@@ -152,8 +152,8 @@
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: #2c2c2c;
-    color: #fff;
+    background: #2c2c2c !important;
+    color: #fff !important;
   }
 
   .eq-chip.is-active {
@@ -207,23 +207,23 @@
   }
 
   .eq-tabs {
-    padding: 0;
-    border-radius: 99px;
-    background: none;
+    padding: 0 !important;
+    border-radius: 99px !important;
+    background: none !important;
   }
 
   .eq-tab {
-    border-radius: 99px;
+    border-radius: 99px !important;
     color: var(--oa-bone);
   }
 
   .eq-tab:hover {
-    color: var(--oa-white);
+    color: var(--oa-white) !important;
   }
 
   .eq-tab.is-active {
-    background: rgba(255, 255, 255, 0.14);
-    box-shadow: none;
+    background: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: none !important;
     color: #fff;
   }
 

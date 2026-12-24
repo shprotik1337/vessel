@@ -139,10 +139,10 @@
     max-width: 100%;
     padding: 0.16em 0.5em 0.2em;
     background: var(--ip-silver);
-    color: var(--ip-ink);
+    color: var(--ip-ink) !important;
     font-family: var(--ip-wide);
-    font-size: clamp(20px, 1.9vw, 27px);
-    font-weight: 900;
+    font-size: clamp(20px, 1.9vw, 27px) !important;
+    font-weight: 900 !important;
     letter-spacing: -0.02em;
     line-height: 1.15;
     text-transform: uppercase;
@@ -156,7 +156,7 @@
   .user-prof-cols .user-prof-section:last-child .user-prof-sec-title,
   [data-section="albums"] .library-section-heading > span:first-child {
     background: var(--ip-red);
-    color: #fff;
+    color: #fff !important;
     rotate: 0.9deg;
   }
 

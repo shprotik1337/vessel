@@ -38,7 +38,7 @@
 
     overflow: hidden;
     border: none;
-    border-radius: 0;
+    border-radius: 0 !important;
     background: var(--sk-milk);
     box-shadow: none;
     -webkit-mask: var(--sk-form);
@@ -109,7 +109,7 @@
   .hero-ref-cover > :is(div, img):first-child,
   .artist-release-art > :is(div, img):first-child,
   .home-explore-card-cover > :is(div, img):first-child {
-    border-radius: 0;
+    border-radius: 0 !important;
     box-shadow: none;
     scale: var(--sk-rim);
     -webkit-mask: var(--sk-form);
@@ -122,7 +122,7 @@
   .search-collection-art-wrap > :is(div, img):first-child,
   .hero-ref-cover > :is(div, img):first-child,
   .vessel-charts-col:nth-child(2) .vessel-chart-art > :is(div, img):first-child {
-    border-radius: 16%;
+    border-radius: 16% !important;
     -webkit-mask: none;
     mask: none;
   }
@@ -132,7 +132,7 @@
   .is-album .search-collection-art-wrap > :is(div, img):first-child,
   .library-list-row:has([data-album]) .library-list-thumb > :is(div, img):first-child,
   .hero-ref:has([data-kind="album"]) .hero-ref-cover > :is(div, img):first-child {
-    border-radius: 0;
+    border-radius: 0 !important;
     -webkit-mask: var(--sk-form);
     mask: var(--sk-form);
   }
@@ -141,7 +141,7 @@
   .hero-ref:has([data-kind="mix"]) .hero-ref-cover {
     --sk-rim: 0.86;
 
-    border-radius: 24px;
+    border-radius: 24px !important;
     background: var(--sk-candy);
     -webkit-mask: none;
     mask: none;

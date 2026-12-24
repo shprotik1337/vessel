@@ -4,18 +4,18 @@
  */
 :root[data-theme="industrial-press"]:not(#_) {
   .page-panel-header:has(.hero-ref) {
-    padding: 0 0 34px;
+    padding: 0 0 34px !important;
   }
 
   .hero-ref {
-    align-items: stretch;
-    gap: 40px;
+    align-items: stretch !important;
+    gap: 40px !important;
     padding: 0;
   }
 
   .hero-ref-info {
     justify-content: flex-start;
-    gap: 0;
+    gap: 0 !important;
   }
 
   /* Колонтитул: серия слева, номер справа */
@@ -38,38 +38,38 @@
 
   .hero-ref-title {
     width: fit-content;
-    max-width: 100%;
+    max-width: 100% !important;
     margin-bottom: 16px;
     padding: 0.05em 0.22em 0.09em;
     background: #f4f4f0;
-    color: #101011;
+    color: #101011 !important;
     font-family: var(--ip-display);
-    font-size: clamp(44px, 5.8vw, 84px);
-    font-weight: 400;
+    font-size: clamp(44px, 5.8vw, 84px) !important;
+    font-weight: 400 !important;
     letter-spacing: 0;
-    line-height: 1;
+    line-height: 1 !important;
     overflow-wrap: anywhere;
     text-transform: uppercase;
     text-wrap: balance;
-    word-break: normal;
+    word-break: normal !important;
     rotate: -1deg;
     filter: url("#ip-rough");
   }
 
   .ip-folio[data-long] ~ .hero-ref-title {
-    font-size: clamp(34px, 3.7vw, 54px);
-    line-height: 1.04;
+    font-size: clamp(34px, 3.7vw, 54px) !important;
+    line-height: 1.04 !important;
   }
 
   .hero-ref-subtitle {
     order: 1;
-    color: var(--ip-silver-light);
+    color: var(--ip-silver-light) !important;
     font-family: var(--ip-serif);
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.03em !important;
     line-height: 1.35;
-    text-transform: none;
+    text-transform: none !important;
   }
 
   .ip-colophon {
@@ -120,7 +120,7 @@
   }
 
   .hero-ref-meta:not(:has(button)) {
-    display: none;
+    display: none !important;
   }
 
   .hero-ref-meta > button {
@@ -145,7 +145,7 @@
   }
 
   .hero-ref-actions {
-    margin-top: auto;
+    margin-top: auto !important;
     padding-top: 22px;
     order: 4;
   }
@@ -167,7 +167,7 @@
 
   .hero-ref-cover > div,
   .hero-ref-cover img {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
 
@@ -312,7 +312,7 @@
 @media (max-width: 1020px), (max-height: 640px) {
   :root[data-theme="industrial-press"]:not(#_) {
     .hero-ref {
-      gap: 30px;
+      gap: 30px !important;
     }
 
     .hero-ref-cover,

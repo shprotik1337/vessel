@@ -116,7 +116,7 @@
     background: var(--ip-stroke) 0 100% / 1200px 6px repeat-x;
   }
   .player-queue-count {
-    margin-top: 10px;
+    margin-top: 10px !important;
   }
   .player-queue-count,
   .player-qrow-time {
@@ -124,28 +124,28 @@
     font-stretch: 75%;
   }
   .player-qrow {
-    border-bottom: 1px solid var(--ip-rule);
-    border-radius: 0;
+    border-bottom: 1px solid var(--ip-rule) !important;
+    border-radius: 0 !important;
   }
   .player-qrow-num {
     font-family: var(--ip-display);
-    font-size: 21px;
+    font-size: 21px !important;
     font-weight: 400;
   }
   .player-qrow-title,
   .qrow .ttl {
     font-family: var(--ip-serif);
-    font-weight: 700;
+    font-weight: 700 !important;
   }
   .player-qrow.is-current {
-    background: var(--ip-paper-sheet);
+    background: var(--ip-paper-sheet) !important;
   }
   .player-qrow.is-current .player-qrow-num {
-    color: var(--ip-burgundy);
+    color: var(--ip-burgundy) !important;
   }
   .queue-art-container,
   .queue-art-container * {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   /* Выдвижная очередь */

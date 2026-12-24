@@ -1,5 +1,5 @@
 /* Vessel Base Styles — Modular Domain Architecture */
-@layer vendor, tokens, base, components, pages, modes, themes, overrides;
+@layer vendor, tokens, base, components, pages, modes, modules, themes, overrides;
 
 /* Vendor stylesheets pinned into lowest cascade layer (lyrics.css stays unlayered in main.tsx to avoid Cascade Level 5 inversion) */
 @import "@braccato/core/styles/variables.css" layer(vendor);

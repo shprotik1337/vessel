@@ -1,3 +1,4 @@
+@layer modules {
 /* Плавные анимации входа и скелетоны для Room и Community (только CSS-переменные) */
 
 @keyframes roomShimmer {
@@ -252,4 +253,5 @@
   .skel {
     animation: none;
   }
+}
 }

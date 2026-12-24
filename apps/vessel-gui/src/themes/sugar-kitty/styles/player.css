@@ -23,7 +23,7 @@
     height: 52px;
     min-width: 52px;
     min-height: 52px;
-    background: var(--sk-milk);
+    background: var(--sk-milk) !important;
   }
 
   .player.bg-theme .ttl {
@@ -69,7 +69,7 @@
 
   /* Включённый режим горит неоном */
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
-    color: #ffe3f0;
+    color: #ffe3f0 !important;
     filter: var(--sk-tube);
   }
 

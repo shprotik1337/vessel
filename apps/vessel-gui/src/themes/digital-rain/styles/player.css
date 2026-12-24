@@ -72,7 +72,7 @@
 
   /* Включённый режим */
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
-    color: var(--dr-code);
+    color: var(--dr-code) !important;
     filter: drop-shadow(0 0 5px rgba(37, 242, 109, 0.8));
   }
 
@@ -164,6 +164,6 @@
   }
 
   .player .err-banner span:first-child {
-    color: var(--dr-black);
+    color: var(--dr-black) !important;
   }
 }

@@ -1,3 +1,4 @@
+@layer modules {
 .page {
   width: 100%;
 }
@@ -215,4 +216,5 @@
   .capWaiting {
     animation: none;
   }
+}
 }

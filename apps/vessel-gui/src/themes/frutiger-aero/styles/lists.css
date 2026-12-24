@@ -110,8 +110,8 @@
   .trow.now,
   .library-list-row.active,
   .qrow.now {
-    border-color: #58b4e0;
-    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
+    border-color: #58b4e0 !important;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
   }
 
   .trow .t-art-wrap,

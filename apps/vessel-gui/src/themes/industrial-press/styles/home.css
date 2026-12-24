@@ -378,7 +378,7 @@
   }
 
   .home-mix-cover-img {
-    position: absolute;
+    position: absolute !important;
     inset: 82px 18px auto;
     box-sizing: border-box;
     width: 168px;
@@ -399,9 +399,9 @@
     height: auto;
     padding: 0;
     border-radius: 0;
-    background: none;
+    background: none !important;
     box-shadow: none;
-    color: var(--ip-red);
+    color: var(--ip-red) !important;
     font-family: var(--ip-display);
     font-size: 54px;
     font-weight: 400;

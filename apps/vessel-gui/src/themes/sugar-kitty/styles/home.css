@@ -12,31 +12,35 @@
     pointer-events: none;
   }
 
+  /* Заливка уходит под верхний край окна: лишнее срежет .content. Запас кратен 200px, шагу посыпки */
   .sk-glaze {
     position: absolute;
-    inset: 0;
+    inset: -400px 0 0;
     background:
-      url("../assets/drip.svg") 0 100% / 480px 124px repeat-x,
+      url("../assets/drip.svg") 0 100% / 480px 124px round no-repeat,
+      linear-gradient(transparent, var(--sk-icing) 85%) 0 calc(100% - 120px) / 100% 64px no-repeat,
       url("../assets/sprinkles.svg") 0 0 / 240px 200px,
-      linear-gradient(#ffa9cf, var(--sk-icing) 70%);
+      linear-gradient(#ffa9cf 400px, var(--sk-icing) calc(70% + 120px));
     -webkit-mask:
       linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 116px) no-repeat,
-      url("../assets/drip.svg") 0 100% / 480px 124px repeat-x;
+      url("../assets/drip.svg") 0 100% / 480px 124px round no-repeat;
     mask:
       linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 116px) no-repeat,
-      url("../assets/drip.svg") 0 100% / 480px 124px repeat-x;
+      url("../assets/drip.svg") 0 100% / 480px 124px round no-repeat;
   }
 
-  /* Блик на глазури */
+  /* Козырёк кондитерской: глазурь выходит из-под него. round укладывает целое число фестонов на любую ширину */
   .sk-glaze::before {
     content: "";
     position: absolute;
-    top: 14px;
-    right: 150px;
-    left: 24px;
-    height: 9px;
-    border-radius: 9px;
-    background: linear-gradient(90deg, rgba(255, 245, 250, 0.8) 0 86%, transparent 86% 88%, rgba(255, 245, 250, 0.8) 88% 91%, transparent 91%);
+    top: 355px;
+    right: 0;
+    left: 0;
+    height: 100px;
+    background:
+      url("../assets/awning.svg") 0 0 / 96px 84px round no-repeat,
+      linear-gradient(rgba(42, 15, 28, 0.24) 60px, transparent),
+      linear-gradient(#ffa9cf 86px, transparent);
   }
 
   .sk-shop > .sk-sticker {
@@ -413,7 +417,7 @@
   }
 
   .home-mix-cover-img {
-    position: absolute;
+    position: absolute !important;
     inset: 60px auto auto 50%;
     width: 108px;
     height: 108px;
@@ -432,9 +436,9 @@
     height: auto;
     padding: 5px 15px 6px;
     border-radius: 12px;
-    background: var(--sk-ink);
+    background: var(--sk-ink) !important;
     box-shadow: 0 0 0 3px #fff;
-    color: var(--sk-blush);
+    color: var(--sk-blush) !important;
     font-family: var(--sk-display);
     font-size: 15px;
     font-weight: 800;

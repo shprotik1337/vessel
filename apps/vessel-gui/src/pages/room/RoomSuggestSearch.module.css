@@ -1,3 +1,4 @@
+@layer modules {
 /* Полноценный поиск с платформами и альбомами внутри комнаты (только CSS-переменные темы) */
 
 @keyframes roomDropdownIn {
@@ -529,4 +530,5 @@
   .results {
     transition: none;
   }
+}
 }

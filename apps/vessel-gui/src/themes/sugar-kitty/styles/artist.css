@@ -141,23 +141,23 @@
   }
 
   .sec-link:hover {
-    color: #fff;
+    color: #fff !important;
   }
 
   .artist-release-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 22px 20px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+    gap: 22px 20px !important;
     margin-top: 14px;
   }
 
   .artist-release-item {
-    width: auto;
-    min-width: 0;
+    width: auto !important;
+    min-width: 0 !important;
     max-width: 210px;
   }
 
   .artist-release-title {
-    font-size: 14.5px;
+    font-size: 14.5px !important;
     font-weight: 700;
     line-height: 1.25;
   }
@@ -172,12 +172,12 @@
     flex-wrap: wrap;
     overflow: visible;
     padding-left: 6px;
-    font-size: clamp(36px, 4.6vw, 60px);
+    font-size: clamp(36px, 4.6vw, 60px) !important;
   }
 
   .artist-view .big-title span + span {
-    color: var(--sk-rose);
-    font-size: 0.45em;
+    color: var(--sk-rose) !important;
+    font-size: 0.45em !important;
     -webkit-text-stroke: 0;
   }
 }

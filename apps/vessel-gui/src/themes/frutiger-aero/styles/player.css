@@ -120,7 +120,7 @@
   }
 
   .player.bg-theme .pl-controls .ctrl-btn.active {
-    color: #0b74c4;
+    color: #0b74c4 !important;
   }
 
   .player.bg-theme .pl-controls .ctrl-btn:hover {
@@ -135,13 +135,13 @@
     margin: 0 4px;
   }
 
-  .player .pl-left .heart {
+  .player .pl-left .heart:not(.active) {
     color: #fff;
     opacity: 1;
     filter: drop-shadow(0 1px 1px rgba(0, 28, 50, 0.9));
   }
 
-  .player .pl-left .heart:hover {
+  .player .pl-left .heart:not(.active):hover {
     color: #ffd1de;
     transform: none;
   }

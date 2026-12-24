@@ -44,7 +44,7 @@
     content: "";
     position: absolute;
     bottom: 10px;
-    left: 18.5%;
+    left: calc(22.6% - 6px);
     width: 13px;
     height: 18px;
     border: 3px solid var(--sk-ink);
@@ -55,8 +55,19 @@
   }
 
   .sk-shop::after {
-    left: 73%;
+    left: calc(72.6% - 6px);
     animation-delay: 2.6s;
+  }
+
+  /* Капли срываются с длинных потёков: их места зависят от того, сколько плиток глазури влезло */
+  @media (min-width: 1276px) {
+    .sk-shop::before { left: calc(15.1% - 6px); }
+    .sk-shop::after { left: calc(81.7% - 6px); }
+  }
+
+  @media (min-width: 1756px) {
+    .sk-shop::before { left: calc(11.3% - 6px); }
+    .sk-shop::after { left: calc(61.3% - 6px); }
   }
 
   /* Неон изредка моргает, как настоящая вывеска */
@@ -124,7 +135,7 @@
   .player-main-card:has(.np-play-btn[aria-label="Pause"]) .np-seek-fill,
   .fs-left:has(.fs-play-btn[aria-label="Pause"]) .fs-seek-bar .fill,
   .room-fs-page:has(.np-play-btn[aria-label="Pause"]) .room-progress-fill {
-    background-size: 22.07px 100%;
+    background-size: 22.07px 100% !important;
     animation: sk-stripes 0.9s linear infinite;
   }
 

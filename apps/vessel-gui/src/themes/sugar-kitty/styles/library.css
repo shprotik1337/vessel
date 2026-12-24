@@ -121,9 +121,9 @@
   }
 
   /* Свои подборки: подушка в клетку, на ней угощение */
-  .library-system-cover,
+  .library-grid-card .library-system-cover,
   .library-grid-card:hover .library-system-cover,
-  .library-list-system-thumb,
+  .library-list-row .library-list-system-thumb,
   .fav-cover-large {
     border-radius: 0;
     background: var(--sk-treat) 50% 50% / 62% no-repeat, var(--sk-gingham), var(--sk-blush);

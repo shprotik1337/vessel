@@ -16,7 +16,7 @@
   }
 
   & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
-    outline: 2px solid var(--oa-white);
+    outline: 2px solid var(--oa-white) !important;
     outline-offset: 3px;
   }
 
@@ -72,7 +72,7 @@
   .page-ambient-layer-palette,
   .page-ambient-layer-theme,
   .app-ambient-backdrop {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   .page-ambient-grain {
@@ -106,7 +106,7 @@
   .create-import-playlist-card h3 {
     color: var(--oa-white);
     font-family: var(--oa-display);
-    font-weight: 400;
+    font-weight: 400 !important;
     letter-spacing: 0;
     line-height: 1.05;
     text-shadow: 0 0 26px rgba(255, 255, 255, 0.28);
@@ -157,14 +157,14 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    padding-inline: 4px;
-    border: none;
-    background: none;
+    padding-inline: 4px !important;
+    border: none !important;
+    background: none !important;
     box-shadow: none;
-    backdrop-filter: none;
-    color: var(--oa-bone);
+    backdrop-filter: none !important;
+    color: var(--oa-bone) !important;
     font-family: var(--oa-serif);
-    font-size: 17px;
+    font-size: 17px !important;
     font-weight: 600;
   }
 

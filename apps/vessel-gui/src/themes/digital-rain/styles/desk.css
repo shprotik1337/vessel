@@ -89,52 +89,52 @@
   }
 
   .np-icon-btn span {
-    color: var(--dr-code);
+    color: var(--dr-code) !important;
   }
 
   /* Очередь */
   .player-queue-card {
-    padding: 16px 18px;
-    border: 1px solid var(--dr-line);
-    background: var(--dr-screen);
+    padding: 16px 18px !important;
+    border: 1px solid var(--dr-line) !important;
+    background: var(--dr-screen) !important;
   }
 
   .player-queue-title {
-    font-size: 25px;
+    font-size: 25px !important;
   }
 
   .player-queue-count,
   .player-qrow-time,
   .queue-track-duration {
-    color: var(--text2);
-    font-size: 12px;
+    color: var(--text2) !important;
+    font-size: 12px !important;
   }
 
   .player-queue-clear {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   .player-queue-clear:hover {
-    color: var(--dr-red);
+    color: var(--dr-red) !important;
   }
 
   .player-qrow,
   .queue-track-item {
     position: relative;
-    border-radius: 0;
-    background: transparent;
+    border-radius: 0 !important;
+    background: transparent !important;
     isolation: isolate;
   }
 
   .player-qrow:not(.is-current):hover,
   .queue-track-item:not(.current-track):hover {
-    background: var(--dr-moss);
+    background: var(--dr-moss) !important;
   }
 
   /* Играет: под строкой код */
   .player-qrow.is-current,
   .queue-track-item.current-track {
-    border-color: var(--dr-line-2);
+    border-color: var(--dr-line-2) !important;
     border-radius: 0;
   }
 
@@ -151,37 +151,37 @@
   .queue-art-container *,
   .queue-track-art,
   .queue-track-art * {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   .player-qrow-num {
-    color: var(--dr-dim);
-    font-size: 13px;
+    color: var(--dr-dim) !important;
+    font-size: 13px !important;
   }
 
   .player-qrow-title,
   .queue-track-title {
-    color: var(--dr-mint);
-    font-size: 14.5px;
-    font-weight: 400;
+    color: var(--dr-mint) !important;
+    font-size: 14.5px !important;
+    font-weight: 400 !important;
     letter-spacing: -0.02em;
   }
 
   .player-qrow-sub,
   .queue-track-artist {
     color: var(--text2);
-    font-size: 12.5px;
+    font-size: 12.5px !important;
   }
 
   .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
   .queue-track-item.current-track .queue-track-title {
-    color: #fff;
+    color: #fff !important;
     text-shadow: 0 0 4px #000, var(--dr-text-glow);
   }
 
   .player-qrow.is-current :is(.player-qrow-sub, .player-qrow-time),
   .queue-track-item.current-track :is(.queue-track-artist, .queue-track-duration) {
-    color: var(--dr-text);
+    color: var(--dr-text) !important;
     text-shadow: 0 0 4px #000, 0 0 8px #000;
   }
 
@@ -200,7 +200,7 @@
   }
 
   .queue-drawer :is(.queue-drawer-tabs, .queue-drawer-tabs-pill, .queue-drawer-tab, .ctrl-btn) {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   .queue-drawer .ctrl-btn.muted {
@@ -208,7 +208,7 @@
   }
 
   .queue-drawer .ctrl-btn.active {
-    color: var(--dr-code);
+    color: var(--dr-code) !important;
   }
 
   .queue-drawer-tabs {

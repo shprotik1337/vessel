@@ -236,18 +236,18 @@
   }
 
   .room-progress-bar {
-    height: 10px;
-    border-radius: 9px;
+    height: 10px !important;
+    border-radius: 9px !important;
     background: var(--sk-jam);
   }
 
   .room-progress-fill {
-    border-radius: 9px;
-    background: var(--sk-candy);
+    border-radius: 9px !important;
+    background: var(--sk-candy) !important;
   }
 
   :is(.room-fs-art, .room-sugg-art) {
-    background: var(--sk-milk);
+    background: var(--sk-milk) !important;
   }
 
   .room-fs-track-title {
@@ -269,15 +269,15 @@
   .room-no-track,
   .room-fs-below > :not(.room-fs-block) {
     border: none;
-    border-radius: 28px;
+    border-radius: 28px !important;
     background: var(--sk-cloth);
-    box-shadow: inset 0 0 0 3px #8d3a63;
+    box-shadow: inset 0 0 0 3px #8d3a63 !important;
     backdrop-filter: none;
   }
 
   .room-fs-block,
   .room-fs-below > :not(.room-fs-block) {
-    padding: 16px 20px;
+    padding: 16px 20px !important;
   }
 
   .sk-bill {

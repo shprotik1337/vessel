@@ -1,3 +1,4 @@
+@layer modules {
 .page {
   width: 100%;
 }
@@ -1141,4 +1142,5 @@
   .slideAnim {
     animation: none;
   }
+}
 }

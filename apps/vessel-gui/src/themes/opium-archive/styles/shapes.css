@@ -82,7 +82,7 @@
       .home-explore-card-cover
     )
     :is(div, img) {
-    border-radius: 0;
+    border-radius: 0 !important;
     box-shadow: none;
   }
 }

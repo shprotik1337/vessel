@@ -22,7 +22,7 @@
   .room-ctx-item,
   .playlist-picker-item {
     border-radius: 0;
-    color: var(--dr-text);
+    color: var(--dr-text) !important;
     font-size: 12.5px;
     font-weight: 400;
     transition: none;
@@ -34,22 +34,22 @@
 
   :is(.mini-ctx-item, .sort-dropdown-item, .room-ctx-item, .playlist-picker-item):hover:not(:disabled) {
     background: var(--dr-code);
-    color: var(--dr-black);
+    color: var(--dr-black) !important;
   }
 
   .mini-ctx-item:hover .mini-ctx-item-icon,
   .sort-dropdown-item:hover * {
-    color: inherit;
+    color: inherit !important;
   }
 
   :is(.mini-ctx-item, .room-ctx-item).danger,
   .mini-ctx-item.danger .mini-ctx-item-icon {
-    color: #ff6a5c;
+    color: #ff6a5c !important;
   }
 
   :is(.mini-ctx-item, .room-ctx-item).danger:hover:not(:disabled) {
     background: var(--dr-red);
-    color: var(--dr-black);
+    color: var(--dr-black) !important;
   }
 
   .mini-ctx-item.danger:hover .mini-ctx-item-icon {
@@ -62,7 +62,7 @@
 
   .platform-switch-btn,
   .platform-switch-item {
-    border-radius: 0;
+    border-radius: 0 !important;
     transform: none;
   }
 
@@ -105,22 +105,22 @@
   .update-modal-backdrop,
   .settings-modal-backdrop {
     background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: none;
+    backdrop-filter: none !important;
   }
 
   .ov-card,
   .ov-card.vessel-dialog-card,
   .create-import-playlist-card,
   .update-modal-card {
-    border: 1px solid var(--dr-line-2);
-    border-radius: 0;
-    background: var(--dr-black);
-    box-shadow: 0 0 60px rgba(37, 242, 109, 0.16);
-    backdrop-filter: none;
+    border: 1px solid var(--dr-line-2) !important;
+    border-radius: 0 !important;
+    background: var(--dr-black) !important;
+    box-shadow: 0 0 60px rgba(37, 242, 109, 0.16) !important;
+    backdrop-filter: none !important;
   }
 
   :is(.ov-card, .create-import-playlist-card, .update-modal-card, .playlist-picker-card) :not(svg, svg *) {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   .ov-title,
@@ -137,8 +137,8 @@
   .create-import-playlist-card h2,
   .update-modal-app-name {
     color: var(--dr-mint);
-    font-size: 22px;
-    font-weight: 400;
+    font-size: 22px !important;
+    font-weight: 400 !important;
     text-shadow: var(--dr-text-glow);
   }
 
@@ -244,7 +244,7 @@
   /* Вход: слева форма на чёрном экране, справа виден общий фон темы */
   .auth-page-root,
   .auth-layout-root {
-    background: none;
+    background: none !important;
     user-select: none;
   }
 

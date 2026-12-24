@@ -55,20 +55,20 @@
   .create-import-playlist-card,
   .settings-modal-window,
   .auth-card {
-    border: 1px solid #07314f;
-    border-radius: 13px;
+    border: 1px solid #07314f !important;
+    border-radius: 13px !important;
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.9),
       0 0 0 6px rgba(170, 222, 246, 0.6),
       0 0 0 7px rgba(7, 49, 79, 0.6),
-      0 26px 70px rgba(0, 30, 58, 0.6);
+      0 26px 70px rgba(0, 30, 58, 0.6) !important;
   }
 
   .ov-card,
   .create-import-playlist-card {
     background:
       linear-gradient(rgba(140, 212, 246, 0.5), rgba(226, 245, 255, 0.2)) 0 0 / 100% 60px no-repeat,
-      #f8fdff;
+      #f8fdff !important;
     backdrop-filter: none;
   }
 

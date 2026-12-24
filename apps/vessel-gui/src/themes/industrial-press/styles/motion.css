@@ -121,6 +121,6 @@
   :root[data-theme="industrial-press"]:not(#_) *,
   :root[data-theme="industrial-press"]:not(#_) *::before,
   :root[data-theme="industrial-press"]:not(#_) *::after {
-    animation: none ;
+    animation: none !important;
   }
 }

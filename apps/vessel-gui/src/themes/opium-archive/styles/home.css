@@ -13,10 +13,11 @@
     position: absolute;
     inset: 0 0 auto;
     height: calc(var(--oa-stage) + 60px);
-    overflow: hidden;
+    /* Вверх сцена уходит за край окна: отступ над ней зависит от того, где стоит плеер */
+    overflow: clip visible;
+    clip-path: inset(-260px 0 0);
     pointer-events: none;
-    -webkit-mask-image: linear-gradient(#000 70%, transparent);
-    mask-image: linear-gradient(#000 70%, transparent);
+    mask: linear-gradient(#000 calc(70% + 78px), transparent) 0 -260px / 100% calc(100% + 260px) no-repeat no-clip;
   }
 
   .oa-layer {
@@ -32,8 +33,9 @@
     inset: -12px;
     background: url("../assets/fog.webp") 50% 40% / cover;
     opacity: 0.5;
-    -webkit-mask-image: radial-gradient(70% 80% at 50% 46%, #000 20%, transparent);
-    mask-image: radial-gradient(70% 80% at 50% 46%, #000 20%, transparent);
+    /* Верхний край снимка растворяется, иначе он виден под плеером наверху */
+    mask: linear-gradient(transparent, #000 160px), radial-gradient(70% 80% at 50% 46%, #000 20%, transparent);
+    mask-composite: intersect;
   }
 
   .oa-layer-moon {
@@ -437,7 +439,7 @@
   }
 
   .home-mix-cover-img {
-    position: absolute;
+    position: absolute !important;
     inset: auto auto 20px 50%;
     width: 92px;
     height: 92px;
@@ -451,9 +453,9 @@
     inset: auto 0 118px;
     height: auto;
     padding: 0;
-    background: none;
+    background: none !important;
     box-shadow: none;
-    color: var(--oa-white);
+    color: var(--oa-white) !important;
     font-family: var(--oa-display);
     font-size: 46px;
     font-weight: 400;

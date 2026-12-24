@@ -1,3 +1,4 @@
+@layer modules {
 .window {
   position: absolute;
   inset: 0;
@@ -170,4 +171,5 @@
     var(--pv-accent) 42%,
     color-mix(in srgb, var(--pv-text) 22%, transparent) 42%
   );
+}
 }

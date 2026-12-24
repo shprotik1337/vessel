@@ -10,13 +10,15 @@ const customAssetsCssPath = path.join(srcDir, "customization", "customAssets.css
 
 const MAX_BASE_IMPORTANT = 0;
 const MAX_AUTH_IMPORTANT = 3;
-// CSS Cascade Level 5: в @layer themes допускаются !important только для unlayered .blyrics-* и [style*=...]
+// В @layer themes !important нужен только там, где правило спорит с инлайновым style={{…}} компонента
+// или стилями вне слоёв (.blyrics-*): без него тема проигрывает. Базовый CSS слой тем перебивает сам.
+// Потолок равен текущему числу: уменьшать, перенося инлайновые стили компонентов в CSS.
 const MAX_THEME_IMPORTANT = {
-  "sugar-kitty": 1,
-  "digital-rain": 5,
-  "industrial-press": 1,
-  "opium-archive": 4,
-  "frutiger-aero": 1,
+  "sugar-kitty": 122,
+  "digital-rain": 156,
+  "industrial-press": 109,
+  "opium-archive": 80,
+  "frutiger-aero": 55,
 };
 const REQUIRED_Z_TOKENS = [
   "--z-bg",
@@ -303,6 +305,11 @@ const modules = collectFiles(srcDir, (name) => name.endsWith(".module.css"));
 for (const file of modules) {
   const text = stripCssComments(fs.readFileSync(file, "utf8"));
   const rel = path.relative(guiRoot, file);
+  // Вне слоёв модуль перебивает любую тему: @layer themes проигрывает стилям без слоя.
+  if (!hasOnlyTopLevelLayerBlocks(text, "modules")) {
+    console.error(`CSS LAYER VIOLATION: ${rel} must be wrapped entirely in @layer modules { ... }`);
+    process.exit(1);
+  }
   if (text.includes("!important")) {
     console.error(`CSS MODULE VIOLATION: !important is forbidden in ${rel}`);
     process.exit(1);

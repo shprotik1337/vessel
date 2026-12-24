@@ -29,9 +29,9 @@
   .library-list-stack,
   .player-queue-card,
   .search-all-section:has(.trow) {
-    border-radius: 30px;
-    background: var(--sk-cloth);
-    box-shadow: inset 0 0 0 3px #8d3a63, 0 10px 18px rgba(8, 2, 5, 0.6);
+    border-radius: 30px !important;
+    background: var(--sk-cloth) !important;
+    box-shadow: inset 0 0 0 3px #8d3a63, 0 10px 18px rgba(8, 2, 5, 0.6) !important;
   }
 
   .tracklist,
@@ -44,13 +44,12 @@
   }
 
   .search-all-section .tracklist {
-    padding: 0;
-    background: none;
-    box-shadow: none;
+    background: none !important;
+    box-shadow: none !important;
   }
 
   .player-queue-card {
-    padding: 22px 20px;
+    padding: 22px 20px !important;
   }
 
   /* Вещи стоят перед сценой, поэтому отбрасывают тень */
@@ -70,7 +69,7 @@
     .search-artist-name, .search-collection-title, .search-collection-sub, .search-all-more-link,
     .library-card-title, .library-card-sub, .library-card-count, .library-artist-name,
     .artist-release-title, .artist-release-sub, .sec-link, .view-sub, .themes-page header p) {
-    color: var(--sk-milk);
+    color: var(--sk-milk) !important;
     paint-order: stroke fill;
     -webkit-text-stroke: 4px var(--sk-ink);
   }

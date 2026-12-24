@@ -46,7 +46,7 @@
   .create-import-playlist-card,
   .ov-card {
     position: relative;
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   /* Портрет: снимок с белым полем, прихваченный скотчем */

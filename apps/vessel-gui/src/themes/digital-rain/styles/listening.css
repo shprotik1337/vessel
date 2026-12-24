@@ -103,7 +103,7 @@
   }
 
   .fs-ctrl-btn.active {
-    color: var(--dr-code);
+    color: var(--dr-code) !important;
     filter: drop-shadow(0 0 5px rgba(37, 242, 109, 0.8));
   }
 

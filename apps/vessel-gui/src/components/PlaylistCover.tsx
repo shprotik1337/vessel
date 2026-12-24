@@ -43,7 +43,8 @@ export function PlaylistCover({
     ...customStyle,
   };
 
-  const cellSize = size ? size / 2 : "50%";
+  // Темы меняют размер обложки через CSS, поэтому клетки мозаики считаются от неё, а не от size.
+  const cellSize = "50%";
 
   const resolvedCover = resolveArtworkUrl(coverUrl);
 

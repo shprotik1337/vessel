@@ -70,7 +70,7 @@
 
   /* Включённый режим светится */
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
-    color: var(--oa-white);
+    color: var(--oa-white) !important;
     filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.75));
   }
 

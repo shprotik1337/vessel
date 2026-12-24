@@ -156,7 +156,7 @@
   .auth-field-input,
   :is(.ov-card, .create-import-playlist-card) :is(button, input, textarea),
   .settings-modal-window :is(button, input[type="text"], input[type="search"], input:not([type])):not([role="switch"], .sett-switch) {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   .room-progress-bar {
@@ -165,8 +165,8 @@
   }
 
   .room-progress-fill {
-    border-radius: 0;
-    background: var(--ip-red);
+    border-radius: 0 !important;
+    background: var(--ip-red) !important;
   }
 
   /* Вход: форма на чёрном, справа мост красной краской */
@@ -187,8 +187,8 @@
 
   .create-import-playlist-card,
   .ov-card {
-    background: var(--ip-graphite);
-    box-shadow: 10px 13px 0 #000;
+    background: var(--ip-graphite) !important;
+    box-shadow: 10px 13px 0 #000 !important;
   }
 
   .mini-ctx-menu [fill="#ff4060"] {

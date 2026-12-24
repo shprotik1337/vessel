@@ -86,12 +86,12 @@
   /* Очередь */
   .player-queue-title {
     margin-bottom: 10px;
-    font-size: 28px;
+    font-size: 28px !important;
   }
 
   .player-queue-count,
   .player-qrow-time {
-    color: var(--sk-rose);
+    color: var(--sk-rose) !important;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     font-weight: 500;
@@ -99,37 +99,37 @@
 
   .player-qrow,
   .queue-track-item {
-    border: none;
-    border-radius: 18px;
-    background: transparent;
+    border: none !important;
+    border-radius: 18px !important;
+    background: transparent !important;
   }
 
   .player-qrow:hover,
   .queue-track-item:hover {
-    background: var(--sk-plum);
+    background: var(--sk-plum) !important;
   }
 
   .player-qrow.is-current,
   .queue-track-item.current-track {
-    background: repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.3) 0 14px, rgba(255, 143, 193, 0.2) 14px 28px);
-    box-shadow: inset 0 0 0 2px var(--sk-icing);
+    background: repeating-linear-gradient(115deg, rgba(255, 79, 154, 0.3) 0 14px, rgba(255, 143, 193, 0.2) 14px 28px) !important;
+    box-shadow: inset 0 0 0 2px var(--sk-icing) !important;
   }
 
   .player-qrow-num {
     color: var(--text3);
-    font-size: 13.5px;
+    font-size: 13.5px !important;
     font-weight: 800;
   }
 
   .player-qrow-title,
   .queue-track-title {
-    font-size: 14.5px;
-    font-weight: 700;
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
   }
 
   .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
   .queue-track-item.current-track .queue-track-title {
-    color: #fff;
+    color: #fff !important;
   }
 
   /* Выдвижная очередь */
@@ -142,7 +142,7 @@
   }
 
   .queue-track-art {
-    background: var(--sk-milk);
+    background: var(--sk-milk) !important;
   }
 
   .queue-drawer-header {

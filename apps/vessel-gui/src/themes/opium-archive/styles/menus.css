@@ -44,9 +44,9 @@
   .settings-modal-window,
   .auth-card,
   .wave-tune-popover {
-    border: none;
-    border-radius: 40px;
-    box-shadow: 0 0 120px 20px #000, 0 0 80px rgba(255, 255, 255, 0.1);
+    border: none !important;
+    border-radius: 40px !important;
+    box-shadow: 0 0 120px 20px #000, 0 0 80px rgba(255, 255, 255, 0.1) !important;
   }
 
   .ov-card,
@@ -66,7 +66,7 @@
   .auth-card {
     padding: 26px 34px 32px;
     background: none;
-    box-shadow: none;
+    box-shadow: none !important;
   }
 
   .auth-left {

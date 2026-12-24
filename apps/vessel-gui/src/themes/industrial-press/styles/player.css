@@ -121,7 +121,7 @@
 
   .player.bg-theme :is(.ctrl-btn, .pl-fullscreen-btn).active {
     background: transparent;
-    color: #ff6a62;
+    color: #ff6a62 !important;
   }
 
   /* Включённый режим подчёркнут */

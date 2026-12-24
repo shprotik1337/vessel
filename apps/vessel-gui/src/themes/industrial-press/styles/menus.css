@@ -15,10 +15,10 @@
   .mini-ctx-item:hover,
   .sort-dropdown-item:hover {
     background: var(--ip-red);
-    color: #fff;
+    color: #fff !important;
   }
   .mini-ctx-item:hover .mini-ctx-item-icon {
-    color: inherit;
+    color: inherit !important;
   }
   .mini-ctx-item.danger {
     color: #ff8a83;

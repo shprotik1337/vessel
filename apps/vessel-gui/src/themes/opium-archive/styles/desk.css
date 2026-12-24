@@ -99,12 +99,12 @@
   /* Очередь */
   .player-queue-title {
     margin-bottom: 8px;
-    font-size: 40px;
+    font-size: 40px !important;
   }
 
   .player-queue-count,
   .player-qrow-time {
-    color: var(--oa-bone);
+    color: var(--oa-bone) !important;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
@@ -112,13 +112,13 @@
   .player-qrow,
   .queue-track-item {
     border: none;
-    border-radius: 99px;
+    border-radius: 99px !important;
     background: transparent;
   }
 
   .player-qrow:is(:hover, .is-current),
   .queue-track-item:is(:hover, .current-track) {
-    background: var(--oa-breath);
+    background: var(--oa-breath) !important;
     box-shadow: none;
   }
 
@@ -128,13 +128,13 @@
   .queue-art-container *,
   .queue-track-art,
   .queue-track-art > div {
-    border-radius: 50%;
+    border-radius: 50% !important;
   }
 
   .player-qrow-num {
     color: var(--text3);
     font-family: var(--oa-serif);
-    font-size: 21px;
+    font-size: 21px !important;
     font-variant-numeric: lining-nums;
     font-weight: 600;
   }
@@ -142,14 +142,14 @@
   .player-qrow-title,
   .queue-track-title {
     font-family: var(--oa-serif);
-    font-size: 19px;
+    font-size: 19px !important;
     font-variant-numeric: lining-nums;
-    font-weight: 700;
+    font-weight: 700 !important;
   }
 
   .player-qrow.is-current :is(.player-qrow-num, .player-qrow-title),
   .queue-track-item.current-track .queue-track-title {
-    color: #fff;
+    color: #fff !important;
     overflow: clip;
     overflow-clip-margin: 18px;
     text-shadow: 0 0 16px rgba(255, 255, 255, 0.65);

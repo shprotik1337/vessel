@@ -1,3 +1,4 @@
+@layer modules {
 /* Кнопки в шапке карточки своей комнаты: крупнее зона клика (≥28px) и явный текст. */
 .act {
   height: 28px;
@@ -25,4 +26,5 @@
 .act:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
 }

@@ -26,6 +26,8 @@ import { STORAGE_KEYS } from "../../lib/storageKeys";
 const CHARTS_CACHE_KEY = STORAGE_KEYS.PLATFORM_CHARTS;
 const CHARTS_TS_KEY = STORAGE_KEYS.PLATFORM_CHARTS_TS;
 const CHARTS_TTL_MS = 5 * 60 * 1000;
+// Размер рамки задаёт CSS (.vessel-chart-art), у тем он свой: обложка обязана её заполнять.
+const CHART_ART_FILL: React.CSSProperties = { width: "100%", height: "100%" };
 
 function readCachedCharts(): PlatformChartsResponse | null {
   try {
@@ -158,7 +160,7 @@ function ChartPlaylistThumb({
   if (coverUrl) {
     return (
       <div className="vessel-chart-art">
-        <Artwork url={coverUrl} alt={title} size={40} seed={title.length} />
+        <Artwork url={coverUrl} alt={title} size={40} seed={title.length} style={CHART_ART_FILL} />
       </div>
     );
   }
@@ -190,7 +192,7 @@ function ChartPlaylistThumb({
   if (validMosaic.length === 1) {
     return (
       <div className="vessel-chart-art">
-        <Artwork url={validMosaic[0]} alt={title} size={40} seed={title.length} />
+        <Artwork url={validMosaic[0]} alt={title} size={40} seed={title.length} style={CHART_ART_FILL} />
       </div>
     );
   }
@@ -471,6 +473,7 @@ export function ChartsSection({
             seed={tr.id.length}
             isPlaying={playing}
             onPlayClick={() => handleRowClick()}
+            style={CHART_ART_FILL}
           />
         </div>
         <div className="vessel-chart-meta">
@@ -742,6 +745,7 @@ export function ChartsSection({
                           alt={item.title}
                           size={40}
                           seed={item.album_key.length}
+                          style={CHART_ART_FILL}
                         />
                       </div>
                       <div className="vessel-chart-meta">

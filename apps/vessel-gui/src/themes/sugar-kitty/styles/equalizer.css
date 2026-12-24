@@ -50,14 +50,14 @@
     width: 32px;
     height: 32px;
     border: none;
-    border-radius: 12px;
-    background: var(--sk-plum);
-    color: var(--sk-blush);
+    border-radius: 12px !important;
+    background: var(--sk-plum) !important;
+    color: var(--sk-blush) !important;
   }
 
   .eq-speed > div:first-child button:hover {
-    background: var(--sk-hot);
-    color: #fff;
+    background: var(--sk-hot) !important;
+    color: #fff !important;
   }
 
   .sk-eq-panel {
@@ -140,57 +140,57 @@
   .eq-chip,
   .eq-bar button {
     border: none;
-    border-radius: 11px;
-    background: var(--sk-jam);
+    border-radius: 11px !important;
+    background: var(--sk-jam) !important;
     box-shadow: none;
-    color: var(--sk-blush);
-    font-size: 11.5px;
-    font-weight: 700;
+    color: var(--sk-blush) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
   }
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: #5b2b45;
-    color: #fff;
+    background: #5b2b45 !important;
+    color: #fff !important;
   }
 
   .eq-chip.is-active {
-    background: var(--sk-hot);
+    background: var(--sk-hot) !important;
     box-shadow: 0 0 14px rgba(255, 79, 154, 0.55);
-    color: #fff;
+    color: #fff !important;
   }
 
   .eq-track {
-    border-radius: 12px;
-    background: var(--sk-plum);
+    border-radius: 12px !important;
+    background: var(--sk-plum) !important;
   }
 
   .eq-track > div:first-child {
-    border-radius: 12px;
-    background: var(--sk-syrup);
-    opacity: 1;
+    border-radius: 12px !important;
+    background: var(--sk-syrup) !important;
+    opacity: 1 !important;
   }
 
   .eq-track > span {
-    color: #fff;
+    color: #fff !important;
   }
 
   .eq-bar label > span {
-    border: none;
-    background: var(--sk-jam);
+    border: none !important;
+    background: var(--sk-jam) !important;
   }
 
   .eq-bar label > span > span {
-    background: var(--sk-rose);
-    box-shadow: none;
+    background: var(--sk-rose) !important;
+    box-shadow: none !important;
   }
 
   .eq-bar label > input:checked + span {
-    background: var(--sk-hot);
+    background: var(--sk-hot) !important;
   }
 
   .eq-bar label > input:checked + span > span {
-    background: #fff;
+    background: #fff !important;
   }
 
   .eq-bar label:focus-within > span {
@@ -199,24 +199,24 @@
   }
 
   .eq-tabs {
-    border-radius: 14px;
-    background: var(--sk-plum);
+    border-radius: 14px !important;
+    background: var(--sk-plum) !important;
   }
 
   .eq-tab {
-    border-radius: 11px;
-    color: var(--sk-rose);
-    font-weight: 700;
+    border-radius: 11px !important;
+    color: var(--sk-rose) !important;
+    font-weight: 700 !important;
   }
 
   .eq-tab:hover {
-    color: #fff;
+    color: #fff !important;
   }
 
   .eq-tab.is-active {
-    background: var(--sk-icing);
-    box-shadow: none;
-    color: var(--sk-ink);
+    background: var(--sk-icing) !important;
+    box-shadow: none !important;
+    color: var(--sk-ink) !important;
   }
 
   /* График: кривая — неоновая трубка */

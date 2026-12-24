@@ -201,7 +201,7 @@
   .eq-bar label,
   .eq-bar > div:first-child > div:first-child,
   .eq-speed > div:first-child span {
-    display: none;
+    display: none !important;
   }
 
   .eq-speed > div:first-child {
@@ -211,19 +211,19 @@
   }
 
   .eq-speed > div:first-child button {
-    color: var(--ip-silver-light);
+    color: var(--ip-silver-light) !important;
   }
 
   /* Клавиши */
   .eq-chip,
   .eq-bar button {
-    border: 1px solid #040506;
-    border-radius: 0;
-    background: var(--ip-graphite-3);
+    border: 1px solid #040506 !important;
+    border-radius: 0 !important;
+    background: var(--ip-graphite-3) !important;
     box-shadow: none;
-    color: #cccccc;
+    color: #cccccc !important;
     font-family: var(--ip-label);
-    font-size: 12.5px;
+    font-size: 12.5px !important;
     font-stretch: 75%;
     font-weight: 600;
     letter-spacing: 0.03em;
@@ -231,47 +231,47 @@
 
   .eq-chip:not(.is-active):hover,
   .eq-bar button:not(:disabled):hover {
-    background: var(--ip-slate);
-    color: var(--ip-bone);
+    background: var(--ip-slate) !important;
+    color: var(--ip-bone) !important;
   }
 
   .eq-chip.is-active {
-    background: #f4f4f0;
+    background: #f4f4f0 !important;
     box-shadow: none;
-    color: #101011;
+    color: #101011 !important;
     translate: 0 1px;
   }
 
   .eq-tabs {
-    gap: 18px;
-    grid-template-columns: repeat(4, auto);
+    gap: 18px !important;
+    grid-template-columns: repeat(4, auto) !important;
     justify-content: center;
-    padding: 0;
-    border-radius: 0;
-    background: none;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
   }
 
   .eq-tab {
     padding: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--ip-gray);
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--ip-gray) !important;
     font-family: var(--ip-label);
-    font-size: 13px;
+    font-size: 13px !important;
     font-stretch: 75%;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
   .eq-tab:hover {
-    color: var(--ip-bone);
+    color: var(--ip-bone) !important;
   }
 
   .eq-tab.is-active {
-    border-bottom-color: var(--ip-silver-light);
-    color: var(--ip-silver-light);
+    border-bottom-color: var(--ip-silver-light) !important;
+    color: var(--ip-silver-light) !important;
   }
 
   /* Шкала: листок в клетку */

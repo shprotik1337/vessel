@@ -3,7 +3,7 @@
   :is(.comm-page, .room-fs-page, .user-prof-page, .room-page-empty) :not(svg, svg *),
   .comm-friends-popover,
   .comm-friends-popover :not(svg, svg *) {
-    border-radius: 0;
+    border-radius: 0 !important;
   }
 
   /* Экраны */
@@ -443,7 +443,7 @@
   }
 
   .room-progress-fill {
-    background: var(--dr-code);
+    background: var(--dr-code) !important;
   }
 
   .room-fs-block input,

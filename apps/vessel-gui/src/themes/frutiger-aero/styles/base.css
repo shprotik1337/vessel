@@ -70,11 +70,11 @@
 
   .page-ambient-layer-img.visible,
   .app-ambient-backdrop {
-    opacity: 0.22;
+    opacity: 0.22 !important;
   }
 
   .page-ambient-layer-theme {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   .page-ambient-grain {
@@ -99,7 +99,8 @@
   }
 
   .view {
-    animation: fa-appear 0.3s var(--fa-ease) both;
+    /* backwards, не both: оставшийся transform сдвигает position: fixed фон комнаты */
+    animation: fa-appear 0.3s var(--fa-ease) backwards;
   }
 
   .empty {

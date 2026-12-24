@@ -29,7 +29,7 @@
   .page-ambient-layer-palette,
   .page-ambient-layer-theme,
   .app-ambient-backdrop {
-    opacity: 0;
+    opacity: 0 !important;
   }
 
   .page-ambient-grain {
@@ -49,7 +49,7 @@
     overflow: visible;
     color: #ffe3f0;
     font-family: var(--sk-display);
-    font-weight: 800;
+    font-weight: 800 !important;
     letter-spacing: 0;
     line-height: 1.15;
     text-shadow: var(--sk-glow);
@@ -126,7 +126,7 @@
   .comm-empty-state,
   .local-empty-state {
     min-height: 320px;
-    padding-top: 206px;
+    padding-top: 206px !important;
     border: none;
     border-radius: 34px;
     background: url("../assets/kitty-sit.webp") 50% 18px / auto 176px no-repeat, var(--sk-cloth);
@@ -140,19 +140,19 @@
 
   .btn-back-pill,
   .artist-back-btn {
-    border: none;
-    border-radius: 14px;
-    background: var(--sk-plum);
+    border: none !important;
+    border-radius: 14px !important;
+    background: var(--sk-plum) !important;
     box-shadow: none;
     backdrop-filter: none;
-    color: var(--sk-blush);
+    color: var(--sk-blush) !important;
     font-weight: 700;
   }
 
   .btn-back-pill:hover,
   .artist-back-btn:hover {
-    background: var(--sk-jam);
-    color: var(--sk-milk);
+    background: var(--sk-jam) !important;
+    color: var(--sk-milk) !important;
   }
 
   /* Кнопки: мармеладки. Под пальцем проседают */

@@ -122,12 +122,12 @@
   /* Очередь */
   .player-queue-title {
     color: var(--text);
-    font-size: 23px;
-    font-weight: 400;
+    font-size: 23px !important;
+    font-weight: 400 !important;
   }
 
   .player-queue-count {
-    color: var(--text2);
+    color: var(--text2) !important;
   }
 
   /* Строки очереди светлые и в комнате, где вокруг них тёмное стекло */
@@ -140,15 +140,15 @@
     --elev: rgba(30, 150, 232, 0.14);
 
     color: var(--fa-navy);
-    border: 1px solid rgba(60, 140, 186, 0.35);
+    border: 1px solid rgba(60, 140, 186, 0.35) !important;
     border-radius: 8px;
-    background: rgba(250, 254, 255, 0.86);
+    background: rgba(250, 254, 255, 0.86) !important;
     box-shadow: var(--fa-edge);
   }
 
   .player-qrow.is-current {
-    border-color: #58b4e0;
-    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff);
+    border-color: #58b4e0 !important;
+    background: linear-gradient(#eefaff, #bfe9fd 48%, #9adcfa 52%, #c9f1ff) !important;
   }
 
   .player-qrow-title,

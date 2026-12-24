@@ -13,14 +13,14 @@
   .mini-ctx-item,
   .sort-dropdown-item {
     border-radius: 13px;
-    color: var(--sk-milk);
+    color: var(--sk-milk) !important;
     font-weight: 700;
   }
 
   .mini-ctx-item:hover,
   .sort-dropdown-item:hover {
     background: var(--sk-hot);
-    color: #fff;
+    color: #fff !important;
   }
 
   .toast {
@@ -52,15 +52,15 @@
   .settings-modal-window,
   .auth-card,
   .wave-tune-popover {
-    border: 3px solid var(--sk-icing);
-    border-radius: 32px;
-    box-shadow: 0 0 40px rgba(255, 79, 154, 0.35), 0 30px 90px #000;
+    border: 3px solid var(--sk-icing) !important;
+    border-radius: 32px !important;
+    box-shadow: 0 0 40px rgba(255, 79, 154, 0.35), 0 30px 90px #000 !important;
   }
 
   .ov-card,
   .create-import-playlist-card,
   .wave-tune-popover {
-    background: var(--sk-doodles), var(--sk-dusk);
+    background: var(--sk-doodles), var(--sk-dusk) !important;
     backdrop-filter: none;
   }
 
@@ -80,7 +80,7 @@
   .auth-left {
     background:
       linear-gradient(rgba(18, 7, 13, 0.45), rgba(18, 7, 13, 0.7)),
-      url("../assets/scene-sky.svg") 0 100% / cover no-repeat;
+      url("../assets/scene-sky.svg") 0 100% / cover no-repeat !important;
   }
 
   .auth-right {

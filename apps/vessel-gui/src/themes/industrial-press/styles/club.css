@@ -139,9 +139,9 @@
   /* Предложения и очередь лежат на чёрном, чтобы растр не спорил с текстом */
   .room-fs-block,
   .room-fs-below > :not(.room-fs-block) {
-    padding: 16px 18px;
+    padding: 16px 18px !important;
     border-radius: 0;
-    background: #121213;
+    background: #121213 !important;
     box-shadow: none;
     backdrop-filter: none;
   }
