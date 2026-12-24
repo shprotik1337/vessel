@@ -84,21 +84,36 @@ fn startup_log_path() -> std::path::PathBuf {
     std::env::temp_dir().join("vessel-startup-debug.log")
 }
 
-/// Проприетарный драйвер NVIDIA не даёт WebKitGTK выделить GBM-буфер через DMA-BUF,
-/// и окно остаётся пустым серым. Заданное пользователем значение не трогаем.
+/// Проприетарный драйвер NVIDIA ломает DMA-BUF-рендерер WebKitGTK: под Wayland приложение падает
+/// с `Error 71` из-за explicit sync, под X11 окно остаётся серым (GBM-буфер не выделяется).
+/// Полное отключение рендерера лечит и то и другое, но роняет развёрнутое окно до ~20 FPS,
+/// поэтому для каждого бэкенда берётся своя точечная настройка. Заданное пользователем не трогаем.
 #[cfg(target_os = "linux")]
-fn work_around_nvidia_blank_window() {
-    const VAR: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
-    if std::path::Path::new("/proc/driver/nvidia/version").exists() && std::env::var_os(VAR).is_none()
+fn work_around_nvidia_webkit() {
+    const OVERRIDES: [&str; 3] = [
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
+        "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+        "__NV_DISABLE_EXPLICIT_SYNC",
+    ];
+    if !std::path::Path::new("/proc/driver/nvidia/version").exists()
+        || OVERRIDES.iter().any(|var| std::env::var_os(var).is_some())
     {
-        // SAFETY: вызывается первой строкой `main`, пока в процессе один поток.
-        unsafe { std::env::set_var(VAR, "1") };
+        return;
     }
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && !std::env::var("GDK_BACKEND").is_ok_and(|backend| backend.starts_with("x11"));
+    let var = if wayland {
+        "__NV_DISABLE_EXPLICIT_SYNC"
+    } else {
+        "WEBKIT_DMABUF_RENDERER_FORCE_SHM"
+    };
+    // SAFETY: вызывается первой строкой `main`, пока в процессе один поток.
+    unsafe { std::env::set_var(var, "1") };
 }
 
 fn main() {
     #[cfg(target_os = "linux")]
-    work_around_nvidia_blank_window();
+    work_around_nvidia_webkit();
 
     #[cfg(windows)]
     let _instance_guard = match single_instance::acquire() {
