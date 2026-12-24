@@ -1,4 +1,5 @@
 import { invokeCommand } from "../invoke";
+import { imageProxyUrl } from "../../lib/imageProxy";
 import type {
   WorkshopInstallResponse,
   WorkshopItem,
@@ -18,7 +19,7 @@ export type {
 };
 
 export function workshopMediaUrl(mediaId: string): string {
-  return `http://vessel-img.localhost/?workshop_media=${encodeURIComponent(mediaId)}`;
+  return imageProxyUrl("workshop_media", mediaId);
 }
 
 export const workshopList = (params: {

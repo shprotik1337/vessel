@@ -1,4 +1,5 @@
 import type { ImageProxyConfig } from "../api/types";
+import { imageProxyUrl, toLocalProxyUrl } from "./imageProxy.ts";
 
 let activeImageProxy: ImageProxyConfig | null = null;
 
@@ -77,11 +78,11 @@ export function resolveArtworkUrl(url: string | null | undefined): string | unde
     lower.startsWith("vessel-img://") ||
     isLocalAssetOrProxyHttpUrl(trimmed)
   ) {
-    return trimmed;
+    return toLocalProxyUrl(trimmed);
   }
 
   if (/^https?:\/\//i.test(trimmed)) {
-    return `http://vessel-img.localhost/?url=${encodeURIComponent(trimmed)}`;
+    return imageProxyUrl("url", trimmed);
   }
 
   return undefined;

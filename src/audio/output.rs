@@ -511,6 +511,9 @@ where
             }
         },
         move |error| {
+            if is_recoverable_stream_error(error.kind()) {
+                return;
+            }
             let _ = error_events.try_send((
                 GLOBAL_EVENT_GEN,
                 GLOBAL_EVENT_GEN,
@@ -520,6 +523,15 @@ where
         None,
     )?;
     Ok(stream)
+}
+
+/// Ошибки, после которых поток cpal продолжает играть: underrun ALSA восстанавливается сам,
+/// а смена маршрута и отказ в realtime-приоритете поток не ломают.
+fn is_recoverable_stream_error(kind: cpal::ErrorKind) -> bool {
+    matches!(
+        kind,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied
+    )
 }
 
 pub(crate) fn compute_playback_pos_ms(
@@ -536,6 +548,15 @@ pub(crate) fn compute_playback_pos_ms(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_dead_streams_are_reported_as_failed() {
+        use cpal::ErrorKind;
+        assert!(super::is_recoverable_stream_error(ErrorKind::Xrun));
+        assert!(super::is_recoverable_stream_error(ErrorKind::DeviceChanged));
+        assert!(!super::is_recoverable_stream_error(ErrorKind::DeviceNotAvailable));
+        assert!(!super::is_recoverable_stream_error(ErrorKind::StreamInvalidated));
+    }
+
     use super::*;
 
     #[test]

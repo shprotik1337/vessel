@@ -415,6 +415,28 @@ pub async fn check_for_verified_update(current_version: &str) -> Result<Option<V
         "недоверенный html_url релиза"
     );
 
+    // Подписанные релизы содержат только Windows-установщик. На других ОС сообщаем о новой версии
+    // без артефакта: UI предложит открыть страницу релиза, автоустановки нет.
+    if !cfg!(windows) {
+        return Ok(Some(VerifiedUpdateInfo {
+            has_update: true,
+            current_version: clean_current,
+            latest_version: latest_version.clone(),
+            release_name: data
+                .name
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| format!("Vessel {latest_version}")),
+            release_notes: data.body.unwrap_or_default(),
+            release_url: data.html_url,
+            published_at: data.published_at.unwrap_or_default(),
+            download_url: String::new(),
+            installer_name: String::new(),
+            installer_size: 0,
+            signature_verified: false,
+            installer_sha256: String::new(),
+        }));
+    }
+
     let installer = pick_windows_installer(&data.assets)
         .context("в релизе отсутствует Windows-установщик (.exe) — обновление отклонено")?;
     ensure!(

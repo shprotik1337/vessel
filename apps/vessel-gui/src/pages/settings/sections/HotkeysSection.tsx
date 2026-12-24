@@ -193,6 +193,9 @@ export function HotkeysSection() {
   const caption = (action: HotkeyAction, isRecording: boolean) => {
     if (isRecording) return recording?.error ?? (ru ? "Нажмите сочетание · Esc — отмена" : "Press keys · Esc to cancel");
     if (scope === "global" && busy.includes(action.id) && comboOf(settings, "global", action.id)) {
+      if (/linux/i.test(navigator.userAgent)) {
+        return ru ? "Недоступно: Wayland или занято" : "Unavailable: Wayland or taken";
+      }
       return ru ? "Занято другой программой" : "Taken by another app";
     }
     return scope === "app" ? (ru ? "В приложении" : "In app") : ru ? "Везде в системе" : "System-wide";

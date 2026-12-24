@@ -305,20 +305,22 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
         )}
 
         <div className="update-modal-actions">
-          <button
-            className="update-modal-btn-primary"
-            onClick={() => void handleInstall()}
-            disabled={installing || !updateInfo.signatureVerified}
-          >
-            {DOWNLOAD_ICON}
-            <span>
-              {installing
-                ? `Обновление (${percentValue}%)…`
-                : installError
-                  ? "Повторить"
-                  : "Обновить"}
-            </span>
-          </button>
+          {!updateInfo.manualOnly && (
+            <button
+              className="update-modal-btn-primary"
+              onClick={() => void handleInstall()}
+              disabled={installing || !updateInfo.signatureVerified}
+            >
+              {DOWNLOAD_ICON}
+              <span>
+                {installing
+                  ? `Обновление (${percentValue}%)…`
+                  : installError
+                    ? "Повторить"
+                    : "Обновить"}
+              </span>
+            </button>
+          )}
 
           <button
             className="update-modal-btn-secondary"

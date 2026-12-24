@@ -131,20 +131,30 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
                   : `New version ${updateResult.latestVersion} available`}
               </div>
               <div className="sett-row-desc">
-                {lang === "ru"
-                  ? "Подпись Ed25519 подтверждена. Обновление скачается и проверится автоматически."
-                  : "Ed25519 signature verified. The update will download and verify automatically."}
+                {updateResult.manualOnly
+                  ? lang === "ru"
+                    ? "Автоустановка на этой системе недоступна — обновите вручную."
+                    : "Auto-install is not available on this system — please update manually."
+                  : lang === "ru"
+                    ? "Подпись Ed25519 подтверждена. Обновление скачается и проверится автоматически."
+                    : "Ed25519 signature verified. The update will download and verify automatically."}
               </div>
             </div>
             <button
               type="button"
               className="sett-btn-primary"
               disabled={installing}
-              onClick={() => void handleInstallUpdate()}
+              onClick={() =>
+                void (updateResult.manualOnly
+                  ? openExternal(updateResult.releaseUrl)
+                  : handleInstallUpdate())
+              }
             >
-              {installing
-                ? `${installPct ?? 0}%…`
-                : (lang === "ru" ? "Установить" : "Install")}
+              {updateResult.manualOnly
+                ? (lang === "ru" ? "Открыть релиз" : "Open release")
+                : installing
+                  ? `${installPct ?? 0}%…`
+                  : (lang === "ru" ? "Установить" : "Install")}
             </button>
           </div>
         )}

@@ -22,6 +22,8 @@ export interface UpdateInfo {
   downloadUrl?: string;
   installerName?: string;
   installerSize?: number;
+  /** Автоустановка на этой ОС недоступна: обновление ставится вручную. */
+  manualOnly?: boolean;
   signatureVerified: boolean;
   installerSha256?: string;
 }
@@ -89,6 +91,24 @@ export async function checkForUpdates(
         currentVersion: dto.current_version || currentVersion,
         latestVersion: dto.latest_version || currentVersion,
         releaseName: dto.release_name || `Vessel ${currentVersion}`,
+        releaseNotes: dto.release_notes || "",
+        releaseUrl: isAllowedReleasePageUrl(dto.release_url)
+          ? dto.release_url
+          : `https://github.com/${GITHUB_REPO}/releases/`,
+        publishedAt: dto.published_at || "",
+        signatureVerified: false,
+      };
+    }
+
+    // Linux: для этой ОС в релизе нет установщика — только уведомление со ссылкой на страницу релиза.
+    const manualOnly = !dto.installer_name && !dto.download_url;
+    if (manualOnly) {
+      return {
+        hasUpdate: true,
+        manualOnly: true,
+        currentVersion: dto.current_version || currentVersion,
+        latestVersion: dto.latest_version,
+        releaseName: dto.release_name || `Vessel ${dto.latest_version}`,
         releaseNotes: dto.release_notes || "",
         releaseUrl: isAllowedReleasePageUrl(dto.release_url)
           ? dto.release_url

@@ -142,8 +142,9 @@ pub fn is_safe_local_path(path: &Path) -> bool {
                 | std::path::Prefix::VerbatimDisk(_) => return false,
             },
             std::path::Component::Normal(part) => {
-                // Отклоняем NTFS Alternate Data Streams (`foo.mp3:hidden`, `dir::$INDEX_ALLOCATION`)
-                if part.to_string_lossy().contains(':') {
+                // Отклоняем NTFS Alternate Data Streams (`foo.mp3:hidden`, `dir::$INDEX_ALLOCATION`).
+                // Вне Windows двоеточие — обычный символ имени файла.
+                if cfg!(windows) && part.to_string_lossy().contains(':') {
                     return false;
                 }
             }
@@ -458,6 +459,83 @@ fn normalized_lower_path(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
+/// Unix-аналог запретов Windows: системные каталоги, корень домашней папки, Рабочий стол,
+/// Документы и любые скрытые каталоги в HOME (`~/.config/autostart`, `~/.ssh`, `~/.local/bin`).
+#[cfg(unix)]
+fn validate_unix_storage_dir(path: &Path, home: Option<&Path>) -> Result<(), String> {
+    const SYSTEM_DIRS: &[&str] = &[
+        "/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/proc", "/root", "/run",
+        "/sbin", "/sys", "/usr", "/var",
+    ];
+    let home = home.filter(|h| h.parent().is_some());
+    if let Some(rest) = home.and_then(|h| path.strip_prefix(h).ok()) {
+        let mut parts = rest.components();
+        let first = parts.next().map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase());
+        let is_profile_root = match first.as_deref() {
+            None => true,
+            Some("desktop" | "documents") => parts.next().is_none(),
+            Some(_) => false,
+        };
+        if is_profile_root {
+            return Err(
+                "Выберите отдельную подпапку (например, Music/Vessel), а не корень профиля, Рабочий стол или Документы"
+                    .to_string(),
+            );
+        }
+        if first.is_some_and(|name| name.starts_with('.')) {
+            return Err("Скрытые служебные папки профиля запрещены для хранения кэша и загрузок".to_string());
+        }
+        return Ok(());
+    }
+    // Съёмные диски монтируются в /run/media/<user>/<метка>.
+    if !path.starts_with("/run/media") && SYSTEM_DIRS.iter().any(|dir| path.starts_with(dir)) {
+        return Err("Системные папки запрещены для хранения кэша и загрузок".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod unix_storage_tests {
+    use super::*;
+
+    #[test]
+    fn system_and_profile_dirs_are_rejected() {
+        let home = Path::new("/home/u");
+        for denied in [
+            "/etc/vessel", "/usr/share/vessel", "/var/tmp/x", "/run/user/1000", "/home/u",
+            "/home/u/Desktop", "/home/u/Documents", "/home/u/.config/autostart", "/home/u/.ssh",
+        ] {
+            assert!(validate_unix_storage_dir(Path::new(denied), Some(home)).is_err(), "{denied}");
+        }
+    }
+
+    #[test]
+    fn ordinary_dirs_are_allowed() {
+        let home = Path::new("/home/u");
+        for allowed in [
+            "/home/u/Music/Vessel", "/home/u/Documents/Vessel", "/mnt/disk/music",
+            "/run/media/u/USB/music", "/tmp/vessel",
+        ] {
+            assert!(validate_unix_storage_dir(Path::new(allowed), Some(home)).is_ok(), "{allowed}");
+        }
+    }
+}
+
+/// Базовый URL протокола `vessel-img`: WebView2 отдаёт кастомные схемы как `http://<схема>.localhost`,
+/// WebKitGTK и WKWebView — как `<схема>://localhost`.
+#[cfg(windows)]
+pub const VESSEL_IMG_BASE: &str = "http://vessel-img.localhost/";
+#[cfg(not(windows))]
+pub const VESSEL_IMG_BASE: &str = "vessel-img://localhost/";
+
+/// Узнаёт URL прокси в обоих видах: настройки и пресеты могли прийти с другой ОС.
+pub fn is_vessel_img_url(url: &url::Url) -> bool {
+    matches!(
+        (url.scheme(), url.host_str()),
+        ("http", Some("vessel-img.localhost")) | ("vessel-img", Some("localhost"))
+    )
+}
+
 /// Проверяет, что директория для кэша или загрузок безопасна:
 /// запрещены относительные пути, UNC/сетевые диски, ADS, симлинки, корни дисков (`C:\`),
 /// системные каталоги Windows (в т.ч. через 8.3 short paths), Startup, служебные каталоги Vessel
@@ -541,6 +619,9 @@ pub fn validate_safe_storage_dir(raw: &str) -> Result<PathBuf, String> {
             );
         }
     }
+
+    #[cfg(unix)]
+    validate_unix_storage_dir(&check_path, std::env::var_os("HOME").map(PathBuf::from).as_deref())?;
 
     for root_env in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
         if let Ok(val) = std::env::var(root_env) {
@@ -1243,7 +1324,10 @@ mod tests {
     #[test]
     fn approved_picker_registry_and_path_safety_work() {
         assert!(!is_safe_local_path(Path::new(r"\\server\share\track.mp3")));
+        #[cfg(windows)]
         assert!(!is_safe_local_path(Path::new(r"C:\music\track.mp3:hidden")));
+        #[cfg(not(windows))]
+        assert!(is_safe_local_path(Path::new("/music/AC:DC - Track.mp3")));
         assert!(verify_approved_picked_file(r"C:\nonexistent\unapproved.png").is_err());
 
         let dir = std::env::temp_dir().join(format!("vessel-picker-test-{}", uuid::Uuid::new_v4()));

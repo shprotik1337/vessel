@@ -103,6 +103,24 @@ pub use vessel_core::ipc::{CacheProgressPayload, DownloadBatchResult, StorageSta
 
 const MAX_DIR_RECURSION_DEPTH: usize = 16;
 
+/// HTTP-кэш webview, где лежат обложки: WebView2 в Windows, WebKitGTK в Linux.
+fn webview_cache_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+        Some(base.join("space.vessel.app").join("EBWebView").join("Default").join("Cache"))
+    }
+    #[cfg(not(windows))]
+    {
+        // WebKitGTK в Tauri держит HTTP-кэш в каталоге данных приложения, а не в XDG_CACHE_HOME.
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))?;
+        Some(base.join("space.vessel.app").join("WebKitCache"))
+    }
+}
+
 fn dir_recursive_size(path: &Path) -> u64 {
     dir_recursive_size_inner(path, 0)
 }
@@ -185,17 +203,9 @@ pub async fn get_storage_stats(core: CoreState<'_>) -> Result<StorageStats, Stri
             }
         }
 
-        let mut covers_bytes = 0u64;
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let webview_cache = PathBuf::from(local_app_data)
-                .join("space.vessel.app")
-                .join("EBWebView")
-                .join("Default")
-                .join("Cache");
-            if webview_cache.exists() {
-                covers_bytes = dir_recursive_size(&webview_cache);
-            }
-        }
+        let covers_bytes = webview_cache_dir()
+            .filter(|dir| dir.exists())
+            .map_or(0, |dir| dir_recursive_size(&dir));
 
         let mut lyrics_bytes = 0u64;
         let lyrics_dir = profile_dir.join("lyrics");
@@ -269,20 +279,16 @@ pub async fn clear_storage_cache(
         }
 
         if target == "all" || target == "covers" || target == "images" {
-            if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-                let webview_cache = PathBuf::from(local_app_data)
-                    .join("space.vessel.app")
-                    .join("EBWebView")
-                    .join("Default")
-                    .join("Cache");
-                if webview_cache.exists() {
-                    if let Ok(entries) = std::fs::read_dir(&webview_cache) {
-                        for entry in entries.flatten() {
-                            let p = entry.path();
-                            if let Ok(meta) = std::fs::symlink_metadata(&p) {
-                                if !meta.file_type().is_symlink() && meta.is_file() {
-                                    let _ = std::fs::remove_file(p);
-                                }
+            if let Some(webview_cache) = webview_cache_dir() {
+                if let Ok(entries) = std::fs::read_dir(&webview_cache) {
+                    for entry in entries.flatten() {
+                        let p = entry.path();
+                        if let Ok(meta) = std::fs::symlink_metadata(&p) {
+                            if !meta.file_type().is_symlink() && meta.is_file() {
+                                let _ = std::fs::remove_file(p);
+                            } else if cfg!(not(windows)) && meta.is_dir() {
+                                // WebKitCache хранит записи во вложенных каталогах.
+                                let _ = std::fs::remove_dir_all(p);
                             }
                         }
                     }
@@ -358,10 +364,22 @@ pub async fn download_track(core: CoreState<'_>, track: TrackRef) -> Result<Stri
     Ok(dest.display().to_string())
 }
 
+/// Вне Windows FFmpeg ставится пакетным менеджером. Берём только фиксированные системные пути,
+/// без поиска по `PATH` и cwd (защита от binary planting).
+#[cfg(not(windows))]
+fn resolve_ffmpeg_path() -> Option<PathBuf> {
+    ["/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|candidate| candidate.is_file())
+}
+
 /// Ожидаемый SHA-256 встроенного `resources/ffmpeg.exe` (защита от binary planting / подмены).
+#[cfg(windows)]
 const BUNDLED_FFMPEG_SHA256: &str =
     "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00";
 
+#[cfg(windows)]
 fn resolve_ffmpeg_path() -> Option<PathBuf> {
     static VERIFIED_PATH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     VERIFIED_PATH

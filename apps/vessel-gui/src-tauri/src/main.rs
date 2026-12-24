@@ -62,6 +62,16 @@ mod single_instance {
     }
 }
 
+#[cfg(not(windows))]
+fn startup_log_path() -> std::path::PathBuf {
+    if let Ok(paths) = vessel_core::config::AppPaths::discover() {
+        let _ = std::fs::create_dir_all(&paths.data_dir);
+        return paths.data_dir.join("startup-debug.log");
+    }
+    std::env::temp_dir().join("vessel-startup-debug.log")
+}
+
+#[cfg(windows)]
 fn startup_log_path() -> std::path::PathBuf {
     if let Some(appdata) = std::env::var_os("APPDATA") {
         let dir = std::path::PathBuf::from(appdata)
@@ -74,7 +84,22 @@ fn startup_log_path() -> std::path::PathBuf {
     std::env::temp_dir().join("vessel-startup-debug.log")
 }
 
+/// Проприетарный драйвер NVIDIA не даёт WebKitGTK выделить GBM-буфер через DMA-BUF,
+/// и окно остаётся пустым серым. Заданное пользователем значение не трогаем.
+#[cfg(target_os = "linux")]
+fn work_around_nvidia_blank_window() {
+    const VAR: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::path::Path::new("/proc/driver/nvidia/version").exists() && std::env::var_os(VAR).is_none()
+    {
+        // SAFETY: вызывается первой строкой `main`, пока в процессе один поток.
+        unsafe { std::env::set_var(VAR, "1") };
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    work_around_nvidia_blank_window();
+
     #[cfg(windows)]
     let _instance_guard = match single_instance::acquire() {
         Some(guard) => guard,

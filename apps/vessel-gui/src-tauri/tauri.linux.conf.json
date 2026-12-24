@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "targets": ["deb", "rpm", "appimage"],
+    "resources": [],
+    "category": "Music",
+    "shortDescription": "Vessel — музыкальный клиент",
+    "linux": {
+      "deb": {
+        "depends": ["libasound2", "libayatana-appindicator3-1"],
+        "recommends": ["ffmpeg"]
+      },
+      "rpm": {
+        "depends": ["alsa-lib", "libayatana-appindicator-gtk3"]
+      }
+    }
+  }
+}

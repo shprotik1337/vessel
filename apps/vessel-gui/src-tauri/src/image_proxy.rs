@@ -905,9 +905,12 @@ mod tests {
             let p = tmp.join(format!("wallpaper_old_{i:02}.png"));
             std::fs::write(&p, b"old").unwrap();
         }
+        // Путь в URL записан по правилам текущей ОС.
+        let dir = if cfg!(windows) { "C%3A%5Cwallpapers%5C" } else { "%2Fdata%2Fwallpapers%2F" };
+        let base = commands::common::VESSEL_IMG_BASE;
         let custom_json = serde_json::json!({
             "theme": {
-                "wallpaperData": format!("http://vessel-img.localhost/?file=C%3A%5Cwallpapers%5C{ref_name}")
+                "wallpaperData": format!("{base}?file={dir}{ref_name}")
             }
         });
         let refs = commands::system::collect_referenced_wallpaper_names(Some(&custom_json), None);
