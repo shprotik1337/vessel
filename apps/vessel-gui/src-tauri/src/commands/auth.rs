@@ -214,10 +214,10 @@ pub async fn auth_register(
     }
     req.token_mode = Some(vessel_core::protocol::TOKEN_MODE_V2.to_string());
     let client = official_client_with_secrets(secrets_init.clone()).await?;
-    let resp = client
-        .auth_register(&req)
-        .await
-        .map_err(|e| e.to_string())?;
+    let resp = client.auth_register(&req).await.map_err(|e| {
+        vessel_core::dlog!("[auth] register failed: {e:#}");
+        e.to_string()
+    })?;
 
     let (was_signed_out, prev_state) = {
         let core = lock(&core);
