@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/shprotik1337/vessel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/shprotik1337/vessel/ci.yml?branch=release&amp;style=for-the-badge&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="CI"></a>
   <a href="#системные-требования"><img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=for-the-badge&amp;logo=windows95&amp;logoColor=white" alt="Windows"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-2EA44F?style=for-the-badge&amp;logo=gnu&amp;logoColor=white" alt="License: GPL-3.0-only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Read--Only%20%7C%20All%20Rights%20Reserved-D93F0B?style=for-the-badge" alt="License: Read-Only (All Rights Reserved)"></a>
 </p>
 
 <p align="center">
@@ -112,4 +112,6 @@ vessel/
 
 ## Лицензия
 
-Проект распространяется по лицензии [GNU GPL v3.0](LICENSE).
+**Read-Only (All Rights Reserved)** — см. [LICENSE](LICENSE).
+
+Исходный код опубликован исключительно для ознакомления и прозрачности. Без предварительного письменного разрешения правообладателя запрещены копирование, модификация, создание производных проектов, распространение сторонних сборок и любое коммерческое использование. Официальные релизы предназначены только для личного некоммерческого использования.

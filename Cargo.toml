@@ -11,7 +11,8 @@ resolver = "2"
 name = "vessel-core"
 version = "1.9.4"
 edition = "2024"
-license = "GPL-3.0-only"
+license-file = "LICENSE"
+publish = false
 description = "Vessel — музыкальный клиент (ядро)"
 
 [features]
