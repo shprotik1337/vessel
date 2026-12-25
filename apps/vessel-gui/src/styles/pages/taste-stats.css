@@ -28,6 +28,7 @@
   color: var(--text2);
 }
 
+.sett-group-card.taste-empty-card,
 .taste-empty-card {
   display: flex;
   flex-direction: column;
@@ -39,6 +40,7 @@
   border: none;
 }
 
+.sett-group-card.taste-loading-state,
 .taste-loading-state {
   display: flex;
   flex-direction: column;
@@ -72,11 +74,12 @@
   color: var(--text);
 }
 
+.sett-group-card.taste-summary-card,
 .taste-summary-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 18px;
+  padding: 14px 18px;
   border: none;
 }
 
@@ -149,6 +152,7 @@
   gap: 12px;
 }
 
+.sett-group-card.taste-shade-card,
 .taste-shade-card {
   padding: 16px 18px;
   margin-bottom: 0;
