@@ -1,8 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import * as api from "../api/commands";
+import type { UserTasteResponse, WaveStyleOption } from "../api/types";
 import { useSession, useWave } from "../store";
 
 type WaveNovelty = "familiar" | "balance" | "fresh";
+
+const VIBE_OPTIONS: Array<{
+  id: string;
+  ru: string;
+  en: string;
+}> = [
+  { id: "ordinary", ru: "Любой", en: "Any" },
+  { id: "chill", ru: "Спокойное", en: "Chill" },
+  { id: "sad", ru: "Грустное", en: "Sad" },
+  { id: "happy", ru: "Весёлое", en: "Happy" },
+  { id: "hype", ru: "Энергичное", en: "Energetic" },
+  { id: "night", ru: "Ночное", en: "Night" },
+  { id: "niche", ru: "Андеграунд", en: "Underground" },
+];
 
 const NOVELTY_OPTIONS: Array<{
   id: WaveNovelty;
@@ -114,10 +130,38 @@ function WaveLangFlag({ id }: { id: string }) {
   return null;
 }
 
+function resolveStyleLabel(
+  styleId: string | null,
+  styles: WaveStyleOption[],
+  tasteData: UserTasteResponse | null,
+  lang: "ru" | "en",
+): string {
+  if (!styleId) return lang === "ru" ? "Авто" : "Auto";
+  const foundStyle = styles.find((s) => s.style_id === styleId);
+  if (foundStyle) return lang === "ru" ? foundStyle.title_ru : foundStyle.title_en;
+  if (tasteData) {
+    if (styleId.startsWith("macro:")) {
+      const macroId = styleId.slice("macro:".length);
+      const group = tasteData.genres.find((g) => g.macro_genre === macroId);
+      if (group) return lang === "ru" ? group.title_ru : group.title_en;
+    } else if (styleId.startsWith("genre:")) {
+      const genreId = styleId.slice("genre:".length);
+      for (const g of tasteData.genres) {
+        const sub = g.subgenres.find((s) => s.genre_id === genreId);
+        if (sub) return lang === "ru" ? sub.title_ru : sub.title_en;
+      }
+    }
+  }
+  const raw = styleId.includes(":") ? styleId.split(":")[1] : styleId;
+  return raw.replace(/_/g, " ");
+}
+
 export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
   const { lang } = useSession();
   const {
+    waveMood,
     waveLanguage,
+    waveStyleClusterId,
     waveNovelty,
     applyWaveTuning,
   } = useWave();
@@ -125,8 +169,13 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [draftMood, setDraftMood] = useState<string>(waveMood || "ordinary");
+  const [draftStyleId, setDraftStyleId] = useState<string | null>(waveStyleClusterId);
   const [draftNovelty, setDraftNovelty] = useState<WaveNovelty>(waveNovelty);
   const [draftLang, setDraftLang] = useState<string>(waveLanguage);
+  const [genresExpanded, setGenresExpanded] = useState(false);
+  const [tasteData, setTasteData] = useState<UserTasteResponse | null>(null);
+  const [tasteLoading, setTasteLoading] = useState(false);
   const [applying, setApplying] = useState(false);
 
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -138,8 +187,45 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
   closingRef.current = closing;
   const openSessionRef = useRef(0);
   const mountedRef = useRef(true);
+  const tasteLoadedRef = useRef(false);
 
-  const hasCustomTune = waveNovelty !== "balance" || waveLanguage !== "any";
+  const hasCustomTune =
+    (waveMood && waveMood !== "ordinary") ||
+    waveStyleClusterId !== null ||
+    waveNovelty !== "balance" ||
+    waveLanguage !== "any";
+
+  const loadTaste = useCallback(async () => {
+    setTasteLoading(true);
+    try {
+      const resp = await api.getUserTaste();
+      if (mountedRef.current) {
+        setTasteData(resp);
+        tasteLoadedRef.current = true;
+      }
+    } catch {
+      // ignore — fallback to Auto only
+    } finally {
+      if (mountedRef.current) {
+        setTasteLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const invalidate = () => {
+      tasteLoadedRef.current = false;
+      if (openRef.current) {
+        void loadTaste();
+      }
+    };
+    window.addEventListener("vessel:taste-changed", invalidate);
+    window.addEventListener("vessel:account-changed", invalidate);
+    return () => {
+      window.removeEventListener("vessel:taste-changed", invalidate);
+      window.removeEventListener("vessel:account-changed", invalidate);
+    };
+  }, [loadTaste]);
 
   const triggerClose = () => {
     if (!openRef.current || closingRef.current) return;
@@ -171,6 +257,7 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
       openRef.current = true;
       setApplying(false);
       setClosing(false);
+      setGenresExpanded(false);
       setOpen(true);
     }
   };
@@ -189,15 +276,20 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => {
     if (!open) return;
+    setDraftMood(waveMood || "ordinary");
+    setDraftStyleId(waveStyleClusterId);
     setDraftNovelty(waveNovelty);
     setDraftLang(waveLanguage);
-  }, [open, waveNovelty, waveLanguage]);
+    if (!tasteLoadedRef.current) {
+      void loadTaste();
+    }
+  }, [open, waveMood, waveStyleClusterId, waveNovelty, waveLanguage, loadTaste]);
 
   const updatePos = useCallback(() => {
     const rect = btnRef.current?.getBoundingClientRect();
     if (!rect) return;
     const popWidth = popoverRef.current?.offsetWidth || 400;
-    const popHeight = popoverRef.current?.offsetHeight || 360;
+    const popHeight = popoverRef.current?.offsetHeight || 420;
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 16));
     const top = Math.max(40, Math.min(rect.bottom + 10, window.innerHeight - popHeight - 16));
     setCoords((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
@@ -229,7 +321,33 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
   useLayoutEffect(() => {
     if (!open || !hasCoords) return;
     updatePos();
-  }, [open, hasCoords, updatePos]);
+    const t = window.setTimeout(updatePos, 260);
+    return () => window.clearTimeout(t);
+  }, [open, hasCoords, genresExpanded, tasteData, updatePos]);
+
+  const availableStyles = useMemo(() => {
+    const base = tasteData?.wave_styles ?? [];
+    if (!draftStyleId || base.some((s) => s.style_id === draftStyleId)) {
+      return base;
+    }
+    const labelRu = resolveStyleLabel(draftStyleId, base, tasteData, "ru");
+    const labelEn = resolveStyleLabel(draftStyleId, base, tasteData, "en");
+    return [
+      {
+        style_id: draftStyleId,
+        is_subgenre: !draftStyleId.startsWith("macro:"),
+        title_ru: labelRu,
+        title_en: labelEn,
+        percentage: 0,
+      },
+      ...base,
+    ];
+  }, [tasteData, draftStyleId]);
+
+  const activeStyleLabel = useMemo(
+    () => resolveStyleLabel(draftStyleId, availableStyles, tasteData, lang),
+    [draftStyleId, availableStyles, tasteData, lang],
+  );
 
   const handleApply = async () => {
     if (applying) return;
@@ -237,7 +355,8 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
     setApplying(true);
     try {
       await applyWaveTuning({
-        styleClusterId: null,
+        mood: draftMood,
+        styleClusterId: draftStyleId,
         novelty: draftNovelty,
         language: draftLang,
         autoplay: true,
@@ -309,8 +428,8 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
                   </div>
                   <div className="wave-tune-subtitle">
                     {lang === "ru"
-                      ? "Выберите режим новизны и язык треков"
-                      : "Choose freshness balance and track language"}
+                      ? "Выберите вайб, жанр и баланс новизны"
+                      : "Choose vibe, genre, and discovery balance"}
                   </div>
                 </div>
                 <button
@@ -324,12 +443,131 @@ export function WaveTuneButton({ compact = false }: { compact?: boolean }) {
               </div>
 
               <div className="wave-tune-section-title">
-                {lang === "ru" ? "Стиль" : "Style"}
+                {lang === "ru" ? "Вайб" : "Vibe"}
               </div>
               <div className="wave-tune-chips">
-                <button type="button" className="wave-tune-chip active">
-                  ✓ {lang === "ru" ? "Авто" : "Auto"}
+                {VIBE_OPTIONS.map((v) => {
+                  const active = draftMood === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className={`wave-tune-chip${active ? " active" : ""}`}
+                      onClick={() => setDraftMood(v.id)}
+                    >
+                      {lang === "ru" ? v.ru : v.en}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="wave-tune-genre-box">
+                <button
+                  type="button"
+                  className={`wave-tune-genre-trigger${genresExpanded ? " open" : ""}${draftStyleId ? " has-value" : ""}`}
+                  onClick={() => setGenresExpanded((prev) => !prev)}
+                  aria-expanded={genresExpanded}
+                >
+                  <span className="wave-tune-genre-trigger-left">
+                    <span className="wave-tune-genre-label">
+                      {lang === "ru" ? "Жанр" : "Genre"}
+                    </span>
+                    <span
+                      className={`wave-tune-genre-value${draftStyleId ? " active" : ""}`}
+                    >
+                      {activeStyleLabel}
+                    </span>
+                  </span>
+                  <span className="wave-tune-genre-trigger-right">
+                    {draftStyleId && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        className="wave-tune-genre-clear"
+                        title={lang === "ru" ? "Сбросить жанр" : "Reset genre"}
+                        aria-label={lang === "ru" ? "Сбросить жанр" : "Reset genre"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDraftStyleId(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDraftStyleId(null);
+                          }
+                        }}
+                      >
+                        ✕
+                      </span>
+                    )}
+                    <span className="wave-tune-genre-chevron" aria-hidden="true">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </span>
+                  </span>
                 </button>
+
+                <div
+                  className={`wave-tune-genre-drawer${genresExpanded ? " open" : ""}`}
+                  aria-hidden={!genresExpanded}
+                >
+                  <div className="wave-tune-genre-drawer-inner">
+                    <div className="wave-tune-genre-panel">
+                      <div className="wave-tune-chips">
+                        <button
+                          type="button"
+                          className={`wave-tune-chip${draftStyleId === null ? " active" : ""}`}
+                          tabIndex={genresExpanded ? 0 : -1}
+                          onClick={() => setDraftStyleId(null)}
+                        >
+                          {draftStyleId === null ? "✓ " : ""}
+                          {lang === "ru" ? "Авто" : "Auto"}
+                        </button>
+                        {availableStyles.map((style) => {
+                          const active = draftStyleId === style.style_id;
+                          return (
+                            <button
+                              key={style.style_id}
+                              type="button"
+                              className={`wave-tune-chip${active ? " active" : ""}`}
+                              tabIndex={genresExpanded ? 0 : -1}
+                              onClick={() =>
+                                setDraftStyleId(active ? null : style.style_id)
+                              }
+                            >
+                              {lang === "ru" ? style.title_ru : style.title_en}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {tasteLoading && availableStyles.length === 0 && (
+                        <div className="wave-tune-genre-hint">
+                          {lang === "ru"
+                            ? "Загружаем ваши жанры…"
+                            : "Loading your genres…"}
+                        </div>
+                      )}
+                      {!tasteLoading && availableStyles.length === 0 && (
+                        <div className="wave-tune-genre-hint">
+                          {lang === "ru"
+                            ? "Слушайте больше треков — ваши любимые жанры появятся здесь автоматически."
+                            : "Listen to more tracks — your favorite genres will appear here automatically."}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="wave-tune-section-title" style={{ marginTop: 16 }}>

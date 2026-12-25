@@ -268,8 +268,15 @@ export function PlayerNowPlayingCard({
                 </button>
               </div>
 
-              {/* Like, Expand, EQ, Volume & Platform Switch */}
+              {/* Platform Switch, Like, Expand, EQ & Volume */}
               <div className="np-tools">
+                {/* Platform switch: стоит перед лайком, открывается вверх с точным клэмпингом */}
+                <PlayerPlatformSwitchButton
+                  track={track}
+                  playerPositionMs={player?.position_ms}
+                  guestLocked={guestLocked}
+                />
+
                 {/* Like button */}
                 <button
                   className={`np-icon-btn np-heart ${fav ? "is-active" : ""}`}
@@ -347,13 +354,6 @@ export function PlayerNowPlayingCard({
                     />
                   </div>
                 </div>
-
-                {/* Platform switch: нейтральная пилюля «логотип + имя + ⇅», отдельно от сердечка */}
-                <PlayerPlatformSwitchButton
-                  track={track}
-                  playerPositionMs={player?.position_ms}
-                  guestLocked={guestLocked}
-                />
               </div>
             </div>
           </>

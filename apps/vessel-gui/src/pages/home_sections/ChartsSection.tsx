@@ -17,6 +17,7 @@ import type {
   PlatformChartPlaylist,
   PlatformChartsResponse,
   PlatformChartTrack,
+  Playlist,
   ProviderKind,
 } from "../../api/types";
 import type { Lang } from "../../i18n";
@@ -28,6 +29,30 @@ const CHARTS_TS_KEY = STORAGE_KEYS.PLATFORM_CHARTS_TS;
 const CHARTS_TTL_MS = 5 * 60 * 1000;
 // Размер рамки задаёт CSS (.vessel-chart-art), у тем он свой: обложка обязана её заполнять.
 const CHART_ART_FILL: React.CSSProperties = { width: "100%", height: "100%" };
+const PREVIEW_CACHE_TTL_MS = 5 * 60 * 1000;
+const chartPreviewCache = new Map<string, { playlist: Playlist; expiresAt: number }>();
+let activeChartOpenSeq = 0;
+
+function getCachedChartPreview(key: string): Playlist | null {
+  const entry = chartPreviewCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    chartPreviewCache.delete(key);
+    return null;
+  }
+  return entry.playlist;
+}
+
+function setCachedChartPreview(key: string, playlist: Playlist) {
+  if (chartPreviewCache.size > 40) {
+    const firstKey = chartPreviewCache.keys().next().value;
+    if (firstKey) chartPreviewCache.delete(firstKey);
+  }
+  chartPreviewCache.set(key, {
+    playlist,
+    expiresAt: Date.now() + PREVIEW_CACHE_TTL_MS,
+  });
+}
 
 function readCachedCharts(): PlatformChartsResponse | null {
   try {
@@ -228,11 +253,16 @@ export function ChartsSection({
 }) {
   const { serverOffline: isOffline } = useSession();
   const { playTracks } = usePlaybackState();
-  const { navigateTo } = useNavigation();
-  const { setExternalPlaylist } = useLibrary();
+  const { navigateTo, goBack } = useNavigation();
+  const { playlists, setExternalPlaylist } = useLibrary();
   const { showToast } = useToastActions();
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
+
+  // Возврат на Главную инвалидирует любые незавершённые оптимистичные открытия прошлых кликов
+  useEffect(() => {
+    activeChartOpenSeq += 1;
+  }, []);
 
   const chartsQuery = useQuery<PlatformChartsResponse | null>({
     queryKey: queryKeys.charts(10),
@@ -322,41 +352,116 @@ export function ChartsSection({
       showToast(lang === "ru" ? "Недоступно в офлайн-режиме" : "Unavailable offline", true);
       return;
     }
+    // Если это личный плейлист пользователя Vessel и он уже есть в библиотеке — открываем мгновенно
+    if (item.kind === "vessel") {
+      const ownSaved = playlists.find((p) => p.id === item.id);
+      if (ownSaved) {
+        navigateTo("playlist", { playlistId: ownSaved.id });
+        return;
+      }
+    }
+    const seq = ++activeChartOpenSeq;
     const busyId = `pl:${item.kind}:${item.id}`;
-    if (openingKey) return;
     setOpeningKey(busyId);
+    const abortPending = () => {
+      setExternalPlaylist((prev) => {
+        if (prev?._loadToken === seq) {
+          queueMicrotask(() => goBack());
+          return null;
+        }
+        return prev;
+      });
+    };
     try {
       if (item.kind === "external" && item.source_url) {
-        const pl = await api.previewPlaylistUrl(item.source_url);
+        const cacheKey = `ext:${item.source_url}`;
+        const cached = getCachedChartPreview(cacheKey);
+        if (cached) {
+          setExternalPlaylist(cached);
+          navigateTo("playlist", { playlistId: "external" });
+          return;
+        }
+        // Мгновенный переход на экран плейлиста со скелетоном треков
         setExternalPlaylist({
+          id: "external",
+          title: item.title,
+          description: "",
+          cover_url: item.cover_url || item.mosaic_artworks?.[0] || null,
+          source_url: item.source_url,
+          artist_name: item.author_name || null,
+          author_url: item.author_url || null,
+          author_id: null,
+          is_album: false,
+          is_public: true,
+          tracks: [],
+          created_at_ms: 0,
+          updated_at_ms: 0,
+          _loading: true,
+          _loadToken: seq,
+        });
+        navigateTo("playlist", { playlistId: "external" });
+
+        const pl = await api.previewPlaylistUrl(item.source_url);
+        const resolved: Playlist = {
           ...pl,
           is_album: false,
           is_public: true,
           artist_name: pl.artist_name || item.author_name || null,
           author_url: pl.author_url || item.author_url || null,
           author_id: null,
-        });
-        navigateTo("playlist", { playlistId: "external" });
+          _loading: false,
+        };
+        setCachedChartPreview(cacheKey, resolved);
+        if (activeChartOpenSeq === seq) {
+          setExternalPlaylist((prev) => (prev?._loadToken === seq ? resolved : prev));
+        }
       } else if (item.kind === "vessel") {
-        const resp = await api.getPublicPlaylist(item.id);
         setExternalPlaylist({
-          ...resp.playlist,
+          id: item.id,
+          title: item.title,
+          description: "",
+          cover_url: item.cover_url || item.mosaic_artworks?.[0] || null,
           source_url: null,
+          artist_name: item.author_name || null,
+          author_url: null,
+          author_id: item.author_id || null,
           is_album: false,
           is_public: true,
-          artist_name: resp.author_name || resp.playlist.artist_name || null,
-          author_id: resp.author_id || item.author_id || null,
-          author_url: null,
+          tracks: [],
+          created_at_ms: 0,
+          updated_at_ms: 0,
+          _loading: true,
+          _loadToken: seq,
         });
         navigateTo("playlist", { playlistId: "external" });
+
+        const resp = await api.getPublicPlaylist(item.id);
+        if (activeChartOpenSeq === seq) {
+          const resolved: Playlist = {
+            ...resp.playlist,
+            source_url: null,
+            is_album: false,
+            is_public: true,
+            artist_name: resp.author_name || resp.playlist.artist_name || null,
+            author_id: resp.author_id || item.author_id || null,
+            author_url: null,
+            _loading: false,
+          };
+          setExternalPlaylist((prev) => (prev?._loadToken === seq ? resolved : prev));
+        }
       }
     } catch {
+      if (activeChartOpenSeq === seq) {
+        abortPending();
+      }
       showToast(
         lang === "ru" ? "Не удалось открыть плейлист" : "Could not open playlist",
         true,
       );
     } finally {
-      setOpeningKey(null);
+      if (activeChartOpenSeq === seq) {
+        setOpeningKey(null);
+      }
     }
   };
 
@@ -365,9 +470,62 @@ export function ChartsSection({
       showToast(lang === "ru" ? "Недоступно в офлайн-режиме" : "Unavailable offline", true);
       return;
     }
+    // 1. Проверяем, нет ли альбома уже в локальной библиотеке (0 мс)
+    const savedAlbum = playlists.find((p) => {
+      if (!p.is_album) return false;
+      if (item.album_url && p.source_url === item.album_url) return true;
+      return (
+        p.title.trim().toLowerCase() === item.title.trim().toLowerCase() &&
+        (p.artist_name || p.tracks?.[0]?.artists?.[0] || "").trim().toLowerCase() ===
+          item.artist_name.trim().toLowerCase()
+      );
+    });
+    if (savedAlbum) {
+      navigateTo("playlist", { playlistId: savedAlbum.id });
+      return;
+    }
+
+    // 2. Проверяем клиентский 5-мин кэш превью (0 мс)
+    const cacheKey = item.album_url ? `alb:${item.album_url}` : `alb:${item.album_key}`;
+    const cached = getCachedChartPreview(cacheKey);
+    if (cached) {
+      setExternalPlaylist(cached);
+      navigateTo("playlist", { playlistId: "external" });
+      return;
+    }
+
+    // 3. Мгновенный переход на страницу альбома с обложкой и скелетоном треков
+    const seq = ++activeChartOpenSeq;
     const busyId = `alb:${item.album_key}`;
-    if (openingKey) return;
     setOpeningKey(busyId);
+    const abortPending = () => {
+      setExternalPlaylist((prev) => {
+        if (prev?._loadToken === seq) {
+          queueMicrotask(() => goBack());
+          return null;
+        }
+        return prev;
+      });
+    };
+    setExternalPlaylist({
+      id: "external",
+      title: item.title,
+      description: "",
+      cover_url: item.artwork_url || null,
+      source_url: item.album_url || null,
+      artist_name: item.artist_name || null,
+      author_url: null,
+      author_id: null,
+      is_album: true,
+      is_public: false,
+      tracks: [],
+      created_at_ms: 0,
+      updated_at_ms: 0,
+      _loading: true,
+      _loadToken: seq,
+    });
+    navigateTo("playlist", { playlistId: "external" });
+
     try {
       let targetUrl = item.album_url || null;
       if (!targetUrl) {
@@ -382,6 +540,9 @@ export function ChartsSection({
         targetUrl = matches[0]?.web_url ?? null;
       }
       if (!targetUrl) {
+        if (activeChartOpenSeq === seq) {
+          abortPending();
+        }
         showToast(
           lang === "ru" ? "Не удалось открыть альбом" : "Could not open album",
           true,
@@ -389,19 +550,31 @@ export function ChartsSection({
         return;
       }
       const pl = await api.previewPlaylistUrl(targetUrl);
-      setExternalPlaylist({
+      const resolved: Playlist = {
         ...pl,
         is_album: true,
         artist_name: pl.artist_name || item.artist_name,
-      });
-      navigateTo("playlist", { playlistId: "external" });
+        _loading: false,
+      };
+      setCachedChartPreview(cacheKey, resolved);
+      if (targetUrl) {
+        setCachedChartPreview(`alb:${targetUrl}`, resolved);
+      }
+      if (activeChartOpenSeq === seq) {
+        setExternalPlaylist((prev) => (prev?._loadToken === seq ? resolved : prev));
+      }
     } catch {
+      if (activeChartOpenSeq === seq) {
+        abortPending();
+      }
       showToast(
         lang === "ru" ? "Не удалось открыть альбом" : "Could not open album",
         true,
       );
     } finally {
-      setOpeningKey(null);
+      if (activeChartOpenSeq === seq) {
+        setOpeningKey(null);
+      }
     }
   };
 
@@ -483,18 +656,19 @@ export function ChartsSection({
           <div className="vessel-chart-secondary" title={validArtists.join(", ")}>
             {validArtists.length > 0
               ? validArtists.map((artist, aIdx) => (
-                  <span
-                    key={`${artist}-${aIdx}`}
-                    className="vessel-chart-artist-link"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigateTo("artist", {
-                        artist,
-                        provider: tr.provider,
-                      });
-                    }}
-                  >
-                    {artist}
+                  <span key={`${artist}-${aIdx}`}>
+                    <span
+                      className="vessel-chart-artist-link"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigateTo("artist", {
+                          artist,
+                          provider: tr.provider,
+                        });
+                      }}
+                    >
+                      {artist}
+                    </span>
                     {aIdx < validArtists.length - 1 ? ", " : ""}
                   </span>
                 ))

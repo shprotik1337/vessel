@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { resolveArtworkUrl, SAFE_RASTER_DATA_RE } from "../../lib/utils";
 
 function isAllowedProxiedOrLocalUrl(url: string): boolean {
@@ -698,42 +698,35 @@ class KawarpEngine {
 export interface KawarpBackgroundProps {
   coverUrl?: string | null;
   className?: string;
+  /** Задержка инициализации WebGL-контекста (мс), чтобы компиляция шейдеров не роняла кадры входной анимации. */
+  deferMs?: number;
+  /** При true не запускаем отложенную инициализацию WebGL (например, когда оверлей уже закрывается). */
+  paused?: boolean;
 }
 
-export const KawarpBackground = memo(function KawarpBackground({ coverUrl, className = "" }: KawarpBackgroundProps) {
+export const KawarpBackground = memo(function KawarpBackground({
+  coverUrl,
+  className = "",
+  deferMs = 0,
+  paused = false,
+}: KawarpBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<KawarpEngine | null>(null);
+  const latestCoverUrlRef = useRef<string | null | undefined>(coverUrl);
+  latestCoverUrlRef.current = coverUrl;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const [canvasReady, setCanvasReady] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || paused) return;
 
+    let disposed = false;
     let engine: KawarpEngine | null = null;
-    try {
-      engine = new KawarpEngine(canvas);
-      engineRef.current = engine;
-      engine.start();
-    } catch (e) {
-      console.warn("KawarpEngine WebGL init failed:", e);
-      return;
-    }
-
-    const updateSize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const w = Math.round(rect.width * dpr);
-      const h = Math.round(rect.height * dpr);
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = Math.max(1, w);
-        canvas.height = Math.max(1, h);
-        engine?.resize();
-      }
-    };
-
-    updateSize();
-
-    const ro = new ResizeObserver(() => updateSize());
-    ro.observe(canvas);
+    let ro: ResizeObserver | null = null;
+    let initTimer: number | null = null;
+    let initRaf: number | null = null;
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -742,9 +735,6 @@ export const KawarpBackground = memo(function KawarpBackground({ coverUrl, class
     const onContextRestored = () => {
       engine?.handleContextRestored();
     };
-    canvas.addEventListener("webglcontextlost", onContextLost);
-    canvas.addEventListener("webglcontextrestored", onContextRestored);
-
     const onVisibility = () => {
       if (document.hidden) {
         engine?.stop();
@@ -752,26 +742,88 @@ export const KawarpBackground = memo(function KawarpBackground({ coverUrl, class
         engine?.start();
       }
     };
-    document.addEventListener("visibilitychange", onVisibility);
+
+    const initEngine = () => {
+      if (disposed || pausedRef.current || !canvas.isConnected) return;
+      try {
+        engine = new KawarpEngine(canvas);
+        engineRef.current = engine;
+        engine.start();
+      } catch (e) {
+        console.warn("KawarpEngine WebGL init failed:", e);
+        return;
+      }
+
+      const updateSize = () => {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          engine?.resize();
+        }
+      };
+
+      updateSize();
+
+      ro = new ResizeObserver(() => updateSize());
+      ro.observe(canvas);
+
+      canvas.addEventListener("webglcontextlost", onContextLost);
+      canvas.addEventListener("webglcontextrestored", onContextRestored);
+      document.addEventListener("visibilitychange", onVisibility);
+
+      const initialCover = latestCoverUrlRef.current;
+      if (initialCover) {
+        void engine.loadImage(initialCover).then(() => {
+          if (!disposed) setCanvasReady(true);
+        });
+      } else {
+        setCanvasReady(true);
+      }
+    };
+
+    if (deferMs > 0) {
+      initTimer = window.setTimeout(() => {
+        initTimer = null;
+        initRaf = requestAnimationFrame(() => {
+          initRaf = null;
+          initEngine();
+        });
+      }, deferMs);
+    } else {
+      initEngine();
+    }
 
     return () => {
+      disposed = true;
+      if (initTimer !== null) window.clearTimeout(initTimer);
+      if (initRaf !== null) cancelAnimationFrame(initRaf);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
       document.removeEventListener("visibilitychange", onVisibility);
-      ro.disconnect();
+      ro?.disconnect();
       engine?.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [deferMs, paused]);
 
   useEffect(() => {
     const targetUrl = coverUrl;
     if (!engineRef.current) return;
+    let cancelled = false;
     if (targetUrl) {
-      void engineRef.current.loadImage(targetUrl);
+      void engineRef.current.loadImage(targetUrl).then(() => {
+        if (!cancelled) setCanvasReady(true);
+      });
     } else {
       engineRef.current.clearImage();
     }
+    return () => {
+      cancelled = true;
+    };
   }, [coverUrl]);
 
   return (
@@ -785,6 +837,8 @@ export const KawarpBackground = memo(function KawarpBackground({ coverUrl, class
         height: "100%",
         pointerEvents: "none",
         zIndex: 0,
+        opacity: canvasReady ? 1 : 0,
+        transition: "opacity 0.45s ease",
       }}
     />
   );

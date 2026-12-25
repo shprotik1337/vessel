@@ -131,6 +131,7 @@ export function useFullscreenLyrics({
   return {
     lyricsData: synced.lyricsData,
     loadingLyrics: synced.loadingLyrics,
+    settledTrackKey: synced.settledTrackKey,
     userScrolled: synced.userScrolled,
     scrolledTop: synced.scrolledTop,
     activeIndex: synced.activeIndex,

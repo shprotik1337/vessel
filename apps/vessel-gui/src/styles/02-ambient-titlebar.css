@@ -64,16 +64,20 @@
 .app-shell.view-player .app-ambient-backdrop-fallback,
 .app-shell.view-player .app-ambient-backdrop-theme {
   position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
+  top: 50%;
+  left: 50%;
+  width: 30vw;
+  height: 30vh;
   opacity: 0.65;
-  filter: blur(80px) saturate(1.8) brightness(0.55);
+  filter: blur(18px) saturate(1.8) brightness(0.55);
   background-size: cover;
   background-position: center;
+  transform: translate3d(-50%, -50%, 0) scale(4.1);
+  transform-origin: center;
   mask-image: none;
   -webkit-mask-image: none;
   z-index: 0;
+  contain: strict;
 }
 
 .app-shell.view-settings .app-ambient-backdrop,
@@ -159,7 +163,57 @@
 
 .content-safe-bottom-spacer{display:none}
 
-.view{animation:fade .18s ease;padding:26px 30px var(--safe-area-bottom, 82px);display:flex;flex-direction:column;flex:1 0 auto;box-sizing:border-box}
+.page-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+  min-height: 0;
+  transition:
+    opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.content:has(.search-page.mode-hero) .page-stage {
+  flex: 1 1 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.page-stage.is-entering.dir-push,
+.page-stage.is-entering.dir-forward {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0);
+}
+
+.page-stage.is-entering.dir-back {
+  opacity: 0;
+  transform: translate3d(-16px, 0, 0);
+}
+
+.page-stage.is-entering.dir-tab {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+
+/* Для экранов с position: fixed фоном (Room) используем чистый fade без transform */
+.page-stage.is-entering.no-transform {
+  opacity: 0;
+  transform: none;
+}
+
+.page-stage.is-entered {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-stage {
+    transition: none;
+  }
+}
+
+.view{padding:26px 30px var(--safe-area-bottom, 82px);display:flex;flex-direction:column;flex:1 0 auto;box-sizing:border-box}
 
 .view-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
 

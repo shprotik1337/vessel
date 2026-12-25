@@ -91,7 +91,7 @@ export function Search() {
     setSearchPlayingKey(trackKey(track));
     setSearchPlayingCover(track.artwork_url || null);
     const idx = listToUse.findIndex((t) => trackKey(t) === trackKey(track));
-    void playTracks(listToUse, idx < 0 ? 0 : idx);
+    void playTracks(listToUse, idx < 0 ? 0 : idx, false, { context: "search" });
   };
 
   const addToLibrary = async (url: string) => {

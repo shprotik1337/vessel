@@ -380,21 +380,17 @@ pub async fn play_playlist(
         } else {
             vessel_core::protocol::TelemetryContext::Playlist
         };
-        // Приватные кастомные плейлисты Vessel (source_url == None && !is_public) никогда не передают метаданные;
-        // импортированные публичные плейлисты передают только свой source_url без внутреннего id.
-        let can_share_external = !p.is_album
-            && p.source_url
-                .as_ref()
-                .is_some_and(vessel_core::model::is_shareable_external_playlist_url);
-        let coll = if p.is_album
-            || (p.is_public && (p.source_url.is_none() || can_share_external))
-        {
+        // Личные публичные плейлисты из библиотеки пользователя (включая импортированные с других платформ)
+        // отправляют собственный `playlist_id` (kind = 'vessel'), чтобы в Чартах подтягивались живые правки
+        // и ник владельца Vessel. Альбомы идут как `is_album = true` с `source_url`.
+        // Fail-closed C-PRIV-01: если у плейлиста есть приватный или не-shareable `source_url`, возвращаем `None`.
+        let source_url_allowed = p.source_url.as_ref().is_none_or(|u| {
+            !vessel_core::model::is_private_external_playlist_url(u)
+                && vessel_core::model::is_shareable_external_playlist_url(u)
+        });
+        let coll = if p.is_album {
             Some(vessel_core::protocol::PlaybackCollectionContext {
-                playlist_id: if !p.is_album && p.source_url.is_none() {
-                    Some(p.id.to_string())
-                } else {
-                    None
-                },
+                playlist_id: None,
                 playlist_url: p.source_url.as_ref().map(|u| u.to_string()),
                 title: Some(p.title.clone()),
                 author: p.artist_name.clone(),
@@ -403,7 +399,20 @@ pub async fn play_playlist(
                     .as_ref()
                     .filter(|u| matches!(u.scheme(), "https" | "http"))
                     .map(|u| u.to_string()),
-                is_album: p.is_album,
+                is_album: true,
+            })
+        } else if p.is_public && source_url_allowed {
+            Some(vessel_core::protocol::PlaybackCollectionContext {
+                playlist_id: Some(p.id.to_string()),
+                playlist_url: None,
+                title: Some(p.title.clone()),
+                author: p.artist_name.clone(),
+                cover_url: p
+                    .cover_url
+                    .as_ref()
+                    .filter(|u| matches!(u.scheme(), "https" | "http"))
+                    .map(|u| u.to_string()),
+                is_album: false,
             })
         } else {
             None

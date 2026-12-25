@@ -196,12 +196,15 @@ export function useWaveControls({
 
   const applyWaveTuning = useCallback(
     async (opts: {
+      mood?: string;
       styleClusterId: string | null;
       novelty: "familiar" | "balance" | "fresh";
       language: string;
       autoplay?: boolean;
     }): Promise<TrackRef[]> => {
       const wr = waveRefs.current;
+      const nextMood =
+        opts.mood !== undefined ? opts.mood.trim() || "ordinary" : wr.mood;
       const nextStyle =
         opts.styleClusterId && opts.styleClusterId !== "auto"
           ? opts.styleClusterId.trim()
@@ -209,15 +212,22 @@ export function useWaveControls({
       const nextNovelty = opts.novelty;
       const nextLang = opts.language.trim() || "any";
 
+      wr.mood = nextMood;
       wr.styleClusterId = nextStyle;
       wr.novelty = nextNovelty;
       wr.language = nextLang;
 
+      if (opts.mood !== undefined) {
+        setWaveMoodState(nextMood);
+      }
       setWaveStyleClusterIdState(nextStyle);
       setWaveNoveltyState(nextNovelty);
       setWaveLanguageState(nextLang);
 
       try {
+        if (opts.mood !== undefined) {
+          localStorage.setItem(STORAGE_KEYS.WAVE_MOOD, nextMood);
+        }
         localStorage.setItem(STORAGE_KEYS.WAVE_NOVELTY, nextNovelty);
         localStorage.setItem(STORAGE_KEYS.WAVE_LANGUAGE, nextLang);
         clearPersistedWave();
@@ -229,7 +239,14 @@ export function useWaveControls({
       }
       return regenerateWave({ force: true, autoplay: opts.autoplay ?? false });
     },
-    [regenerateWave, setWaveLanguageState, setWaveNoveltyState, setWaveStyleClusterIdState, waveRefs],
+    [
+      regenerateWave,
+      setWaveLanguageState,
+      setWaveMoodState,
+      setWaveNoveltyState,
+      setWaveStyleClusterIdState,
+      waveRefs,
+    ],
   );
 
   useEffect(() => {
@@ -400,6 +417,7 @@ export function useWaveControls({
         });
         if (stationReqIdRef.current !== reqId || wr.accountKey !== startAccountKey) return;
         wr.stationSessionId = resp.session_id;
+        wr.stationSeedTrack = seedTrack;
         setIsWaveActiveState(false);
         const seedK = trackKey(seedTrack);
         const stationTracks = dedupe(resp.tracks).filter((t) => trackKey(t) !== seedK);

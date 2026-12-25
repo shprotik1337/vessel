@@ -14,7 +14,9 @@ export function PlayerSection() {
     config,
     setPlayerPosition,
     setPlayerStyle,
+    setFullscreenLayoutMode,
   } = useCustomization();
+  const fsMode = config.player?.fullscreenLayoutMode ?? "cover_and_lyrics";
 
   return (
     <div>
@@ -99,6 +101,43 @@ export function PlayerSection() {
             >
               <IconWaveStream size={14} />
               <span>{lang === "ru" ? "Заполнение прогрессом" : "Progress Fill"}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="sett-row-col">
+          <div className="sett-row-info" style={{ marginBottom: 12 }}>
+            <div className="sett-row-title">
+              {lang === "ru" ? "Полноэкранный режим" : "Fullscreen Layout"}
+            </div>
+            <div className="sett-row-desc">
+              {lang === "ru"
+                ? "Выберите формат отображения: только обложка, обложка с текстом или только текст."
+                : "Choose how fullscreen mode displays cover art and lyrics."}
+            </div>
+          </div>
+
+          <div className="sett-pill-switch full">
+            <button
+              type="button"
+              className={`sett-pill-opt ${fsMode === "cover_only" ? "active" : ""}`}
+              onClick={() => setFullscreenLayoutMode("cover_only")}
+            >
+              <span>{lang === "ru" ? "Только обложка" : "Cover only"}</span>
+            </button>
+            <button
+              type="button"
+              className={`sett-pill-opt ${fsMode === "cover_and_lyrics" ? "active" : ""}`}
+              onClick={() => setFullscreenLayoutMode("cover_and_lyrics")}
+            >
+              <span>{lang === "ru" ? "Обложка и текст" : "Cover & Lyrics"}</span>
+            </button>
+            <button
+              type="button"
+              className={`sett-pill-opt ${fsMode === "lyrics_only" ? "active" : ""}`}
+              onClick={() => setFullscreenLayoutMode("lyrics_only")}
+            >
+              <span>{lang === "ru" ? "Только текст" : "Lyrics only"}</span>
             </button>
           </div>
         </div>

@@ -116,7 +116,13 @@ export function formatLyricOffset(offsetMs: number, lang = "ru"): string {
   return `${offsetMs > 0 ? "+" : ""}${secs}${lang === "ru" ? " с" : "s"}`;
 }
 
+let lastAppliedTypographySig = "";
+
 export function applyLyricsTypography(t: LyricsTypography) {
+  const sig = `${t.fontSize}|${t.fontWeight}|${t.lineSpacing}|${t.alignment}|${t.syncMode}|${t.textStyle}|${t.animation}`;
+  if (sig === lastAppliedTypographySig) return;
+  lastAppliedTypographySig = sig;
+
   const root = document.documentElement;
   const minFont = Math.max(15, Math.round(t.fontSize * 0.65));
   const vwFactor = (t.fontSize * 0.08).toFixed(2);

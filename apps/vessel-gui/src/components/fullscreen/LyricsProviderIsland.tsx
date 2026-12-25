@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useEscapeLayer } from "../../lib/escapeStack";
+import { useCustomization, type FullscreenLayoutMode } from "../../customization";
 import {
   LYRICS_SETTINGS_EVENT,
   loadLyricsTypography,
@@ -55,6 +56,8 @@ export function LyricsProviderIsland({
   hasWordSync = true,
   lang = "ru",
 }: LyricsProviderIslandProps) {
+  const { config, setFullscreenLayoutMode } = useCustomization();
+  const layoutMode: FullscreenLayoutMode = config.player?.fullscreenLayoutMode ?? "cover_and_lyrics";
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [typo, setTypo] = useState<LyricsTypography>(() => loadLyricsTypography());
   const [offsetMs, setOffsetMs] = useState<number>(() => loadTrackLyricOffset(trackKey));
@@ -157,6 +160,38 @@ export function LyricsProviderIsland({
           </div>
 
           <div className="fs-vq-typo-section">
+            {/* Fullscreen Layout Mode */}
+            <div className="fs-vq-slider-group">
+              <div className="fs-vq-slider-label-row">
+                <span>{lang === "ru" ? "Режим экрана" : "Layout mode"}</span>
+              </div>
+              <div className="fs-vq-align-wrap">
+                <button
+                  type="button"
+                  className={`fs-vq-align-btn ${layoutMode === "cover_only" ? "active" : ""}`}
+                  onClick={() => setFullscreenLayoutMode("cover_only")}
+                >
+                  {lang === "ru" ? "Обложка" : "Cover"}
+                </button>
+                <button
+                  type="button"
+                  className={`fs-vq-align-btn ${layoutMode === "cover_and_lyrics" ? "active" : ""}`}
+                  onClick={() => setFullscreenLayoutMode("cover_and_lyrics")}
+                >
+                  {lang === "ru" ? "Оба" : "Both"}
+                </button>
+                <button
+                  type="button"
+                  className={`fs-vq-align-btn ${layoutMode === "lyrics_only" ? "active" : ""}`}
+                  onClick={() => setFullscreenLayoutMode("lyrics_only")}
+                >
+                  {lang === "ru" ? "Текст" : "Lyrics"}
+                </button>
+              </div>
+            </div>
+
+            <div className="fs-vq-divider fs-vq-divider-compact" />
+
             {/* Sync Mode / Text Style / Animation */}
             <div className="fs-vq-meta-rows">
               {(() => {

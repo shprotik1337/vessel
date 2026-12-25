@@ -13,6 +13,7 @@ import { useEscapeLayer } from "../lib/escapeStack";
 import { clearQueueWithUndo } from "../pages/player/queueUndo";
 
 const QUEUE_ROW_HEIGHT = 60;
+const QUEUE_ROW_GAP = 4;
 const QUEUE_OVERSCAN = 8;
 
 /** Лёгкая оболочка: пока панель закрыта, не подписывается на Playback/Session/Room/Customization. */
@@ -150,10 +151,13 @@ function QueueDrawerBody({
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onScroll) : null;
+    ro?.observe(scroller);
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      ro?.disconnect();
     };
   }, [updateVisibleRange, activeTab]);
 
@@ -466,9 +470,9 @@ function QueueDrawerBody({
                 {(() => {
                   const safeStart = Math.min(visibleRange.start, queue.length);
                   const safeEnd = Math.min(Math.max(visibleRange.end, safeStart), queue.length);
-                  // Учитываем gap flex-контейнера, не добавляя лишние 2px на spacer-элементах
-                  const topSpacer = Math.max(0, safeStart * QUEUE_ROW_HEIGHT - (safeStart > 0 ? 2 : 0));
-                  const bottomSpacer = Math.max(0, (queue.length - safeEnd) * QUEUE_ROW_HEIGHT - (safeEnd < queue.length ? 2 : 0));
+                  // Учитываем gap flex-контейнера (4px) между spacer-элементом и видимыми строками
+                  const topSpacer = Math.max(0, safeStart * QUEUE_ROW_HEIGHT - (safeStart > 0 ? QUEUE_ROW_GAP : 0));
+                  const bottomSpacer = Math.max(0, (queue.length - safeEnd) * QUEUE_ROW_HEIGHT - (safeEnd < queue.length ? QUEUE_ROW_GAP : 0));
                   return (
                     <>
                       {topSpacer > 0 && (

@@ -32,31 +32,35 @@ import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
 import { onAppEvent } from "./lib/appEvents";
 import { STORAGE_KEYS } from "./lib/storageKeys";
 import { ThemeSlot } from "./themes/ThemeSlot";
+import { applyLyricsTypography, loadLyricsTypography } from "./components/fullscreen/lyricsTypography";
 
-const Search = lazy(() => import("./pages/Search").then((m) => ({ default: m.Search })));
-const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.Library })));
-const PlaylistDetail = lazy(() => import("./pages/Playlist").then((m) => ({ default: m.PlaylistDetail })));
+const loadSearch = () => import("./pages/Search").then((m) => ({ default: m.Search }));
+const loadLibrary = () => import("./pages/Library").then((m) => ({ default: m.Library }));
+const loadPlaylistDetail = () => import("./pages/Playlist").then((m) => ({ default: m.PlaylistDetail }));
+const loadArtist = () => import("./pages/Artist").then((m) => ({ default: m.Artist }));
+const loadPlayerPage = () => import("./pages/PlayerPage").then((m) => ({ default: m.PlayerPage }));
+const loadFullscreenPlayer = () =>
+  import("./components/FullscreenPlayer").then((m) => ({ default: m.FullscreenPlayer }));
+
+const Search = lazy(loadSearch);
+const Library = lazy(loadLibrary);
+const PlaylistDetail = lazy(loadPlaylistDetail);
 const Queue = lazy(() => import("./pages/Queue").then((m) => ({ default: m.Queue })));
 const Favorites = lazy(() => import("./pages/Favorites").then((m) => ({ default: m.Favorites })));
 const Downloads = lazy(() => import("./pages/Downloads").then((m) => ({ default: m.Downloads })));
 const LocalTracks = lazy(() => import("./pages/LocalTracks").then((m) => ({ default: m.LocalTracks })));
 const Recent = lazy(() => import("./pages/Recent").then((m) => ({ default: m.Recent })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
-const Artist = lazy(() => import("./pages/Artist").then((m) => ({ default: m.Artist })));
-const PlayerPage = lazy(() => import("./pages/PlayerPage").then((m) => ({ default: m.PlayerPage })));
+const Artist = lazy(loadArtist);
+const PlayerPage = lazy(loadPlayerPage);
 const Community = lazy(() => import("./pages/Community").then((m) => ({ default: m.Community })));
 const Workshop = lazy(() => import("./pages/Workshop").then((m) => ({ default: m.Workshop })));
 const Room = lazy(() => import("./pages/Room").then((m) => ({ default: m.Room })));
 const UserProfile = lazy(() => import("./pages/UserProfile").then((m) => ({ default: m.UserProfile })));
-const FullscreenPlayer = lazy(() =>
-  import("./components/FullscreenPlayer").then((m) => ({ default: m.FullscreenPlayer })),
-);
+const FullscreenPlayer = lazy(loadFullscreenPlayer);
 const AuthPage = lazy(() => import("./pages/AuthPage").then((m) => ({ default: m.AuthPage })));
 const UserSelector = lazy(() =>
   import("./components/UserSelector").then((m) => ({ default: m.UserSelector })),
-);
-const MigrationModal = lazy(() =>
-  import("./components/MigrationModal").then((m) => ({ default: m.MigrationModal })),
 );
 const UpdateModal = lazy(() =>
   import("./components/UpdateModal").then((m) => ({ default: m.UpdateModal })),
@@ -375,6 +379,52 @@ function PreviewFloatingBar() {
   );
 }
 
+/**
+ * Double-rAF stage для переходов страниц: фиксирует стартовую позицию на кадре 0
+ * после React-коммита и запускает плавный 60/120fps GPU-переход без выпадения кадров.
+ */
+function PageTransitionStage({
+  direction,
+  noTransform,
+  children,
+}: {
+  direction: string;
+  noTransform: boolean;
+  children: ReactNode;
+}) {
+  const [entered, setEntered] = useState(() => {
+    try {
+      return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (entered) return;
+    let raf2: number | null = null;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setEntered(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2 !== null) cancelAnimationFrame(raf2);
+    };
+  }, [entered]);
+
+  return (
+    <div
+      className={`page-stage dir-${direction} ${noTransform ? "no-transform" : ""} ${
+        entered ? "is-entered" : "is-entering"
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Настоящий React.lazy для FullscreenPlayer: чанк загружается и монтируется только при fullscreenOpen. */
 function FullscreenPlayerHost() {
   const { fullscreenOpen } = useNavigation();
@@ -526,6 +576,7 @@ function AppWorkspaceLayout({
 function AppContent() {
   const {
     view,
+    navDirection,
     playlistId,
     artist,
     artistProvider,
@@ -543,8 +594,6 @@ function AppContent() {
     accountState,
     serverOffline,
     needsUserSelection,
-    isMigrationModalOpen,
-    setIsMigrationModalOpen,
     refresh,
     resetSessionCaches,
     syncCloudSettings,
@@ -623,6 +672,35 @@ function AppContent() {
   const isPlayerPage = view === "player" || view === "wave";
   const showBottomPlayer = !isPlayerPage && !isInsideRoom && isPlaybackActive;
 
+  // Предзагружаем основные чанки (PlayerPage, FullscreenPlayer, Search, Library, Artist, Playlist)
+  // и прогреваем CSS-переменные текста в idle, чтобы самое первое открытие Плеера и страниц
+  // шло мгновенно без парсинга бандлов и пересчёта стилей на :root.
+  useEffect(() => {
+    const warmCoreChunks = () => {
+      try {
+        applyLyricsTypography(loadLyricsTypography());
+      } catch {}
+      void loadPlayerPage().catch(() => {});
+      void loadFullscreenPlayer().catch(() => {});
+      void loadSearch().catch(() => {});
+      void loadLibrary().catch(() => {});
+      void loadArtist().catch(() => {});
+      void loadPlaylistDetail().catch(() => {});
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(warmCoreChunks, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warmCoreChunks, 700);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const routeKey = `${view}:${playlistId ?? ""}:${artistProvider ?? ""}:${artistId ?? ""}:${artist ?? ""}:${targetUserId ?? ""}`;
+
   return (
     <AppShellFrame
       view={view}
@@ -637,14 +715,10 @@ function AppContent() {
       {view === "auth" ? (
         <Suspense fallback={null}>
           <AuthPage
-            onSuccess={(hasLocalData, isRegister) => {
+            onSuccess={(_hasLocalData, isRegister) => {
               resetSessionCaches("login");
               void refresh().then(() => syncCloudSettings(true));
-              if (hasLocalData) {
-                setIsMigrationModalOpen(true);
-              } else {
-                showToast(isRegister ? "Аккаунт успешно создан" : "Вход выполнен успешно");
-              }
+              showToast(isRegister ? "Аккаунт успешно создан" : "Вход выполнен успешно");
               navigateTo("home");
             }}
           />
@@ -697,14 +771,20 @@ function AppContent() {
           )}
           <ErrorBoundary key={view}>
             <Suspense fallback={null}>
-              <MainPageView
-                view={view}
-                playlistId={playlistId}
-                artist={artist}
-                artistProvider={artistProvider}
-                artistId={artistId}
-                targetUserId={targetUserId}
-              />
+              <PageTransitionStage
+                key={routeKey}
+                direction={navDirection}
+                noTransform={view === "room"}
+              >
+                <MainPageView
+                  view={view}
+                  playlistId={playlistId}
+                  artist={artist}
+                  artistProvider={artistProvider}
+                  artistId={artistId}
+                  targetUserId={targetUserId}
+                />
+              </PageTransitionStage>
             </Suspense>
           </ErrorBoundary>
         </AppWorkspaceLayout>
@@ -724,24 +804,6 @@ function AppContent() {
             <ErrorBoundary>
               <Suspense fallback={null}>
                 <UserSelector />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-          {isMigrationModalOpen && (
-            <ErrorBoundary>
-              <Suspense fallback={null}>
-                <MigrationModal
-                  isOpen={isMigrationModalOpen}
-                  onClose={() => {
-                    setIsMigrationModalOpen(false);
-                    void refresh();
-                  }}
-                  onSuccess={() => {
-                    setIsMigrationModalOpen(false);
-                    void refresh();
-                    showToast("Данные успешно перенесены в облако");
-                  }}
-                />
               </Suspense>
             </ErrorBoundary>
           )}

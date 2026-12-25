@@ -161,6 +161,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::start_track_station,
             commands::get_user_taste,
             commands::set_taste_preference,
+            commands::set_genre_preference,
             commands::exclude_track_from_taste,
             commands::unexclude_track_from_taste,
             commands::exclude_artist_from_taste,

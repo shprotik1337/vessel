@@ -1,11 +1,27 @@
 import { useCallback, useRef, useState } from "react";
-import type { NavEntry } from "./storeTypes";
+import type { NavDirection, NavEntry } from "./storeTypes";
 import { STORAGE_KEYS } from "../lib/storageKeys";
 
 const MAX_NAV_HISTORY = 100;
+const TOP_LEVEL_VIEWS = new Set([
+  "home",
+  "search",
+  "player",
+  "wave",
+  "library",
+  "favorites",
+  "playlists",
+  "recent",
+  "downloads",
+  "local",
+  "community",
+  "workshop",
+  "queue",
+]);
 
 export function useNavigationState() {
   const [view, setView] = useState<string>("home");
+  const [navDirection, setNavDirection] = useState<NavDirection>("tab");
   const [playlistId, setPlaylistId] = useState<string | null>(null);
   const [artist, setArtist] = useState<string | null>(null);
   const [artistProvider, setArtistProvider] = useState<string | null>(null);
@@ -107,6 +123,7 @@ export function useNavigationState() {
       if (target === "user-profile") {
         setTargetUserId(params?.userId ?? null);
       }
+      setNavDirection(TOP_LEVEL_VIEWS.has(target) ? "tab" : "push");
       setView(target);
     },
     [],
@@ -116,6 +133,7 @@ export function useNavigationState() {
     const cur = navRef.current;
     const prev = cur.history[cur.history.length - 1];
     if (!prev) {
+      setNavDirection("back");
       setView("home");
       return;
     }
@@ -129,6 +147,7 @@ export function useNavigationState() {
     };
     setHistory(cur.history.slice(0, -1));
     setForwardHistory([...cur.forwardHistory, currentEntry].slice(-MAX_NAV_HISTORY));
+    setNavDirection("back");
     setView(prev.view);
     setPlaylistId(prev.playlistId);
     setArtist(prev.artist);
@@ -151,6 +170,7 @@ export function useNavigationState() {
     };
     setForwardHistory(cur.forwardHistory.slice(0, -1));
     setHistory([...cur.history, currentEntry].slice(-MAX_NAV_HISTORY));
+    setNavDirection("forward");
     setView(next.view);
     setPlaylistId(next.playlistId);
     setArtist(next.artist);
@@ -168,11 +188,13 @@ export function useNavigationState() {
     setArtistId(null);
     setTargetUserId(null);
     setIsSettingsOpen(false);
+    setNavDirection("tab");
     setView(target);
   }, []);
 
   return {
     view,
+    navDirection,
     setView,
     resetToView,
     playlistId,

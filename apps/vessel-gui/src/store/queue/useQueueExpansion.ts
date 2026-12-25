@@ -116,9 +116,10 @@ export function useQueueExpansion({
       if (qr.repeatMode !== "off") return [];
       const startGeneration = qr.generation;
       if (qr.expandingGen === startGeneration) return [];
-      if (!force && Date.now() - qr.lastExpandedTime < 3000) return [];
+      const now = Date.now();
+      if (!force && (now - qr.lastExpandedTime < 3000 || now < qr.backoffUntilMs)) return [];
       qr.expandingGen = startGeneration;
-      qr.lastExpandedTime = Date.now();
+      qr.lastExpandedTime = now;
       try {
         const rawProviders = await api
           .getRecommendationProviders()
@@ -204,8 +205,27 @@ export function useQueueExpansion({
                 more = [];
               }
             } else if (wr.stationSessionId) {
-              // Сессия станции истекла или недоступна — сбрасываем, чтобы не биться в мёртвый ID
-              wr.stationSessionId = null;
+              // Сессия станции могла истечь (например, после перезапуска сервера) — пробуем один раз пересоздать
+              if (wr.stationSeedTrack) {
+                try {
+                  const resp = await api.startTrackStation({
+                    seedTrack: wr.stationSeedTrack,
+                    size: Math.max(count * 2, 16),
+                    providers: rawProviders,
+                    excludeCanonicalKeys: existingKeys.slice(-80),
+                  });
+                  if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
+                    return [];
+                  }
+                  wr.stationSessionId = resp.session_id;
+                  more = resp.tracks;
+                } catch {
+                  wr.stationSessionId = null;
+                  wr.stationSeedTrack = null;
+                }
+              } else {
+                wr.stationSessionId = null;
+              }
             }
           }
           if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
@@ -228,10 +248,33 @@ export function useQueueExpansion({
           return chunk;
         }
 
-        // Единый бэкенд Autoplay / Infinite Queue / Smart Shuffle:
+        // Серверное автопродление плейлистов/альбомов (с локальным оффлайн-фолбэком в Tauri-команде):
         const currentTrack = currentQueue[currentIndex] ?? null;
         const recentPlayed = currentQueue.slice(Math.max(0, currentIndex - 15), currentIndex);
         const remainingQueue = currentQueue.slice(currentIndex + 1);
+
+        // Отделяем «ядро» плейлиста/альбома (origin !== "autoplay") от нагенерированного хвоста,
+        // чтобы при длинном прослушивании автопродление не уплывало от исходного вайба плейлиста.
+        const coreTracks = currentQueue.filter((t) => t.origin !== "autoplay");
+        const sampledSeeds: TrackRef[] = [];
+        if (coreTracks.length <= 24) {
+          sampledSeeds.push(...coreTracks);
+        } else {
+          // Равномерная выборка по всему плейлисту + последние 6 треков ядра
+          const tailCore = coreTracks.slice(-6);
+          const headCore = coreTracks.slice(0, -6);
+          const step = headCore.length / 18;
+          for (let i = 0; i < 18; i++) {
+            const pick = headCore[Math.min(headCore.length - 1, Math.floor(i * step))];
+            if (pick) sampledSeeds.push(pick);
+          }
+          sampledSeeds.push(...tailCore);
+        }
+
+        const excludeKeysSet = new Set<string>(currentQueue.map(trackKey));
+        for (const k of qr.sessionPlayedKeys) {
+          if (k.includes(":")) excludeKeysSet.add(k);
+        }
 
         const context: QueueContext = {
           current_track: currentTrack,
@@ -242,15 +285,24 @@ export function useQueueExpansion({
           feedback_likes: Array.from(qr.sessionLikes),
         };
 
-        const chunk = await api.getNextAutoplayChunk(context, count, rawProviders).catch((err) => {
-          console.warn("Autoplay chunk error:", err);
-          return [];
-        });
+        const chunk = await api
+          .getNextAutoplayChunk(context, count, rawProviders, {
+            seedTracks: sampledSeeds,
+            excludeCanonicalKeys: Array.from(excludeKeysSet).slice(-400),
+            contextKind: qr.playbackContext,
+          })
+          .catch((err) => {
+            console.warn("Autoplay chunk error:", err);
+            return [];
+          });
         if (qr.generation !== startGeneration || qr.repeatMode !== "off") {
           return [];
         }
 
         if (chunk.length > 0) {
+          qr.failedExpandIndex = null;
+          qr.failedExpandAttempts = 0;
+          qr.backoffUntilMs = 0;
           await api.addToQueueBatch(chunk);
           if (qr.generation !== startGeneration) return [];
         }
@@ -280,11 +332,17 @@ export function useQueueExpansion({
 
     const isAutoSimilarEnabled = localStorage.getItem(STORAGE_KEYS.AUTO_SIMILAR) !== "false";
     const hasActiveStation = Boolean(waveRefs.current.stationSessionId);
-    const isInfiniteMode = waveActive || !!mixCtx || hasActiveStation || isAutoSimilarEnabled;
+    const isSearchQueue =
+      queueRefs.current.playbackContext === "search" &&
+      !waveActive &&
+      !mixCtx &&
+      !hasActiveStation;
+    const isInfiniteMode =
+      !isSearchQueue && (waveActive || !!mixCtx || hasActiveStation || isAutoSimilarEnabled);
 
-    // При включённом повторе ("all" или "one") НЕ расширяем очередь —
-    // отдаём переключение Rust-ядру (повтор очереди с 0 / переход по очереди).
-    if (repeatMode === "off" && qIndex >= qLen - 1) {
+    // При включённом повторе ("all" или "one") или очереди из поиска НЕ расширяем очередь —
+    // отдаём переключение Rust-ядру (повтор очереди с 0 / переход по очереди / остановка в конце).
+    if (repeatMode === "off" && qIndex >= qLen - 1 && !isSearchQueue) {
       if (isInfiniteMode || smart) {
         const startGen = queueRefs.current.generation;
         showToast(
@@ -329,6 +387,10 @@ export function useQueueExpansion({
 
     const isAutoSimilarEnabled = localStorage.getItem(STORAGE_KEYS.AUTO_SIMILAR) !== "false";
     const hasActiveStation = Boolean(waveRefs.current.stationSessionId);
+    // Очередь, запущенная из поиска, проигрывает выдачу до конца без автопродления
+    if (qr.playbackContext === "search" && !isWaveActive && !activeMixContext && !hasActiveStation) {
+      return;
+    }
     const shouldAutoplay = isWaveActive || !!activeMixContext || hasActiveStation || isAutoSimilarEnabled;
     if (!shouldAutoplay) return;
 
@@ -341,17 +403,32 @@ export function useQueueExpansion({
       : remaining === 0 && state.queue.length > 1;
     const isPlayingOrBuffering = curStatus === "playing" || curStatus === "buffering";
 
-    // 1. Упреждающий префетч бесконечного потока
+    // 1. Упреждающий префетч бесконечного потока (с экспоненциальным backoff и лимитом 3 попыток)
+    const exhaustedRetries =
+      qr.failedExpandIndex === state.queue_index && qr.failedExpandAttempts >= 3;
     if (
       isPlayingOrBuffering &&
       isNearEnd &&
+      !exhaustedRetries &&
+      Date.now() >= qr.backoffUntilMs &&
       qr.expandingGen !== qr.generation &&
       qr.lastExpandedIndex !== state.queue_index
     ) {
-      qr.lastExpandedIndex = state.queue_index;
+      const targetIndex = state.queue_index;
+      qr.lastExpandedIndex = targetIndex;
       void expandQueueTracks(isInfiniteStream ? 12 : 8).then((added) => {
         if (!added || added.length === 0) {
+          const prevAttempts = qr.failedExpandIndex === targetIndex ? qr.failedExpandAttempts : 0;
+          const nextAttempts = prevAttempts + 1;
+          qr.failedExpandIndex = targetIndex;
+          qr.failedExpandAttempts = nextAttempts;
+          const backoffMs = nextAttempts === 1 ? 3000 : nextAttempts === 2 ? 8000 : 20000;
+          qr.backoffUntilMs = Date.now() + backoffMs;
           qr.lastExpandedIndex = null;
+        } else {
+          qr.failedExpandIndex = null;
+          qr.failedExpandAttempts = 0;
+          qr.backoffUntilMs = 0;
         }
       });
       return;

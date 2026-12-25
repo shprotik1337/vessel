@@ -13,34 +13,49 @@ export function isPlayCountString(text: string | null | undefined): boolean {
   const t = text.trim();
   if (!t) return false;
 
-  if (/^[\d.,]+\s*[KMBkmb]?$/i.test(t)) {
-    return true;
-  }
-
   if (!/\d/.test(t)) {
     return false;
   }
 
-  return (
-    /\b(plays?|views?|streams?|played|listens?)\b/i.test(t) ||
+  // Явные слова-маркеры просмотров/прослушиваний
+  if (
+    /\b(plays?|views?|streams?|played|listens?|thousand|million|billion)\b/i.test(t) ||
     /прослушиван|просмотр|воспроизведен|reproducci|reproduç|écoute|ecoute|lecture|wiedergabe|aufruf|odtworze/i.test(
       t,
     ) ||
-    /\b(thousand|million|billion|тыс|млн|млрд)\b/i.test(t)
-  );
+    /(?:^|[\s\d])(?:тыс\.?|млн\.?|млрд\.?)(?:$|\s)/i.test(t)
+  ) {
+    return true;
+  }
+
+  // Числовые сокращения счётчиков (1.2M, 500K, 10 M), но НЕ чистые целые числа ("1984", "777", "1975", "21")
+  // и НЕ короткие имена вроде "24K"
+  if (/^\d+[.,]\d+\s*[KMB]$/i.test(t)) {
+    return true;
+  }
+  if (/^\d+\s+[KMB]$/i.test(t)) {
+    return true;
+  }
+  if (/^\d{3,}[KMB]$/i.test(t)) {
+    return true;
+  }
+  return false;
 }
 
 export function isJunkArtistString(s: string): boolean {
   if (!s) return true;
   const t = s.trim().toLowerCase();
-  if (t.length <= 1) return true;
+  if (t.length === 0) return true;
+  // Односимвольные реальные артисты ("V", "X", "M") допустимы, отсекаем только голую пунктуацию
+  if (!/[\p{L}\p{N}]/u.test(t)) return true;
 
   if (
     t === "undefined" ||
     t === "null" ||
     t === "unknown" ||
     t === "unknown artist" ||
-    t === "неизвестный исполнитель"
+    t === "неизвестный исполнитель" ||
+    t === "various artists"
   ) {
     return true;
   }
@@ -51,8 +66,8 @@ export function isJunkArtistString(s: string): boolean {
 export function isRealArtistName(name: string): boolean {
   if (!name) return false;
   const trimmed = name.trim();
-  if (trimmed.length < 2 || trimmed.length > 60) return false;
-  if (!/[a-zа-я0-9]/i.test(trimmed)) return false;
+  if (trimmed.length < 1 || trimmed.length > 60) return false;
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return false;
   return !isJunkArtistString(trimmed);
 }
 
@@ -74,7 +89,9 @@ export function normalizeAlbumTitle(title: string, author?: string): string {
     t = t.replace(new RegExp(`^${artEscaped}\\s*[-–—:]\\s*`, "i"), "");
     t = t.replace(new RegExp(`\\s*[-–—:]\\s*${artEscaped}$`, "i"), "");
   }
-  t = t.replace(/^[^-–—:]{2,30}\s*[-–—:]\s*/, (match) => {
+  t = t.replace(/^([^–—:-]{2,30})\s*[-–—:]\s*/, (match, prefix: string) => {
+    // Не срезаем чисто числовые названия альбомов вроде "1984 - Remaster" или "2000: Odyssey"
+    if (/^\d+$/.test(prefix.trim())) return match;
     const rem = t.slice(match.length).trim();
     return rem.length >= 2 ? "" : match;
   });
@@ -116,9 +133,19 @@ export function parseActiveProviders(
 
 export function filterValidArtists(artists: string[] | null | undefined): string[] {
   if (!artists || !Array.isArray(artists)) return [];
-  return artists
-    .map((a) => a.trim())
-    .filter((a) => a.length > 0 && !isJunkArtistString(a));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of artists) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || isJunkArtistString(trimmed)) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(trimmed);
+    }
+  }
+  return out;
 }
 
 export function artistLabel(artists: string[]): string {
@@ -201,8 +228,9 @@ export function buildCollectionPlaybackOptions(
     is_public?: boolean;
     tracks?: TrackRef[];
   },
-  opts?: { forceIsAlbum?: boolean },
+  opts?: { forceIsAlbum?: boolean; isOwnedVesselPlaylist?: boolean },
 ): { context: "album" | "playlist"; collection?: PlaybackCollectionContext } {
+  const isOwnedVessel = Boolean(opts?.isOwnedVesselPlaylist && pl.id && pl.id !== "external");
   if (pl.source_url && isPrivateExternalPlaylistUrl(pl.source_url)) {
     return { context: "playlist", collection: undefined };
   }
@@ -231,15 +259,19 @@ export function buildCollectionPlaybackOptions(
     return { context: "playlist", collection: undefined };
   }
 
-  if (pl.source_url) {
-    if (!isShareableExternalPlaylistUrl(pl.source_url)) {
-      return { context: "playlist", collection: undefined };
-    }
+  // Fail-closed C-PRIV-01: если у плейлиста есть внешний source_url, он обязан быть shareable
+  if (pl.source_url && !isShareableExternalPlaylistUrl(pl.source_url)) {
+    return { context: "playlist", collection: undefined };
+  }
+
+  // Личный плейлист в библиотеке пользователя (включая импортированный публичный с внешней платформы):
+  // в Чартах идёт как `kind = 'vessel'` с ником пользователя Vessel и живыми обновлениями.
+  if (isOwnedVessel || !pl.source_url) {
     return {
       context: "playlist",
       collection: {
-        playlist_id: null,
-        playlist_url: pl.source_url,
+        playlist_id: pl.id ?? null,
+        playlist_url: null,
         title: pl.title,
         author: pl.artist_name ?? null,
         cover_url: httpCover,
@@ -248,11 +280,13 @@ export function buildCollectionPlaybackOptions(
     };
   }
 
+  // Эфемерный внешний плейлист, просто прослушанный без импорта:
+  // идёт как `kind = 'external'` с оригинальным автором платформы.
   return {
     context: "playlist",
     collection: {
-      playlist_id: pl.id ?? null,
-      playlist_url: null,
+      playlist_id: null,
+      playlist_url: pl.source_url,
       title: pl.title,
       author: pl.artist_name ?? null,
       cover_url: httpCover,

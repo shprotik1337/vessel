@@ -207,7 +207,13 @@ export type TasteArtistSummary = { artist_norm: string, display_name: string, ar
 
 export type TasteClusterInfo = { cluster_id: string, percentage: number, preference: TastePreference, artists: Array<TasteArtistSummary>, };
 
-export type UserTasteResponse = { clusters: Array<TasteClusterInfo>, excluded_artists: Array<string>, total_tracks_heard: number, total_artists: number, taste_profile_ready: boolean, };
+export type TasteSubgenreInfo = { genre_id: string, title_ru: string, title_en: string, percentage: number, play_count: number, like_count: number, distinct_artists: number, preference: TastePreference, artists: Array<TasteArtistSummary>, };
+
+export type TasteMacroGenreGroup = { macro_genre: string, title_ru: string, title_en: string, percentage: number, subgenres: Array<TasteSubgenreInfo>, artists: Array<TasteArtistSummary>, };
+
+export type WaveStyleOption = { style_id: string, title_ru: string, title_en: string, percentage: number, is_subgenre: boolean, };
+
+export type UserTasteResponse = { clusters: Array<TasteClusterInfo>, genres: Array<TasteMacroGenreGroup>, wave_styles: Array<WaveStyleOption>, excluded_artists: Array<string>, total_tracks_heard: number, total_artists: number, taste_profile_ready: boolean, };
 
 export type ExcludeTrackResponse = { canonical_key: string, artist_norm: string, artist_auto_suppressed: boolean, excluded_count_for_artist: number, };
 

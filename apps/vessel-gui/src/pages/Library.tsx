@@ -132,7 +132,12 @@ export function Library() {
 
   const handlePlayCollection = (pl: Playlist) => {
     if (pl.tracks.length === 0) return;
-    void playTracks(pl.tracks, 0, true, buildCollectionPlaybackOptions(pl));
+    void playTracks(
+      pl.tracks,
+      0,
+      true,
+      buildCollectionPlaybackOptions(pl, { isOwnedVesselPlaylist: true }),
+    );
   };
 
   const handleShuffleCollection = async (pl: Playlist) => {
@@ -142,7 +147,7 @@ export function Library() {
     }
     void playTracks(pl.tracks, Math.floor(Math.random() * pl.tracks.length), true, {
       preserveShuffle: true,
-      ...buildCollectionPlaybackOptions(pl),
+      ...buildCollectionPlaybackOptions(pl, { isOwnedVesselPlaylist: true }),
     });
   };
 

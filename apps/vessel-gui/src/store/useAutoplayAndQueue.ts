@@ -162,8 +162,14 @@ export function useAutoplayAndQueue({
         const existingIdx = allInQueue ? (queueKeyIndex.get(trackKey(targetTrack)) ?? -1) : -1;
         if (existingIdx >= 0) {
           try {
-            const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
-            const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
+            const playContext =
+              opts?.preserveWave || opts?.preserveStation ? "wave" : (opts?.context ?? "other");
+            const waveSid = opts?.preserveWave
+              ? (wr.waveSessionId ?? undefined)
+              : opts?.preserveStation
+                ? (wr.stationSessionId ?? undefined)
+                : undefined;
+            qr.playbackContext = playContext;
             await api.setPlaybackContext(playContext, waveSid, opts?.collection).catch(() => {});
             await api.playQueueIndex(existingIdx, playContext, waveSid);
             return;
@@ -176,15 +182,22 @@ export function useAutoplayAndQueue({
       const gen = ++qr.generation;
       qr.lastExpandedIndex = null;
       qr.lastEndedHandledKey = null;
+      qr.failedExpandIndex = null;
+      qr.failedExpandAttempts = 0;
+      qr.backoffUntilMs = 0;
       if (!opts?.preserveWave) {
         setIsWaveActiveState(false);
       }
       if (!opts?.preserveStation) {
         wr.stationSessionId = null;
+        wr.stationSeedTrack = null;
       }
       if (!opts?.preserveMix) {
         setActiveMixContext(null);
       }
+      const resolvedContext =
+        opts?.preserveWave || opts?.preserveStation ? "wave" : (opts?.context ?? "other");
+      qr.playbackContext = resolvedContext;
 
       if (curSmartShuffle && tracks.length > 0) {
         // Умное перемешивание остаётся включённым!
@@ -217,8 +230,12 @@ export function useAutoplayAndQueue({
             await api.setShuffle(false).catch(() => {});
           }
           if (qr.generation !== gen) return;
-          const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
-          const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
+          const playContext = resolvedContext;
+          const waveSid = opts?.preserveWave
+            ? (wr.waveSessionId ?? undefined)
+            : opts?.preserveStation
+              ? (wr.stationSessionId ?? undefined)
+              : undefined;
           await api.playTracks(finalQueue, 0, playContext, waveSid, opts?.collection);
           return;
         } catch (error) {
@@ -233,8 +250,12 @@ export function useAutoplayAndQueue({
           await api.setShuffle(false).catch(() => {});
         }
         if (qr.generation !== gen) return;
-        const playContext = opts?.preserveWave ? "wave" : (opts?.context ?? "other");
-        const waveSid = opts?.preserveWave ? (wr.waveSessionId ?? undefined) : undefined;
+        const playContext = resolvedContext;
+        const waveSid = opts?.preserveWave
+          ? (wr.waveSessionId ?? undefined)
+          : opts?.preserveStation
+            ? (wr.stationSessionId ?? undefined)
+            : undefined;
         await api.playTracks(tracks, start, playContext, waveSid, opts?.collection);
       } catch (error) {
         showToast(String(error), true);
@@ -301,7 +322,12 @@ export function useAutoplayAndQueue({
       wr.initialized = false;
       wr.waveSessionId = null;
       wr.stationSessionId = null;
+      wr.stationSeedTrack = null;
       qr.lastExpandedIndex = null;
+      qr.failedExpandIndex = null;
+      qr.failedExpandAttempts = 0;
+      qr.backoffUntilMs = 0;
+      qr.playbackContext = null;
       qr.lastEndedHandledKey = null;
       qr.prevPlayerStatus = null;
       qr.sessionPlayedKeys.clear();

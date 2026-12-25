@@ -28,6 +28,7 @@ export const DEFAULT_CUSTOMIZATION: CustomizationConfig = {
     queuePosition: "right",
     fullscreenFollowTrack: true,
     fullscreenLyricsPosition: "right",
+    fullscreenLayoutMode: "cover_and_lyrics",
     defaultLyricsProvider: "Vessel",
     miniPlayerBg: "theme",
     miniPlayerShape: "default",

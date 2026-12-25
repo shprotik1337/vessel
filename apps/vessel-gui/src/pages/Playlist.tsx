@@ -158,6 +158,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
 
   const collectionPlaybackOpts = buildCollectionPlaybackOptions(playlist, {
     forceIsAlbum: isAlbum,
+    isOwnedVesselPlaylist: isSaved,
   });
 
   const sortTracks = (tracks: TrackRef[]): TrackRef[] => {
@@ -388,11 +389,12 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   };
 
   const handleSaveToLibrary = async () => {
-    if (!playlist || savingPlaylist) return;
+    if (!playlist || playlist._loading || savingPlaylist) return;
     setSavingPlaylist(true);
     try {
+      const { _loading: _ignoreLoading, _loadToken: _ignoreToken, ...cleanPlaylist } = playlist;
       await api.saveImportedPlaylist({
-        ...playlist,
+        ...cleanPlaylist,
         is_album: isAlbum,
       });
       showToast(
@@ -517,9 +519,15 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                 )}
               </div>
               <div className="hero-ref-meta">
-                <span>{playlist.tracks.length} {t(lang, "common.tracks")}</span>
-                <span>·</span>
-                <span>{formatDuration(totalMs)}</span>
+                {playlist._loading && playlist.tracks.length === 0 ? (
+                  <span>{lang === "ru" ? "Загрузка треков…" : "Loading tracks…"}</span>
+                ) : (
+                  <>
+                    <span>{playlist.tracks.length} {t(lang, "common.tracks")}</span>
+                    <span>·</span>
+                    <span>{formatDuration(totalMs)}</span>
+                  </>
+                )}
                 {!isAlbum && isSaved && playlist.is_public && (
                   <>
                     <span>·</span>
@@ -573,18 +581,18 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                 )}
               </div>
               <div className="hero-ref-actions">
-                <button className="btn-pill btn-pill-primary" onClick={playAll}>
+                <button className="btn-pill btn-pill-primary" onClick={playAll} disabled={Boolean(playlist._loading)}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                   <span>{t(lang, "playlist.play")}</span>
                 </button>
                 {!isAlbum && (
-                  <button className="btn-pill" onClick={shufflePlay}>
+                  <button className="btn-pill" onClick={shufflePlay} disabled={Boolean(playlist._loading)}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
                     <span>{t(lang, "favorites.shuffle")}</span>
                   </button>
                 )}
                 {!isSaved ? (
-                  <button className="btn-pill" onClick={handleSaveToLibrary} disabled={savingPlaylist}>
+                  <button className="btn-pill" onClick={handleSaveToLibrary} disabled={savingPlaylist || Boolean(playlist._loading)}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 5v14M5 12h14" />
                     </svg>
@@ -609,7 +617,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                 <button
                   className="btn-pill"
                   onClick={downloadAll}
-                  disabled={Boolean(cacheProgress)}
+                  disabled={Boolean(cacheProgress) || Boolean(playlist._loading)}
                 >
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   <span>
@@ -727,7 +735,13 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
           </div>
         </div>
         <div className="page-panel-body">
-          {playlist.tracks.length === 0 ? (
+          {playlist._loading && playlist.tracks.length === 0 ? (
+            <div className="tracklist">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="skel" style={{ height: 56, marginBottom: 6, borderRadius: 10 }} />
+              ))}
+            </div>
+          ) : playlist.tracks.length === 0 ? (
             <div className="empty">
               <div className="t1">{t(lang, "playlist.empty1")}</div>
               <div className="t2">{t(lang, "playlist.empty2")}</div>

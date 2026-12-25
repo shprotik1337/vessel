@@ -80,6 +80,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const { toast, toastError, toastAction, showToast, dismissToast } = useToastState();
   const {
     view,
+    navDirection,
     setView,
     resetToView,
     playlistId,
@@ -254,8 +255,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const {
     isAuthModalOpen,
     setIsAuthModalOpen,
-    isMigrationModalOpen,
-    setIsMigrationModalOpen,
     openAuthModal,
     closeAuthModal,
     logoutAccount,
@@ -281,6 +280,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const navigationValue = useMemo<NavigationStore>(
     () => ({
       view,
+      navDirection,
       playlistId,
       artist,
       artistProvider,
@@ -304,6 +304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       view,
+      navDirection,
       playlistId,
       artist,
       artistProvider,
@@ -445,8 +446,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setIsAuthModalOpen,
       openAuthModal,
       closeAuthModal,
-      isMigrationModalOpen,
-      setIsMigrationModalOpen,
       logoutAccount,
       resetSessionCaches,
       syncCloudSettings,
@@ -460,8 +459,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setIsAuthModalOpen,
       openAuthModal,
       closeAuthModal,
-      isMigrationModalOpen,
-      setIsMigrationModalOpen,
       logoutAccount,
       resetSessionCaches,
       syncCloudSettings,

@@ -131,6 +131,14 @@ impl ServerClient {
             .await
     }
 
+    pub async fn set_genre_preference(
+        &self,
+        req: &crate::protocol::SetGenrePreferenceRequest,
+    ) -> Result<crate::protocol::UserTasteResponse> {
+        self.post_user_json("/user/taste/genre-preference", None, req)
+            .await
+    }
+
     pub async fn user_stats(&self, period: &str) -> Result<crate::protocol::UserStatsResponse> {
         let query = [("period", period.to_string())];
         self.get_user_json("/user/stats", None, &query).await
@@ -164,6 +172,14 @@ impl ServerClient {
         req: &crate::protocol::ServerTrackStationRequest,
     ) -> Result<crate::protocol::ServerWaveChunkResponse> {
         self.post_user_json_with_timeout("/wave/station", None, req, Duration::from_secs(30))
+            .await
+    }
+
+    pub async fn wave_autoplay(
+        &self,
+        req: &crate::protocol::ServerAutoplayRequest,
+    ) -> Result<crate::protocol::ServerWaveChunkResponse> {
+        self.post_user_json_with_timeout("/wave/autoplay", None, req, Duration::from_secs(25))
             .await
     }
 }

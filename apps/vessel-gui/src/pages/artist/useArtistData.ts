@@ -12,7 +12,7 @@ import {
 } from "./artistUtils";
 import { useArtistActions } from "./useArtistActions";
 
-const ARTIST_STALE_MS = 3 * 60_000;
+const ARTIST_STALE_MS = 10 * 60_000;
 
 function normalizeGenius(gData: GeniusArtistInfo): GeniusArtistInfo {
   const dom = gData.biography_dom || gData.biographyDom || null;

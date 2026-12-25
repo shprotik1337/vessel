@@ -10,6 +10,7 @@ export interface WaveRuntimeRefs {
   novelty: "familiar" | "balance" | "fresh";
   waveSessionId: string | null;
   stationSessionId: string | null;
+  stationSeedTrack: TrackRef | null;
   activatedAt: number;
   initialized: boolean;
   building: boolean;
@@ -23,6 +24,10 @@ export interface QueueRuntimeRefs {
   generation: number;
   lastExpandedIndex: number | null;
   lastExpandedTime: number;
+  failedExpandIndex: number | null;
+  failedExpandAttempts: number;
+  backoffUntilMs: number;
+  playbackContext: string | null;
   sessionPlayedKeys: Set<string>;
   sessionSkips: Set<string>;
   sessionLikes: Set<string>;
@@ -60,6 +65,7 @@ export function createWaveRuntimeRefs(initial: {
     novelty: initial.novelty,
     waveSessionId: null,
     stationSessionId: null,
+    stationSeedTrack: null,
     activatedAt: 0,
     initialized: false,
     building: false,
@@ -75,6 +81,10 @@ export function createQueueRuntimeRefs(initialRepeatMode: string): QueueRuntimeR
     generation: 0,
     lastExpandedIndex: null,
     lastExpandedTime: 0,
+    failedExpandIndex: null,
+    failedExpandAttempts: 0,
+    backoffUntilMs: 0,
+    playbackContext: null,
     sessionPlayedKeys: new Set(),
     sessionSkips: new Set(),
     sessionLikes: new Set(),

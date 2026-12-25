@@ -47,6 +47,7 @@ export type BorderRadiusPreset = "sharp" | "small" | "medium" | "round";
 export type BlockWidth = "third" | "half" | "two-thirds" | "full";
 export type BlockAlign = "left" | "center" | "right";
 export type ComponentStyle = "dock" | "compact" | "round" | "floating" | "island" | "progress_fill";
+export type FullscreenLayoutMode = "cover_only" | "cover_and_lyrics" | "lyrics_only";
 
 export interface BlockCanvasPos {
   x: number; // in pixels, snapped to 24px
@@ -81,6 +82,7 @@ export interface CustomizationConfig {
     queuePosition?: "right" | "left" | "bottom";
     fullscreenFollowTrack?: boolean;
     fullscreenLyricsPosition?: "right" | "left";
+    fullscreenLayoutMode?: FullscreenLayoutMode;
     defaultLyricsProvider?: string;
     miniPlayerPreset?: "default" | "compact" | "minimal" | "expanded";
     miniPlayerBg?: "blur" | "solid" | "theme" | "artwork" | "dominant" | "dense_glass";
@@ -140,6 +142,7 @@ export interface CustomizationContextType {
   setSidebarAutoHide: (autoHide: boolean) => void;
   setPlayerPosition: (pos: "bottom" | "top" | "left" | "right") => void;
   setPlayerStyle: (style: ComponentStyle) => void;
+  setFullscreenLayoutMode: (mode: FullscreenLayoutMode) => void;
   setThemeMode: (mode: "system" | "light" | "dark") => void;
   setThemeSkin: (skin: ThemeSkinId | null) => void;
   applyPreset: (preset: ThemePreset) => void;

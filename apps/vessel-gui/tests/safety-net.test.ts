@@ -3,8 +3,12 @@ import test from "node:test";
 
 import { sanitizeConfig } from "../src/customization/configSanitizer.ts";
 import {
+  buildCollectionPlaybackOptions,
+  filterValidArtists,
+  isPlayCountString,
   isPrivateExternalPlaylistUrl,
   isShareableExternalPlaylistUrl,
+  normalizeAlbumTitle,
   resolveArtworkUrl,
   safeCssUrl,
 } from "../src/lib/utils.ts";
@@ -121,4 +125,103 @@ test("roomPermissions: host and co_host can control playback; guest is locked", 
   assert.equal(canControlRoomPlayback(room, "u-guest"), false);
   assert.equal(isRoomGuestLocked(room, "u-guest"), true);
   assert.equal(isRoomGuestLocked(room, null), true);
+});
+
+test("configSanitizer: validates fullscreenLayoutMode with cover_and_lyrics fallback", () => {
+  assert.equal(
+    sanitizeConfig({ player: { fullscreenLayoutMode: "cover_only" } }).player.fullscreenLayoutMode,
+    "cover_only",
+  );
+  assert.equal(
+    sanitizeConfig({ player: { fullscreenLayoutMode: "lyrics_only" } }).player.fullscreenLayoutMode,
+    "lyrics_only",
+  );
+  assert.equal(
+    sanitizeConfig({ player: { fullscreenLayoutMode: "cover_and_lyrics" } }).player.fullscreenLayoutMode,
+    "cover_and_lyrics",
+  );
+  assert.equal(
+    sanitizeConfig({ player: { fullscreenLayoutMode: "invalid" } }).player.fullscreenLayoutMode,
+    "cover_and_lyrics",
+  );
+});
+
+test("trackUtils: numeric names and 1-char artists are preserved without breaking band names", () => {
+  assert.equal(isPlayCountString("1984"), false);
+  assert.equal(isPlayCountString("777"), false);
+  assert.equal(isPlayCountString("2000"), false);
+  assert.equal(isPlayCountString("1975"), false);
+  assert.equal(isPlayCountString("24K"), false);
+  assert.equal(isPlayCountString("1.2M"), true);
+  assert.equal(isPlayCountString("500K"), true);
+  assert.equal(isPlayCountString("1.5M plays"), true);
+  assert.equal(isPlayCountString("120 тыс."), true);
+
+  assert.deepEqual(filterValidArtists(["1975", "V", "X"]), ["1975", "V", "X"]);
+  assert.deepEqual(
+    filterValidArtists(["Tyler, The Creator", "Above & Beyond", "AC/DC", "Король и Шут"]),
+    ["Tyler, The Creator", "Above & Beyond", "AC/DC", "Король и Шут"],
+  );
+  assert.deepEqual(filterValidArtists(["1.2M plays", "Unknown artist"]), []);
+
+  assert.equal(normalizeAlbumTitle("1984 - Remaster"), "1984 remaster");
+});
+
+test("buildCollectionPlaybackOptions: owned imported playlist uses playlist_id; ephemeral external uses playlist_url", () => {
+  const ownedImported = buildCollectionPlaybackOptions(
+    {
+      id: "pl-uuid-1",
+      title: "My Mix",
+      source_url: "https://soundcloud.com/user/sets/public-mix",
+      artist_name: "Original SC User",
+      is_album: false,
+      is_public: true,
+    },
+    { isOwnedVesselPlaylist: true },
+  );
+  assert.equal(ownedImported.collection?.playlist_id, "pl-uuid-1");
+  assert.equal(ownedImported.collection?.playlist_url, null);
+
+  const ephemeralExternal = buildCollectionPlaybackOptions(
+    {
+      id: "external",
+      title: "SC Mix",
+      source_url: "https://soundcloud.com/user/sets/public-mix",
+      artist_name: "Original SC User",
+      is_album: false,
+      is_public: true,
+    },
+    { isOwnedVesselPlaylist: false },
+  );
+  assert.equal(ephemeralExternal.collection?.playlist_id, null);
+  assert.equal(
+    ephemeralExternal.collection?.playlist_url,
+    "https://soundcloud.com/user/sets/public-mix",
+  );
+  assert.equal(ephemeralExternal.collection?.author, "Original SC User");
+
+  const privateOwned = buildCollectionPlaybackOptions(
+    {
+      id: "pl-uuid-2",
+      title: "Private",
+      source_url: "https://soundcloud.com/user/sets/mix/s-secret",
+      is_album: false,
+      is_public: false,
+    },
+    { isOwnedVesselPlaylist: true },
+  );
+  assert.equal(privateOwned.collection, undefined);
+
+  // Fail-closed C-PRIV-01: даже если у старой записи стоит is_public: true, приватный source_url блокируется
+  const legacyPrivatePublic = buildCollectionPlaybackOptions(
+    {
+      id: "pl-uuid-3",
+      title: "Legacy Private",
+      source_url: "https://soundcloud.com/user/sets/mix/s-secret",
+      is_album: false,
+      is_public: true,
+    },
+    { isOwnedVesselPlaylist: true },
+  );
+  assert.equal(legacyPrivatePublic.collection, undefined);
 });

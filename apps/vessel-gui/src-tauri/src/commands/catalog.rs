@@ -82,6 +82,7 @@ pub async fn search_collections(
         return Ok(Vec::new());
     }
     let take_count = if target_kind.is_some() { 24 } else { 6 };
+    let per_provider_timeout = std::time::Duration::from_millis(4000);
     let query = query.clone();
     let jobs = kinds
         .into_iter()
@@ -89,16 +90,25 @@ pub async fn search_collections(
         .map(|(provider_kind, provider)| {
             let query = query.clone();
             async move {
-                match provider.search_collections(&query, kind).await {
-                    Ok(found) => {
+                match tokio::time::timeout(
+                    per_provider_timeout,
+                    provider.search_collections(&query, kind),
+                )
+                .await
+                {
+                    Ok(Ok(found)) => {
                         vessel_core::dlog!(
                             "[search_collections] {provider_kind:?} {kind:?}: {} шт.",
                             found.len()
                         );
                         found
                     }
-                    Err(error) => {
+                    Ok(Err(error)) => {
                         vessel_core::dlog!("[search_collections] {provider_kind:?}: {error:#}");
+                        Vec::new()
+                    }
+                    Err(_) => {
+                        vessel_core::dlog!("[search_collections] {provider_kind:?}: timeout");
                         Vec::new()
                     }
                 }
@@ -130,7 +140,7 @@ pub async fn resolve_artist_profile(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .and_then(vessel_core::model::ProviderKind::parse);
-    let (registry, storage, mut local_tracks) = {
+    let (registry, storage, local_tracks) = {
         let core = lock(&core);
         (
             core.runtime.provider_registry(),
@@ -138,19 +148,69 @@ pub async fn resolve_artist_profile(
             core.app.library.clone(),
         )
     };
-    if let Ok(Ok(history)) =
-        tokio::task::spawn_blocking(move || storage.recent_history(100)).await
-    {
-        local_tracks.extend(history.into_iter().map(|h| h.track));
-    }
-    Ok(vessel_core::artist_resolver::resolve_artist_profile(
+    let mut resolved = vessel_core::artist_resolver::resolve_artist_profile(
         &registry,
         &artist,
         provider_kind,
         artist_id.as_deref(),
         &local_tracks,
     )
-    .await)
+    .await;
+    // Читаем SQLite-историю ТОЛЬКО если сработал крайний fallback без целевого профиля и треков мало
+    // (фильтруем локально без повторного сетевого поиска).
+    if resolved.target.is_none()
+        && resolved
+            .fallback_tracks
+            .as_ref()
+            .is_some_and(|t| t.len() < 5)
+        && let Ok(Ok(history)) =
+            tokio::task::spawn_blocking(move || storage.recent_history(100)).await
+    {
+        let q_lower = artist.trim().to_lowercase();
+        if !q_lower.is_empty() {
+            let mut existing: std::collections::HashSet<String> = resolved
+                .fallback_tracks
+                .as_ref()
+                .into_iter()
+                .flatten()
+                .map(TrackRef::provider_key)
+                .collect();
+            let strict_provider =
+                provider_kind.filter(|k| *k != vessel_core::model::ProviderKind::Spotify);
+            let mut added = Vec::new();
+            for entry in history {
+                let tr = entry.track;
+                if let Some(prov) = strict_provider
+                    && tr.provider != prov
+                {
+                    continue;
+                }
+                if !existing.insert(tr.provider_key()) {
+                    continue;
+                }
+                if tr.artists.iter().any(|a| {
+                    let norm = a.trim().to_lowercase();
+                    !norm.is_empty()
+                        && (norm == q_lower
+                            || (q_lower.chars().count() >= 3 && norm.contains(&q_lower))
+                            || (norm.chars().count() >= 3 && q_lower.contains(&norm)))
+                }) {
+                    added.push(tr);
+                }
+            }
+            if !added.is_empty()
+                && let Some(ref mut fb) = resolved.fallback_tracks
+            {
+                fb.extend(added);
+                resolved.profile.popular_tracks = fb.iter().take(20).cloned().collect();
+                if resolved.profile.avatar_url.is_none() {
+                    resolved.profile.avatar_url =
+                        fb.first().and_then(|t| t.artwork_url.clone());
+                }
+            }
+        }
+    }
+    Ok(resolved)
 }
 
 #[tauri::command]
@@ -727,22 +787,87 @@ pub async fn get_next_autoplay_chunk(
     context: vessel_core::wave::QueueContext,
     size: Option<usize>,
     providers: Option<String>,
+    seed_tracks: Option<Vec<TrackRef>>,
+    exclude_canonical_keys: Option<Vec<String>>,
+    context_kind: Option<String>,
 ) -> Result<Vec<TrackRef>, String> {
-    let (registry, storage, rec_config) = {
+    let (registry, storage, secrets_file, rec_config, wave_config) = {
         let core = lock(&core);
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
+            core.paths.secrets_file.clone(),
             core.config.recommendation_providers.clone(),
+            core.config.wave_providers.clone(),
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
-    let filter = explicit_filter.or(rec_config.as_deref());
+    let filter = explicit_filter
+        .or(rec_config.as_deref())
+        .or(wave_config.as_deref());
+    let limit = size.unwrap_or(8).clamp(4, 24);
+
+    // 1. Сначала пробуем серверный `/api/v1/wave/autoplay` (полный доступ к графу co_listens,
+    // профилю вкусов, телеметрии скипов/дослушиваний и серверному кэшу каталога).
+    let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
+        .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
+
+    let clean_current = context
+        .current_track
+        .clone()
+        .filter(|t| !super::common::is_local_or_file_track(t));
+    let clean_seeds: Vec<TrackRef> = seed_tracks
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| !super::common::is_local_or_file_track(t))
+        .take(24)
+        .collect();
+    let clean_recent: Vec<TrackRef> = context
+        .recent_played
+        .iter()
+        .filter(|t| !super::common::is_local_or_file_track(t))
+        .cloned()
+        .take(20)
+        .collect();
+
+    if clean_current.is_some() || !clean_seeds.is_empty() || !clean_recent.is_empty() {
+        let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+        if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
+            let batch = storage.peek_telemetry_batch(20).unwrap_or_default();
+            let ack_ids: Vec<i64> = batch.iter().map(|(id, _)| *id).collect();
+            let recent_events: Vec<_> = batch
+                .into_iter()
+                .map(|(_, ev)| ev)
+                .filter(|ev| !super::common::is_local_or_file_track(&ev.track))
+                .collect();
+
+            let req = vessel_core::protocol::ServerAutoplayRequest {
+                current_track: clean_current,
+                seed_tracks: clean_seeds,
+                recent_played: clean_recent,
+                exclude_canonical_keys: exclude_canonical_keys.unwrap_or_default(),
+                recent_events,
+                providers: allowed_providers,
+                limit,
+                context_kind,
+            };
+            if let Ok(resp) = client.wave_autoplay(&req).await {
+                if !ack_ids.is_empty() {
+                    let _ = storage.ack_telemetry_ids(&ack_ids);
+                }
+                if !resp.tracks.is_empty() {
+                    return Ok(resp.tracks);
+                }
+            }
+        }
+    }
+
+    // 2. Оффлайн / резервный локальный фолбэк
     vessel_core::recommendation::generate_autoplay_chunk(
         &storage,
         &registry,
         context,
-        size.unwrap_or(8),
+        limit,
         filter,
     )
     .await
@@ -1062,6 +1187,28 @@ pub async fn set_taste_preference(
     };
     client
         .set_taste_preference(&req)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_genre_preference(
+    core: CoreState<'_>,
+    genre_id: String,
+    preference: String,
+) -> Result<vessel_core::protocol::UserTasteResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let req = vessel_core::protocol::SetGenrePreferenceRequest {
+        genre_id,
+        preference: vessel_core::protocol::TastePreference::from_str(&preference),
+    };
+    client
+        .set_genre_preference(&req)
         .await
         .map_err(|e| e.to_string())
 }

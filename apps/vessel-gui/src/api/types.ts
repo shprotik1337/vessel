@@ -93,7 +93,9 @@ import type {
   SyncedUserSettings,
   TasteArtistSummary,
   TasteClusterInfo,
+  TasteMacroGenreGroup,
   TastePreference,
+  TasteSubgenreInfo,
   TrackOrigin,
   TrackRef,
   TrackTime,
@@ -106,6 +108,7 @@ import type {
   UserStatsResponse,
   UserTasteResponse,
   VerifiedUpdateInfo,
+  WaveStyleOption,
   WorkshopInstallResponse,
   WorkshopItem,
   WorkshopKind,
@@ -206,7 +209,9 @@ export type {
   SyncedUserSettings,
   TasteArtistSummary,
   TasteClusterInfo,
+  TasteMacroGenreGroup,
   TastePreference,
+  TasteSubgenreInfo,
   TrackOrigin,
   TrackRef,
   TrackTime,
@@ -219,6 +224,7 @@ export type {
   UserStatsResponse,
   UserTasteResponse,
   VerifiedUpdateInfo,
+  WaveStyleOption,
   WorkshopInstallResponse,
   WorkshopItem,
   WorkshopKind,
@@ -232,6 +238,10 @@ export type EqBand = EqualizerBandDto;
 export interface Playlist extends WirePlaylist {
   /** Локальное UI-поле: ID создателя плейлиста Vessel для перехода в профиль */
   author_id?: string | null;
+  /** Локальное UI-поле: оптимистичный переход на альбом/плейлист, пока грузятся треки */
+  _loading?: boolean;
+  /** Локальное UI-поле: токен асинхронной загрузки для защиты от гонки при быстрой навигации */
+  _loadToken?: number;
 }
 
 export type FullState = Omit<WireFullState, "playlists"> & {

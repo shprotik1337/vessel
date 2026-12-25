@@ -11,8 +11,30 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: fsFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
+  opacity: 0;
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.fs-overlay.is-entered {
+  opacity: 1;
+}
+
+.fs-cover-fallback {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30vw;
+  height: 30vh;
+  background-size: cover;
+  background-position: center;
+  filter: blur(14px) saturate(1.5) brightness(0.46);
+  transform: translate3d(-50%, -50%, 0) scale(4.1);
+  transform-origin: center;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
 }
 
 .fs-backdrop-scrim {
@@ -28,24 +50,78 @@
   top: 0;
   left: 0;
   right: 0;
+  min-height: 56px;
   z-index: var(--z-chrome);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(14px, 2.2vh, 24px) clamp(18px, 2.5vw, 28px) 8px clamp(18px, 2.5vw, 32px);
+  padding: clamp(14px, 2.1vh, 22px) clamp(18px, 2.5vw, 28px) 8px clamp(18px, 2.5vw, 32px);
+  pointer-events: auto;
+  cursor: default;
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+  transition:
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.05s,
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.05s;
+}
+
+.fs-overlay.is-entered .fs-top-bar {
+  opacity: 1;
+  transform: none;
+}
+
+.fs-top-center {
+  position: absolute;
+  left: 50%;
+  top: clamp(18px, 2.5vh, 26px);
+  transform: translateX(-50%);
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100vw - 160px);
+}
+
+.fs-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate3d(0, -8px, 0) scale(0.95);
+  transition:
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fs-status-pill.is-visible {
+  opacity: 1;
+  transform: none;
 }
 
 .fs-top-left {
   display: flex;
   align-items: center;
   pointer-events: auto;
+  position: relative;
+  z-index: 2;
 }
 
 .fs-top-right {
   display: flex;
   align-items: center;
   pointer-events: auto;
+  position: relative;
+  z-index: 2;
 }
 
 .fs-close-btn {
@@ -385,20 +461,7 @@
   text-decoration: underline;
 }
 
-/* Fullscreen Mode Layouts */
-.fs-split-view {
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-  width: 100%;
-  max-width: 100%;
-  height: 100%;
-  max-height: 100%;
-  min-height: 0;
-  flex: 1;
-  box-sizing: border-box;
-}
-
+/* Fullscreen Mode Layouts — 100% GPU-composited morphing without layout reflow */
 .fs-container {
   position: relative;
   z-index: 10;
@@ -415,36 +478,75 @@
   margin: 0;
   box-sizing: border-box;
   overflow: hidden;
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.968);
+  transition:
+    opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
 }
 
-/* Left Column */
-.fs-left {
+.fs-overlay.is-entered .fs-container {
+  opacity: 1;
+  transform: none;
+}
+
+.fs-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
   flex: 1;
-  width: 47%;
-  max-width: 47%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Left Column: fixed layout box, glides cleanly on compositor via translate3d + scale */
+.fs-left {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 48%;
+  max-width: 48%;
   height: 100%;
   max-height: 100%;
   min-height: 0;
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: clamp(8px, 1.85vh, 22px);
+  gap: clamp(10px, 2vh, 24px);
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: clamp(56px, 7.5vh, 78px) clamp(16px, 2.5vw, 32px) clamp(16px, 2.8vh, 30px);
+  padding: clamp(56px, 7.2vh, 76px) clamp(16px, 2.5vw, 32px) clamp(16px, 2.8vh, 30px);
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.fs-container[data-fs-state="centered"] .fs-left {
+  transform: translate3d(26vw, -1.8vh, 0) scale(1.055);
+  opacity: 1;
+}
+
+.fs-container[data-fs-state="lyrics"] .fs-left {
+  transform: translate3d(-44px, 0, 0) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .fs-artwork-wrap {
-  width: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px);
+  width: clamp(200px, min(42vw, calc((100vh - 82px) * 0.60)), 560px);
   aspect-ratio: 1 / 1;
   max-width: 100%;
-  max-height: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px);
-  min-width: 140px;
-  min-height: 140px;
-  border-radius: clamp(12px, 1.8vh, 18px);
+  max-height: clamp(200px, min(42vw, calc((100vh - 82px) * 0.60)), 560px);
+  min-width: 150px;
+  min-height: 150px;
+  border-radius: clamp(14px, 1.9vh, 20px);
   overflow: hidden;
-  box-shadow: none;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42);
   border: none;
   outline: none;
   flex-shrink: 0;
@@ -462,9 +564,9 @@
 .fs-progress-wrap,
 .fs-controls,
 .fs-bottom-bar {
-  width: clamp(160px, min(42vw, calc((100vh - 76px) * 0.58)), 540px);
+  width: clamp(200px, min(42vw, calc((100vh - 82px) * 0.60)), 560px);
   max-width: 100%;
-  min-width: 140px;
+  min-width: 150px;
   box-sizing: border-box;
 }
 
@@ -793,7 +895,7 @@
 }
 
 .fs-vol-bar {
-  width: clamp(150px, min(26vw, 30vh), 270px);
+  width: clamp(175px, min(28vw, 32vh), 310px);
   flex: none;
   height: clamp(6px, 0.8vh, 8px);
   border-radius: 4px;
@@ -824,20 +926,45 @@
   transform: translate(-50%, -50%) scale(1);
 }
 
-/* Right Column (Lyrics) */
+/* Right Column (Lyrics): fixed layout box, glides cleanly on compositor */
 .fs-right {
-  flex: 1;
-  width: 53%;
-  max-width: 53%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 52%;
+  max-width: 52%;
   height: 100%;
   min-height: 0;
   max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  position: relative;
   padding: 0 clamp(20px, 3vw, 44px) 0 4px;
   box-sizing: border-box;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    padding-bottom 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.fs-container[data-fs-state="centered"] .fs-right {
+  transform: translate3d(36px, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fs-container[data-fs-state="lyrics"] .fs-right {
+  transform: translate3d(-24vw, 0, 0);
+  opacity: 1;
+  padding: 58px clamp(16px, 2.5vw, 36px) 136px;
+}
+
+.fs-lyrics-wrap.fs-lyrics-swap-in {
+  animation: fsLyricsSwapIn 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fs-lyrics-container {
@@ -1284,30 +1411,247 @@ braccato-lyrics .blyrics-container {
 }
 
 .fs-overlay.is-closing {
-  animation: fsFadeOut 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  opacity: 0;
+  transition: opacity 0.24s cubic-bezier(0.4, 0, 1, 1);
   pointer-events: none;
 }
 
+.fs-overlay.is-closing .fs-container {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.98);
+  transition:
+    opacity 0.22s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.fs-overlay.is-closing .fs-top-bar {
+  opacity: 0;
+  transition-delay: 0s;
+  transition-duration: 0.18s;
+}
+
+/* Lyrics-Only Mode bottom control dock */
+.fs-compact-dock {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(16px, 2.4vh, 26px);
+  transform: translate3d(-50%, 0, 0);
+  width: min(860px, 92vw);
+  z-index: 20;
+  animation: fsCompactBarIn 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fs-compact-bar {
+  width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 18px 14px;
+  border-radius: 18px;
+  background: rgba(16, 18, 24, 0.56);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+  box-sizing: border-box;
+}
+
+.fs-compact-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.fs-compact-time {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+}
+
+.fs-compact-time:last-child {
+  text-align: right;
+}
+
+.fs-compact-seek-bar {
+  flex: 1;
+  height: 5px;
+}
+
+.fs-compact-main-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.fs-compact-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fs-compact-art-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.fs-compact-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fs-compact-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-compact-artists {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.65);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-compact-controls {
+  width: auto;
+  min-width: 0;
+  margin-top: 0;
+  gap: 6px;
+}
+
+.fs-compact-controls .fs-ctrl-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.fs-compact-controls .fs-ctrl-btn > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fs-compact-controls .fs-ctrl-btn.skip-btn {
+  width: 36px;
+  height: 36px;
+}
+
+.fs-compact-controls .fs-ctrl-btn.skip-btn > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.fs-compact-play-btn {
+  width: 40px;
+  height: 40px;
+}
+
+.fs-compact-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fs-compact-vol {
+  gap: 6px;
+}
+
+.fs-compact-vol-bar {
+  width: 82px;
+  height: 5px;
+}
+
+@media (max-width: 960px) {
+  .fs-compact-bar {
+    padding: 10px 14px 12px;
+  }
+  .fs-compact-main-row {
+    gap: 10px;
+  }
+  .fs-compact-right .platform-switch-pill-label {
+    display: none;
+  }
+  .fs-compact-right .platform-switch-btn.platform-switch-pill {
+    padding: 0 7px;
+  }
+  .fs-compact-vol-bar {
+    width: 60px;
+  }
+}
+
+@media (max-width: 680px) {
+  .fs-compact-vol {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-overlay,
+  .fs-overlay.is-closing,
+  .fs-container,
+  .fs-overlay.is-closing .fs-container,
+  .fs-top-bar,
+  .fs-status-pill,
+  .fs-left,
+  .fs-right,
+  .fs-lyrics-wrap.fs-lyrics-swap-in,
+  .fs-compact-dock {
+    animation: none;
+    transition: none;
+  }
+}
+
 @media (max-width: 768px) {
-  .fs-split-view {
+  .fs-stage {
+    display: flex;
     flex-direction: column;
     overflow-y: auto;
-    gap: 36px;
-    padding: 10px 24px 36px;
+    gap: 28px;
+    padding: 58px 20px 36px;
+  }
+  .fs-left,
+  .fs-container[data-fs-state="centered"] .fs-left {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    padding: 0;
+    transform: none;
+  }
+  .fs-container[data-fs-state="lyrics"] .fs-left {
+    display: none;
   }
   .fs-artwork-wrap {
     width: 220px;
     height: 220px;
   }
-  .fs-left {
+  .fs-right,
+  .fs-container[data-fs-state="lyrics"] .fs-right {
+    position: relative;
     width: 100%;
     max-width: 100%;
-  }
-  .fs-right {
-    width: 100%;
-    max-width: 100%;
+    height: auto;
     max-height: none;
-    padding: 0 16px;
+    padding: 0 8px 120px;
+    transform: none;
+  }
+  .fs-container[data-fs-state="centered"] .fs-right {
+    display: none;
   }
   .fs-lyrics-container {
     mask-image: none;

@@ -145,8 +145,20 @@ export async function getNextAutoplayChunk(
   context: QueueContext,
   size?: number,
   providers?: string,
+  extra?: {
+    seedTracks?: TrackRef[];
+    excludeCanonicalKeys?: string[];
+    contextKind?: string | null;
+  },
 ): Promise<TrackRef[]> {
-  return invokeCommand<TrackRef[]>("get_next_autoplay_chunk", { context, size, providers });
+  return invokeCommand<TrackRef[]>("get_next_autoplay_chunk", {
+    context,
+    size,
+    providers,
+    seedTracks: extra?.seedTracks ?? null,
+    excludeCanonicalKeys: extra?.excludeCanonicalKeys ?? null,
+    contextKind: extra?.contextKind ?? null,
+  });
 }
 
 export async function applySmartShuffle(
@@ -216,6 +228,16 @@ export async function setTastePreference(params: {
     clusterId: params.clusterId,
     preference: params.preference,
     artistNorms: params.artistNorms ?? null,
+  });
+}
+
+export async function setGenrePreference(params: {
+  genreId: string;
+  preference: TastePreference;
+}): Promise<UserTasteResponse> {
+  return invokeCommand<UserTasteResponse>("set_genre_preference", {
+    genreId: params.genreId,
+    preference: params.preference,
   });
 }
 

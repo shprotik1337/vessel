@@ -268,9 +268,63 @@ pub struct TasteClusterInfo {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct TasteSubgenreInfo {
+    pub genre_id: String,
+    pub title_ru: String,
+    pub title_en: String,
+    pub percentage: u8,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub play_count: u64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub like_count: u64,
+    #[serde(default)]
+    pub distinct_artists: u32,
+    #[serde(default)]
+    pub preference: TastePreference,
+    #[serde(default)]
+    pub artists: Vec<TasteArtistSummary>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct TasteMacroGenreGroup {
+    pub macro_genre: String,
+    pub title_ru: String,
+    pub title_en: String,
+    pub percentage: u8,
+    #[serde(default)]
+    pub subgenres: Vec<TasteSubgenreInfo>,
+    #[serde(default)]
+    pub artists: Vec<TasteArtistSummary>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct WaveStyleOption {
+    pub style_id: String,
+    pub title_ru: String,
+    pub title_en: String,
+    pub percentage: u8,
+    pub is_subgenre: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SetGenrePreferenceRequest {
+    pub genre_id: String,
+    pub preference: TastePreference,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 pub struct UserTasteResponse {
     #[serde(default)]
     pub clusters: Vec<TasteClusterInfo>,
+    #[serde(default)]
+    pub genres: Vec<TasteMacroGenreGroup>,
+    #[serde(default)]
+    pub wave_styles: Vec<WaveStyleOption>,
     #[serde(default)]
     pub excluded_artists: Vec<String>,
     #[serde(default)]
@@ -321,6 +375,26 @@ pub struct ServerTrackStationRequest {
     pub exclude_canonical_keys: Vec<String>,
     #[serde(default)]
     pub limit: usize,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ServerAutoplayRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_track: Option<TrackRef>,
+    #[serde(default)]
+    pub seed_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub recent_played: Vec<TrackRef>,
+    #[serde(default)]
+    pub exclude_canonical_keys: Vec<String>,
+    #[serde(default)]
+    pub recent_events: Vec<TelemetryEventPayload>,
+    #[serde(default)]
+    pub providers: Vec<ProviderKind>,
+    #[serde(default)]
+    pub limit: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_kind: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

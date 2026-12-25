@@ -41,6 +41,7 @@ export interface FullscreenControlsProps {
   playing: boolean;
   smartShuffle: boolean;
   guestLocked?: boolean;
+  compact?: boolean;
   lang: Lang;
   onToggle: () => void;
   onPrev: () => void;
@@ -62,6 +63,7 @@ export function FullscreenControls({
   playing,
   smartShuffle,
   guestLocked = false,
+  compact = false,
   lang,
   onToggle,
   onPrev,
@@ -98,6 +100,159 @@ export function FullscreenControls({
     refresh,
     showToast,
   });
+
+  if (compact) {
+    return (
+      <div className="fs-compact-bar">
+        <div className="fs-compact-seek-row">
+          <span className="fs-compact-time">{formatTime(shownMs)}</span>
+          <div
+            ref={seekBarRef}
+            className="fs-seek-bar fs-compact-seek-bar"
+            style={guestLocked ? { cursor: "default" } : undefined}
+            onPointerDown={guestLocked ? undefined : onSeekPointerDown}
+          >
+            <div className="fill" style={{ width: `${shownPercent}%` }} />
+            <div className="knob" style={{ left: `${shownPercent}%` }} />
+          </div>
+          <span className="fs-compact-time">{formatTime(durationMs)}</span>
+        </div>
+
+        <div className="fs-compact-main-row">
+          <div className="fs-compact-track">
+            <div className="fs-compact-art-wrap">
+              <Artwork
+                url={customTrackArt || track.artwork_url}
+                alt={track.title}
+                className="fs-art"
+                seed={track.id.length}
+              />
+            </div>
+            <div className="fs-compact-meta">
+              <div className="fs-compact-title" title={track.title}>
+                {track.title}
+              </div>
+              <div className="fs-compact-artists">
+                {filterValidArtists(track.artists).map((artist, idx, arr) => (
+                  <span key={`${artist}-${idx}`}>
+                    <span
+                      className="fs-artist-link"
+                      onClick={() => onNavigateArtist(artist, track.provider)}
+                    >
+                      {artist}
+                    </span>
+                    {idx < arr.length - 1 ? ", " : ""}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="fs-controls fs-compact-controls">
+            <button
+              className={`fs-ctrl-btn smart-shuffle ${smartShuffle ? "active" : player.shuffle ? "active" : "muted"}`}
+              style={{
+                ...(smartShuffle ? { color: "#1db954" } : {}),
+                ...(guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : {}),
+              }}
+              onClick={onCycleShuffle}
+              disabled={guestLocked}
+              title={t(lang, "bottom.shuffle")}
+              aria-label="Shuffle"
+            >
+              {SHUFFLE_SVG}
+              {smartShuffle && <span className="fs-smart-sparkle"><IconSparkle size={12} /></span>}
+            </button>
+            <button
+              className="fs-ctrl-btn skip-btn"
+              style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
+              onClick={onPrev}
+              disabled={guestLocked}
+              title={t(lang, "bottom.previous")}
+              aria-label="Previous"
+            >
+              {PREV_SVG}
+            </button>
+            <button
+              className="fs-play-btn fs-compact-play-btn"
+              style={guestLocked ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
+              onClick={onToggle}
+              disabled={guestLocked}
+              title={t(lang, "bottom.playPause")}
+              aria-label={playing ? "Pause" : "Play"}
+            >
+              <MorphPlayIcon playing={playing} size={30} />
+            </button>
+            <button
+              className="fs-ctrl-btn skip-btn"
+              style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
+              onClick={onNext}
+              disabled={guestLocked}
+              title={t(lang, "bottom.next")}
+              aria-label="Next"
+            >
+              {NEXT_SVG}
+            </button>
+            <button
+              className={`fs-ctrl-btn ${player.repeat === "off" ? "muted" : "active"}`}
+              style={guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
+              onClick={onRepeat}
+              disabled={guestLocked}
+              title={t(lang, "bottom.repeat")}
+              aria-label="Repeat"
+            >
+              {REPEAT_SVG}
+              {player.repeat === "one" && <span className="fs-rep-one">1</span>}
+            </button>
+          </div>
+
+          <div className="fs-compact-right">
+            <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+              <PlatformSwitchMenu
+                track={track}
+                positionMs={shownMs}
+                size={26}
+                iconSize={14}
+                direction="up"
+                variant="pill"
+              />
+            </div>
+            <button
+              className={`fs-heart-btn ${fav ? "active" : ""}`}
+              onClick={onFav}
+              title={t(lang, "bottom.favorite")}
+              aria-label="Favorite"
+            >
+              {fav ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="#ff4060" stroke="#ff4060" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+              ) : (
+                HEART_SVG
+              )}
+            </button>
+            <div className="fs-vol-wrap fs-compact-vol">
+              <button
+                className="fs-vol-btn"
+                onClick={handleMute}
+                title={muted ? "Включить звук" : "Выключить звук"}
+                aria-label={muted ? "Unmute" : "Mute"}
+              >
+                {muted ? FS_MUTE_SOLID_SVG : FS_VOLUME_SOLID_SVG}
+              </button>
+              <div
+                ref={volBarRef}
+                className="fs-vol-bar fs-compact-vol-bar"
+                onPointerDown={onVolPointerDown}
+              >
+                <div className="fill" style={{ width: `${player.volume_percent}%` }} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fs-left">
@@ -147,13 +302,14 @@ export function FullscreenControls({
               </span>
             ))}
           </div>
-          {/* Источник трека — пилюля «логотип + имя + шеврон», отдельно от сердечка в строке заголовка */}
+          {/* Источник трека — пилюля «логотип + имя + шеврон», открывается вниз, не закрывая обложку */}
           <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
             <PlatformSwitchMenu
               track={track}
               positionMs={shownMs}
               size={26}
               iconSize={14}
+              direction="down"
               variant="pill"
             />
           </div>

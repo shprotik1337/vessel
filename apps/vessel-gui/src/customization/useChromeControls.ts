@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type {
   ComponentStyle,
   CustomizationConfig,
+  FullscreenLayoutMode,
   ThemeColors,
 } from "./types";
 
@@ -56,6 +57,13 @@ export function useChromeControls({
       }));
     };
 
+    const setFullscreenLayoutMode = (fullscreenLayoutMode: FullscreenLayoutMode) => {
+      persistConfig((prev) => ({
+        ...prev,
+        player: { ...prev.player, fullscreenLayoutMode },
+      }));
+    };
+
     return {
       updateThemeDirectly,
       setSidebarPosition,
@@ -63,6 +71,7 @@ export function useChromeControls({
       setSidebarAutoHide,
       setPlayerPosition,
       setPlayerStyle,
+      setFullscreenLayoutMode,
     };
   }, [persistConfig]);
 }

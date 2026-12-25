@@ -6,6 +6,9 @@
 //!   строго изолированы на своём провайдере.
 
 use std::collections::HashSet;
+use std::time::Duration;
+
+use tokio::task::JoinSet;
 
 use crate::{
     model::{ProviderKind, SearchProvider, TrackRef},
@@ -14,6 +17,9 @@ use crate::{
 };
 
 pub use vessel_protocol::ipc::{ResolvedArtistProfile, ResolvedArtistTarget};
+
+const COLLECTION_SEARCH_PROVIDER_TIMEOUT: Duration = Duration::from_millis(3500);
+const COLLECTION_SEARCH_EARLY_GRACE: Duration = Duration::from_millis(350);
 
 /// Нормализация имени артиста (убираем суффикс `- Topic` от YouTube Music и лишние пробелы).
 pub fn normalize_artist_name(value: &str) -> String {
@@ -82,38 +88,72 @@ async fn search_artist_collections(
     registry: &ProviderRegistry,
     query: &str,
     provider_filter: Option<ProviderKind>,
+    norm_query: &str,
 ) -> Vec<CollectionItem> {
     if let Some(kind) = provider_filter {
         let Some(p) = registry.get(kind) else {
             return Vec::new();
         };
-        return p
-            .search_collections(query, CollectionKind::Artist)
-            .await
-            .unwrap_or_default();
+        return tokio::time::timeout(
+            COLLECTION_SEARCH_PROVIDER_TIMEOUT,
+            p.search_collections(query, CollectionKind::Artist),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
     }
 
-    let mut handles = Vec::new();
+    let mut set: JoinSet<(ProviderKind, Vec<CollectionItem>)> = JoinSet::new();
     for kind in ProviderKind::STREAMING {
         if *kind == ProviderKind::Spotify {
             continue;
         }
         if let Some(p) = registry.get(*kind) {
             let q = query.to_string();
-            handles.push(tokio::spawn(async move {
-                p.search_collections(&q, CollectionKind::Artist)
-                    .await
-                    .unwrap_or_default()
-            }));
+            let k = *kind;
+            set.spawn(async move {
+                let items = tokio::time::timeout(
+                    COLLECTION_SEARCH_PROVIDER_TIMEOUT,
+                    p.search_collections(&q, CollectionKind::Artist),
+                )
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .unwrap_or_default();
+                (k, items)
+            });
         }
     }
 
     let mut results = Vec::new();
-    for handle in handles {
-        if let Ok(items) = handle.await {
+    let mut high_priority_exact_hit = false;
+    while !set.is_empty() {
+        let next = if high_priority_exact_hit {
+            match tokio::time::timeout(COLLECTION_SEARCH_EARLY_GRACE, set.join_next()).await {
+                Ok(item) => item,
+                Err(_) => break,
+            }
+        } else {
+            set.join_next().await
+        };
+        let Some(joined) = next else {
+            break;
+        };
+        if let Ok((kind, items)) = joined {
+            if !norm_query.is_empty()
+                && matches!(kind, ProviderKind::YouTubeMusic | ProviderKind::Deezer)
+                && items
+                    .iter()
+                    .any(|c| normalize_artist_name(&c.title) == norm_query)
+            {
+                high_priority_exact_hit = true;
+            }
             results.push(items);
         }
     }
+    set.abort_all();
+
     let mut merged = Vec::new();
     let max_len = results.iter().map(Vec::len).max().unwrap_or(0);
     for idx in 0..max_len {
@@ -191,7 +231,7 @@ pub async fn resolve_artist_profile(
 
     // 2a. Поиск артиста на целевом провайдере (или YouTube Music для Spotify).
     if let Some(eff) = effective_provider {
-        let direct_found = search_artist_collections(registry, artist, Some(eff)).await;
+        let direct_found = search_artist_collections(registry, artist, Some(eff), &norm_query).await;
         let same_provider: Vec<CollectionItem> = direct_found
             .into_iter()
             .filter(|c| c.provider == eff)
@@ -230,7 +270,7 @@ pub async fn resolve_artist_profile(
 
     // 2b. Кросс-платформенный поиск — СТРОГО только для Spotify и переходов без провайдера (ADR-0017).
     if allow_cross_platform {
-        let found = search_artist_collections(registry, artist, None).await;
+        let found = search_artist_collections(registry, artist, None, &norm_query).await;
         let mut candidates: Vec<CollectionItem> = found
             .into_iter()
             .filter(|c| {

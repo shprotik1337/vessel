@@ -38,154 +38,75 @@ pub async fn generate_autoplay_chunk(
         return Ok(Vec::new());
     }
 
-    let seed_count = (size / 2).clamp(4, 12);
+    let seed_count = (size / 2).clamp(2, 4);
     let mut seed_tracks = context.extract_seed_tracks(seed_count);
     let mut seed_artists = context.extract_seed_artists(seed_count);
-
-    // Обогащение сидов при короткой очереди: используем историю и библиотеку пользователя
-    if seed_tracks.len() < seed_count || seed_artists.len() < seed_count {
-        let mut seen_seed_artists: HashSet<String> = seed_artists.iter().cloned().collect();
-        let mut seen_seed_keys: HashSet<String> =
-            seed_tracks.iter().map(track_semantic_key).collect();
-
-        // 1. Недавняя история прослушивания (свежие предпочтения)
-        let storage_c = storage.clone();
-        let (history_res, lib_res) = tokio::task::spawn_blocking(move || {
-            (storage_c.recent_history(30), storage_c.library_tracks())
-        })
-        .await
-        .unwrap_or_else(|_| (Ok(Vec::new()), Ok(Vec::new())));
-
-        if let Ok(history) = history_res {
-            let mut hist_candidates: Vec<TrackRef> = history.into_iter().map(|h| h.track).collect();
-            crate::util::shuffle_slice(&mut hist_candidates);
-            for t in hist_candidates {
-                let sk = track_semantic_key(&t);
-                let art = crate::wave::clean_artist_name(&t.display_artist());
-                if !seen_seed_keys.contains(&sk)
-                    && !art.is_empty()
-                    && seen_seed_artists.insert(art.clone())
-                {
-                    seen_seed_keys.insert(sk);
-                    if seed_tracks.len() < seed_count {
-                        seed_tracks.push(t);
-                    }
-                    if seed_artists.len() < seed_count {
-                        seed_artists.push(art);
-                    }
-                }
-                if seed_tracks.len() >= seed_count && seed_artists.len() >= seed_count {
-                    break;
-                }
-            }
-        }
-
-        // 2. Когорта любимых треков (библиотека)
-        if (seed_tracks.len() < seed_count || seed_artists.len() < seed_count)
-            && let Ok(mut lib) = lib_res
-            && !lib.is_empty()
-        {
-            crate::util::shuffle_slice(&mut lib);
-            for t in lib {
-                let sk = track_semantic_key(&t);
-                let art = crate::wave::clean_artist_name(&t.display_artist());
-                if !seen_seed_keys.contains(&sk)
-                    && !art.is_empty()
-                    && seen_seed_artists.insert(art.clone())
-                {
-                    seen_seed_keys.insert(sk);
-                    if seed_tracks.len() < seed_count {
-                        seed_tracks.push(t);
-                    }
-                    if seed_artists.len() < seed_count {
-                        seed_artists.push(art);
-                    }
-                }
-                if seed_tracks.len() >= seed_count && seed_artists.len() >= seed_count {
-                    break;
-                }
-            }
-        }
-    }
+    let _ = storage;
 
     crate::util::shuffle_slice(&mut seed_tracks);
     crate::util::shuffle_slice(&mut seed_artists);
     let genre_vec = context.calculate_genre_vector();
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    let semaphore = Arc::new(Semaphore::new(10));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    let semaphore = Arc::new(Semaphore::new(4));
     let mut candidate_pool = Vec::new();
     let mut seen_candidates = HashSet::new();
 
-    // 1. Параллельный сбор: related для seed_tracks (или поиск артиста на чужом сервисе)
+    // 1. Параллельный сбор (ограничен бюджетом <= 8 вызовов): related для seed_tracks
     let mut seed_tasks = Vec::new();
-    for seed in &seed_tracks {
-        let seed_artist = seed.artists.first().cloned();
-        for &prov_kind in &allowed_providers {
-            if let Some(provider) = providers.get(prov_kind) {
-                let sem = semaphore.clone();
-                let seed_clone = seed.clone();
-                let artist_clone = seed_artist.clone();
-                seed_tasks.push(async move {
-                    let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
-                        return Vec::new();
-                    };
-                    let Ok(_permit) = timeout(rem, sem.acquire()).await else {
-                        return Vec::new();
-                    };
-                    let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
-                        return Vec::new();
-                    };
-                    let step_timeout = rem.min(Duration::from_millis(3500));
-                    if seed_clone.provider == prov_kind {
-                        timeout(step_timeout, provider.related(&seed_clone, 8))
-                            .await
-                            .ok()
-                            .and_then(|r| r.ok())
-                            .unwrap_or_default()
-                    } else if let Some(artist) = artist_clone {
-                        timeout(step_timeout, provider.search(&artist, None))
-                            .await
-                            .ok()
-                            .and_then(|r| r.ok())
-                            .map(|res| res.tracks)
-                            .unwrap_or_default()
-                    } else {
-                        Vec::new()
-                    }
-                });
-            }
-        }
-    }
-
-    // 2. Параллельный поиск по seed_artists
-    let mut artist_tasks = Vec::new();
-    for artist in &seed_artists {
-        for &prov_kind in &allowed_providers {
-            if let Some(provider) = providers.get(prov_kind) {
-                let sem = semaphore.clone();
-                let artist_clone = artist.clone();
-                artist_tasks.push(async move {
-                    let Some(rem_before) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
-                        return Vec::new();
-                    };
-                    let Ok(Ok(_permit)) = timeout(rem_before, sem.acquire()).await else {
-                        return Vec::new();
-                    };
-                    let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
-                        return Vec::new();
-                    };
-                    timeout(
-                        rem.min(Duration::from_millis(3500)),
-                        provider.search(&artist_clone, None),
-                    )
+    for seed in seed_tracks.iter().take(4) {
+        if let Some(provider) = providers.get(seed.provider)
+            && allowed_providers.contains(&seed.provider)
+        {
+            let sem = semaphore.clone();
+            let seed_clone = seed.clone();
+            seed_tasks.push(async move {
+                let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                    return Vec::new();
+                };
+                let Ok(_permit) = timeout(rem, sem.acquire()).await else {
+                    return Vec::new();
+                };
+                let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                    return Vec::new();
+                };
+                let step_timeout = rem.min(Duration::from_millis(3500));
+                timeout(step_timeout, provider.related(&seed_clone, 10))
                     .await
                     .ok()
                     .and_then(|r| r.ok())
-                    .map(|res| res.tracks.into_iter().take(4).collect::<Vec<TrackRef>>())
                     .unwrap_or_default()
-                });
-            }
+            });
+        }
+    }
+
+    // 2. Ограниченный поиск по seed_artists (по 1 провайдеру на артиста, без fan-out шторма)
+    let mut artist_tasks = Vec::new();
+    for (idx, artist) in seed_artists.iter().take(4).enumerate() {
+        let prov_kind = allowed_providers[idx % allowed_providers.len()];
+        if let Some(provider) = providers.get(prov_kind) {
+            let sem = semaphore.clone();
+            let artist_clone = artist.clone();
+            artist_tasks.push(async move {
+                let Some(rem_before) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                    return Vec::new();
+                };
+                let Ok(Ok(_permit)) = timeout(rem_before, sem.acquire()).await else {
+                    return Vec::new();
+                };
+                let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
+                    return Vec::new();
+                };
+                timeout(
+                    rem.min(Duration::from_millis(3500)),
+                    provider.search(&artist_clone, None),
+                )
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .map(|res| res.tracks.into_iter().take(6).collect::<Vec<TrackRef>>())
+                .unwrap_or_default()
+            });
         }
     }
 
@@ -306,24 +227,6 @@ pub async fn generate_autoplay_chunk(
             selected_chunk.push(track);
             if selected_chunk.len() >= size {
                 break;
-            }
-        }
-    }
-    if selected_chunk.len() < size {
-        let storage_c = storage.clone();
-        if let Ok(Ok(mut library)) = tokio::task::spawn_blocking(move || storage_c.library_tracks()).await {
-            crate::util::shuffle_slice(&mut library);
-            for mut track in library {
-                if !context.is_already_used(&track)
-                    && diversity_guard.can_add(&track, &selected_chunk)
-                    && allowed_providers.contains(&track.provider)
-                {
-                    track.origin = crate::model::TrackOrigin::Autoplay;
-                    selected_chunk.push(track);
-                    if selected_chunk.len() >= size {
-                        break;
-                    }
-                }
             }
         }
     }

@@ -62,7 +62,8 @@ export function useSyncedLyrics({
   const [lyricsData, setLyricsData] = useState<LyricsData | null>(null);
   const [candidates, setCandidates] = useState<LyricsCandidateOption[]>([]);
   const [activeProvider, setActiveProvider] = useState<string>("");
-  const [loadingLyrics, setLoadingLyrics] = useState(false);
+  const [loadingLyrics, setLoadingLyrics] = useState(() => Boolean(track));
+  const [settledTrackKey, setSettledTrackKey] = useState<string>("");
   const [userScrolled, setUserScrolled] = useState(false);
   const [scrolledTop, setScrolledTop] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -149,6 +150,7 @@ export function useSyncedLyrics({
       setCandidates([]);
       setActiveProvider("");
       setLoadingLyrics(false);
+      setSettledTrackKey("");
       setActiveIndex(-1);
       loadedTrackKeyRef.current = "";
       activeReqRef.current = "";
@@ -160,12 +162,13 @@ export function useSyncedLyrics({
     loadedTrackKeyRef.current = currentTrackKey;
     activeReqRef.current = currentTrackKey;
     setLoadingLyrics(true);
+    setLyricsData(null);
     setUserScrolled(false);
     setScrolledTop(false);
     setActiveIndex(-1);
 
     const validArtists = filterValidArtists(track.artists);
-    const primaryArtist = validArtists.join(", ");
+    const primaryArtist = validArtists[0] ?? "";
 
     fetchLyricsMulti(track.title, primaryArtist, durSecs, track.album_title || undefined)
       .then((res) => {
@@ -187,6 +190,7 @@ export function useSyncedLyrics({
         }
         setActiveProvider(chosenProvider);
         setLyricsData(chosenLyrics);
+        setSettledTrackKey(currentTrackKey);
         setLoadingLyrics(false);
         onAutoProviderLoaded?.(chosenLyrics);
       })
@@ -195,6 +199,7 @@ export function useSyncedLyrics({
         setLyricsData(null);
         setCandidates([]);
         setActiveProvider("");
+        setSettledTrackKey(currentTrackKey);
         setLoadingLyrics(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,6 +275,7 @@ export function useSyncedLyrics({
     activeProvider,
     setActiveProvider,
     loadingLyrics,
+    settledTrackKey,
     userScrolled,
     setUserScrolled,
     scrolledTop,

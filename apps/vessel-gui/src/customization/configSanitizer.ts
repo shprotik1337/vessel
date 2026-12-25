@@ -2,6 +2,7 @@ import type {
   CustomizationConfig,
   BorderRadiusPreset,
   ComponentStyle,
+  FullscreenLayoutMode,
   BlockWidth,
   BlockAlign,
   BlockCanvasPos,
@@ -118,6 +119,16 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
   const showMiniPlayer = true;
   const fullscreenFollowTrack = true;
   const fullscreenLyricsPosition = "right" as const;
+  const validFullscreenModes: readonly FullscreenLayoutMode[] = [
+    "cover_only",
+    "cover_and_lyrics",
+    "lyrics_only",
+  ];
+  const fullscreenLayoutMode: FullscreenLayoutMode =
+    typeof rawPlayer?.fullscreenLayoutMode === "string" &&
+    (validFullscreenModes as readonly string[]).includes(rawPlayer.fullscreenLayoutMode)
+      ? (rawPlayer.fullscreenLayoutMode as FullscreenLayoutMode)
+      : "cover_and_lyrics";
   const defaultLyricsProvider = "Vessel" as const;
   const miniPlayerBg = "theme" as const;
   const miniPlayerShape = "default" as const;
@@ -348,6 +359,7 @@ export function sanitizeConfig(raw: unknown): CustomizationConfig {
       queuePosition,
       fullscreenFollowTrack,
       fullscreenLyricsPosition,
+      fullscreenLayoutMode,
       defaultLyricsProvider,
       miniPlayerPreset,
       miniPlayerBg,

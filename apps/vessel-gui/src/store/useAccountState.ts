@@ -38,7 +38,6 @@ export function useAccountState({
   resetSessionCaches,
 }: UseAccountStateProps) {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isMigrationModalOpen, setIsMigrationModalOpen] = useState(false);
 
   const openAuthModal = useCallback(() => {
     setIsSettingsOpen(false);
@@ -72,8 +71,6 @@ export function useAccountState({
   return {
     isAuthModalOpen,
     setIsAuthModalOpen,
-    isMigrationModalOpen,
-    setIsMigrationModalOpen,
     openAuthModal,
     closeAuthModal,
     logoutAccount,

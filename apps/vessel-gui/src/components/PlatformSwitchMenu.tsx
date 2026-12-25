@@ -90,34 +90,92 @@ export function PlatformSwitchMenu({
   const isLoading = Boolean(loadingPlatform);
   const containerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [coords, setCoords] = useState<{ left: number; top?: number; bottom?: number; inFullscreen?: boolean } | null>(null);
+  const [coords, setCoords] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    actualDir: "up" | "down";
+    alignRight: boolean;
+    inFullscreen: boolean;
+  } | null>(null);
 
   const isPill = variant === "pill";
+  const iconSize = explicitIconSize || Math.max(18, Math.round(size * 0.6));
+  const capsuleWidth = Math.max(38, Math.max(size + 2, iconSize + 14));
+  const yandexConnected = Boolean(providers.some((p) => p.kind === "yandex" && p.connected));
+  const vkConnected = Boolean(providers.some((p) => p.kind === "vk_music" && p.connected));
+  const platformCount = BASE_PLATFORMS.length + (yandexConnected ? 1 : 0) + (vkConnected ? 1 : 0);
 
   useLayoutEffect(() => {
     if (!isOpen) {
       setCoords(null);
       return;
     }
+    const VIEWPORT_MARGIN = 12;
+    const GAP = 6;
     const updatePosition = () => {
       const el = containerRef.current;
       const rect = el?.getBoundingClientRect();
       if (!rect || !el) return;
       const inFullscreen = Boolean(el.closest(".fs-overlay"));
-      const popoverHalf = isPill ? 104 : Math.max(24, size / 2 + 8);
-      const rawLeft = isPill ? rect.left + 98 : rect.left + rect.width / 2;
-      const centerX = Math.max(
-        popoverHalf + 8,
-        Math.min(rawLeft, window.innerWidth - popoverHalf - 8),
+      const pop = popoverRef.current;
+      // Используем нетрансформированные offsetWidth/offsetHeight (не зависят от scale(0.96) в анимации)
+      const menuWidth = isPill
+        ? (pop && pop.offsetWidth > 0 ? pop.offsetWidth : 196)
+        : capsuleWidth;
+      const menuHeight = isPill
+        ? (pop && pop.offsetHeight > 0 ? pop.offsetHeight : platformCount * 36 + 10)
+        : (pop && pop.offsetHeight > 0 ? pop.offsetHeight : Math.min(280, platformCount * 42 + 24));
+
+      const alignRight = isPill && rect.left + rect.width / 2 > window.innerWidth / 2;
+      const rawLeft = isPill
+        ? (alignRight ? rect.right - menuWidth : rect.left)
+        : rect.left + rect.width / 2 - menuWidth / 2;
+      const clampedLeft = Math.max(
+        VIEWPORT_MARGIN,
+        Math.min(rawLeft, window.innerWidth - menuWidth - VIEWPORT_MARGIN),
       );
-      if (direction === "up") {
-        // Пилюля остаётся видимой, поэтому меню открывается рядом с ней, а не поверх
-        const bottom = isPill ? window.innerHeight - rect.top + 6 : window.innerHeight - rect.bottom;
-        setCoords({ left: centerX, bottom: Math.max(12, bottom), inFullscreen });
-      } else {
-        const top = isPill ? rect.bottom + 6 : rect.top;
-        setCoords({ left: centerX, top: Math.max(12, top), inFullscreen });
+
+      const spaceAbove = rect.top - VIEWPORT_MARGIN - GAP;
+      const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN - GAP;
+      let actualDir: "up" | "down" = direction;
+      if (direction === "down" && spaceBelow < menuHeight && spaceAbove > spaceBelow) {
+        actualDir = "up";
+      } else if (direction === "up" && spaceAbove < menuHeight && spaceBelow > spaceAbove) {
+        actualDir = "down";
       }
+
+      const nextCoords =
+        actualDir === "up"
+          ? {
+              left: Math.round(clampedLeft),
+              bottom: Math.max(
+                VIEWPORT_MARGIN,
+                Math.round(isPill ? window.innerHeight - rect.top + GAP : window.innerHeight - rect.bottom),
+              ),
+              actualDir,
+              alignRight,
+              inFullscreen,
+            }
+          : {
+              left: Math.round(clampedLeft),
+              top: Math.max(VIEWPORT_MARGIN, Math.round(isPill ? rect.bottom + GAP : rect.top)),
+              actualDir,
+              alignRight,
+              inFullscreen,
+            };
+
+      setCoords((prev) =>
+        prev &&
+        prev.left === nextCoords.left &&
+        prev.top === nextCoords.top &&
+        prev.bottom === nextCoords.bottom &&
+        prev.actualDir === nextCoords.actualDir &&
+        prev.alignRight === nextCoords.alignRight &&
+        prev.inFullscreen === nextCoords.inFullscreen
+          ? prev
+          : nextCoords,
+      );
     };
     updatePosition();
     window.addEventListener("resize", updatePosition);
@@ -126,7 +184,54 @@ export function PlatformSwitchMenu({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [isOpen, direction, size, isPill]);
+  }, [isOpen, direction, size, isPill, capsuleWidth, platformCount]);
+
+  // Синхронная подгонка до отрисовки кадра после монтирования портала (по реальному offsetWidth/Height)
+  useLayoutEffect(() => {
+    if (!isOpen || !coords || !popoverRef.current || !containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const pop = popoverRef.current;
+    const menuWidth = isPill ? pop.offsetWidth : capsuleWidth;
+    const menuHeight = pop.offsetHeight;
+    if (menuWidth <= 0 || menuHeight <= 0) return;
+
+    const VIEWPORT_MARGIN = 12;
+    const GAP = 6;
+    const alignRight = isPill && rect.left + rect.width / 2 > window.innerWidth / 2;
+    const rawLeft = isPill
+      ? (alignRight ? rect.right - menuWidth : rect.left)
+      : rect.left + rect.width / 2 - menuWidth / 2;
+    const clampedLeft = Math.round(
+      Math.max(VIEWPORT_MARGIN, Math.min(rawLeft, window.innerWidth - menuWidth - VIEWPORT_MARGIN)),
+    );
+    const spaceAbove = rect.top - VIEWPORT_MARGIN - GAP;
+    const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN - GAP;
+    let actualDir: "up" | "down" = direction;
+    if (direction === "down" && spaceBelow < menuHeight && spaceAbove > spaceBelow) {
+      actualDir = "up";
+    } else if (direction === "up" && spaceAbove < menuHeight && spaceBelow > spaceAbove) {
+      actualDir = "down";
+    }
+    const nextTop = actualDir === "down" ? Math.max(VIEWPORT_MARGIN, Math.round(isPill ? rect.bottom + GAP : rect.top)) : undefined;
+    const nextBottom = actualDir === "up" ? Math.max(VIEWPORT_MARGIN, Math.round(isPill ? window.innerHeight - rect.top + GAP : window.innerHeight - rect.bottom)) : undefined;
+
+    if (
+      coords.left !== clampedLeft ||
+      coords.top !== nextTop ||
+      coords.bottom !== nextBottom ||
+      coords.actualDir !== actualDir ||
+      coords.alignRight !== alignRight
+    ) {
+      setCoords({
+        left: clampedLeft,
+        top: nextTop,
+        bottom: nextBottom,
+        actualDir,
+        alignRight,
+        inFullscreen: coords.inFullscreen,
+      });
+    }
+  }, [isOpen, coords, isPill, capsuleWidth, direction]);
 
   // Close when clicking outside, blurring, or pressing Escape (capture phase)
   useEffect(() => {
@@ -169,8 +274,6 @@ export function PlatformSwitchMenu({
   const normCurrentProvider = currentProvider === "you_tube_music" ? "youtube_music" : currentProvider;
   const currentBrandColor = getPlatformColor(track.provider);
 
-  const yandexConnected = Boolean(providers.some((p) => p.kind === "yandex" && p.connected));
-  const vkConnected = Boolean(providers.some((p) => p.kind === "vk_music" && p.connected));
   const PLATFORMS = [
     ...BASE_PLATFORMS,
     ...(yandexConnected ? [YANDEX_PLATFORM] : []),
@@ -313,8 +416,6 @@ export function PlatformSwitchMenu({
     color: currentBrandColor,
   };
 
-  const iconSize = explicitIconSize || Math.max(18, Math.round(size * 0.6));
-  const capsuleWidth = Math.max(38, Math.max(size + 2, iconSize + 14));
   const itemSize = Math.max(28, Math.min(38, Math.max(size - 2, iconSize + 8)));
   const switchLabel = lang === "ru" ? "Сменить платформу" : "Switch music platform";
   const triggerTitle = isLoading
@@ -395,18 +496,18 @@ export function PlatformSwitchMenu({
       </button>
       )}
 
-      {/* Пилюля: список «логотип + название» в портале, чтобы не обрезаться overflow */}
+      {/* Пилюля: список «логотип + название» в портале с точным клэмпингом и авто-направлением */}
       {isOpen && isPill && coords && createPortal(
         <div
           ref={popoverRef}
-          className={`platform-switch-popover platform-switch-list ${direction} ${coords.inFullscreen ? "fs-portal" : ""}`}
+          className={`platform-switch-popover platform-switch-list ${coords.actualDir} ${coords.inFullscreen ? "fs-portal" : ""}`}
           role="menu"
           style={{
             position: "fixed",
             ...(coords.bottom !== undefined ? { bottom: coords.bottom } : { top: coords.top }),
             left: coords.left,
             right: "auto",
-            transform: "translateX(-50%)",
+            transformOrigin: `${coords.actualDir === "down" ? "top" : "bottom"} ${coords.alignRight ? "right" : "left"}`,
             zIndex: "var(--z-update-modal)",
           }}
         >
@@ -434,12 +535,11 @@ export function PlatformSwitchMenu({
       {isOpen && !isPill && coords && createPortal(
         <div
           ref={popoverRef}
-          className={`platform-switch-popover ${direction} ${transparent ? "transparent-glass" : ""}`}
+          className={`platform-switch-popover ${coords.actualDir} ${transparent ? "transparent-glass" : ""}`}
           style={{
             position: "fixed",
             ...(coords.bottom !== undefined ? { bottom: coords.bottom } : { top: coords.top }),
             left: coords.left,
-            transform: "translateX(-50%)",
             width: capsuleWidth,
             maxHeight: "min(280px, calc(100vh - 180px))",
             overflowY: "auto",
@@ -458,12 +558,12 @@ export function PlatformSwitchMenu({
             boxShadow: transparent
               ? "0 18px 48px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border, rgba(255, 255, 255, 0.05))"
               : "0 18px 48px rgba(0, 0, 0, 0.85), 0 0 0 1px var(--border, rgba(255, 255, 255, 0.05))",
-            transformOrigin: direction === "up" ? "bottom center" : "top center",
+            transformOrigin: coords.actualDir === "up" ? "bottom center" : "top center",
             animation: "platformPopoverAppear 0.18s cubic-bezier(0.16, 1, 0.3, 1)",
           }}
         >
-          {/* When direction is down, current platform anchors at top and others expand downwards */}
-          {direction === "down" && (
+          {/* When actualDir is down, current platform anchors at top and others expand downwards */}
+          {coords.actualDir === "down" && (
             <>
               {/* Current active platform at the top (anchors exactly over the trigger button) */}
               <button
@@ -527,8 +627,8 @@ export function PlatformSwitchMenu({
             </>
           )}
 
-          {/* When direction is up, other platforms on top, current platform at bottom */}
-          {direction !== "down" && (
+          {/* When actualDir is up, other platforms on top, current platform at bottom */}
+          {coords.actualDir !== "down" && (
             <>
               {/* Other platforms on top */}
               {otherPlatforms.map((platform) => (

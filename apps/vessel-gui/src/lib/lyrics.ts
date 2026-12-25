@@ -1,4 +1,4 @@
-﻿import { isPlayCountString } from "./utils";
+﻿import { filterValidArtists, isPlayCountString } from "./utils";
 import { fetchServerLyrics } from "../api/commands";
 import type { ServerLyricsCandidate, ServerLyricsEntry } from "../api/types";
 import { parseRawLyrics } from "./lyricsEngine";
@@ -231,8 +231,7 @@ export async function fetchLyrics(
   sourceId: string = "cadence"
 ): Promise<LyricsData | null> {
   const effectiveArtist = isPlayCountString(artist) ? "" : artist.trim();
-  const rawPrimary = effectiveArtist.split(/[,&/]|feat\.|ft\./i)[0].trim();
-  const primaryArtist = isPlayCountString(rawPrimary) ? "" : rawPrimary;
+  const primaryArtist = filterValidArtists(effectiveArtist ? [effectiveArtist] : [])[0] ?? "";
 
   const displaySource = sourceId === "cadence" ? "Cadence" : "LRCLIB";
   const cacheKey = `${sourceId}:${(primaryArtist || effectiveArtist).toLowerCase()} - ${title.toLowerCase()}`;
@@ -247,7 +246,7 @@ export async function fetchLyrics(
     // 1. Try exact match with duration
     const exactData = await fetchServerLyrics({
       trackName: cleanedTitle || title,
-      artistName: primaryArtist || effectiveArtist || undefined,
+      artistName: primaryArtist || undefined,
       albumName: album || undefined,
       duration: durationSecs && durationSecs > 0 ? Math.round(durationSecs) : undefined,
       search: false,
@@ -264,7 +263,7 @@ export async function fetchLyrics(
     // 2. Fallback: search query
     const searchData = await fetchServerLyrics({
       trackName: cleanedTitle || title,
-      artistName: primaryArtist || effectiveArtist || undefined,
+      artistName: primaryArtist || undefined,
       search: true,
     }).catch(() => null);
 
@@ -397,14 +396,13 @@ export async function fetchLyricsMulti(
   initialLyrics: LyricsData | null;
 }> {
   const effectiveArtist = isPlayCountString(artist) ? "" : artist.trim();
-  const rawPrimary = effectiveArtist.split(/[,&/]|feat\.|ft\./i)[0].trim();
-  const primaryArtist = isPlayCountString(rawPrimary) ? "" : rawPrimary;
+  const primaryArtist = filterValidArtists(effectiveArtist ? [effectiveArtist] : [])[0] ?? "";
   const cleanedTitle = cleanTitle(title);
 
   try {
     const data = await fetchServerLyrics({
       trackName: cleanedTitle || title,
-      artistName: primaryArtist || effectiveArtist || undefined,
+      artistName: primaryArtist || undefined,
       albumName: album || undefined,
       duration: durationSecs && durationSecs > 0 ? Math.round(durationSecs) : undefined,
       search: false,

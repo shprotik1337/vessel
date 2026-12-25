@@ -56,6 +56,19 @@ export function FullscreenLyrics({
     return () => window.removeEventListener(LYRICS_SETTINGS_EVENT, sync);
   }, []);
 
+  const lyricsStateKind = loadingLyrics
+    ? "loading"
+    : lyricsData?.instrumental
+      ? "instrumental"
+      : lyricsData?.plain && (!lyricsData.lines || lyricsData.lines.length === 0)
+        ? "plain"
+        : lyricsData && lyricsData.braccatoLyrics && lyricsData.braccatoLyrics.length > 0
+          ? "braccato"
+          : lyricsData && lyricsData.lines && lyricsData.lines.length > 0
+            ? "synced"
+            : "empty";
+  const lyricsContentKey = `${track?.provider ?? ""}:${track?.id ?? ""}:${activeProvider}:${lyricsStateKind}`;
+
   return (
     <div className="fs-right no-lyrics-blur">
       <ThemeSlot
@@ -63,7 +76,7 @@ export function FullscreenLyrics({
         line={activeIndex + 1}
         total={lyricsData?.synced ? lyricsData.lines?.length ?? 0 : 0}
       />
-      <div className="fs-lyrics-wrap">
+      <div key={lyricsContentKey} className="fs-lyrics-wrap fs-lyrics-swap-in">
         {loadingLyrics ? (
         <div className="fs-lyrics-container">
           <div className="fs-lyrics-status">

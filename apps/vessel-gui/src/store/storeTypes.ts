@@ -78,8 +78,11 @@ export interface ToastStore {
   dismissToast: () => void;
 }
 
+export type NavDirection = "push" | "back" | "forward" | "tab";
+
 export interface NavigationStore {
   view: string;
+  navDirection: NavDirection;
   playlistId: string | null;
   artist: string | null;
   artistProvider: string | null;
@@ -125,6 +128,7 @@ export interface WaveStore {
   waveStyleClusterId: string | null;
   waveNovelty: "familiar" | "balance" | "fresh";
   applyWaveTuning: (opts: {
+    mood?: string;
     styleClusterId: string | null;
     novelty: "familiar" | "balance" | "fresh";
     language: string;
@@ -171,7 +175,7 @@ export interface LibraryStore {
   history: HistoryEntry[];
   favoriteKeysSet: Set<string>;
   externalPlaylist: Playlist | null;
-  setExternalPlaylist: (pl: Playlist | null) => void;
+  setExternalPlaylist: React.Dispatch<React.SetStateAction<Playlist | null>>;
   cacheProgress: CacheProgressPayload | null;
 }
 
@@ -197,8 +201,6 @@ export interface SessionStore {
   setIsAuthModalOpen: (open: boolean) => void;
   openAuthModal: () => void;
   closeAuthModal: () => void;
-  isMigrationModalOpen: boolean;
-  setIsMigrationModalOpen: (open: boolean) => void;
   logoutAccount: (skipBackendCall?: boolean) => Promise<void>;
   resetSessionCaches: (reason?: AccountChangeReason) => void;
   syncCloudSettings: (forceAuthenticated?: boolean) => Promise<void>;
