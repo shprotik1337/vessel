@@ -1342,6 +1342,10 @@ mod tests {
                 context_playlist_author: None,
                 context_playlist_cover: None,
                 context_is_album: None,
+                impression_id: None,
+                local_hour: None,
+                day_of_week: None,
+                skip_at_ms: None,
             })
             .unwrap();
         storage.set_telemetry_meta("cursor", "user_a_val").unwrap();
@@ -1465,6 +1469,10 @@ mod tests {
             context_playlist_author: None,
             context_playlist_cover: None,
             context_is_album: None,
+            impression_id: None,
+            local_hour: None,
+            day_of_week: None,
+            skip_at_ms: None,
         };
         storage.enqueue_telemetry(&ev).unwrap();
         let conn = storage.connection().unwrap();

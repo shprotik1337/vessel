@@ -439,6 +439,7 @@ impl Runtime {
             .map(|duration| duration.as_millis() as i64)
             .unwrap_or_default();
         let outcome = classify_playback_outcome(taken_ms, duration_ms, true, false);
+        let (local_hour, day_of_week) = current_local_clock();
         let event = crate::protocol::TelemetryEventPayload {
             event_id: uuid::Uuid::new_v4().to_string(),
             track: track.clone(),
@@ -454,6 +455,10 @@ impl Runtime {
             context_playlist_author: coll.as_ref().and_then(|c| c.author.clone()),
             context_playlist_cover: coll.as_ref().and_then(|c| c.cover_url.clone()),
             context_is_album: coll.as_ref().map(|c| c.is_album),
+            impression_id: None,
+            local_hour: Some(local_hour),
+            day_of_week: Some(day_of_week),
+            skip_at_ms: None,
         };
         let entry = HistoryEntry {
             track,
@@ -506,6 +511,17 @@ impl Runtime {
             .map(|duration| duration.as_millis() as i64)
             .unwrap_or_default();
         let outcome = classify_playback_outcome(active_ms, duration_ms, completed, failed);
+        let (local_hour, day_of_week) = current_local_clock();
+        let skip_at_ms = if matches!(
+            outcome,
+            crate::protocol::TelemetryOutcome::EarlySkip
+                | crate::protocol::TelemetryOutcome::MidSkip
+                | crate::protocol::TelemetryOutcome::Skim
+        ) {
+            Some(active_ms)
+        } else {
+            None
+        };
         let event = crate::protocol::TelemetryEventPayload {
             event_id: uuid::Uuid::new_v4().to_string(),
             track: track.clone(),
@@ -521,6 +537,10 @@ impl Runtime {
             context_playlist_author: coll.as_ref().and_then(|c| c.author.clone()),
             context_playlist_cover: coll.as_ref().and_then(|c| c.cover_url.clone()),
             context_is_album: coll.as_ref().map(|c| c.is_album),
+            impression_id: None,
+            local_hour: Some(local_hour),
+            day_of_week: Some(day_of_week),
+            skip_at_ms,
         };
         let storage = self.storage.clone();
         let expected_gen = crate::session_guard::current_account_generation();
@@ -542,6 +562,12 @@ impl Runtime {
             }
         });
     }
+}
+
+pub(crate) fn current_local_clock() -> (u8, u8) {
+    use chrono::{Datelike, Timelike};
+    let now = chrono::Local::now();
+    (now.hour() as u8, now.weekday().num_days_from_monday() as u8)
 }
 
 pub(crate) fn classify_playback_outcome(

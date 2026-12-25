@@ -29,6 +29,10 @@ pub enum TelemetryOutcome {
     MidSkip,
     Skim,
     Error,
+    AddToPlaylist,
+    OpenArtist,
+    SeekBack,
+    Dislike,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -79,6 +83,14 @@ pub struct TelemetryEventPayload {
     pub context_playlist_cover: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_is_album: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impression_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_hour: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_of_week: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -153,6 +165,8 @@ pub struct ServerWaveChunkResponse {
     pub has_more: bool,
     #[serde(default)]
     pub taste_profile_ready: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub impression_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

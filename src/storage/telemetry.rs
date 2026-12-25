@@ -232,6 +232,10 @@ mod tests {
             context_playlist_author: None,
             context_playlist_cover: None,
             context_is_album: None,
+            impression_id: None,
+            local_hour: None,
+            day_of_week: None,
+            skip_at_ms: None,
         };
 
         TelemetryRepository::enqueue(&conn, &ev).unwrap();
@@ -301,6 +305,10 @@ mod tests {
             context_playlist_author: None,
             context_playlist_cover: None,
             context_is_album: None,
+            impression_id: None,
+            local_hour: None,
+            day_of_week: None,
+            skip_at_ms: None,
         };
 
         // Заполняем >800 старых строк в backoff (attempts=5 => backoff 80s),

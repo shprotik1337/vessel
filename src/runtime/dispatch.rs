@@ -27,6 +27,8 @@ impl Runtime {
                         } else {
                             (crate::protocol::TelemetryContext::default(), None, None)
                         };
+                        let (local_hour, day_of_week) =
+                            super::playback::current_local_clock();
                         let event = crate::protocol::TelemetryEventPayload {
                             event_id: uuid::Uuid::new_v4().to_string(),
                             track: (*track).clone(),
@@ -46,6 +48,10 @@ impl Runtime {
                             context_playlist_author: coll.and_then(|c| c.author.clone()),
                             context_playlist_cover: coll.and_then(|c| c.cover_url.clone()),
                             context_is_album: coll.map(|c| c.is_album),
+                            impression_id: None,
+                            local_hour: Some(local_hour),
+                            day_of_week: Some(day_of_week),
+                            skip_at_ms: None,
                         };
                         let storage = self.storage.clone();
                         let expected_gen = crate::session_guard::current_account_generation();

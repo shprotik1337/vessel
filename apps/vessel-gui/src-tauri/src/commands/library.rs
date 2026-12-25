@@ -843,7 +843,7 @@ pub async fn add_to_playlist(
                 event_id: format!("pl-add:{id}:{}:{occurred_at_ms}", track.canonical_key()),
                 duration_ms: track.duration_ms,
                 track,
-                outcome: vessel_core::protocol::TelemetryOutcome::Completed,
+                outcome: vessel_core::protocol::TelemetryOutcome::AddToPlaylist,
                 context: vessel_core::protocol::TelemetryContext::Playlist,
                 active_played_ms: 0,
                 occurred_at_ms,
@@ -854,6 +854,10 @@ pub async fn add_to_playlist(
                 context_playlist_author: None,
                 context_playlist_cover: None,
                 context_is_album: None,
+                impression_id: None,
+                local_hour: None,
+                day_of_week: None,
+                skip_at_ms: None,
             };
             let start_gen = vessel_core::vault_sync::current_account_generation();
             let storage = core.storage.clone();

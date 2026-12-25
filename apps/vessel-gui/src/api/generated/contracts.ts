@@ -199,7 +199,7 @@ export type SaveUserSettingsResponse = { version: number, updated_at_ms: number,
 
 export type PlaybackCollectionContext = { playlist_id?: string | null, playlist_url?: string | null, title?: string | null, author?: string | null, cover_url?: string | null, is_album: boolean, };
 
-export type ServerWaveChunkResponse = { session_id: string, tracks: Array<TrackRef>, has_more: boolean, taste_profile_ready: boolean, };
+export type ServerWaveChunkResponse = { session_id: string, tracks: Array<TrackRef>, has_more: boolean, taste_profile_ready: boolean, impression_ids: Array<string>, };
 
 export type TastePreference = "more" | "medium" | "less" | "none";
 
