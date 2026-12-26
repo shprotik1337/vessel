@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { useRoomSwitchConfirm } from "../../components/useRoomSwitchConfirm";
 import { createPortal } from "react-dom";
 import { UserAvatar, userDisplayName } from "../../components/UserAvatar";
 import * as api from "../../api/commands";
@@ -71,6 +72,8 @@ export function CommunityFriendsSection({
   onJoinFriendRoom,
   showToast,
 }: CommunityFriendsSectionProps) {
+  const roomSwitch = useRoomSwitchConfirm();
+
   return (
     <>
       <section className="comm-section">
@@ -206,10 +209,15 @@ export function CommunityFriendsSection({
                     className="comm-mini-btn accept"
                     onClick={(e) => {
                       e.stopPropagation();
-                      void api
-                        .communityRoomJoin({ roomId: f.user.current_room_id! })
-                        .then((r) => onJoinFriendRoom(r.room))
-                        .catch((err) => showToast(String(err), true));
+                      const roomId = f.user.current_room_id!;
+                      roomSwitch.guard(
+                        () =>
+                          api
+                            .communityRoomJoin({ roomId })
+                            .then((r) => onJoinFriendRoom(r.room))
+                            .catch((err) => showToast(String(err), true)),
+                        roomId,
+                      );
                     }}
                   >
                     {lang === "ru" ? "В комнату" : "Join"}
@@ -324,6 +332,7 @@ export function CommunityFriendsSection({
           </div>,
           document.body,
         )}
+      {roomSwitch.modal}
     </>
   );
 }

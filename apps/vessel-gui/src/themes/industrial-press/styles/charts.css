@@ -140,22 +140,22 @@
   }
 
   .vessel-charts-col:nth-child(1) .vessel-charts-col-title::before {
-    content: "Top Records";
+    content: var(--ip-t-top-records);
     font-size: 38px;
     line-height: 1.3;
     min-height: 50px;
   }
 
   .vessel-charts-col:nth-child(2) .vessel-charts-col-title::before {
-    content: "Popular Collections";
+    content: var(--ip-t-popular-collections);
   }
 
   .vessel-charts-col:nth-child(3) .vessel-charts-col-title::before {
-    content: "Most Listened Artists";
+    content: var(--ip-t-most-listened-artists);
   }
 
   .vessel-charts-col:nth-child(4) .vessel-charts-col-title::before {
-    content: "Album of the Edition";
+    content: var(--ip-t-album-of-the-edition);
   }
 
   .vessel-charts-col-empty {

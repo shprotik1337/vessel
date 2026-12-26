@@ -58,3 +58,55 @@
     border-radius: 0;
   }
 }
+
+:root[data-theme="industrial-press"]:not(#_) {
+  /* Меню площадок, очередь и окно создания: углы и шрифт листа */
+  .platform-switch-popover,
+  .platform-switch-popover button,
+  .search-provider-flyout,
+  .search-provider-flyout button,
+  .queue-drawer button,
+  .create-import-playlist-card :is(button, input, textarea, label) {
+    border-radius: 0;
+    font-family: var(--ip-label);
+  }
+
+  .platform-switch-popover {
+    border: 2px solid #f4f4f0;
+    background: #141415;
+    box-shadow: 6px 8px 0 #000;
+    backdrop-filter: none;
+  }
+
+  .queue-track-title-text {
+    font-family: var(--ip-mono);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+}
+
+:root[data-theme="industrial-press"]:not(#_) {
+  .workshop-page :is(.ws-btn, .ws-pill, .ws-search, .ws-panel, .ws-media, .ws-tag),
+  .ws-modal,
+  .ws-modal :is(button, input) {
+    border-radius: 0;
+  }
+
+  .workshop-page :is(.ws-btn, .ws-pill),
+  .ws-modal .ws-btn {
+    font-family: var(--ip-wide);
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .workshop-page :is(.ws-pill.active, .ws-primary),
+  .ws-modal .ws-primary {
+    background: #f4f4f0;
+    color: #101011;
+  }
+
+  .workshop-page .ws-search {
+    border: 2px solid var(--ip-rule-2);
+    font-family: var(--ip-mono);
+  }
+}

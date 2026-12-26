@@ -96,6 +96,7 @@
   --text2: var(--oa-bone);
   --text3: #8b8b8b;
   --disabled: #5c5c5c;
+  --smart-shuffle: var(--oa-white);
   --red: var(--oa-white);
   --redborder: var(--oa-ash);
 

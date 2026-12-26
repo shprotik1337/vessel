@@ -184,7 +184,7 @@
   }
 
   .vessel-chart-more-btn:hover {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 

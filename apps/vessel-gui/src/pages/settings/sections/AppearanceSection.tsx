@@ -241,7 +241,7 @@ export function AppearanceSection({
 
         <div className="sett-row">
           <div className="sett-row-info">
-            <div className="sett-row-title">{lang === "ru" ? "Премиальные темы" : "Premium Themes"}</div>
+            <div className="sett-row-title">{lang === "ru" ? "Авторские темы" : "Designer themes"}</div>
             <div className="sett-row-desc">
               {activeSkin
                 ? (lang === "ru"
@@ -277,7 +277,7 @@ export function AppearanceSection({
       {activeSkin && (
         <p className="sett-row-desc" style={{ margin: "0 0 10px" }}>
           {lang === "ru"
-            ? `Палитра, стекло и фон работают в Dark, Light и Custom. Сейчас включена ${activeSkin.name}: настройки сохранятся и вернутся вместе с обычной темой.`
+            ? `Палитра, стекло и фон работают в тёмной, светлой и своей теме. Сейчас включена ${activeSkin.name}: настройки сохранятся и вернутся вместе с обычной темой.`
             : `Palette, glass and wallpaper apply to Dark, Light and Custom. ${activeSkin.name} is on now: your settings are kept and return with a regular theme.`}
         </p>
       )}

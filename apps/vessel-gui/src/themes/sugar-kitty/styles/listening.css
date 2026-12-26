@@ -11,7 +11,6 @@
   }
 
   .fs-left {
-    position: relative;
     z-index: 1;
   }
 
@@ -123,14 +122,13 @@
 
   .fs-close-btn:hover,
   .fs-island-blur-btn:is(:hover, .active) {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 
   /* Меню: чёрный лист в розовой рамке, в углу героиня */
   .fs-right {
-    position: relative;
-    flex: 1 1 0;
+    --text3: var(--sk-blush);
     overflow: visible;
     height: auto;
     max-height: none;
@@ -271,5 +269,18 @@
   :root[data-theme="sugar-kitty"]:not(#_) .fs-right {
     min-height: 70vh;
     margin: 50px 10px 10px;
+  }
+}
+
+/* В низком окне обложка меньше, чтобы громкость осталась на экране */
+@media (max-height: 640px) {
+  :root[data-theme="sugar-kitty"]:not(#_) .fs-left {
+    gap: 8px;
+    padding-block: 44px 12px;
+  }
+
+  :root[data-theme="sugar-kitty"]:not(#_) .fs-artwork-wrap {
+    width: min(42vw, 36vh);
+    max-height: 36vh;
   }
 }

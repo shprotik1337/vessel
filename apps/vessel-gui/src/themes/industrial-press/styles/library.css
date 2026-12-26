@@ -23,10 +23,8 @@
   /* Опись коллекции одной строкой */
   .ip-index-card {
     display: flex;
-    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 6px 26px;
-    max-width: 620px;
     margin: 0 0 4px;
     background: none;
     color: var(--ip-gray);
@@ -129,11 +127,11 @@
   }
 
   .library-view-toggle-btn::after {
-    content: "Archive Grid";
+    content: var(--ip-t-archive-grid);
   }
 
   .library-view-toggle-btn + .library-view-toggle-btn::after {
-    content: "Catalog List";
+    content: var(--ip-t-catalog-list);
   }
 
   .library-view-toggle-btn.active {
@@ -184,20 +182,20 @@
   }
 
   [data-section="playlists"] .library-section-heading::after {
-    content: "Collected editions";
+    content: var(--ip-t-collected-editions);
   }
 
   [data-section="albums"] .library-section-heading::after {
-    content: "Archival releases";
+    content: var(--ip-t-archival-releases);
   }
 
   [data-section="artists"] .library-section-heading::after {
-    content: "Artist files";
+    content: var(--ip-t-artist-files);
   }
 
   /* Сетка */
   .library-cards-grid {
-    grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
     gap: 28px 20px;
   }
 
@@ -289,15 +287,15 @@
   }
 
   [data-collection="favorites"] .library-system-cover::after {
-    content: "Personal collection";
+    content: var(--ip-t-personal-collection);
   }
 
   [data-collection="downloads"] .library-system-cover::after {
-    content: "Offline archive";
+    content: var(--ip-t-offline-archive);
   }
 
   [data-collection="local"] .library-system-cover::after {
-    content: "Private records";
+    content: var(--ip-t-private-records);
   }
 
   .ip-edition {
@@ -503,5 +501,18 @@
     .ip-ledger span:last-child {
       display: none;
     }
+  }
+}
+
+/* Опись всегда в одну строку: в узком окне без длительности и даты правки */
+@media (max-width: 1420px) {
+  :root[data-theme="industrial-press"]:not(#_) .ip-index-card > div:last-child:nth-child(6) {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  :root[data-theme="industrial-press"]:not(#_) .ip-index-card > div:nth-child(2):nth-last-child(n + 4) {
+    display: none;
   }
 }

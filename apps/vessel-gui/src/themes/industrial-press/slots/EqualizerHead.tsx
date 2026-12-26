@@ -1,18 +1,21 @@
+import { useSession } from "../../../store";
 import type { ThemeSlotProps } from "../../slots";
 import { Dial, RotarySwitch } from "../components/Dial";
 import { pad } from "../edition";
 
 /** Шильдик прибора: какой профиль стоит и проходит ли звук через эквалайзер. */
 export function EqualizerHead({ enabled, flat, profile, calibration }: ThemeSlotProps["equalizer.head"]) {
+  const { lang } = useSession();
+  const ru = lang === "ru";
   return (
     <header className="ip-lab-head">
-      <div className="ip-lab-title">Sound Laboratory</div>
+      <div className="ip-lab-title">{ru ? "Лаборатория звука" : "Sound Laboratory"}</div>
       <div className="ip-lab-line">
         <span className="ip-lab-status" data-live={enabled || undefined}>
-          {enabled ? "In circuit" : "Bypass"}
+          {enabled ? (ru ? "В цепи" : "In circuit") : ru ? "В обход" : "Bypass"}
         </span>
-        <span className="ip-lab-profile">{flat ? "Flat response" : profile ?? "Custom frequency profile"}</span>
-        {calibration > 0 && !flat && <span>Cal. No. {pad(calibration, 2)}</span>}
+        <span className="ip-lab-profile">{flat ? (ru ? "Ровная шкала" : "Flat response") : profile ?? (ru ? "Своя настройка" : "Custom frequency profile")}</span>
+        {calibration > 0 && !flat && <span>{ru ? "Калибр. №" : "Cal. No."} {pad(calibration, 2)}</span>}
       </div>
     </header>
   );
@@ -64,11 +67,13 @@ export function EqualizerPanel({
 
 /** Ширина подписей — доли октав 20–250, 250–4000 и 4000–20000 Гц на шкале графика. */
 export function EqualizerScale() {
+  const { lang } = useSession();
+  const ru = lang === "ru";
   return (
     <div className="ip-lab-scale" aria-hidden="true">
-      <span>Low</span>
-      <span>Mid</span>
-      <span>High</span>
+      <span>{ru ? "Низкие" : "Low"}</span>
+      <span>{ru ? "Средние" : "Mid"}</span>
+      <span>{ru ? "Высокие" : "High"}</span>
     </div>
   );
 }

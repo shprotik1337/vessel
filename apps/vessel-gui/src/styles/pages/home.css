@@ -573,6 +573,46 @@
   right: 2px;
 }
 
+/* Ряд гаснет у того края, за которым ещё есть карточки */
+@property --row-start-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --row-end-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+.home-cards-scroll-row,
+.home-explore-row,
+.search-hero-recs-row {
+  -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / var(--row-start-alpha)), #000 56px calc(100% - 88px), rgb(0 0 0 / var(--row-end-alpha)));
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / var(--row-start-alpha)), #000 56px calc(100% - 88px), rgb(0 0 0 / var(--row-end-alpha)));
+  animation: rowEdges linear both;
+  animation-timeline: scroll(self inline);
+}
+
+@keyframes rowEdges {
+  0% { --row-start-alpha: 1; --row-end-alpha: 0; }
+  6%, 94% { --row-start-alpha: 0; --row-end-alpha: 0; }
+  100% { --row-start-alpha: 0; --row-end-alpha: 1; }
+}
+
+/* Стрелка появляется, когда ряд поднялся из-под плеера, иначе она лежит на нём половиной */
+.home-side-arrow {
+  animation: rowArrowIn linear both;
+  animation-timeline: view(block 0 84px);
+  animation-range: entry 100% entry 102%;
+}
+
+@keyframes rowArrowIn {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
 /* Horizontal scrollable row */
 .home-cards-scroll-row {
   display: flex;

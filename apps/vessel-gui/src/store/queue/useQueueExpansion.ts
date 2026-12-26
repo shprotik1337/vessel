@@ -109,17 +109,12 @@ export function useQueueExpansion({
     }
   }, [state?.queue_index, state?.player?.status, queueRefs]);
 
-  const expandQueueTracks = useCallback(
-    async (count = 8, force = false): Promise<TrackRef[]> => {
+  const runExpansion = useCallback(
+    async (count: number): Promise<TrackRef[]> => {
       const qr = queueRefs.current;
       const wr = waveRefs.current;
-      if (qr.repeatMode !== "off") return [];
       const startGeneration = qr.generation;
-      if (qr.expandingGen === startGeneration) return [];
-      const now = Date.now();
-      if (!force && (now - qr.lastExpandedTime < 3000 || now < qr.backoffUntilMs)) return [];
       qr.expandingGen = startGeneration;
-      qr.lastExpandedTime = now;
       try {
         const rawProviders = await api
           .getRecommendationProviders()
@@ -319,6 +314,48 @@ export function useQueueExpansion({
     [queueRefs, waveRefs, setWaveOffline, setWaveTracks],
   );
 
+  const inFlightRef = useRef<{ gen: number; promise: Promise<TrackRef[]> } | null>(null);
+  const expandQueueTracks = useCallback(
+    async (count = 8, force = false): Promise<TrackRef[]> => {
+      const qr = queueRefs.current;
+      if (qr.repeatMode !== "off") return [];
+      // Подбор для этой очереди уже идёт: ждём его результат, а не считаем, что треков нет
+      const inFlight = inFlightRef.current;
+      if (inFlight?.gen === qr.generation) return inFlight.promise;
+      const now = Date.now();
+      if (!force && (now - qr.lastExpandedTime < 3000 || now < qr.backoffUntilMs)) return [];
+      qr.lastExpandedTime = now;
+      const flight = { gen: qr.generation, promise: runExpansion(count) };
+      inFlightRef.current = flight;
+      try {
+        return await flight.promise;
+      } finally {
+        if (inFlightRef.current === flight) inFlightRef.current = null;
+      }
+    },
+    [queueRefs, runExpansion],
+  );
+
+  /** Дожидается подбора и включает следующий трек. `false` — подбирать нечего, решает вызывающий. */
+  const advancingGenRef = useRef<number | null>(null);
+  const expandAndAdvance = useCallback(async (): Promise<boolean> => {
+    const qr = queueRefs.current;
+    const gen = qr.generation;
+    // Повторное «Далее» или конец трека во время ожидания не должны перескочить лишний трек
+    if (advancingGenRef.current === gen) return true;
+    advancingGenRef.current = gen;
+    const startIndex = stateRef.current?.queue_index;
+    try {
+      const added = await expandQueueTracks(8, true);
+      if (qr.generation !== gen || stateRef.current?.queue_index !== startIndex) return true;
+      if (added.length === 0 || qr.repeatMode !== "off") return false;
+      await api.next();
+      return true;
+    } finally {
+      if (advancingGenRef.current === gen) advancingGenRef.current = null;
+    }
+  }, [expandQueueTracks, queueRefs]);
+
   const playNextTrack = useCallback(async () => {
     const curState = stateRef.current;
     if (!curState) return;
@@ -344,7 +381,6 @@ export function useQueueExpansion({
     // отдаём переключение Rust-ядру (повтор очереди с 0 / переход по очереди / остановка в конце).
     if (repeatMode === "off" && qIndex >= qLen - 1 && !isSearchQueue) {
       if (isInfiniteMode || smart) {
-        const startGen = queueRefs.current.generation;
         showToast(
           waveActive
             ? (curLang === "ru" ? "Генерация волны..." : "Generating wave...")
@@ -356,12 +392,10 @@ export function useQueueExpansion({
           false,
           2000,
         );
-        const added = await expandQueueTracks(8, true);
-        if (queueRefs.current.generation !== startGen) {
-          return;
-        }
-        if (added.length > 0) {
-          await api.next();
+        try {
+          if (await expandAndAdvance()) return;
+        } catch (err) {
+          showToast(String(err), true);
           return;
         }
       }
@@ -372,7 +406,7 @@ export function useQueueExpansion({
     } catch (err) {
       showToast(String(err), true);
     }
-  }, [expandQueueTracks, showToast, waveRefs]);
+  }, [expandAndAdvance, showToast, waveRefs, queueRefs]);
 
   useEffect(() => {
     const qr = queueRefs.current;
@@ -442,20 +476,12 @@ export function useQueueExpansion({
       transitionedFromPlaying &&
       remaining === 0 &&
       qr.lastTrackKey &&
-      qr.lastEndedHandledKey !== qr.lastTrackKey &&
-      qr.expandingGen !== qr.generation
+      qr.lastEndedHandledKey !== qr.lastTrackKey
     ) {
       qr.lastEndedHandledKey = qr.lastTrackKey;
-      void (async () => {
-        try {
-          const added = await expandQueueTracks(8, true);
-          if (added.length > 0 && qr.repeatMode === "off") {
-            await api.next();
-          }
-        } catch (e) {
-          console.warn("Autoplay natural end recovery error:", e);
-        }
-      })();
+      void expandAndAdvance().catch((e) => {
+        console.warn("Autoplay natural end recovery error:", e);
+      });
     }
   }, [
     state?.queue_index,
@@ -465,6 +491,7 @@ export function useQueueExpansion({
     activeMixContext,
     isWaveActive,
     expandQueueTracks,
+    expandAndAdvance,
     queueRefs,
     waveRefs,
   ]);

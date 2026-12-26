@@ -78,17 +78,17 @@ export function EqualizerSpeedSection({
           [
             {
               id: "slowed" as const,
-              label: "Slowed",
+              label: lang === "ru" ? "Замедлить" : "Slowed",
               icon: (
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                 </svg>
               ),
             },
-            { id: "default" as const, label: "Default", icon: null },
+            { id: "default" as const, label: lang === "ru" ? "Обычная" : "Default", icon: null },
             {
               id: "speed" as const,
-              label: "Speed",
+              label: lang === "ru" ? "Ускорить" : "Speed",
               icon: (
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
@@ -123,7 +123,7 @@ export function EqualizerSpeedSection({
               className={`eq-chip${active ? " is-active" : ""}`}
               style={{
                 height: 30,
-                padding: "0 8px",
+                padding: "0 4px",
                 borderRadius: 9999,
                 border: "none",
                 fontSize: 11,

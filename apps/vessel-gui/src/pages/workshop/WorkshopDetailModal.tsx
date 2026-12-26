@@ -57,15 +57,15 @@ export function WorkshopDetailModal({
         if (e.target === e.currentTarget && !busy && !confirmDeleteOpen) onClose();
       }}
     >
-      <div className={styles.modalCard} role="dialog" aria-modal="true">
+      <div className={`ws-modal ${styles.modalCard}`} role="dialog" aria-modal="true">
         <div className={styles.modalHeader}>
-          <h2 className={styles.modalTitle}>{item.title}</h2>
+          <h2 className={`ws-heading ${styles.modalTitle}`}>{item.title}</h2>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close">
             ✕
           </button>
         </div>
 
-        <div className={styles.mediaBox} style={{ cursor: "default" }}>
+        <div className={`ws-media ${styles.mediaBox}`} style={{ cursor: "default" }}>
           <WorkshopMediaPreview item={item} showKindBadge lang={lang} />
         </div>
 
@@ -106,14 +106,14 @@ export function WorkshopDetailModal({
             </span>
             <input
               type="text"
-              className={styles.input}
+              className={`ws-search ${styles.input}`}
               value={reportReason}
               maxLength={240}
               placeholder={ru ? "Спам, неприемлемый контент..." : "Spam, inappropriate content..."}
               onChange={(e) => setReportReason(e.target.value)}
             />
             <div className={styles.modalFooter}>
-              <button type="button" className={styles.btnSecondary} onClick={() => setReportOpen(false)}>
+              <button type="button" className={`ws-btn ${styles.btnSecondary}`} onClick={() => setReportOpen(false)}>
                 {ru ? "Отмена" : "Cancel"}
               </button>
               <button
@@ -146,7 +146,7 @@ export function WorkshopDetailModal({
             ) : (
               <button
                 type="button"
-                className={styles.btnSecondary}
+                className={`ws-btn ${styles.btnSecondary}`}
                 disabled={busy}
                 onClick={() => setReportOpen((v) => !v)}
               >
@@ -160,7 +160,7 @@ export function WorkshopDetailModal({
               <>
                 <button
                   type="button"
-                  className={styles.btnInstalled}
+                  className={`ws-btn ws-done ${styles.btnInstalled}`}
                   disabled={busy}
                   onClick={() => onInstall(item)}
                 >
@@ -168,7 +168,7 @@ export function WorkshopDetailModal({
                 </button>
                 <button
                   type="button"
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   disabled={busy}
                   onClick={() => onUninstall(item)}
                 >
@@ -179,7 +179,7 @@ export function WorkshopDetailModal({
               <>
                 <button
                   type="button"
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   disabled={busy}
                   onClick={() => onPreview(item)}
                 >
@@ -187,7 +187,7 @@ export function WorkshopDetailModal({
                 </button>
                 <button
                   type="button"
-                  className={styles.btnPrimary}
+                  className={`ws-btn ws-primary ${styles.btnPrimary}`}
                   disabled={busy}
                   onClick={() => onInstall(item)}
                 >

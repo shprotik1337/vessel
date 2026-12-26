@@ -21,10 +21,10 @@
     border-radius: 12px;
     box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 0 0 5px rgba(0, 28, 56, 0.8), 0 0 30px rgba(120, 232, 255, 0.55);
     transform: none;
-    -webkit-box-reflect: below 8px linear-gradient(transparent 80%, rgba(0, 0, 0, 0.35));
   }
 
-  .np-art > * {
+  .np-art > *,
+  .np-art img {
     border-radius: 12px;
   }
 

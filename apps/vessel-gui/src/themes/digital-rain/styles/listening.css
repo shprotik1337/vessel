@@ -8,12 +8,12 @@
     background: none;
   }
 
+  .fs-cover-fallback,
   .kawarp-canvas {
     display: none;
   }
 
   .fs-left {
-    position: relative;
     isolation: isolate;
   }
 
@@ -147,9 +147,7 @@
 
   /* Текст песни. Отступ от середины открывает агентов в коридоре */
   .fs-right {
-    flex: 1 1 0;
-    width: auto;
-    margin: 0 clamp(18px, 2.5vw, 28px) 0 9vw;
+    margin: 0 clamp(18px, 2.5vw, 28px) 0 0;
     padding: 0 clamp(22px, 3vw, 44px);
     border: solid var(--dr-line);
     border-width: 0 1px;
@@ -157,7 +155,7 @@
   }
 
   .fs-container.lyrics-left .fs-right {
-    margin: 0 9vw 0 clamp(18px, 2.5vw, 28px);
+    margin: 0 0 0 clamp(18px, 2.5vw, 28px);
   }
 
   .fs-lyrics-wrap {
@@ -206,12 +204,14 @@
 
   braccato-lyrics[data-lyrics-style="default"] .blyrics-container > div:not(.blyrics--active),
   .fs-lyrics-container[data-lyrics-style="default"] .fs-lyric-line:not(.active) {
+    --lyric-idle-opacity: 0.85;
     opacity: 0.85;
   }
 
   /* Приглушённые стили текста остаются тише обычного, но на тёмно-зелёном читаются */
   braccato-lyrics:is([data-lyrics-style="shift"], [data-lyrics-style="cinema"]) .blyrics-container > div:not(.blyrics--active),
   .fs-lyrics-container:is([data-lyrics-style="shift"], [data-lyrics-style="cinema"]) .fs-lyric-line:not(.active) {
+    --lyric-idle-opacity: 0.55;
     opacity: 0.55;
   }
 

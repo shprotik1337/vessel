@@ -50,8 +50,8 @@
   }
 
   .sk-shop > .sk-shop-berry {
-    top: 44px;
-    right: 2.5%;
+    top: 46px;
+    left: 39%;
     background-image: url("../assets/berry.svg");
     rotate: 14deg;
   }
@@ -463,7 +463,7 @@
     height: 46px;
     border: none;
     border-radius: 50%;
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     box-shadow: 0 0 0 4px var(--sk-milk);
     color: #fff;
     backdrop-filter: none;
@@ -573,4 +573,10 @@
       display: none;
     }
   }
+}
+
+/* Плеер сверху: навес начинается под ним, лишняя глазурь над навесом срезана */
+:root[data-theme="sugar-kitty"]:not(#_) .content.player-dock-top .sk-shop {
+  top: 32px;
+  clip-path: inset(-45px -100vw -200px);
 }

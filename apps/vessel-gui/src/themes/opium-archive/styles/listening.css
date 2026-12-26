@@ -143,8 +143,8 @@
 
   /* Текст лежит на той же гравюре, но её края уходят в дым */
   .fs-right {
-    position: relative;
-    flex: 1 1 0;
+    --text3: var(--oa-pale);
+    overflow: visible;
     height: auto;
     max-height: none;
     margin: 46px clamp(18px, 3vw, 46px) 20px 0;

@@ -67,11 +67,7 @@
   pointer-events: auto;
 }
 
-.player{position:absolute;bottom:8px;left:16px;right:16px;height:var(--player-height, 68px);min-height:var(--player-height, 68px);max-height:var(--player-height, 68px);box-sizing:border-box;flex-shrink:0;background:var(--card-bg, #0e0e10);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:none;border-radius:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,580px) minmax(0,1fr);align-items:center;padding:0 16px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.5);z-index: var(--z-chrome);transition:box-shadow .2s,background .2s;animation:miniplayerAppear .25s cubic-bezier(0.16, 1, 0.3, 1)}
-
-.player.playback-error{animation:errPulse 1.1s ease-in-out infinite;border-color:var(--red)}
-
-.player .err-banner{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:3px 14px;border-radius:11px 11px 0 0;background:var(--card-bg);border-bottom:1px solid var(--red);color:var(--text);font-size:11px;z-index:10}
+.player{position:absolute;bottom:8px;left:16px;right:16px;height:var(--player-height, 68px);min-height:var(--player-height, 68px);max-height:var(--player-height, 68px);box-sizing:border-box;flex-shrink:0;background:var(--card-bg, #0e0e10);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:none;border-radius:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,580px) minmax(0,1fr);align-items:center;padding:0 16px;overflow:hidden;box-shadow:none;z-index: var(--z-chrome);transition:background .2s;animation:miniplayerAppear .25s cubic-bezier(0.16, 1, 0.3, 1)}
 
 .pl-left{grid-column:1;grid-row:1;display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;overflow:hidden;justify-self:start;padding-right:6px}
 
@@ -82,6 +78,8 @@
 .pl-meta .ttl{font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--text)}
 
 .pl-sub{font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;line-height:1.2}
+
+.pl-sub.is-error{color:var(--red)}
 
 .pl-artist-link,.pl-title-link{cursor:pointer;transition:color .12s}
 
@@ -109,7 +107,7 @@
 
 .pl-bar .fill{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:2px;background:var(--text, #ffffff);transform-origin:left center}
 
-.pl-bar .knob{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;background:#ffffff;box-shadow:0 1px 4px rgba(0,0,0,0.45);transform:translate(-50%,-50%);opacity:0;pointer-events:none;transition:opacity .15s ease}
+.pl-bar .knob{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;background:#ffffff;transform:translate(-50%,-50%);opacity:0;pointer-events:none;transition:opacity .15s ease}
 
 .pl-bar:hover .knob{opacity:1}
 
@@ -125,7 +123,7 @@
 
 .ctrl-btn .rep-one{position:absolute;font-size:8px;font-weight:700;right:-2px;bottom:-2px;background:#000;border-radius:50%;width:10px;height:10px;display:flex;align-items:center;justify-content:center;line-height:1;color:var(--text)}
 
-.ctrl-btn.skip-btn{width:36px;height:36px;padding:0;background:transparent;border:none;border-radius:0;box-shadow:none;opacity:.72;filter:drop-shadow(0 1px 3px rgba(0,0,0,.32));transition:opacity 140ms ease,color 140ms ease}
+.ctrl-btn.skip-btn{width:36px;height:36px;padding:0;background:transparent;border:none;border-radius:0;box-shadow:none;opacity:.72;transition:opacity 140ms ease,color 140ms ease}
 
 .ctrl-btn.skip-btn svg{width:20px;height:20px}
 
@@ -133,9 +131,9 @@
 
 .ctrl-btn.skip-btn:active{opacity:.55;transform:none}
 
-.p-play{width:40px;height:40px;border-radius:50%;background:#eaeaef;color:#121215;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;opacity:1;box-shadow:0 2px 10px rgba(0,0,0,.3);transition:background-color 140ms ease,box-shadow 140ms ease}
+.p-play{width:40px;height:40px;border-radius:50%;background:#eaeaef;color:#121215;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;opacity:1;box-shadow:none;transition:background-color 140ms ease}
 
-.p-play:hover{background:#ffffff;box-shadow:0 2px 14px rgba(0,0,0,.36);transform:none}
+.p-play:hover{background:#ffffff;transform:none}
 
 .p-play:active{background:#d8d8df;transform:none}
 
@@ -220,7 +218,6 @@
   right: 16px;
   margin: 0 auto;
   border: none;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
 }
 
 .player.dock-top.floating-island {
@@ -339,7 +336,6 @@
   height: auto;
   border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
   flex-shrink: 0;
   margin: 0 auto;
 }
@@ -567,7 +563,6 @@
 }
 
 .player.bg-artwork .pl-art {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -592,8 +587,7 @@
 .player.bg-blur .p-play {
   background: #eaeaef;
   color: #121215;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-  transition: background-color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 140ms ease;
 }
 
 .player .p-play svg,
@@ -609,7 +603,6 @@
 .player.bg-dominant .p-play:hover,
 .player.bg-blur .p-play:hover {
   background: #ffffff;
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.36);
   transform: none;
 }
 
@@ -774,7 +767,7 @@
 }
 
 .ctrl-btn.smart-shuffle.active {
-  color: #1db954;
+  color: var(--smart-shuffle);
 }
 
 /* Slightly nudge "My Wave" higher on Home without compressing the wave stage */
@@ -829,14 +822,12 @@
   flex-shrink: 0;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
   cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.18s ease;
 }
 
 .np-art:hover {
   transform: scale(1.015);
-  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.75);
 }
 
 .np-art-empty {
@@ -966,8 +957,20 @@
   color: var(--accent);
 }
 
+.np-transport .np-icon-btn.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+
 .np-icon-btn.is-smart-shuffle {
-  color: #1db954;
+  color: var(--smart-shuffle);
 }
 
 .np-icon-btn.np-heart.is-active {
@@ -1009,15 +1012,17 @@
 @media (max-width: 1180px) {
   .np-transport { gap: 12px; }
   .np-tools { gap: 10px; }
-  .np-volume { width: 96px; gap: 8px; }
+  .np-volume { width: 116px; gap: 8px; }
   .np-platform-switch .platform-switch-pill-label { display: none; }
 }
 
 @media (max-width: 980px) {
   .np-controls { column-gap: 12px; }
   .np-transport { gap: 10px; }
-  .np-tools { gap: 8px; }
-  .np-volume { width: 60px; gap: 6px; }
+  .np-tools { gap: 6px; }
+  .np-volume { width: 116px; gap: 6px; }
+  .np-art { width: 200px; height: 200px; }
+  .player-main-card { gap: 24px; }
 }
 
 /* ===== Platform switch pill (player page + fullscreen) =====
@@ -1059,6 +1064,15 @@
   transform: rotate(180deg);
 }
 
+/* Темы выключают glassMode, и --card-bg у них почти непрозрачный: меню площадок делаем стеклянным само */
+.platform-switch-popover {
+  --platform-menu-bg: var(--card-bg);
+}
+
+:root[data-theme] .platform-switch-popover {
+  --platform-menu-bg: color-mix(in srgb, var(--card-bg) 55%, transparent);
+}
+
 /* Список площадок у пилюли: тот же вид, что в поиске комнаты (RoomSuggestSearch) */
 .platform-switch-list {
   position: fixed;
@@ -1069,7 +1083,7 @@
   min-width: 196px;
   padding: 5px;
   border-radius: 14px;
-  background: var(--card-bg);
+  background: var(--platform-menu-bg);
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow: 0 16px 40px color-mix(in srgb, var(--app-bg) 70%, transparent);
@@ -1134,21 +1148,14 @@
 }
 
 /* Fullscreen keeps its fixed dark palette (.fs-overlay exception in the design system). */
-.fs-track-sub-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.fs-track-sub-row .fs-track-artists {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
 .fs-track-source {
   display: flex;
   flex-shrink: 0;
+}
+
+/* В узкой колонке остаётся один логотип, чтобы не съедать название */
+@container fs-track-info (max-width: 340px) {
+  .fs-track-source .platform-switch-pill-label { display: none; }
 }
 
 .fs-overlay .platform-switch-btn.platform-switch-pill {
@@ -1159,7 +1166,7 @@
 
 .fs-overlay .platform-switch-list,
 .platform-switch-list.fs-portal {
-  background: rgba(28, 28, 31, 0.94);
+  background: rgba(28, 28, 31, 0.55);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 

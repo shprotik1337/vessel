@@ -149,22 +149,13 @@ export function RoomPlaybackProgress({
 export function RoomPlatformSwitchButton({
   track,
   isHost,
-  playerPositionMs,
-  anchorPosMs,
 }: {
   track: TrackRef;
   isHost: boolean;
-  playerPositionMs: number | undefined;
-  anchorPosMs: number | undefined;
 }) {
-  const progress = usePlaybackProgress();
-  const positionMs = isHost
-    ? progress.position_ms ?? playerPositionMs ?? 0
-    : anchorPosMs ?? 0;
-
   return (
     <div style={!isHost ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-      <PlatformSwitchMenu track={track} positionMs={positionMs} size={42} />
+      <PlatformSwitchMenu track={track} size={42} />
     </div>
   );
 }

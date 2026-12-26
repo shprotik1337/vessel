@@ -36,6 +36,7 @@ export function CreateOrImportPlaylistModal({
   const [showDesc, setShowDesc] = useState(false);
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
 
   const [importMode, setImportMode] = useState<ImportMode>("url");
   const [importUrl, setImportUrl] = useState("");
@@ -102,13 +103,14 @@ export function CreateOrImportPlaylistModal({
     if (!trimmed || creating) return;
     setCreating(true);
     try {
-      const pl = await api.createPlaylist(trimmed);
+      const pl = await api.createPlaylist(trimmed, isPublic);
       const trimmedDesc = description.trim();
       if (trimmedDesc) {
         await api.setPlaylistDescription(pl.id, trimmedDesc).catch(() => {});
       }
       setTitle("");
       setDescription("");
+      setIsPublic(false);
       showToast(`${t(lang, "common.created")} ${trimmed}`);
       onClose();
       if (onSuccess) onSuccess(pl.id);
@@ -235,8 +237,8 @@ export function CreateOrImportPlaylistModal({
           <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 700, letterSpacing: "-0.01em" }}>
             {activeTab === "scratch"
               ? lang === "ru"
-                ? "С нуля"
-                : "From scratch"
+                ? "Новый плейлист"
+                : "New playlist"
               : lang === "ru"
                 ? "Импорт"
                 : "Import"}
@@ -271,6 +273,8 @@ export function CreateOrImportPlaylistModal({
             onShowDesc={() => setShowDesc(true)}
             description={description}
             onDescriptionChange={setDescription}
+            isPublic={isPublic}
+            onPublicChange={setIsPublic}
             creating={creating}
             onCreate={() => void handleCreate()}
             onClose={onClose}

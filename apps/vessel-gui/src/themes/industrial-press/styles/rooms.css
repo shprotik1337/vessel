@@ -279,3 +279,10 @@
     border-radius: 0;
   }
 }
+
+/* Сведения о комнате на красной сетке: чёрная подложка, как у кнопок */
+:root[data-theme="industrial-press"]:not(#_) .room-fs-badges {
+  width: fit-content;
+  padding: 3px 8px;
+  background: #0b0b0c;
+}

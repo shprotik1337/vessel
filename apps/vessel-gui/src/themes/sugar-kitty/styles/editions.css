@@ -121,7 +121,7 @@
   }
 
   .hero-ref-actions .btn-pill.btn-pill-active {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     box-shadow: inset 0 -4px 0 var(--sk-syrup);
     color: #fff !important;
   }

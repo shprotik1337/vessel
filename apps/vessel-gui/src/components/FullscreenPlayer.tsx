@@ -236,7 +236,7 @@ function FullscreenPlayerInner({
   }, [layoutMode]);
 
   // Escape закрывает плеер, если над ним нет слоя выше (очередь, поповер); остальные клавиши слушает src/hotkeys
-  useEscapeLayer(fullscreenOpen, () => setFullscreenOpen(false));
+  useEscapeLayer(fullscreenOpen, () => setFullscreenOpen(false), true);
 
   const {
     handleToggle,

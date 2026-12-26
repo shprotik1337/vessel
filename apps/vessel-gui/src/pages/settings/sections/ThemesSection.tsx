@@ -2,7 +2,7 @@ import { useSession } from "../../../store";
 import { Themes } from "../../Themes";
 import styles from "./ThemesSection.module.css";
 
-/** Премиальные темы; базовый режим и палитра остаются во «Внешнем виде». */
+/** Авторские темы; базовый режим и палитра остаются во «Внешнем виде». */
 export function ThemesSection() {
   const { lang } = useSession();
   const ru = lang === "ru";

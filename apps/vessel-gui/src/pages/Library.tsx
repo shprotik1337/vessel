@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
-import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
+import { useEntryState, useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import {
   CollectionContextMenu,
   type CollectionMenuTarget,
@@ -29,7 +29,7 @@ export function Library() {
   const { accountState, lang } = useSession();
   const { navigateTo } = useNavigation();
   const { showToast } = useToastActions();
-  const [activeTab, setActiveTab] = useState<LibraryTab>("all");
+  const [activeTab, setActiveTab] = useEntryState<LibraryTab>("tab", "all");
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       return (localStorage.getItem(STORAGE_KEYS.LIBRARY_VIEW_MODE) as ViewMode) || "grid";

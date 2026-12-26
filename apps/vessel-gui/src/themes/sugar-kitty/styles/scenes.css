@@ -6,7 +6,7 @@
 :root[data-theme="sugar-kitty"]:not(#_) {
   .app-shell {
     background:
-      linear-gradient(rgba(18, 7, 13, 0.5), rgba(18, 7, 13, 0.74)),
+      linear-gradient(rgba(18, 7, 13, var(--sk-veil, 0.62)), rgba(18, 7, 13, 0.8)),
       var(--sk-scene) 50% 100% / cover no-repeat,
       var(--sk-night);
     --sk-scene: url("../assets/scene-town.svg");
@@ -18,6 +18,11 @@
 
   .app-shell:has(.hero-ref, .artist-view) {
     --sk-scene: url("../assets/scene-garden.svg");
+  }
+
+  /* Там, где подписи лежат прямо на рисунке, он почти гаснет */
+  .app-shell:has(.library-page, .artist-view, .hero-ref, .workshop-page) {
+    --sk-veil: 0.84;
   }
 
   .app-shell:has(.player-main-card) {

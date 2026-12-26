@@ -635,7 +635,11 @@ pub async fn import_playlist_url(core: CoreState<'_>, url: String) -> Result<Pla
 }
 
 #[tauri::command]
-pub async fn create_playlist(core: CoreState<'_>, title: String) -> Result<Playlist, String> {
+pub async fn create_playlist(
+    core: CoreState<'_>,
+    title: String,
+    is_public: Option<bool>,
+) -> Result<Playlist, String> {
     let trimmed = title.trim().to_string();
     if trimmed.is_empty() {
         return Err("Название плейлиста не может быть пустым".to_string());
@@ -643,6 +647,12 @@ pub async fn create_playlist(core: CoreState<'_>, title: String) -> Result<Playl
     let (start_gen, playlist, storage, pl_rev, order, order_rev, sync_ctx) = {
         let mut core = lock(&core);
         let id = core.app.gui_create_playlist(trimmed);
+        // Без аргумента остаётся прежнее значение по умолчанию.
+        if let Some(is_public) = is_public {
+            if let Some(playlist) = core.app.playlists.iter_mut().find(|p| p.id == id) {
+                playlist.is_public = is_public;
+            }
+        }
         let playlist = core
             .app
             .playlists

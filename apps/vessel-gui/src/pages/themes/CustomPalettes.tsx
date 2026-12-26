@@ -98,7 +98,7 @@ export function CustomPalettes({ editorOpen, onEditorOpenChange, onApplySlot }: 
       <div className="sett-row-col">
         <div className="sett-row-top">
           <div className="sett-row-info">
-            <div className="sett-row-title">{lang === "ru" ? "Палитры Custom" : "Custom palettes"}</div>
+            <div className="sett-row-title">{lang === "ru" ? "Свои палитры" : "Custom palettes"}</div>
             <div className="sett-row-desc">
               {lang === "ru"
                 ? "Цвета акцента, текста и поверхностей. Хранятся до трёх палитр."

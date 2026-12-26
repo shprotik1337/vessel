@@ -56,7 +56,7 @@
   }
 
   .eq-speed > div:first-child button:hover {
-    background: var(--sk-hot) !important;
+    background: var(--sk-fill) !important;
     color: #fff !important;
   }
 
@@ -155,7 +155,7 @@
   }
 
   .eq-chip.is-active {
-    background: var(--sk-hot) !important;
+    background: var(--sk-fill) !important;
     box-shadow: 0 0 14px rgba(255, 79, 154, 0.55);
     color: #fff !important;
   }

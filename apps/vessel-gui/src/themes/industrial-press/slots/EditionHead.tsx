@@ -6,32 +6,33 @@ import { useToday } from "../../shared/useToday";
 /** С этой длины название набирается мельче, чтобы не занимать весь экран. */
 const LONG_TITLE = 26;
 
-const SERIES: Record<EditionInfo["kind"], string> = {
-  playlist: "Record editions",
-  album: "Archival release",
-  favorites: "Personal collection",
-  downloads: "Offline archive",
-  local: "Private records",
-  recent: "Listening log",
-  mix: "Daily selection",
+/** Подпись серии: по-русски и по-английски. */
+const SERIES: Record<EditionInfo["kind"], [string, string]> = {
+  playlist: ["Плейлист", "Record editions"],
+  album: ["Архивный выпуск", "Archival release"],
+  favorites: ["Личное собрание", "Personal collection"],
+  downloads: ["Архив без сети", "Offline archive"],
+  local: ["Частные записи", "Private records"],
+  recent: ["Журнал прослушивания", "Listening log"],
+  mix: ["Подборка дня", "Daily selection"],
 };
 
 function serial(kind: EditionInfo["kind"], id: string, today: Date, ru: boolean): string {
   switch (kind) {
     case "playlist":
-      return `Edition No. ${editionNumber(id)}`;
+      return `${ru ? "Издание №" : "Edition No."} ${editionNumber(id)}`;
     case "album":
-      return `Cat. No. ${catalogueNumber(id)}`;
+      return `${ru ? "Кат. №" : "Cat. No."} ${catalogueNumber(id)}`;
     case "favorites":
-      return "Volume I";
+      return ru ? "Том I" : "Volume I";
     case "downloads":
-      return "Volume II";
+      return ru ? "Том II" : "Volume II";
     case "local":
-      return "Volume III";
+      return ru ? "Том III" : "Volume III";
     case "recent":
       return longDate(today, ru);
     case "mix":
-      return `Issue No. ${issueNumber(today)}`;
+      return `${ru ? "Выпуск №" : "Issue No."} ${issueNumber(today)}`;
   }
 }
 
@@ -60,7 +61,7 @@ export function EditionHead({
   return (
     <>
       <div className="ip-folio" data-kind={kind} data-long={title.length > LONG_TITLE || undefined}>
-        <span>{SERIES[kind]}</span>
+        <span>{SERIES[kind][ru ? 0 : 1]}</span>
         <span>{serial(kind, id, today, ru)}</span>
       </div>
       <div className="ip-colophon">

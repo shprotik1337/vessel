@@ -25,7 +25,7 @@
 
   /* Логотипы сервисов печатаются без цвета */
   :is(.sett-nav-item, .sett-sidebar-item, .sett-platform-circle) svg {
-    filter: grayscale(1) contrast(1.2);
+    filter: grayscale(1) brightness(1.9);
   }
 
   :is(.sett-nav-item, .sett-sidebar-item):hover {

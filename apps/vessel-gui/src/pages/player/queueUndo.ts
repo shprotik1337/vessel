@@ -51,7 +51,7 @@ export async function clearQueueWithUndo({
 
   const restore = async () => {
     try {
-      await api.playTracks(snapshot, startIndex);
+      await api.playTracks(snapshot, startIndex, undefined, undefined, undefined, true);
       if (positionMs > MIN_RESTORE_POSITION_MS) {
         try {
           await api.seek(positionMs);

@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -50,6 +51,7 @@ import { clearAccountLocalStorage, useAccountState } from "./useAccountState";
 import { useAutoplayAndQueue } from "./useAutoplayAndQueue";
 import { useListenAccumulator } from "./useListenAccumulator";
 import { useCloudSettingsSync } from "./useCloudSettingsSync";
+import { restoreAccountStorage } from "./accountStash";
 import { useTauriStateBridge } from "./useTauriStateBridge";
 import { AccountSubscriptionProvider } from "./AccountContext";
 import { SearchProvider } from "./SearchContext";
@@ -74,12 +76,13 @@ export {
 } from "./storeContexts";
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
+  const [fullscreenOpen, setFullscreenOpenState] = useState<boolean>(false);
   const hasTriggeredAutoplayRef = useRef(false);
 
   const { toast, toastError, toastAction, showToast, dismissToast } = useToastState();
   const {
     view,
+    entryId,
     navDirection,
     setView,
     resetToView,
@@ -88,6 +91,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     artistProvider,
     artistId,
     targetUserId,
+    externalPlaylist,
+    setExternalPlaylist,
+    resolveExternalPlaylist,
     canGoBack,
     canGoForward,
     sidebarCollapsed,
@@ -132,6 +138,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     hasTriggeredAutoplayRef,
   });
 
+  // Без трека полноэкранному плееру нечего показать: не открываем его и закрываем, когда трек исчез
+  const hasTrack = Boolean(playbackSlice?.now_playing);
+  const hasTrackRef = useRef(hasTrack);
+  hasTrackRef.current = hasTrack;
+  const setFullscreenOpen = useCallback((open: boolean) => {
+    setFullscreenOpenState(open && hasTrackRef.current);
+  }, []);
+  useEffect(() => {
+    if (!hasTrack) setFullscreenOpenState(false);
+  }, [hasTrack]);
+
   const isAuthenticated = sessionSlice?.account_state?.kind === "authenticated";
   const isServerOffline = Boolean(sessionSlice?.server_offline);
   const authenticatedUserId =
@@ -142,8 +159,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const lang = normalizeLang(sessionSlice?.language);
   langRef.current = lang;
 
+  // Язык страницы нужен программам чтения с экрана и подписям, которые темы рисуют в CSS
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   const { syncCloudSettings, resetCloudSettingsSync } = useCloudSettingsSync(isAuthenticated);
   syncCloudRef.current = syncCloudSettings;
+
+  useEffect(() => {
+    if (authenticatedUserId) void restoreAccountStorage(String(authenticatedUserId));
+  }, [authenticatedUserId]);
 
   const { resetListenAccumulator } = useListenAccumulator({
     nowPlaying: playbackSlice?.now_playing ?? null,
@@ -193,8 +219,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     excludeTrackFromTaste,
     activeMixContext,
     setActiveMixContext,
-    externalPlaylist,
-    setExternalPlaylist,
     smartTrackKeys,
     smartShuffle,
     setSmartShuffle,
@@ -238,6 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setExternalPlaylist,
       setActiveRoom,
       setHasEverPlayed,
+      setFullscreenOpen,
       resetCloudSettingsSync,
       resetListenAccumulator,
     ],
@@ -280,6 +305,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const navigationValue = useMemo<NavigationStore>(
     () => ({
       view,
+      entryId,
       navDirection,
       playlistId,
       artist,
@@ -289,6 +315,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       fullscreenOpen,
       setFullscreenOpen,
       setView,
+      resetToView,
       navigateTo,
       canGoBack,
       goBack,
@@ -304,6 +331,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       view,
+      entryId,
       navDirection,
       playlistId,
       artist,
@@ -311,7 +339,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       artistId,
       targetUserId,
       fullscreenOpen,
+      setFullscreenOpen,
       setView,
+      resetToView,
       navigateTo,
       canGoBack,
       goBack,
@@ -418,9 +448,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       favoriteKeysSet,
       externalPlaylist,
       setExternalPlaylist,
+      resolveExternalPlaylist,
       cacheProgress,
     }),
-    [librarySlice, library, playlists, history, favoriteKeysSet, externalPlaylist, setExternalPlaylist, cacheProgress],
+    [librarySlice, library, playlists, history, favoriteKeysSet, externalPlaylist, setExternalPlaylist, resolveExternalPlaylist, cacheProgress],
   );
 
   const sessionValue = useMemo<SessionStore>(

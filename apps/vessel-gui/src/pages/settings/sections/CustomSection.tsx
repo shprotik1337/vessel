@@ -19,6 +19,7 @@ import { TextInputModal } from "../../../components/Modal";
 import * as api from "../../../api/commands";
 import { resolveArtworkUrl } from "../../../lib/utils";
 import { applyScaleAndFont } from "../../workshop/workshopApply";
+import { THEME_LIBRARY } from "../../../themes/registry";
 import { CustomActiveSlotsCard, fileBaseName } from "./custom/CustomActiveSlotsCard";
 import { CustomContextMenu, type CustomContextMenuAnchor } from "./custom/CustomContextMenu";
 import styles from "./CustomSection.module.css";
@@ -50,6 +51,7 @@ export function CustomSection({
     setWallpaperData,
     setCustomTrackArt,
     replaceConfig,
+    setThemeSkin,
     imageLibrary,
     addToImageLibrary,
     removeFromImageLibrary,
@@ -69,12 +71,25 @@ export function CustomSection({
     return () => window.removeEventListener(SAVED_PRESETS_EVENT, sync);
   }, []);
 
+  const activeSkinName = savedTheme.skin
+    ? (THEME_LIBRARY.find((theme) => theme.id === savedTheme.skin)?.name ?? savedTheme.skin)
+    : null;
+  // Тема перекрывает фон, обложку, курсор и ползунок: сохраняем, но не обещаем, что это уже видно.
+  const toastSaved = (message: string) =>
+    showToast(
+      activeSkinName
+        ? ru
+          ? `Сохранено. Появится после отключения темы «${activeSkinName}»`
+          : `Saved. It will show after the theme "${activeSkinName}" is turned off`
+        : message,
+    );
+
   const applyAsCursor = async (url: string) => {
     try {
       const resolved = resolveArtworkUrl(url) || url;
       const cursorDataUrl = await buildCursorDataUrl(resolved);
       updateThemeDirectly({ customCursor: cursorDataUrl, customCursorSourceUrl: url });
-      showToast(ru ? "Курсор установлен" : "Custom cursor set");
+      toastSaved(ru ? "Курсор установлен" : "Custom cursor set");
     } catch (err) {
       showToast(String(err), true);
     }
@@ -82,7 +97,7 @@ export function CustomSection({
 
   const applyAsThumb = (url: string) => {
     updateThemeDirectly({ customThumb: url });
-    showToast(ru ? "Ползунок установлен" : "Custom slider thumb set");
+    toastSaved(ru ? "Ползунок установлен" : "Custom slider thumb set");
   };
 
   const pickFileAndRegister = async (
@@ -97,11 +112,11 @@ export function CustomSection({
       addToImageLibrary({ url: savedUrl, name, kind });
 
       if (assignTo === "wallpaper") {
-        updateThemeDirectly({ skin: null, wallpaperData: savedUrl });
-        showToast(ru ? "Фон установлен" : "Wallpaper set");
+        updateThemeDirectly({ wallpaperData: savedUrl });
+        toastSaved(ru ? "Фон установлен" : "Wallpaper set");
       } else if (assignTo === "artwork") {
         setCustomTrackArt(savedUrl);
-        showToast(ru ? "Обложка трека установлена" : "Track artwork set");
+        toastSaved(ru ? "Обложка трека установлена" : "Track artwork set");
       } else if (assignTo === "cursor") {
         await applyAsCursor(savedUrl);
       } else if (assignTo === "thumb") {
@@ -296,6 +311,26 @@ export function CustomSection({
         </p>
       </div>
 
+      {activeSkinName && (
+        <div className="sett-group-card" role="note">
+          <div className="sett-row">
+            <div className="sett-row-info">
+              <div className="sett-row-title">
+                {ru ? `Включена тема «${activeSkinName}»` : `Theme "${activeSkinName}" is on`}
+              </div>
+              <div className="sett-row-desc">
+                {ru
+                  ? "Фон, обложка, курсор и ползунок из этого раздела видны только без неё."
+                  : "Wallpaper, artwork, cursor and slider from this section only show without it."}
+              </div>
+            </div>
+            <button type="button" className="sett-btn-secondary" onClick={() => setThemeSkin(null)}>
+              {ru ? "Отключить" : "Disable"}
+            </button>
+          </div>
+        </div>
+      )}
+
       <CustomActiveSlotsCard
         ru={ru}
         savedTheme={savedTheme}
@@ -458,12 +493,12 @@ export function CustomSection({
         anchor={ctxMenu}
         onClose={() => setCtxMenu(null)}
         onSetWallpaper={(url) => {
-          updateThemeDirectly({ skin: null, wallpaperData: url });
-          showToast(ru ? "Поставлено на фон" : "Set as wallpaper");
+          updateThemeDirectly({ wallpaperData: url });
+          toastSaved(ru ? "Поставлено на фон" : "Set as wallpaper");
         }}
         onSetArtwork={(url) => {
           setCustomTrackArt(url);
-          showToast(ru ? "Поставлено как обложка" : "Set as Track Artwork");
+          toastSaved(ru ? "Поставлено как обложка" : "Set as Track Artwork");
         }}
         onSetCursor={(url) => void applyAsCursor(url)}
         onSetThumb={applyAsThumb}

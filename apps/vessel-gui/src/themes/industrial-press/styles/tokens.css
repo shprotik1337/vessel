@@ -84,6 +84,7 @@
   --text2: var(--ip-gray);
   --text3: var(--ip-gray-2);
   --disabled: #626364;
+  --smart-shuffle: #ff6a60;
   --red: var(--ip-burgundy-light);
   --redborder: var(--ip-burgundy);
 
@@ -134,4 +135,41 @@
   --sett-switch-off: rgba(196, 198, 199, 0.2);
   --sett-switch-thumb-off: var(--ip-gray);
   --sett-switch-thumb-on: #ffffff;
+}
+
+/* Подписи, которые рисует CSS: язык берётся из атрибута lang у корня */
+:root[data-theme="industrial-press"] {
+  --ip-t-verified: "Подтверждён";
+  --ip-t-top-records: "Лучшие записи";
+  --ip-t-popular-collections: "Популярные сборники";
+  --ip-t-most-listened-artists: "Самые слушаемые";
+  --ip-t-album-of-the-edition: "Альбом номера";
+  --ip-t-personal-collection: "Личное собрание";
+  --ip-t-offline-archive: "Архив без сети";
+  --ip-t-private-records: "Частные записи";
+  --ip-t-contents-time: "Содержание";
+  --ip-t-archive-grid: "Сетка";
+  --ip-t-catalog-list: "Список";
+  --ip-t-collected-editions: "Собрание изданий";
+  --ip-t-archival-releases: "Архивные выпуски";
+  --ip-t-artist-files: "Личные дела";
+  --ip-t-no-records-found-in-the-archive: "В архиве ничего не найдено";
+}
+
+:root[data-theme="industrial-press"][lang="en"] {
+  --ip-t-verified: "Verified";
+  --ip-t-top-records: "Top Records";
+  --ip-t-popular-collections: "Popular Collections";
+  --ip-t-most-listened-artists: "Most Listened Artists";
+  --ip-t-album-of-the-edition: "Album of the Edition";
+  --ip-t-personal-collection: "Personal collection";
+  --ip-t-offline-archive: "Offline archive";
+  --ip-t-private-records: "Private records";
+  --ip-t-contents-time: "Contents Time";
+  --ip-t-archive-grid: "Archive Grid";
+  --ip-t-catalog-list: "Catalog List";
+  --ip-t-collected-editions: "Collected editions";
+  --ip-t-archival-releases: "Archival releases";
+  --ip-t-artist-files: "Artist files";
+  --ip-t-no-records-found-in-the-archive: "No records found in the archive";
 }

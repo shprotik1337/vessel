@@ -83,9 +83,9 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
   return (
     <div className="stats-section-wrap">
       <div className="stats-header-row">
-        <div className="sett-section-title" style={{ marginTop: 0, marginBottom: 0 }}>
+        <h1 className="sett-page-title" style={{ marginBottom: 0 }}>
           {lang === "ru" ? "Статистика" : "Statistics"}
-        </div>
+        </h1>
         <div className="stats-period-pills" role="group" aria-label={lang === "ru" ? "Период статистики" : "Statistics period"}>
           {PERIOD_OPTIONS.map((opt) => (
             <button

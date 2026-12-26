@@ -176,7 +176,8 @@ export function applyThemeVariables(activeConfig: CustomizationConfig): void {
   setVar("--accent-contrast-text", getContrastTextColor(effectiveAccent));
   setVar("--text", theme.textColor);
   setVar("--text2", hexToRgba(theme.textColor, 0.72));
-  setVar("--text3", hexToRgba(theme.textColor, 0.48));
+  // На белом 48% — это контраст 3,2: мелкие подписи не читаются
+  setVar("--text3", hexToRgba(theme.textColor, isLightColor(theme.appBgColor) ? 0.62 : 0.48));
   setVar("--wp-blur", `${theme.wallpaperBlur}px`);
   setVar("--wp-dim", `${theme.wallpaperDim / 100}`);
 

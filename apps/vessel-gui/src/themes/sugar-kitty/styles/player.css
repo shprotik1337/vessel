@@ -3,7 +3,7 @@
   .player.bg-theme {
     border: none;
     background: var(--sk-dusk);
-    box-shadow: inset 0 0 0 3px var(--sk-icing), 0 0 22px rgba(255, 79, 154, 0.35), 0 0 0 8px var(--sk-night);
+    box-shadow: inset 0 0 0 3px var(--sk-icing), 0 4px 16px rgba(255, 79, 154, 0.22);
     backdrop-filter: none;
   }
 
@@ -74,7 +74,7 @@
   }
 
   .ctrl-btn .rep-one {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 
@@ -160,13 +160,4 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .player .err-banner {
-    border: none;
-    background: var(--sk-hot);
-    color: #fff;
-  }
-
-  .player .err-banner span:first-child {
-    color: #fff;
-  }
 }

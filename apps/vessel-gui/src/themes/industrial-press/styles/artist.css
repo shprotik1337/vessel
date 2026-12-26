@@ -100,7 +100,7 @@
   }
 
   .artist-hero-verified::after {
-    content: "Verified";
+    content: var(--ip-t-verified);
   }
 
   .artist-hero-verified svg {

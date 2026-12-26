@@ -4,7 +4,7 @@ import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
-import { useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
+import { useEntryState, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { artistLabel, formatDuration, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
@@ -23,8 +23,8 @@ export function LocalTracks() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [dragHover, setDragHover] = useState(false);
-  const [sort, setSort] = useState<SortMode>("default");
-  const [dir, setDir] = useState<SortDir>("asc");
+  const [sort, setSort] = useEntryState<SortMode>("sort", "default");
+  const [dir, setDir] = useEntryState<SortDir>("dir", "asc");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
 
   const loadTracks = useCallback(async () => {

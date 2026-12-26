@@ -22,8 +22,10 @@ export async function playTracks(
   context?: string,
   waveSessionId?: string,
   collection?: PlaybackCollectionContext,
+  /** Поставить очередь ровно в этом порядке, даже если включено перемешивание. */
+  keepOrder?: boolean,
 ): Promise<void> {
-  return invokeCommand("play_tracks", { tracks, start, context, waveSessionId, collection });
+  return invokeCommand("play_tracks", { tracks, start, context, waveSessionId, collection, keepOrder });
 }
 
 export async function playQueueIndex(

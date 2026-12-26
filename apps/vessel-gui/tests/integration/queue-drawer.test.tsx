@@ -58,6 +58,7 @@ vi.mock("../../src/store", () => ({
     lang: "ru",
     accountState: { kind: "authenticated", user_id: "guest-1", username: "guest" },
   }),
+  useNavigation: () => ({ fullscreenOpen: false }),
   useRoom: () => ({
     activeRoom: stateMocks.guestLockedRoom,
   }),

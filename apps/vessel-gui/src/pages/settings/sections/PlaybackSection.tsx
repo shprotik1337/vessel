@@ -367,9 +367,11 @@ export function PlaybackSection() {
               type="button"
               onClick={handleToggleAllRec}
               title={lang === "ru" ? "Все платформы" : "All platforms"}
+              aria-label={lang === "ru" ? "Все платформы" : "All platforms"}
+              aria-pressed={allSelectedRec}
               className={`sett-platform-all-btn ${allSelectedRec ? "active" : ""}`}
             >
-              A
+              {lang === "ru" ? "Все" : "All"}
             </button>
             {UNIFIED_PLATFORMS.map((p) => {
               const isSel = allSelectedRec || selectedRecProviders.includes(p.key);

@@ -1,19 +1,25 @@
 /* Рамка окна и навигация: простые розовые иконки, открытый раздел на мармеладке. */
 :root[data-theme="sugar-kitty"]:not(#_) {
+  /* Общая плашка в цвет навеса вместо трёх чёрных ярлыков */
+  .titlebar-right {
+    border-radius: 0 0 0 16px;
+    background: var(--sk-icing);
+  }
+
   .titlebar-btn {
     border-radius: 10px;
-    background: var(--sk-night);
+    background: transparent;
     opacity: 1;
-    color: var(--sk-blush);
+    color: var(--sk-ink);
   }
 
   .titlebar-btn:hover {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 
   .titlebar-update-btn {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     box-shadow: none;
     color: #fff;
   }
@@ -68,7 +74,7 @@
   }
 
   :is(.nav-item.icon-only, .nav-item.top-nav-item, .island-nav-item).active {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
     animation: sk-pop 0.45s var(--sk-boing);
   }
@@ -102,7 +108,17 @@
   .server-offline-banner-btn {
     border: none;
     border-radius: 12px;
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
+  }
+}
+
+:root[data-theme="sugar-kitty"]:not(#_) .app-shell:not(.view-home) {
+  .titlebar-right {
+    background: var(--sk-plum);
+  }
+
+  .titlebar-btn:not(:hover) {
+    color: var(--sk-blush);
   }
 }

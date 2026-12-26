@@ -58,11 +58,16 @@ export function useSearchExecution(
     placeholderData: keepPreviousData,
     queryFn: async () => {
       if (category === "all") {
+        let failed = false;
+        const orEmpty = <T,>(fallback: T) => () => {
+          failed = true;
+          return fallback;
+        };
         const [outcome, foundPlaylists, foundAlbums, foundArtists] = await Promise.all([
-          api.search(debouncedQuery, provider).catch(() => ({ tracks: [], failures: [] })),
-          api.searchCollections(debouncedQuery, "playlists", provider).catch(() => []),
-          api.searchCollections(debouncedQuery, "albums", provider).catch(() => []),
-          api.searchCollections(debouncedQuery, "artists", provider).catch(() => []),
+          api.search(debouncedQuery, provider).catch(orEmpty({ tracks: [] as TrackRef[], failures: [] as string[] })),
+          api.searchCollections(debouncedQuery, "playlists", provider).catch(orEmpty([] as CollectionItem[])),
+          api.searchCollections(debouncedQuery, "albums", provider).catch(orEmpty([] as CollectionItem[])),
+          api.searchCollections(debouncedQuery, "artists", provider).catch(orEmpty([] as CollectionItem[])),
         ]);
         const mixed = mixSearchTracks(outcome.tracks);
         const allPlaylists = filterCollectionsByProvider(foundPlaylists, provider);
@@ -73,6 +78,8 @@ export function useSearchExecution(
           allArtists.length === 0 &&
           allPlaylists.length === 0 &&
           allAlbums.length === 0;
+        // «Ничего не найдено» честно только тогда, когда все запросы дошли.
+        if (empty && (failed || outcome.failures.length > 0)) throw new Error("search failed");
         return {
           results: [],
           collections: [],
@@ -87,11 +94,10 @@ export function useSearchExecution(
       if (category === "tracks") {
         const outcome = await api.search(debouncedQuery, provider);
         const mixed = mixSearchTracks(outcome.tracks);
+        if (mixed.length === 0 && outcome.failures.length > 0) throw new Error(outcome.failures.join("; "));
         const message =
           mixed.length === 0
-            ? outcome.failures.length > 0
-              ? outcome.failures.join("; ")
-              : t(lang, "search.noResults")
+            ? t(lang, "search.noResults")
             : outcome.failures.length > 0
               ? `${t(lang, "common.found")} ${mixed.length}, ${t(lang, "search.someUnavailable")}`
               : null;
@@ -123,6 +129,7 @@ export function useSearchExecution(
       ...EMPTY_SEARCH,
       loading: false,
       error: null,
+      retry: () => {},
     };
   }
 
@@ -170,5 +177,6 @@ export function useSearchExecution(
     loading,
     message: searchQuery.isError ? null : data?.message ?? null,
     error: searchQuery.isError ? String(searchQuery.error) : null,
+    retry: () => void searchQuery.refetch(),
   };
 }

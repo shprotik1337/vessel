@@ -257,15 +257,15 @@
   }
 
   .hero-ref:has([data-kind="favorites"]) .fav-cover-large::after {
-    content: "Personal collection";
+    content: var(--ip-t-personal-collection);
   }
 
   .hero-ref:has([data-kind="downloads"]) .fav-cover-large::after {
-    content: "Offline archive";
+    content: var(--ip-t-offline-archive);
   }
 
   .hero-ref:has([data-kind="local"]) .fav-cover-large::after {
-    content: "Private records";
+    content: var(--ip-t-private-records);
   }
 
   /* Содержание номера */
@@ -274,7 +274,7 @@
   }
 
   .page-panel:has(.hero-ref) > .page-panel-body:not(:has(> .empty, > .local-empty-state))::before {
-    content: "Contents Time";
+    content: var(--ip-t-contents-time);
     display: block;
     margin-bottom: 2px;
     padding: 12px 14px 9px 6px;

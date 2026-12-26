@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLibrary, usePlaybackState, useSession, useToastActions } from "../../store";
 import { Artwork } from "../../components/Artwork";
+import { LoadError } from "../../components/LoadError";
 import type { MixItem } from "../../api/types";
 import { isCacheablePersonalMixes } from "../../lib/homeCacheGuard";
 import { queryKeys, vesselQueryClient } from "../../lib/queryClient";
@@ -112,6 +113,8 @@ export function MixesBlockContent({
             </div>
           </div>
         </div>
+      ) : mixesQuery.isError && mixes.length === 0 ? (
+        <LoadError lang={lang} onRetry={() => void mixesQuery.refetch()} />
       ) : (
         <ScrollableCardRow hasMore={false}>
           {loadingMixes && mixes.length === 0 ? (

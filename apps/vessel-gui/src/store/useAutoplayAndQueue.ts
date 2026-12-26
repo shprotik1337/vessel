@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FullState, Playlist, TrackRef } from "../api/types";
+import type { FullState, TrackRef } from "../api/types";
 import type { Lang } from "../i18n";
 import { trackKey } from "../lib/utils";
 import { onAppEvent } from "../lib/appEvents";
@@ -86,7 +86,6 @@ export function useAutoplayAndQueue({
 
   const [activeMixContext, setActiveMixContext] = useState<MixContext | null>(null);
   activeMixContextRef.current = activeMixContext;
-  const [externalPlaylist, setExternalPlaylist] = useState<Playlist | null>(null);
   const [smartTrackKeys, setSmartTrackKeys] = useState<Set<string>>(() => new Set());
   const [smartShuffle, setSmartShuffleState] = useState<boolean>(readInitialSmartShuffle);
   smartShuffleRef.current = smartShuffle;
@@ -359,8 +358,6 @@ export function useAutoplayAndQueue({
     excludeTrackFromTaste,
     activeMixContext,
     setActiveMixContext,
-    externalPlaylist,
-    setExternalPlaylist,
     smartTrackKeys,
     smartShuffle,
     setSmartShuffle,

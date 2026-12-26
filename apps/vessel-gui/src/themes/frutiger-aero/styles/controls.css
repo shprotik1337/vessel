@@ -176,3 +176,34 @@
     box-shadow: 0 1px 4px rgba(0, 30, 56, 0.6);
   }
 }
+
+:root[data-theme="frutiger-aero"]:not(#_) {
+  /* Мастерская: стекло вместо чёрных плиток, кнопки видны на траве */
+  .workshop-page :is(.ws-panel, .ws-search) {
+    border: 1px solid rgba(60, 140, 186, 0.55);
+    background: var(--fa-glass);
+    box-shadow: var(--fa-edge), var(--fa-shadow);
+  }
+
+  .workshop-page :is(.ws-btn, .ws-pill) {
+    border: 1px solid #5c8ca8;
+    background: var(--fa-gel-silver);
+    box-shadow: var(--fa-edge);
+    color: var(--fa-blue-deep);
+  }
+
+  .workshop-page :is(.ws-btn, .ws-pill):hover {
+    background: var(--fa-gel-silver-hover);
+  }
+
+  .workshop-page :is(.ws-primary, .ws-pill.active) {
+    border-color: #07314f;
+    background: var(--fa-gel-blue);
+    color: #fff;
+  }
+
+  .workshop-page .ws-media {
+    background: linear-gradient(#e9f7ff, #b9dff2);
+    box-shadow: 0 0 0 1px rgba(0, 56, 98, 0.5), 0 3px 8px rgba(0, 56, 98, 0.35);
+  }
+}

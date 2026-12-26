@@ -163,3 +163,33 @@
     box-shadow: 0 0 40px rgba(255, 255, 255, 0.4);
   }
 }
+
+:root[data-theme="opium-archive"]:not(#_) {
+  /* Цветные значки площадок в чёрно-белой теме печатаются серым */
+  :is(.platform-switch-btn, .platform-switch-popover, .np-platform-switch, .search-provider-flyout, .search-pill-provider-btn,
+    .fs-track-actions, .mini-ctx-menu) svg {
+    filter: grayscale(1) brightness(2.5);
+  }
+
+  /* Подсвечивается само поле, а не прямоугольник внутри него */
+  .create-import-playlist-card :has(> :is(input, textarea):focus-visible),
+  .workshop-page :is(input, textarea):focus-visible {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45), 0 0 26px rgba(255, 255, 255, 0.16);
+  }
+}
+
+:root[data-theme="opium-archive"]:not(#_) {
+  .workshop-page :is(.ws-btn, .ws-pill, .ws-search) {
+    border-radius: 99px;
+  }
+
+  .workshop-page .ws-search,
+  .workshop-page .ws-meta {
+    font-family: var(--oa-serif);
+    font-size: 18px;
+  }
+
+  .workshop-page .ws-panel {
+    border-radius: 32px;
+  }
+}

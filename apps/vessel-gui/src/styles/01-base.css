@@ -43,8 +43,6 @@ button{font-family:inherit}
 
 @keyframes miniplayerAppear{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:translateY(0)}}
 
-@keyframes errPulse{0%,100%{box-shadow:0 0 0 1px transparent,0 10px 32px rgba(0,0,0,.5)}50%{box-shadow:0 0 0 1px var(--red),0 10px 32px rgba(201,86,79,.3)}}
-
 @keyframes skel{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
 @keyframes toastCapsuleIn{0%{opacity:0;transform:translateY(14px) scale(0.94)}100%{opacity:1;transform:translateY(0) scale(1)}}

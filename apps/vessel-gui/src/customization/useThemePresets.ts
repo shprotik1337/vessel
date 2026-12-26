@@ -261,21 +261,44 @@ export function useThemePresets({
     if (slotIndex < 0 || slotIndex >= 3) return;
     const safePreset = sanitizeThemePreset(preset);
     if (!safePreset) return;
-    const { savedConfig: curSavedConfig, userPresets: curUserPresets } = stateRef.current;
-    const nextPresets = [...curUserPresets];
+    const hadPendingSave = cancelPendingSave();
+    presetsLoadGenRef.current += 1;
+    const persistBase = prePreviewConfigRef.current ?? savedConfigRef.current;
+    // Рабочая копия — ref: по ней применяется палитра и строится следующее сохранение.
+    const nextPresets = [...userPresetsRef.current];
     nextPresets[slotIndex] = safePreset;
+    userPresetsRef.current = nextPresets;
     setUserPresets(nextPresets);
     try {
+      if (hadPendingSave) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(persistBase));
+      }
       localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(nextPresets));
     } catch {}
-    void api.saveCustomization(curSavedConfig, nextPresets).catch(() => {});
+    if (configLoadedRef.current) {
+      void api.saveCustomization(persistBase, nextPresets).catch(() => {});
+    } else {
+      pendingPresetsSaveRef.current = true;
+    }
     notifySettingsDirty();
   };
 
   const loadFromUserSlot = (slotIndex: number) => {
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= 3) return;
-    const p = userPresetsRef.current[slotIndex];
-    if (p) applyPreset(p);
+    const p = sanitizeThemePreset(userPresetsRef.current[slotIndex]);
+    if (!p) return;
+    // Своя палитра меняет только цвета: обои, обложка и стекло остаются как есть.
+    updateThemeDirectly({
+      skin: null,
+      themeMode: p.themeMode ?? "custom",
+      accentColor: p.accentColor,
+      ...(p.secondaryColor !== undefined ? { secondaryColor: p.secondaryColor } : {}),
+      appBgColor: p.appBgColor,
+      sidebarBgColor: p.sidebarBgColor,
+      playerBgColor: p.playerBgColor,
+      cardBgColor: p.cardBgColor,
+      textColor: p.textColor,
+    });
   };
 
   const startPreview = (preset: ThemePreset) => {

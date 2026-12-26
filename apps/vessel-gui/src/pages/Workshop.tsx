@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { useNavigation, useSession, useToastActions } from "../store";
+import { useEntryState, useNavigation, useSession, useToastActions } from "../store";
 import { queryKeys } from "../lib/queryClient";
 import { STORAGE_KEYS } from "../lib/storageKeys";
 import { onAppEvent } from "../lib/appEvents";
@@ -18,6 +18,7 @@ import {
 import { notifySettingsDirty } from "../customization/useCustomizationSync";
 import * as api from "../api/commands";
 import type { WorkshopItem, WorkshopKind, WorkshopListResponse, WorkshopSort } from "../api/commands/workshop";
+import { LoadError } from "../components/LoadError";
 import { openSettingsTab } from "./customize/customizeNav";
 import { WORKSHOP_PENDING_PUBLISH_PRESET_KEY } from "../customization";
 import {
@@ -55,8 +56,8 @@ export function Workshop() {
   const ru = lang === "ru";
   const isAuth = accountState?.kind === "authenticated";
 
-  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  const [sort, setSort] = useState<WorkshopSort>("popular");
+  const [kindFilter, setKindFilter] = useEntryState<KindFilter>("kind", "all");
+  const [sort, setSort] = useEntryState<WorkshopSort>("sort", "popular");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [busyItemIds, setBusyItemIds] = useState<Set<string>>(() => new Set());
@@ -208,10 +209,11 @@ export function Workshop() {
   });
 
   useEffect(() => {
-    if (workshopQuery.isError && workshopQuery.error) {
+    // Без данных сбой показывает сама страница; тост — только для догрузки.
+    if (workshopQuery.isError && workshopQuery.error && workshopQuery.data) {
       showToast(String(workshopQuery.error), true);
     }
-  }, [workshopQuery.isError, workshopQuery.error, showToast]);
+  }, [workshopQuery.isError, workshopQuery.error, workshopQuery.data, showToast]);
 
   const items = useMemo(
     () => workshopQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -767,7 +769,7 @@ export function Workshop() {
   return (
     <div className={`view workshop-page ${styles.page}`}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{ru ? "Мастерская" : "Workshop"}</h1>
+        <h1 className={`view-title ${styles.title}`}>{ru ? "Мастерская" : "Workshop"}</h1>
         <div className={styles.topBar}>
           <div className={styles.searchWrap}>
             <span className={styles.searchIcon}>
@@ -778,7 +780,7 @@ export function Workshop() {
             </span>
             <input
               type="text"
-              className={styles.searchInput}
+              className={`ws-search ${styles.searchInput}`}
               value={searchInput}
               placeholder={ru ? "Название, автор или #тег" : "Title, author or #tag"}
               onChange={(e) => {
@@ -800,7 +802,7 @@ export function Workshop() {
             )}
           </div>
 
-          <button type="button" className={styles.publishBtn} onClick={handleTogglePublish}>
+          <button type="button" className={`ws-btn ${styles.publishBtn}`} onClick={handleTogglePublish}>
             <span className={`${styles.publishBtnIcon} ${publishOpen ? styles.publishBtnIconOpen : ""}`}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -834,7 +836,7 @@ export function Workshop() {
         </div>
       </div>
 
-      <section className={styles.filterCard}>
+      <section className={`ws-panel ${styles.filterCard}`}>
         <div className={styles.filterGroup}>
           <span className={styles.filterLabel}>{ru ? "Показать" : "Show"}</span>
           <div className={styles.pillRow}>
@@ -842,7 +844,7 @@ export function Workshop() {
               <button
                 key={opt.id}
                 type="button"
-                className={`${styles.pill} ${kindFilter === opt.id ? styles.pillActive : ""}`}
+                className={`ws-pill ${styles.pill} ${kindFilter === opt.id ? `active ${styles.pillActive}` : ""}`}
                 onClick={() => setKindFilter(opt.id)}
               >
                 {opt.label}
@@ -862,7 +864,7 @@ export function Workshop() {
                   <button
                     key={opt.id}
                     type="button"
-                    className={`${styles.pill} ${sort === opt.id ? styles.pillActive : ""}`}
+                    className={`ws-pill ${styles.pill} ${sort === opt.id ? `active ${styles.pillActive}` : ""}`}
                     onClick={() => setSort(opt.id)}
                   >
                     {opt.label}
@@ -880,7 +882,7 @@ export function Workshop() {
       >
         <div className={styles.previewCollapseInner}>
           {shownPreviewItem && (
-            <div className={styles.previewBar}>
+            <div className={`ws-panel ${styles.previewBar}`}>
               <div className={styles.previewBarInfo}>
                 <span className={styles.previewDot} />
                 <span>
@@ -890,7 +892,7 @@ export function Workshop() {
               <div className={styles.previewBarActions}>
                 <button
                   type="button"
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   disabled={busyItemIds.size > 0}
                   onClick={cancelPreview}
                 >
@@ -898,7 +900,7 @@ export function Workshop() {
                 </button>
                 <button
                   type="button"
-                  className={styles.btnPrimary}
+                  className={`ws-btn ws-primary ${styles.btnPrimary}`}
                   disabled={busyItemIds.has(shownPreviewItem.id)}
                   onClick={() => void handleInstall(shownPreviewItem)}
                 >
@@ -913,13 +915,15 @@ export function Workshop() {
       <div key={`${kindFilter}:${sort}`} className={styles.stageEnter}>
         {showInitialLoading ? (
           <div className={styles.emptyState}>
-            <div className={styles.emptyTitle}>
+            <div className={`ws-heading ${styles.emptyTitle}`}>
               {ru ? "Загружаем Мастерскую..." : "Loading Workshop..."}
             </div>
           </div>
+        ) : items.length === 0 && workshopQuery.isError ? (
+          <LoadError lang={lang} onRetry={() => void workshopQuery.refetch()} />
         ) : items.length === 0 ? (
           <div className={styles.emptyState}>
-            <div className={styles.emptyTitle}>
+            <div className={`ws-heading ${styles.emptyTitle}`}>
               {debouncedQuery
                 ? (ru ? "Ничего не найдено" : "Nothing found")
                 : (ru ? "Пока здесь пусто" : "Nothing here yet")}
@@ -930,7 +934,7 @@ export function Workshop() {
                 : (ru ? "Станьте первым — поделитесь своим пресетом, фоном или настройкой эквалайзера!" : "Be the first to share your preset, wallpaper or equalizer!")}
             </p>
             {!debouncedQuery && !publishOpen && (
-              <button type="button" className={styles.btnPrimary} onClick={handleTogglePublish} style={{ marginTop: 6 }}>
+              <button type="button" className={`ws-btn ws-primary ${styles.btnPrimary}`} onClick={handleTogglePublish} style={{ marginTop: 6 }}>
                 + {ru ? "Опубликовать работу" : "Publish item"}
               </button>
             )}
@@ -946,11 +950,11 @@ export function Workshop() {
                     className={`${styles.card} ${styles.cardEnter}`}
                     style={{ animationDelay: `${Math.min(idx, 8) * 18}ms` }}
                   >
-                    <div className={styles.mediaBox} onClick={() => setDetailItem(item)}>
+                    <div className={`ws-media ${styles.mediaBox}`} onClick={() => setDetailItem(item)}>
                       <WorkshopMediaPreview item={item} showKindBadge={kindFilter === "all"} lang={lang} />
                     </div>
 
-                    <div className={styles.meta} onClick={() => setDetailItem(item)}>
+                    <div className={`ws-meta ${styles.meta}`} onClick={() => setDetailItem(item)}>
                       <div className={styles.cardTitle} title={item.title}>{item.title}</div>
                       <div className={styles.cardSub}>
                         @{item.author_username}, {formatDownloadsCount(item.downloads_count, lang)}
@@ -962,7 +966,7 @@ export function Workshop() {
                         <>
                           <button
                             type="button"
-                            className={styles.btnInstalled}
+                            className={`ws-btn ws-done ${styles.btnInstalled}`}
                             disabled={isBusy}
                             onClick={() => void handleInstall(item)}
                             title={ru ? "Применить повторно" : "Re-apply"}
@@ -971,7 +975,7 @@ export function Workshop() {
                           </button>
                           <button
                             type="button"
-                            className={styles.btnSecondary}
+                            className={`ws-btn ${styles.btnSecondary}`}
                             disabled={isBusy}
                             onClick={() => void handleUninstall(item)}
                           >
@@ -982,7 +986,7 @@ export function Workshop() {
                         <>
                           <button
                             type="button"
-                            className={styles.btnSecondary}
+                            className={`ws-btn ${styles.btnSecondary}`}
                             disabled={isBusy}
                             onClick={() => void handlePreview(item)}
                           >
@@ -990,7 +994,7 @@ export function Workshop() {
                           </button>
                           <button
                             type="button"
-                            className={styles.btnPrimary}
+                            className={`ws-btn ws-primary ${styles.btnPrimary}`}
                             disabled={isBusy}
                             onClick={() => void handleInstall(item)}
                           >
@@ -1008,7 +1012,7 @@ export function Workshop() {
               <div className={styles.loadMoreWrap}>
                 <button
                   type="button"
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   disabled={loadingMore}
                   onClick={() => void workshopQuery.fetchNextPage()}
                 >

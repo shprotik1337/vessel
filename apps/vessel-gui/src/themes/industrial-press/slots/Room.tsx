@@ -15,7 +15,7 @@ export function RoomBill({ room }: ThemeSlotProps["room.bill"]) {
   return (
     <header className="ip-bill">
       <div className="ip-bill-programme">
-        Programme <i>for the evening</i>
+        {ru ? "Программа" : "Programme"} <i>{ru ? "на вечер" : "for the evening"}</i>
       </div>
       <strong className="ip-bill-scene">{room.title}</strong>
       <dl>
@@ -28,18 +28,20 @@ export function RoomBill({ room }: ThemeSlotProps["room.bill"]) {
           <dd>{opened}</dd>
         </div>
       </dl>
-      <div className="ip-bill-cast">Cast</div>
+      <div className="ip-bill-cast">{ru ? "Состав" : "Cast"}</div>
     </header>
   );
 }
 
 /** Отрывной корешок билета. Номер выводится из идентификатора комнаты. */
 export function RoomTicket({ room }: ThemeSlotProps["room.ticket"]) {
+  const { lang } = useSession();
+  const ru = lang === "ru";
   const full = room.member_count >= room.max_members;
   return (
     <span className="ip-ticket-stub" aria-hidden="true">
-      <b>{full ? "Full house" : "Admit one"}</b>
-      <small>No. {editionNumber(room.id)}</small>
+      <b>{full ? (ru ? "Мест нет" : "Full house") : ru ? "Вход на одного" : "Admit one"}</b>
+      <small>{ru ? "№" : "No."} {editionNumber(room.id)}</small>
     </span>
   );
 }

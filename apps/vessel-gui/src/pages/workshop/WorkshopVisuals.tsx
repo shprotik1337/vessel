@@ -215,7 +215,6 @@ export function WorkshopMediaPreview({
           color: text,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.9 }}>{item.title}</div>
         <div className={styles.presetSwatches}>
           <span className={styles.swatch} style={{ background: bg }} />
           <span className={styles.swatch} style={{ background: card }} />
@@ -246,7 +245,7 @@ export function WorkshopMediaPreview({
         )}
       </div>
 
-      {showKindBadge && <span className={styles.kindTag}>{kindLabel}</span>}
+      {showKindBadge && <span className={`ws-tag ${styles.kindTag}`}>{kindLabel}</span>}
 
       {slides.length > 1 && (
         <div className={styles.dots} onClick={(e) => e.stopPropagation()}>

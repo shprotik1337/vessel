@@ -35,7 +35,7 @@ impl App {
     pub fn control_queue_clear(&mut self) {
         let generation = self.bump_playback_generation();
         self.queue.clear();
-        self.unshuffled_queue = None;
+        self.cleared_unshuffled_queue = self.unshuffled_queue.take();
         self.queue_index = None;
         self.now_playing = None;
         self.player.status = PlaybackStatus::Stopped;

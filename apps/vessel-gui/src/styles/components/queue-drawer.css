@@ -73,7 +73,7 @@
 
 .queue-origin-smart {
   border-color: rgba(29, 185, 84, 0.45);
-  color: #1db954;
+  color: var(--smart-shuffle);
 }
 
 .queue-origin-autoplay {

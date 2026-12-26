@@ -211,7 +211,7 @@ braccato-lyrics,
   --blyrics-lyric-active-color: var(--text, #ffffff);
   --blyrics-lyric-inactive-color: var(--text3, rgba(255, 255, 255, 0.35));
   --blyrics-active-opacity: 1;
-  --blyrics-inactive-opacity: 0.35;
+  --blyrics-inactive-opacity: 0.6;
   --blyrics-glow-color: transparent;
   --blyrics-highlight-color: transparent;
   --blyrics-scale: 1;
@@ -244,7 +244,7 @@ braccato-lyrics,
   border-radius: 8px;
   font-size: var(--fs-lyric-font-size, 28px) !important;
   font-weight: var(--fs-lyric-font-weight, 600) !important;
-  opacity: 0.35;
+  opacity: var(--lyric-idle-opacity, 0.6);
   color: var(--text3, rgba(255, 255, 255, 0.35)) !important;
   padding: 4px 8px !important;
   margin: var(--fs-lyric-line-gap, 28px) 0 !important;
@@ -294,7 +294,7 @@ braccato-lyrics,
 .blyrics-container > div:not(.blyrics--active) {
   font-size: var(--fs-lyric-font-size, 28px) !important;
   font-weight: var(--fs-lyric-font-weight, 600) !important;
-  opacity: 0.35;
+  opacity: var(--lyric-idle-opacity, 0.6);
   color: var(--text3, rgba(255, 255, 255, 0.35)) !important;
   text-align: var(--fs-lyric-align, left) !important;
 }

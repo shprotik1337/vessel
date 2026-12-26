@@ -5,11 +5,10 @@ import * as api from "../api/commands";
 import { usePlaybackState, useSession, useToastActions } from "../store";
 import { PlatformIcon } from "./PlatformIcon";
 import { getPlatformColor } from "./player/playerIcons";
-import { providerLabel } from "../lib/utils";
+import { providerLabel, trackKey } from "../lib/utils";
 
 export interface PlatformSwitchMenuProps {
   track: TrackRef | null | undefined;
-  positionMs: number;
   size?: number;
   iconSize?: number;
   direction?: "up" | "down";
@@ -73,7 +72,6 @@ const VK_PLATFORM: PlatformItem = {
 
 export function PlatformSwitchMenu({
   track,
-  positionMs,
   size = 42,
   iconSize: explicitIconSize,
   direction = "up",
@@ -82,7 +80,7 @@ export function PlatformSwitchMenu({
   transparent = false,
   variant = "icon",
 }: PlatformSwitchMenuProps) {
-  const { queue, queueIndex } = usePlaybackState();
+  const { nowPlaying } = usePlaybackState();
   const { providers, lang } = useSession();
   const { showToast } = useToastActions();
   const [isOpen, setIsOpen] = useState(false);
@@ -290,6 +288,7 @@ export function PlatformSwitchMenu({
   };
 
   const handleSwitch = async (platformId: string) => {
+    const startedOn = nowPlaying ? trackKey(nowPlaying) : null;
     const normTarget = platformId === "you_tube_music" ? "youtube_music" : platformId;
     if (normTarget === normCurrentProvider) {
       setIsOpen(false);
@@ -357,6 +356,12 @@ export function PlatformSwitchMenu({
         }
       }
 
+      // Пока шёл поиск, могли включить другой трек или плейлист: старую очередь не возвращаем
+      const fresh = await api.getState();
+      const currentQueue = fresh.queue;
+      const queueIdx = fresh.queue_index ?? 0;
+      if (!fresh.now_playing || trackKey(fresh.now_playing) !== startedOn) return;
+
       if (candidateTracks.length === 0) {
         showToast(
           lang === "ru"
@@ -368,9 +373,7 @@ export function PlatformSwitchMenu({
       }
 
       const matchedTrack = candidateTracks[0];
-      const resumePos = positionMs;
-      const currentQueue = queue;
-      const queueIdx = queueIndex ?? 0;
+      const resumePos = fresh.player.position_ms;
 
       // Обновляем трек в текущей очереди, сохраняя остальной плейлист
       const nextQueue = [...currentQueue];
@@ -380,7 +383,14 @@ export function PlatformSwitchMenu({
         nextQueue.push(matchedTrack);
       }
 
-      await api.playTracks(nextQueue, queueIdx >= 0 && queueIdx < nextQueue.length ? queueIdx : 0);
+      await api.playTracks(
+        nextQueue,
+        queueIdx >= 0 && queueIdx < nextQueue.length ? queueIdx : 0,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
 
       // Восстанавливаем позицию проигрывания, если трек играл более 2 секунд
       if (resumePos > 2000) {
@@ -550,7 +560,7 @@ export function PlatformSwitchMenu({
             alignItems: "center",
             gap: itemSize < 34 ? 5 : 8,
             padding: itemSize < 34 ? "6px 2px" : "8px 3px 6px 3px",
-            background: transparent ? "var(--elev, rgba(255, 255, 255, 0.08))" : "var(--card-bg, #000000)",
+            background: transparent ? "var(--elev, rgba(255, 255, 255, 0.08))" : "var(--platform-menu-bg)",
             backdropFilter: "blur(28px) saturate(160%)",
             WebkitBackdropFilter: "blur(28px) saturate(160%)",
             border: "1px solid var(--border, rgba(255, 255, 255, 0.14))",

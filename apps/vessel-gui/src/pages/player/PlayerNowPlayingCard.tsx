@@ -71,19 +71,14 @@ function PlayerNowPlayingSeekBar({
 
 function PlayerPlatformSwitchButton({
   track,
-  playerPositionMs,
   guestLocked,
 }: {
   track: TrackRef;
-  playerPositionMs: number | undefined;
   guestLocked: boolean;
 }) {
-  const progress = usePlaybackProgress();
-  const positionMs = progress.position_ms ?? playerPositionMs ?? 0;
-
   return (
     <div className="np-platform-switch" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-      <PlatformSwitchMenu track={track} positionMs={positionMs} size={32} iconSize={16} variant="pill" />
+      <PlatformSwitchMenu track={track} size={32} iconSize={16} variant="pill" direction="down" />
     </div>
   );
 }
@@ -217,7 +212,7 @@ export function PlayerNowPlayingCard({
                 >
                   {SHUFFLE_SVG}
                   {smartShuffle && (
-                    <span style={{ position: "absolute", top: -2, right: -2, color: "#1db954", display: "flex" }}>
+                    <span style={{ position: "absolute", top: -2, right: -2, color: "var(--smart-shuffle)", display: "flex" }}>
                       <IconSparkle size={10} />
                     </span>
                   )}
@@ -239,7 +234,7 @@ export function PlayerNowPlayingCard({
                   disabled={guestLocked}
                   style={guestLocked ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
                   onClick={onToggle}
-                  title={playing ? "Пауза" : "Воспроизвести"}
+                  title={lang === "ru" ? (playing ? "Пауза" : "Воспроизвести") : playing ? "Pause" : "Play"}
                   aria-label={playing ? "Pause" : "Play"}
                 >
                   <MorphPlayIcon playing={playing} size={22} />
@@ -273,7 +268,6 @@ export function PlayerNowPlayingCard({
                 {/* Platform switch: стоит перед лайком, открывается вверх с точным клэмпингом */}
                 <PlayerPlatformSwitchButton
                   track={track}
-                  playerPositionMs={player?.position_ms}
                   guestLocked={guestLocked}
                 />
 

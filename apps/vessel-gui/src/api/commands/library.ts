@@ -23,8 +23,8 @@ export async function saveImportedPlaylist(playlist: Playlist): Promise<void> {
   return invokeCommand("save_imported_playlist", { playlist });
 }
 
-export async function createPlaylist(title: string): Promise<Playlist> {
-  return invokeCommand<Playlist>("create_playlist", { title });
+export async function createPlaylist(title: string, isPublic = false): Promise<Playlist> {
+  return invokeCommand<Playlist>("create_playlist", { title, isPublic });
 }
 
 export async function renamePlaylist(id: string, title: string): Promise<void> {

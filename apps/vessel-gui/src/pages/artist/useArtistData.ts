@@ -168,6 +168,7 @@ export function useArtistData({
     geniusData: extrasQuery.data ?? null,
     loading: profileQuery.isLoading,
     error: profileQuery.isError ? String(profileQuery.error) : null,
+    retry: () => void profileQuery.refetch(),
     activeTargetState,
     releases,
     popular,

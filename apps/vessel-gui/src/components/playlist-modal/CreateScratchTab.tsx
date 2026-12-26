@@ -8,6 +8,8 @@ interface CreateScratchTabProps {
   onShowDesc: () => void;
   description: string;
   onDescriptionChange: (val: string) => void;
+  isPublic: boolean;
+  onPublicChange: (val: boolean) => void;
   creating: boolean;
   onCreate: () => void;
   onClose: () => void;
@@ -21,6 +23,8 @@ export function CreateScratchTab({
   onShowDesc,
   description,
   onDescriptionChange,
+  isPublic,
+  onPublicChange,
   creating,
   onCreate,
   onClose,
@@ -108,6 +112,24 @@ export function CreateScratchTab({
           />
         </div>
       )}
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "2px 4px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span style={{ fontSize: "13.5px", fontWeight: 600 }}>{lang === "ru" ? "Публичный" : "Public"}</span>
+          <span style={{ fontSize: "12px", color: "var(--text2)" }}>
+            {lang === "ru" ? "Может попасть в Чарты, его увидят другие." : "Can appear in Charts where others see it."}
+          </span>
+        </div>
+        <label className="sett-switch">
+          <input
+            type="checkbox"
+            checked={isPublic}
+            onChange={(e) => onPublicChange(e.target.checked)}
+            aria-label={lang === "ru" ? "Публичный" : "Public"}
+          />
+          <span className="sett-slider" />
+        </label>
+      </div>
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>
         <button

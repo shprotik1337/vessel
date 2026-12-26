@@ -16,11 +16,11 @@ export function ArtistHead({ artist }: { artist: string }) {
   return (
     <>
       <div className="ip-folio" data-long={artist.length > 18 || undefined}>
-        <span>Artist profile</span>
+        <span>{ru ? "Личное дело" : "Artist profile"}</span>
       </div>
       {(index.plays > 0 || index.favorites > 0) && (
         <aside className="ip-listening">
-          <div className="ip-listening-title">Listening index</div>
+          <div className="ip-listening-title">{ru ? "Индекс прослушивания" : "Listening index"}</div>
           <div className="ip-listening-count">
             <strong>{index.plays}</strong>
             <span>

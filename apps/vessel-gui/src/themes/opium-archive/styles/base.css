@@ -15,7 +15,11 @@
     background: var(--oa-ash) content-box;
   }
 
-  & :is(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+  & :is(input, textarea):focus-visible {
+    outline: none;
+  }
+
+  & :is(button, a, select, [tabindex]:not(input, textarea), [role="button"]):focus-visible {
     outline: 2px solid var(--oa-white) !important;
     outline-offset: 3px;
   }
@@ -30,7 +34,7 @@
     filter: var(--oa-print);
   }
 
-  .app-shell.view-workshop img,
+  .workshop-page img,
   [data-workshop-portal] img {
     filter: none;
   }
@@ -108,7 +112,7 @@
     font-family: var(--oa-display);
     font-weight: 400 !important;
     letter-spacing: 0;
-    line-height: 1.05;
+    line-height: 1.32;
     text-shadow: 0 0 26px rgba(255, 255, 255, 0.28);
     text-transform: none;
   }

@@ -368,3 +368,22 @@
     border-radius: 0;
   }
 }
+
+:root[data-theme="digital-rain"]:not(#_) {
+  .platform-switch-popover,
+  .platform-switch-popover button {
+    border-radius: 0;
+  }
+
+  /* Символы не бегут под мелкими подписями */
+  .workshop-page .ws-meta {
+    padding: 6px 8px;
+    background: rgba(0, 0, 0, 0.86);
+  }
+}
+
+:root[data-theme="digital-rain"]:not(#_) {
+  .workshop-page :is(.ws-btn, .ws-pill, .ws-search, .ws-panel, .ws-media, .ws-tag) {
+    border-radius: 0;
+  }
+}

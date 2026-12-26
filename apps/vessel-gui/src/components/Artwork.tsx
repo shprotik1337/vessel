@@ -1,18 +1,14 @@
 import { useState, useEffect } from "react";
 import { resolveArtworkUrl } from "../lib/utils";
 
-const TONES = [
-  "#26262A",
-  "#2E2F33",
-  "#232428",
-  "#2A2B2E",
-  "#202024",
-  "#33343A",
-];
+// Доля цвета текста на фоне: заглушка светлая в светлых темах и тёмная в тёмных
+const TONES = [15, 19, 13, 17, 12, 21].map(
+  (percent) => `color-mix(in srgb, var(--text) ${percent}%, var(--app-bg))`,
+);
 
 export function tone(n: number): string {
   const index = ((n % TONES.length) + TONES.length) % TONES.length;
-  return TONES[index] || "#26262A";
+  return TONES[index];
 }
 
 interface ArtworkProps {
@@ -95,7 +91,7 @@ export function Artwork({
             justifyContent: "center",
             height: "100%",
             fontSize: size ? size * 0.4 : 18,
-            color: "rgba(244,244,245,0.35)",
+            color: "var(--text3)",
             fontWeight: 600,
           }}
         >

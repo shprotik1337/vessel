@@ -35,6 +35,7 @@
   --text2: #86cf9d;
   --text3: #5cae78;
   --disabled: #2d6b41;
+  --smart-shuffle: var(--dr-code);
   --red: var(--dr-red);
   --redborder: var(--dr-red);
 

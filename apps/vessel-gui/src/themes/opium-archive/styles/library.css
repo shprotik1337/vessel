@@ -128,8 +128,9 @@
 
   /* Сетка */
   .library-cards-grid {
-    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-    gap: 34px 26px;
+    grid-template-columns: repeat(auto-fit, 160px);
+    justify-content: center;
+    gap: 34px 24px;
   }
 
   .library-grid-card,

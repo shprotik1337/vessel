@@ -47,7 +47,7 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
       <header className={styles.header}>
         <div>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>{ru ? "Премиальные темы" : "Premium Themes"}</h1>
+            <h1 className={styles.title}>{ru ? "Авторские темы" : "Designer themes"}</h1>
             <span className={styles.betaPill}>
               {ru ? "Бесплатно для всех" : "Free for everyone"}
             </span>

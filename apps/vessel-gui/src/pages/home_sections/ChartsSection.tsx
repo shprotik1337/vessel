@@ -253,8 +253,8 @@ export function ChartsSection({
 }) {
   const { serverOffline: isOffline } = useSession();
   const { playTracks } = usePlaybackState();
-  const { navigateTo, goBack } = useNavigation();
-  const { playlists, setExternalPlaylist } = useLibrary();
+  const { navigateTo } = useNavigation();
+  const { playlists, setExternalPlaylist, resolveExternalPlaylist } = useLibrary();
   const { showToast } = useToastActions();
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
@@ -363,15 +363,6 @@ export function ChartsSection({
     const seq = ++activeChartOpenSeq;
     const busyId = `pl:${item.kind}:${item.id}`;
     setOpeningKey(busyId);
-    const abortPending = () => {
-      setExternalPlaylist((prev) => {
-        if (prev?._loadToken === seq) {
-          queueMicrotask(() => goBack());
-          return null;
-        }
-        return prev;
-      });
-    };
     try {
       if (item.kind === "external" && item.source_url) {
         const cacheKey = `ext:${item.source_url}`;
@@ -412,9 +403,7 @@ export function ChartsSection({
           _loading: false,
         };
         setCachedChartPreview(cacheKey, resolved);
-        if (activeChartOpenSeq === seq) {
-          setExternalPlaylist((prev) => (prev?._loadToken === seq ? resolved : prev));
-        }
+        resolveExternalPlaylist(seq, resolved);
       } else if (item.kind === "vessel") {
         setExternalPlaylist({
           id: item.id,
@@ -436,24 +425,20 @@ export function ChartsSection({
         navigateTo("playlist", { playlistId: "external" });
 
         const resp = await api.getPublicPlaylist(item.id);
-        if (activeChartOpenSeq === seq) {
-          const resolved: Playlist = {
-            ...resp.playlist,
-            source_url: null,
-            is_album: false,
-            is_public: true,
-            artist_name: resp.author_name || resp.playlist.artist_name || null,
-            author_id: resp.author_id || item.author_id || null,
-            author_url: null,
-            _loading: false,
-          };
-          setExternalPlaylist((prev) => (prev?._loadToken === seq ? resolved : prev));
-        }
+        const resolved: Playlist = {
+          ...resp.playlist,
+          source_url: null,
+          is_album: false,
+          is_public: true,
+          artist_name: resp.author_name || resp.playlist.artist_name || null,
+          author_id: resp.author_id || item.author_id || null,
+          author_url: null,
+          _loading: false,
+        };
+        resolveExternalPlaylist(seq, resolved);
       }
     } catch {
-      if (activeChartOpenSeq === seq) {
-        abortPending();
-      }
+      resolveExternalPlaylist(seq, null);
       showToast(
         lang === "ru" ? "Не удалось открыть плейлист" : "Could not open playlist",
         true,
@@ -498,15 +483,6 @@ export function ChartsSection({
     const seq = ++activeChartOpenSeq;
     const busyId = `alb:${item.album_key}`;
     setOpeningKey(busyId);
-    const abortPending = () => {
-      setExternalPlaylist((prev) => {
-        if (prev?._loadToken === seq) {
-          queueMicrotask(() => goBack());
-          return null;
-        }
-        return prev;
-      });
-    };
     setExternalPlaylist({
       id: "external",
       title: item.title,
@@ -540,9 +516,7 @@ export function ChartsSection({
         targetUrl = matches[0]?.web_url ?? null;
       }
       if (!targetUrl) {
-        if (activeChartOpenSeq === seq) {
-          abortPending();
-        }
+        resolveExternalPlaylist(seq, null);
         showToast(
           lang === "ru" ? "Не удалось открыть альбом" : "Could not open album",
           true,
@@ -560,13 +534,9 @@ export function ChartsSection({
       if (targetUrl) {
         setCachedChartPreview(`alb:${targetUrl}`, resolved);
       }
-      if (activeChartOpenSeq === seq) {
-        setExternalPlaylist((prev) => (prev?._loadToken === seq ? resolved : prev));
-      }
+      resolveExternalPlaylist(seq, resolved);
     } catch {
-      if (activeChartOpenSeq === seq) {
-        abortPending();
-      }
+      resolveExternalPlaylist(seq, null);
       showToast(
         lang === "ru" ? "Не удалось открыть альбом" : "Could not open album",
         true,

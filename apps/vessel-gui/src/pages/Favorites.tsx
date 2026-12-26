@@ -2,7 +2,7 @@ import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
+import { useEntryState, useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { trackKey, artistLabel, formatDuration } from "../lib/utils";
@@ -21,8 +21,8 @@ export function Favorites() {
   const { showToast } = useToastActions();
   const dragRef = useRef<{ from: number } | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
-  const [sort, setSort] = useState<SortMode>("custom");
-  const [dir, setDir] = useState<SortDir>("desc");
+  const [sort, setSort] = useEntryState<SortMode>("sort", "custom");
+  const [dir, setDir] = useEntryState<SortDir>("dir", "desc");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const [likedTimes, setLikedTimes] = useState<Map<string, number>>(new Map());
 
@@ -56,7 +56,7 @@ export function Favorites() {
           return artistLabel(a.artists).localeCompare(artistLabel(b.artists)) * mult;
         case "added":
           return (
-            ((likedTimes.get(trackKey(b)) ?? 0) - (likedTimes.get(trackKey(a)) ?? 0)) * mult
+            ((likedTimes.get(trackKey(a)) ?? 0) - (likedTimes.get(trackKey(b)) ?? 0)) * mult
           );
         default:
           return 0;
@@ -168,7 +168,8 @@ export function Favorites() {
       setDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
       setSort(mode);
-      setDir("desc");
+      // Даты — сначала новые (↓), названия и исполнители — от А до Я (↑).
+      setDir(mode === "added" ? "desc" : "asc");
     }
   };
 

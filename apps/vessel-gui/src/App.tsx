@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode, Suspense, lazy, memo, useCallback, useEffect, useRef, useState } from "react";
+import { Component, ErrorInfo, ReactNode, Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { vesselQueryClient } from "./lib/queryClient";
 import { Hotkeys } from "./hotkeys/Hotkeys";
@@ -30,6 +30,7 @@ import {
 import { IconSparkles } from "./components/Icons";
 import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
 import { onAppEvent } from "./lib/appEvents";
+import { closeTopLayer, hasOpenLayer } from "./lib/escapeStack";
 import { STORAGE_KEYS } from "./lib/storageKeys";
 import { ThemeSlot } from "./themes/ThemeSlot";
 import { applyLyricsTypography, loadLyricsTypography } from "./components/fullscreen/lyricsTypography";
@@ -573,9 +574,64 @@ function AppWorkspaceLayout({
   );
 }
 
+/** Сколько ждать, пока страница догрузится до сохранённой высоты. */
+const SCROLL_RESTORE_MS = 3000;
+const MAX_SAVED_SCROLLS = 200;
+
+/** Помнит скролл каждой записи истории: новая страница открывается сверху, «Назад» — там, где её оставили. */
+function useScrollMemory(contentRef: React.RefObject<HTMLElement>, routeKey: string) {
+  const savedRef = useRef(new Map<string, number>());
+
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const saved = savedRef.current;
+    const target = saved.get(routeKey) ?? 0;
+    const startedAt = performance.now();
+    let raf = 0;
+    let restoring = true;
+
+    const stop = () => {
+      restoring = false;
+      cancelAnimationFrame(raf);
+    };
+    // Списки грузятся не сразу: повторяем, пока высоты не хватит
+    const step = () => {
+      el.scrollTop = target;
+      if (Math.abs(el.scrollTop - target) <= 1 || performance.now() - startedAt > SCROLL_RESTORE_MS) {
+        stop();
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    step();
+
+    const onScroll = () => {
+      if (restoring) return;
+      saved.delete(routeKey);
+      saved.set(routeKey, el.scrollTop);
+      if (saved.size > MAX_SAVED_SCROLLS) saved.delete(saved.keys().next().value as string);
+    };
+    // Alt держат ради Alt+←: его автоповтор восстановлению не мешает
+    const onUserInput = (event: Event) => {
+      if (event instanceof KeyboardEvent && (event.altKey || event.key === "Alt")) return;
+      stop();
+    };
+    const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    el.addEventListener("scroll", onScroll, { passive: true });
+    for (const name of userEvents) window.addEventListener(name, onUserInput, { passive: true });
+    return () => {
+      stop();
+      el.removeEventListener("scroll", onScroll);
+      for (const name of userEvents) window.removeEventListener(name, onUserInput);
+    };
+  }, [contentRef, routeKey]);
+}
+
 function AppContent() {
   const {
     view,
+    entryId,
     navDirection,
     playlistId,
     artist,
@@ -583,6 +639,7 @@ function AppContent() {
     artistId,
     targetUserId,
     navigateTo,
+    resetToView,
     isSettingsOpen,
     closeSettings,
     goBack,
@@ -602,16 +659,23 @@ function AppContent() {
   const { showToast } = useToastActions();
 
   useEffect(() => {
+    // Сначала закрываем верхний слой (окно, меню, очередь, полноэкранный плеер), страницы под ним не листаем
+    const back = () => {
+      if (!closeTopLayer()) goBack();
+    };
+    const forward = () => {
+      if (!hasOpenLayer()) goForward();
+    };
     const handleMouseUp = (e: MouseEvent) => {
       if (view === "auth") return;
       if (e.button === 3) {
         e.preventDefault();
         e.stopPropagation();
-        goBack();
+        back();
       } else if (e.button === 4) {
         e.preventDefault();
         e.stopPropagation();
-        goForward();
+        forward();
       }
     };
     // Alt+← / Alt+→ — как в браузере
@@ -619,10 +683,10 @@ function AppContent() {
       if (view === "auth" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        goBack();
+        back();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        goForward();
+        forward();
       }
     };
     window.addEventListener("mouseup", handleMouseUp);
@@ -637,12 +701,9 @@ function AppContent() {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const contentRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    const el = contentRef.current;
-    if (el) {
-      el.scrollTop = 0;
-    }
-  }, [view, playlistId, artist, artistId, targetUserId]);
+  // Номер записи истории различает и два внешних альбома: у обоих playlistId === "external"
+  const routeKey = `${view}:${entryId}`;
+  useScrollMemory(contentRef, routeKey);
 
   useEffect(() => {
     return onAppEvent("vessel:scroll-content-top", () => {
@@ -699,8 +760,6 @@ function AppContent() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const routeKey = `${view}:${playlistId ?? ""}:${artistProvider ?? ""}:${artistId ?? ""}:${artist ?? ""}:${targetUserId ?? ""}`;
-
   return (
     <AppShellFrame
       view={view}
@@ -719,7 +778,7 @@ function AppContent() {
               resetSessionCaches("login");
               void refresh().then(() => syncCloudSettings(true));
               showToast(isRegister ? "Аккаунт успешно создан" : "Вход выполнен успешно");
-              navigateTo("home");
+              resetToView("home");
             }}
           />
         </Suspense>

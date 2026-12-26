@@ -478,7 +478,7 @@
   }
 
   .search-page .empty::before {
-    content: "No records found in the archive";
+    content: var(--ip-t-no-records-found-in-the-archive);
     max-width: 14ch;
     margin-bottom: 10px;
     padding: 10px 18px 8px;

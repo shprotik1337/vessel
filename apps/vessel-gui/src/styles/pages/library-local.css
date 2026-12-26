@@ -273,9 +273,8 @@
 
 .library-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 185px));
+  grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
   gap: 20px 16px;
-  justify-content: flex-start;
 }
 
 .library-grid-card {

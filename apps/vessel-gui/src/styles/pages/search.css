@@ -12,14 +12,15 @@
 .search-page.mode-hero {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   align-items: center;
   height: 100%;
   min-height: 100%;
   max-height: 100%;
   padding: 0 20px;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: none;
 }
 
 .search-page.mode-hero .page-panel {

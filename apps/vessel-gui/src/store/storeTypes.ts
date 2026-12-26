@@ -50,12 +50,16 @@ export interface MixContext {
 }
 
 export interface NavEntry {
+  /** Номер записи истории: к нему привязаны позиция скролла и сортировка страницы. */
+  id: number;
   view: string;
   playlistId: string | null;
   artist: string | null;
   artistProvider: string | null;
   artistId: string | null;
   targetUserId: string | null;
+  /** Альбом/плейлист вне медиатеки, открытый в этой записи (`playlistId === "external"`). */
+  externalPlaylist: Playlist | null;
 }
 
 export interface PlaybackProgress {
@@ -82,6 +86,7 @@ export type NavDirection = "push" | "back" | "forward" | "tab";
 
 export interface NavigationStore {
   view: string;
+  entryId: number;
   navDirection: NavDirection;
   playlistId: string | null;
   artist: string | null;
@@ -91,6 +96,8 @@ export interface NavigationStore {
   fullscreenOpen: boolean;
   setFullscreenOpen: (open: boolean) => void;
   setView: (view: string) => void;
+  /** Открывает раздел с чистой историей (вход, выход из аккаунта). */
+  resetToView: (view: string) => void;
   navigateTo: (
     view: string,
     params?: {
@@ -99,6 +106,8 @@ export interface NavigationStore {
       provider?: string;
       artistId?: string;
       userId?: string;
+      /** Не оставлять текущую страницу в истории (например, она удалена). */
+      replace?: boolean;
     },
   ) => void;
   canGoBack: boolean;
@@ -175,7 +184,9 @@ export interface LibraryStore {
   history: HistoryEntry[];
   favoriteKeysSet: Set<string>;
   externalPlaylist: Playlist | null;
-  setExternalPlaylist: React.Dispatch<React.SetStateAction<Playlist | null>>;
+  /** Готовит альбом для следующего `navigateTo("playlist", { playlistId: "external" })`. */
+  setExternalPlaylist: (playlist: Playlist | null) => void;
+  resolveExternalPlaylist: (loadToken: number, playlist: Playlist | null) => void;
   cacheProgress: CacheProgressPayload | null;
 }
 

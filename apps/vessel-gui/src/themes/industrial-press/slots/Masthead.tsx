@@ -11,7 +11,7 @@ export function Masthead() {
     <header className="ip-masthead">
       <div className="ip-masthead-name">The Daily Edition</div>
       <div className="ip-masthead-issue">
-        No. {pad(issueNumber(today))} · {longDate(today, lang === "ru", true)}
+        {lang === "ru" ? "№" : "No."} {pad(issueNumber(today))} · {longDate(today, lang === "ru", true)}
       </div>
     </header>
   );

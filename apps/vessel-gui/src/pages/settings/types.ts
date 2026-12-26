@@ -209,7 +209,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     labelRu: "Темы",
     labelEn: "Themes",
     keywords: [
-      "тема", "темы", "theme", "themes", "премиальные", "premium", "оформление", "скин", "skin",
+      "тема", "темы", "theme", "themes", "авторские", "designer", "премиальные", "premium", "оформление", "скин", "skin",
     ],
   },
   {

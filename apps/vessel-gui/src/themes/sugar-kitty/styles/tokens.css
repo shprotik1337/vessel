@@ -79,6 +79,8 @@
   /* Сладкое */
   --sk-icing: #ff8fc1;
   --sk-hot: #ff4f9a;
+  /* Розовый под белым текстом: контраст 4,6 */
+  --sk-fill: #d42e79;
   --sk-syrup: #c92c71;
   --sk-blush: #ffc9e1;
   --sk-milk: #fff5fa;
@@ -115,6 +117,7 @@
   --text2: var(--sk-rose);
   --text3: #b98aa1;
   --disabled: #7d5468;
+  --smart-shuffle: var(--sk-icing);
   --red: var(--sk-hot);
   --redborder: var(--sk-hot);
 

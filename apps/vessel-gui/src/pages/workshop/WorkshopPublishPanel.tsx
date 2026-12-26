@@ -320,12 +320,12 @@ export function WorkshopPublishPanel({
   };
 
   return (
-    <section className={styles.publishPanel}>
+    <section className={`ws-publish ${styles.publishPanel}`}>
       <div className={styles.publishSectionLabel}>
         {ru ? "Какой пресет" : "Which preset"}
       </div>
 
-      <div className={styles.publishCard}>
+      <div className={`ws-panel ${styles.publishCard}`}>
         <div className={styles.publishCardHead}>
           {(
             [
@@ -337,7 +337,7 @@ export function WorkshopPublishPanel({
             <button
               key={tab.id}
               type="button"
-              className={`${styles.pill} ${kind === tab.id ? styles.pillActive : ""}`}
+              className={`ws-pill ${styles.pill} ${kind === tab.id ? `active ${styles.pillActive}` : ""}`}
               onClick={() => setKind(tab.id)}
             >
               {tab.label}
@@ -352,17 +352,17 @@ export function WorkshopPublishPanel({
               <div className={styles.publishEmpty}>
                 <span>
                   {ru
-                    ? "У вас пока нет сохранённых пресетов. Сначала создайте пресет в «Оформление → Медиа и пресеты»."
-                    : "You don't have saved presets yet. Save one in Settings → Look & feel → Media & presets first."}
+                    ? "У вас пока нет сохранённых пресетов. Сначала создайте пресет в «Настройки → Кастом»."
+                    : "You don't have saved presets yet. Save one in Settings → Custom first."}
                 </span>
                 <button
                   type="button"
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   onClick={() => {
                     onOpenCustomSettings();
                   }}
                 >
-                  {ru ? "Открыть Оформление" : "Open Look & feel"}
+                  {ru ? "Открыть «Кастом»" : "Open Custom"}
                 </button>
               </div>
             ) : (
@@ -440,17 +440,17 @@ export function WorkshopPublishPanel({
               <div className={styles.publishEmpty}>
                 <span>
                   {ru
-                    ? "Нет загруженных файлов. Добавьте изображение в «Оформление → Медиа и пресеты → Ваши файлы»."
-                    : "No uploaded files yet. Add an image in Settings → Look & feel → Media & presets → Your Files."}
+                    ? "Нет загруженных файлов. Добавьте изображение в «Настройки → Кастом → Ваши файлы»."
+                    : "No uploaded files yet. Add an image in Settings → Custom → Your Files."}
                 </span>
                 <button
                   type="button"
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   onClick={() => {
                     onOpenCustomSettings();
                   }}
                 >
-                  {ru ? "Открыть Оформление" : "Open Look & feel"}
+                  {ru ? "Открыть «Кастом»" : "Open Custom"}
                 </button>
               </div>
             ) : (
@@ -486,12 +486,12 @@ export function WorkshopPublishPanel({
         {ru ? "Как его увидят" : "How others will see it"}
       </div>
 
-      <div className={styles.publishCard}>
+      <div className={`ws-panel ${styles.publishCard}`}>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>{ru ? "Название" : "Title"}</span>
           <input
             type="text"
-            className={styles.input}
+            className={`ws-search ${styles.input}`}
             value={title}
             maxLength={64}
             placeholder={ru ? "Название пресета" : "Preset title"}
@@ -514,7 +514,7 @@ export function WorkshopPublishPanel({
           <span className={styles.fieldLabel}>{ru ? "Теги" : "Tags"}</span>
           <input
             type="text"
-            className={styles.input}
+            className={`ws-search ${styles.input}`}
             value={tagsText}
             placeholder={ru ? "Введите тег" : "Enter tags"}
             onChange={(e) => setTagsText(e.target.value)}
@@ -550,7 +550,7 @@ export function WorkshopPublishPanel({
                 <button
                   type="button"
                   tabIndex={kind === "equalizer" ? 0 : -1}
-                  className={styles.btnSecondary}
+                  className={`ws-btn ${styles.btnSecondary}`}
                   onClick={() => eqCoverInputRef.current?.click()}
                 >
                   {ru ? "Загрузить файл" : "Upload file"}
@@ -559,7 +559,7 @@ export function WorkshopPublishPanel({
                   <button
                     type="button"
                     tabIndex={kind === "equalizer" ? 0 : -1}
-                    className={styles.btnSecondary}
+                    className={`ws-btn ${styles.btnSecondary}`}
                     onClick={() => setEqCoverPickerOpen((v) => !v)}
                   >
                     {ru ? "Из ваших файлов" : "From your files"}
@@ -569,7 +569,7 @@ export function WorkshopPublishPanel({
                   <button
                     type="button"
                     tabIndex={kind === "equalizer" ? 0 : -1}
-                    className={styles.btnSecondary}
+                    className={`ws-btn ${styles.btnSecondary}`}
                     onClick={() => {
                       setEqCoverLibId(null);
                       setEqCoverUploadDataUrl(null);
@@ -618,7 +618,7 @@ export function WorkshopPublishPanel({
 
       <button
         type="button"
-        className={styles.publishSubmitBtn}
+        className={`ws-btn ws-primary ${styles.publishSubmitBtn}`}
         disabled={!canPublish}
         onClick={() => void handlePublish()}
       >

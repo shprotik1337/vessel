@@ -1,10 +1,11 @@
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { useEffect, useRef, useState } from "react";
 
-import { useLibrary, useNavigation, usePlaybackState, useSearch, useSession, useToastActions } from "../store";
+import { useEntryState, useLibrary, useNavigation, usePlaybackState, useSearch, useSession, useToastActions } from "../store";
 import { useCustomization } from "../customization";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { TrackRow } from "../components/TrackRow";
+import { LoadError } from "../components/LoadError";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { buildCollectionPlaybackOptions, trackKey } from "../lib/utils";
 import { t } from "../i18n";
@@ -45,7 +46,7 @@ export function Search() {
   const isSidebarAutoHide = Boolean(config.sidebar?.autoHide);
   const hasActiveQuery = Boolean(query.trim());
 
-  const [category, setCategory] = useState<SearchCategory>("all");
+  const [category, setCategory] = useEntryState<SearchCategory>("category", "all");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -77,6 +78,7 @@ export function Search() {
     loading,
     message,
     error,
+    retry,
   } = useSearchExecution(query, provider, category, lang, isOffline);
 
   const [adding, setAdding] = useState<string | null>(null);
@@ -217,14 +219,7 @@ export function Search() {
         />
 
         <div className="page-panel-body">
-          {error && (
-            <div className="alert" style={{ marginBottom: 16 }}>
-              <span className="alert-mark">!</span>
-              <div className="set-desc" style={{ color: "var(--red)" }}>
-                {error}
-              </div>
-            </div>
-          )}
+          {error && !loading && <LoadError lang={lang} onRetry={retry} />}
 
           {/* Empty query recommendations: horizontal card row */}
           {!hasActiveQuery && (

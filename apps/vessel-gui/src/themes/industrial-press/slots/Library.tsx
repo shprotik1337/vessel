@@ -44,10 +44,11 @@ export function LibrarySummary({
 
 /** Отметка только у добавленных за последнюю неделю. */
 export function LibraryEntry({ playlist }: { playlist: Playlist }) {
+  const { lang } = useSession();
   if (Date.now() - playlist.created_at_ms >= WEEK_MS) return null;
   return (
     <div className="ip-kicker ip-edition">
-      <span className="ip-fresh">{playlist.is_album ? "Recently added" : "New entry"}</span>
+      <span className="ip-fresh">{lang === "ru" ? "Новое" : playlist.is_album ? "Recently added" : "New entry"}</span>
     </div>
   );
 }
@@ -60,7 +61,7 @@ export function LibraryRecord({ playlist }: { playlist: Playlist }) {
   const id = playlist.source_url || playlist.id;
   return (
     <div className="ip-ledger">
-      <span>{playlist.is_album ? catalogueNumber(id) : `No. ${editionNumber(id)}`}</span>
+      <span>{playlist.is_album ? catalogueNumber(id) : `${ru ? "№" : "No."} ${editionNumber(id)}`}</span>
       <span>{minutes ? minuteCount(minutes, ru) : "—"}</span>
       <span>{playlist.updated_at_ms > 0 ? longDate(playlist.updated_at_ms, ru) : "—"}</span>
     </div>

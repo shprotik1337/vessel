@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePlaybackState, useRoom, useSession, useToastActions } from "../store";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNavigation, usePlaybackState, useRoom, useSession, useToastActions } from "../store";
 import { useCustomizationLayout, useQueueDrawer } from "../customization";
 import { Artwork } from "./Artwork";
 import { IconSparkle, IconInfinity, IconWaveStream } from "./Icons";
@@ -79,6 +79,7 @@ function QueueDrawerBody({
   } = usePlaybackState();
   const { lang, accountState, refresh } = useSession();
   const { activeRoom } = useRoom();
+  const { fullscreenOpen } = useNavigation();
   const { showToast } = useToastActions();
   const layout = useCustomizationLayout();
   const myUserId =
@@ -130,11 +131,15 @@ function QueueDrawerBody({
     setVisibleRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, [queue.length]);
 
-  useEffect(() => {
-    if (activeTab === "queue" && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = 0;
-    }
-  }, [activeTab]);
+  // Панель открывается на играющем треке, а не на начале очереди
+  const queueIndexRef = useRef(queueIndex);
+  queueIndexRef.current = queueIndex;
+  useLayoutEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!isQueueOpen || activeTab !== "queue" || !scroller) return;
+    const rowTop = (queueIndexRef.current ?? 0) * QUEUE_ROW_HEIGHT;
+    scroller.scrollTop = Math.max(0, rowTop - (scroller.clientHeight - QUEUE_ROW_HEIGHT) / 2);
+  }, [activeTab, isQueueOpen]);
 
   useEffect(() => {
     if (activeTab !== "queue") return;
@@ -357,6 +362,7 @@ function QueueDrawerBody({
       <aside
         ref={drawerRef}
         className={`queue-drawer queue-drawer-${position} ${isClosing ? "is-closing" : ""}`}
+        style={fullscreenOpen ? { zIndex: "var(--z-drawer-over-fullscreen)" } : undefined}
         onAnimationEnd={handleAnimationEnd}
         aria-label="Queue & Lyrics"
       >
@@ -368,7 +374,7 @@ function QueueDrawerBody({
                 <button
                   type="button"
                   className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
-                  style={{ width: 28, height: 28, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", position: "relative", ...(smartShuffle ? { color: "#1db954" } : {}) }}
+                  style={{ width: 28, height: 28, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", position: "relative", ...(smartShuffle ? { color: "var(--smart-shuffle)" } : {}) }}
                   onClick={() => {
                     if (guardGuestLocked()) return;
                     void cycleShuffleMode();

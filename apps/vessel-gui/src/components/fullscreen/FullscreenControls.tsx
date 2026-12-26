@@ -152,7 +152,7 @@ export function FullscreenControls({
             <button
               className={`fs-ctrl-btn smart-shuffle ${smartShuffle ? "active" : player.shuffle ? "active" : "muted"}`}
               style={{
-                ...(smartShuffle ? { color: "#1db954" } : {}),
+                ...(smartShuffle ? { color: "var(--smart-shuffle)" } : {}),
                 ...(guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : {}),
               }}
               onClick={onCycleShuffle}
@@ -210,7 +210,6 @@ export function FullscreenControls({
             <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
               <PlatformSwitchMenu
                 track={track}
-                positionMs={shownMs}
                 size={26}
                 iconSize={14}
                 direction="up"
@@ -272,6 +271,16 @@ export function FullscreenControls({
             {track.title}
           </div>
           <div className="fs-track-actions">
+            {/* Источник трека — пилюля «логотип + имя + шеврон», стоит перед сердечком */}
+            <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+              <PlatformSwitchMenu
+                track={track}
+                size={26}
+                iconSize={14}
+                direction="down"
+                variant="pill"
+              />
+            </div>
             <button
               className={`fs-heart-btn ${fav ? "active" : ""}`}
               onClick={onFav}
@@ -288,31 +297,18 @@ export function FullscreenControls({
             </button>
           </div>
         </div>
-        <div className="fs-track-sub-row">
-          <div className="fs-track-artists">
-            {filterValidArtists(track.artists).map((artist, idx, arr) => (
-              <span key={`${artist}-${idx}`}>
-                <span
-                  className="fs-artist-link"
-                  onClick={() => onNavigateArtist(artist, track.provider)}
-                >
-                  {artist}
-                </span>
-                {idx < arr.length - 1 ? ", " : ""}
+        <div className="fs-track-artists">
+          {filterValidArtists(track.artists).map((artist, idx, arr) => (
+            <span key={`${artist}-${idx}`}>
+              <span
+                className="fs-artist-link"
+                onClick={() => onNavigateArtist(artist, track.provider)}
+              >
+                {artist}
               </span>
-            ))}
-          </div>
-          {/* Источник трека — пилюля «логотип + имя + шеврон», открывается вниз, не закрывая обложку */}
-          <div className="fs-track-source" style={guestLocked ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-            <PlatformSwitchMenu
-              track={track}
-              positionMs={shownMs}
-              size={26}
-              iconSize={14}
-              direction="down"
-              variant="pill"
-            />
-          </div>
+              {idx < arr.length - 1 ? ", " : ""}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -338,7 +334,7 @@ export function FullscreenControls({
         <button
           className={`fs-ctrl-btn smart-shuffle ${smartShuffle ? "active" : player.shuffle ? "active" : "muted"}`}
           style={{
-            ...(smartShuffle ? { color: "#1db954" } : {}),
+            ...(smartShuffle ? { color: "var(--smart-shuffle)" } : {}),
             ...(guestLocked ? { opacity: 0.35, cursor: "not-allowed" } : {}),
           }}
           onClick={onCycleShuffle}

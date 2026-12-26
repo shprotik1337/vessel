@@ -214,12 +214,16 @@ export function BottomPlayer() {
 
   const playing = player.status === "playing" || player.status === "buffering";
   const failed = player.status === "error";
-  const errText = failed ? `${track?.title ?? ""} — не удалось воспроизвести` : null;
+  const errText = failed
+    ? lang === "ru"
+      ? "Не удалось включить, нажмите ▶"
+      : "Couldn't play, press ▶"
+    : null;
 
   const shuffleButton = (
     <button
       className={`ctrl-btn smart-shuffle ${smartShuffle ? "active" : player?.shuffle ? "active" : "muted"}`}
-      style={smartShuffle ? { color: "#1db954" } : undefined}
+      style={smartShuffle ? { color: "var(--smart-shuffle)" } : undefined}
       onClick={() => {
         if (!guestLocked) void cycleShuffleMode();
       }}
@@ -302,12 +306,6 @@ export function BottomPlayer() {
           />
         )}
 
-        {errText && (
-          <div className="err-banner">
-            <span style={{ color: "var(--red)", fontWeight: 700 }}>!</span>
-            <span>{errText} — нажми ▶, чтобы повторить</span>
-          </div>
-        )}
         <div className="pl-left">
           {track ? (
             <div
@@ -339,8 +337,9 @@ export function BottomPlayer() {
             >
               {track?.title ?? t(lang, "bottom.noTrack")}
             </span>
-            <div className="pl-sub" title={filterValidArtists(track?.artists).join(", ")}>
-              {track &&
+            {/* Ошибка встаёт на место исполнителя: название и обложка остаются видны */}
+            <div className={`pl-sub ${errText ? "is-error" : ""}`} title={errText ?? filterValidArtists(track?.artists).join(", ")} role={errText ? "alert" : undefined}>
+              {errText ?? (track &&
                 filterValidArtists(track.artists).map((artist, i, valid) => (
                   <span key={`${artist}-${i}`}>
                     <span
@@ -355,7 +354,7 @@ export function BottomPlayer() {
                     </span>
                     {i < valid.length - 1 ? ", " : ""}
                   </span>
-                ))}
+                )))}
             </div>
           </div>
           <div className="pl-actions-row">

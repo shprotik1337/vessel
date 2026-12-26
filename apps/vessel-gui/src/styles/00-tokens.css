@@ -2,6 +2,7 @@
 
 @layer tokens {
 :root{
+  --smart-shuffle: #1db954;
   --app-bg:#000000;--card-bg:#000000;--sidebar-bg:#000000;--player-bg:#000000;
   --bg:#000000;--panel:#0A0A0B;--panel2:#070708;--elev:#161618;--elev2:#121214;
   --hover:#232428;--track:#26262A;--track2:#2E2F33;--track3:#2A2B2E;
@@ -25,6 +26,8 @@
   --z-drawer: 995;
   --z-titlebar: 1000;
   --z-island: 9999;
+  /* Очередь поверх полноэкранного плеера (он на --z-island) */
+  --z-drawer-over-fullscreen: 10000;
   --z-update-modal: 10000;
   --z-settings: 50000;
   --z-dialog: 60000;

@@ -1,4 +1,4 @@
-import { useLibrary } from "../../../store";
+import { useLibrary, useSession } from "../../../store";
 import type { TrackRef } from "../../../api/types";
 import { trackKey } from "../../../lib/utils";
 import { recentTracks } from "../../shared/recent";
@@ -31,22 +31,24 @@ export function RecommendationKicker({
   tracks: TrackRef[];
 }) {
   const { libraryLoaded, library: libraryTracks, history } = useLibrary();
+  const { lang } = useSession();
+  const ru = lang === "ru";
   if (!libraryLoaded) return null;
 
   const library = artistsOf(libraryTracks, () => libraryTracks);
   const recent = artistsOf(history, () => recentTracks(history, 40));
   const isNew = (t: TrackRef) => !library.has(artistKey(t)) && !recent.has(artistKey(t));
 
-  if (index === 0) return <div className="ip-kicker">Editor&rsquo;s pick</div>;
+  if (index === 0) return <div className="ip-kicker">{ru ? "Выбор редакции" : "Editor’s pick"}</div>;
 
   // Срочная новость в номере одна: первый совсем незнакомый исполнитель.
   const breaking = tracks.findIndex((t, i) => i > 0 && isNew(t));
   if (index === breaking && trackKey(tracks[breaking]) === trackKey(track)) {
-    return <div className="ip-kicker ip-kicker-breaking">Breaking discovery</div>;
+    return <div className="ip-kicker ip-kicker-breaking">{ru ? "Срочно: открытие" : "Breaking discovery"}</div>;
   }
   if (recent.has(artistKey(track)) && !library.has(artistKey(track))) {
-    return <div className="ip-kicker">Recently discovered</div>;
+    return <div className="ip-kicker">{ru ? "Недавнее открытие" : "Recently discovered"}</div>;
   }
-  if (track.provider === "soundcloud") return <div className="ip-kicker">Underground</div>;
+  if (track.provider === "soundcloud") return <div className="ip-kicker">{ru ? "Андеграунд" : "Underground"}</div>;
   return <div className="ip-kicker ip-kicker-quiet">{track.genres[0] || "\u00a0"}</div>;
 }

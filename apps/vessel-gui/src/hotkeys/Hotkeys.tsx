@@ -26,6 +26,9 @@ const PENDING_MS = 900;
 /** Окна и меню со своей клавиатурой: там клавиши плеера молчат. */
 const OWN_KEYBOARD = "[role='dialog'], [role='menu'], [role='listbox'], [role='slider'], .ov, .mini-ctx-menu, .equalizer-popover";
 
+/** Поверх плеера открыто окно: клавиши молчат, даже если фокус остался на странице под ним. */
+const MODAL_WINDOWS = ".settings-modal-backdrop, .ov, .update-modal-backdrop, .wave-tune-backdrop, [aria-modal='true']";
+
 function isTextField(element: Element): boolean {
   if (element instanceof HTMLInputElement) {
     return !["button", "checkbox", "radio", "color", "file", "submit", "reset", "image"].includes(element.type);
@@ -41,6 +44,7 @@ function belongsToPlayer(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
   // Пока открыт эквалайзер, стрелки и пробел принадлежат ему, даже если фокус остался на body
   if (document.querySelector(".equalizer-popover")) return false;
+  if (document.querySelector(MODAL_WINDOWS)) return false;
   const target = event.target instanceof Element ? event.target : null;
   if (!target || target === document.body || target === document.documentElement) return true;
   return !isTextField(target) && !target.closest(OWN_KEYBOARD);

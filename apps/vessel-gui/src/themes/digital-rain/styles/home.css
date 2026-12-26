@@ -515,3 +515,10 @@
     border-radius: 0;
   }
 }
+
+/* В низком окне сцена ниже, чтобы «Слушать» не уходила под плеер */
+@media (max-height: 640px) {
+  :root[data-theme="digital-rain"]:not(#_) {
+    --dr-stage: clamp(300px, 73vh, 440px);
+  }
+}

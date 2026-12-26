@@ -121,7 +121,7 @@
 
   /* Лист с текстом */
   .fs-right {
-    flex: 1 1 0;
+    --text3: #3a3a3d;
     height: auto;
     max-height: none;
     margin: 46px clamp(18px, 3vw, 46px) 24px 0;
@@ -129,9 +129,7 @@
     border: none;
     border-radius: 0;
     background:
-      url("../assets/harbor.webp") 30% 100% / cover no-repeat,
       var(--ip-paper);
-    background-blend-mode: soft-light;
     box-shadow: none;
     -webkit-mask-box-image: var(--ip-torn-edge) 22 fill / 18px / 0 stretch;
   }
@@ -201,7 +199,7 @@
   }
   .fs-lyric-line,
   .fs-lyric-line.past {
-    opacity: 0.74;
+    opacity: 1;
   }
   .fs-lyric-line.active {
     color: var(--ip-burgundy);
@@ -260,6 +258,14 @@
     color: var(--ip-burgundy);
   }
   .blyrics-container > div:not(.blyrics--active) {
-    opacity: 1;
+    --lyric-idle-opacity: 1;
+  }
+}
+
+/* В низком окне снимок меньше, чтобы громкость осталась на экране */
+@media (max-height: 640px) {
+  :root[data-theme="industrial-press"]:not(#_) .fs-artwork-wrap {
+    width: min(42vw, 40vh);
+    max-height: 40vh;
   }
 }

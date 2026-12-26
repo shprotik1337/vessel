@@ -19,6 +19,11 @@
   }
 
 
+  /* Заливка трека не доходит до наклейки: вокруг неё чёрное поле */
+  .player .ip-onair {
+    box-shadow: 0 0 0 6px #0b0b0c;
+  }
+
   .ip-onair[data-live] {
     background: #f4f4f0;
     color: var(--ip-burgundy);
@@ -284,16 +289,6 @@
   }
 
   /* Сбой воспроизведения — срочная телеграмма поверх шкалы */
-  .player .err-banner {
-    border-radius: 0;
-    border-bottom: none;
-    background: var(--ip-burgundy);
-    color: #e9e9e8;
-  }
-
-  .player .err-banner span:first-child {
-    color: #dfdfdf;
-  }
 }
 
 @media (max-width: 1180px) {

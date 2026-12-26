@@ -168,17 +168,6 @@
     height: 7px;
   }
 
-  .player .err-banner {
-    border-radius: 8px;
-    background: linear-gradient(#f2a997, #cf4a32 46%, #a81f0a 50%, #c93f22);
-    color: #fff;
-    text-shadow: 0 1px 1px rgba(80, 0, 0, 0.8);
-  }
-
-  .player .err-banner span:first-child {
-    color: #fff;
-  }
-
   /* Столбики: движутся, пока идёт музыка */
   .fa-signal {
     display: inline-flex;

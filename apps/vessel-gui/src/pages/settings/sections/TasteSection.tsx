@@ -162,9 +162,9 @@ export function TasteSection() {
     <div className="taste-section-wrap">
       <div className="taste-page-header">
         <div>
-          <div className="sett-section-title" style={{ marginTop: 0, marginBottom: 4 }}>
+          <h1 className="sett-page-title">
             {lang === "ru" ? "Вкус" : "Taste"}
-          </div>
+          </h1>
           {data && data.total_tracks_heard > 0 && (
             <div className="taste-page-subtitle">
               {lang === "ru"

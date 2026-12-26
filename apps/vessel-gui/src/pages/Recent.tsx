@@ -14,7 +14,7 @@ export function Recent() {
   const { nowPlaying, playTracks } = usePlaybackState();
   const { libraryLoaded, history } = useLibrary();
   const { lang } = useSession();
-  const { navigateTo, goBack } = useNavigation();
+  const { navigateTo } = useNavigation();
   const { showToast } = useToastActions();
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   if (!libraryLoaded) return null;
@@ -58,12 +58,6 @@ export function Recent() {
 
   return (
     <div className="view">
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={goBack} title={t(lang, "common.back")}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
-
       <div className="page-panel">
         <PageAmbientBackdrop url={glowArt} />
 

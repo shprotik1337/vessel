@@ -8,10 +8,6 @@
     backdrop-filter: none;
   }
 
-  .player.bg-theme.playback-error {
-    border-color: var(--dr-red);
-  }
-
   .player.style-progress-fill .pl-progress-fill-bg {
     border-right: 2px solid var(--dr-code);
     border-radius: 0;
@@ -155,15 +151,4 @@
     font-size: 12px;
   }
 
-  .player .err-banner {
-    border: none;
-    border-radius: 0;
-    background: var(--dr-red);
-    color: var(--dr-black);
-    font-size: 12px;
-  }
-
-  .player .err-banner span:first-child {
-    color: var(--dr-black) !important;
-  }
 }

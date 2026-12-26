@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLibrary, usePlaybackState, useSession, useToastActions, type NavigationStore } from "../../store";
 import { Artwork } from "../../components/Artwork";
+import { LoadError } from "../../components/LoadError";
 import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
 import {
   HOME_EXPLORE_STORAGE_KEY,
@@ -361,6 +362,8 @@ export function ExploreBlockContent({
             </div>
           </div>
         </div>
+      ) : exploreQuery.isError && artistsQuadrant.length === 0 && realAlbums.length === 0 ? (
+        <LoadError lang={lang} onRetry={() => void exploreQuery.refetch()} />
       ) : (
         <div className="home-explore-grid">
           {/* ROW 1: ИСПОЛНИТЕЛИ (ровно 12, во всю ширину страницы) */}

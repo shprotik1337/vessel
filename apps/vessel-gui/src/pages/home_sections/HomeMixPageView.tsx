@@ -224,7 +224,7 @@ export function HomeMixPageView({
                     style={{
                       cursor: "default",
                       opacity: 0.9,
-                      color: "var(--accent, #ffffff)",
+                      color: "var(--text)",
                     }}
                     title={lang === "ru" ? "Плейлист уже в медиатеке" : "Playlist in library"}
                   >

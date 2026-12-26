@@ -5,6 +5,7 @@ export * from "./AccountContext";
 export * from "./SearchContext";
 export * from "./useToastState";
 export * from "./useNavigationState";
+export * from "./useEntryState";
 export * from "./useAccountState";
 export * from "./useAutoplayAndQueue";
 export * from "./useListenAccumulator";

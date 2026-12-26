@@ -14,7 +14,7 @@ export function ChartsHead({ updatedAtMs }: ThemeSlotProps["charts.masthead"]) {
   );
 }
 
-/** Первое место — «Избранный», у остальных сдвиг позиции. */
+/** Первое место — «№ 1», у остальных сдвиг позиции. */
 export function ChartEntry({ rank, rankDelta }: ThemeSlotProps["charts.entry"]) {
   const { lang } = useSession();
   const ru = lang === "ru";
@@ -23,7 +23,7 @@ export function ChartEntry({ rank, rankDelta }: ThemeSlotProps["charts.entry"]) 
   if (rank !== 1 && !steps) return null;
   return (
     <span className="dr-entry">
-      {rank === 1 && <b>{ru ? "Избранный" : "The One"}</b>}
+      {rank === 1 && <b>{ru ? "№ 1" : "No. 1"}</b>}
       {steps > 0 && (
         <span
           data-up={up || undefined}

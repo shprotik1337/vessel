@@ -11,6 +11,8 @@ import type {
   RoomSummary,
 } from "../api/types";
 import anim from "./RoomTransitions.module.css";
+import { useRoomSwitchConfirm } from "../components/useRoomSwitchConfirm";
+import { LoadError } from "../components/LoadError";
 import { CommunityRoomsSection } from "./community/CommunityRoomsSection";
 import { CommunityListenersSection } from "./community/CommunityListenersSection";
 import { CommunityFriendsSection } from "./community/CommunityFriendsSection";
@@ -20,6 +22,7 @@ export function Community() {
   const { navigateTo } = useNavigation();
   const { showToast } = useToastActions();
   const { activeRoom, setActiveRoom } = useRoom();
+  const roomSwitch = useRoomSwitchConfirm();
   const queryClient = useQueryClient();
 
   const isAuth = accountState?.kind === "authenticated";
@@ -73,12 +76,6 @@ export function Community() {
       setActiveRoom(overview.my_room ?? null);
     }
   }, [overview?.my_room, setActiveRoom]);
-
-  useEffect(() => {
-    if (overviewQuery.isError && !overview && overviewQuery.error) {
-      showToast(String(overviewQuery.error), true);
-    }
-  }, [overviewQuery.isError, overviewQuery.error, overview, showToast]);
 
   const loadOverview = useCallback(
     async (_silent = false) => {
@@ -273,6 +270,10 @@ export function Community() {
     }
     const code = joinCode.trim().toUpperCase();
     if (!code) return;
+    roomSwitch.guard(() => joinByCode(code), code);
+  };
+
+  const joinByCode = async (code: string) => {
     setJoining(true);
     try {
       const resp = await api.communityRoomJoin({ code });
@@ -297,6 +298,10 @@ export function Community() {
       openAuthModal();
       return;
     }
+    roomSwitch.guard(() => joinPublicRoom(room), room.id);
+  };
+
+  const joinPublicRoom = async (room: RoomSummary) => {
     setJoiningRoomId(room.id);
     try {
       const resp = await api.communityRoomJoin({ roomId: room.id });
@@ -447,6 +452,10 @@ export function Community() {
         </div>
       )}
 
+      {overviewQuery.isError && !overview && !isOffline ? (
+        <LoadError lang={lang} onRetry={() => void overviewQuery.refetch()} />
+      ) : (
+      <>
       {/* 1. Комнаты */}
       <CommunityRoomsSection
         isAuth={isAuth}
@@ -539,6 +548,9 @@ export function Community() {
         }}
         showToast={showToast}
       />
+      </>
+      )}
+      {roomSwitch.modal}
     </div>
   );
 }

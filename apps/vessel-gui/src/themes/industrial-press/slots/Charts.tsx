@@ -18,7 +18,7 @@ export function ChartsMasthead({ updatedAtMs }: { updatedAtMs: number }) {
   return (
     <div className="ip-press-masthead">
       <div className="ip-press-line">
-        <span>No. {pad(issueNumber(today))}</span>
+        <span>{ru ? "№" : "No."} {pad(issueNumber(today))}</span>
         <span>{longDate(today, ru)}</span>
         <span>
           {updated
@@ -26,7 +26,7 @@ export function ChartsMasthead({ updatedAtMs }: { updatedAtMs: number }) {
             : ru ? "Популярное в Vessel" : "Popular on Vessel"}
         </span>
       </div>
-      <div className="ip-press-name">The Music Press</div>
+      <div className="ip-press-name">{ru ? "Музыкальная пресса" : "The Music Press"}</div>
     </div>
   );
 }

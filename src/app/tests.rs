@@ -268,3 +268,96 @@ fn c4_start_track_at_oob_is_noop_and_smart_shuffle_works_at_queue_end() {
     assert_eq!(app.queue[1].id, "track_b");
     assert_eq!(app.queue_index, Some(0));
 }
+
+fn tracks_with_ids(ids: &[&str]) -> Vec<TrackRef> {
+    ids.iter()
+        .map(|id| TrackRef {
+            id: id.to_string(),
+            ..test_track()
+        })
+        .collect()
+}
+
+fn ids(tracks: &[TrackRef]) -> Vec<&str> {
+    tracks.iter().map(|t| t.id.as_str()).collect()
+}
+
+#[test]
+fn removing_current_track_plays_the_next_one() {
+    let (_temp, mut app) = test_app();
+    app.gui_play_tracks(tracks_with_ids(&["a", "b", "c"]), 1);
+    let _ = app.take_effects();
+
+    app.gui_remove_from_queue(1);
+    assert_eq!(ids(&app.queue), ["a", "c"]);
+    assert_eq!(app.queue_index, Some(1));
+    assert_eq!(app.now_playing.as_ref().map(|t| t.id.as_str()), Some("c"));
+    assert_eq!(app.player.status, PlaybackStatus::Buffering);
+    assert!(
+        matches!(app.take_effects().as_slice(), [AppEffect::Play { track, .. }] if track.id == "c")
+    );
+
+    // Был последним — играет предыдущий
+    app.gui_remove_from_queue(1);
+    assert_eq!(app.queue_index, Some(0));
+    assert_eq!(app.now_playing.as_ref().map(|t| t.id.as_str()), Some("a"));
+
+    app.gui_remove_from_queue(0);
+    assert_eq!(app.queue_index, None);
+    assert_eq!(app.now_playing, None);
+    assert_eq!(app.player.status, PlaybackStatus::Stopped);
+}
+
+#[test]
+fn removing_paused_current_track_keeps_silence_until_play() {
+    let (_temp, mut app) = test_app();
+    app.gui_play_tracks(tracks_with_ids(&["a", "b"]), 0);
+    app.control_pause().unwrap();
+    let _ = app.take_effects();
+
+    app.gui_remove_from_queue(0);
+    assert_eq!(app.queue_index, Some(0));
+    assert_eq!(app.now_playing.as_ref().map(|t| t.id.as_str()), Some("b"));
+    assert!(matches!(
+        app.take_effects().as_slice(),
+        [AppEffect::Stop { .. }]
+    ));
+
+    app.control_toggle().unwrap();
+    assert!(
+        matches!(app.take_effects().as_slice(), [AppEffect::Play { track, .. }] if track.id == "b")
+    );
+}
+
+#[test]
+fn restoring_cleared_queue_keeps_shuffled_and_original_order() {
+    let (_temp, mut app) = test_app();
+    let original = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    app.gui_play_tracks(tracks_with_ids(&original), 2);
+    app.gui_set_shuffle(true);
+    let shuffled = app.queue.clone();
+
+    app.control_queue_clear();
+    assert!(app.gui_play_tracks_in_order(shuffled.clone(), 2));
+    assert_eq!(app.queue, shuffled);
+    assert_eq!(app.queue_index, Some(2));
+
+    app.gui_set_shuffle(false);
+    assert_eq!(ids(&app.queue), original);
+    assert_eq!(app.queue_index, Some(2));
+}
+
+#[test]
+fn switching_platform_replaces_track_without_reshuffle() {
+    let (_temp, mut app) = test_app();
+    app.gui_play_tracks(tracks_with_ids(&["a", "b", "c", "d"]), 1);
+    app.gui_set_shuffle(true);
+    let mut switched = app.queue.clone();
+    switched[1].id = "b-other".to_string();
+
+    assert!(app.gui_play_tracks_in_order(switched.clone(), 1));
+    assert_eq!(app.queue, switched);
+
+    app.gui_set_shuffle(false);
+    assert_eq!(ids(&app.queue), ["a", "b-other", "c", "d"]);
+}

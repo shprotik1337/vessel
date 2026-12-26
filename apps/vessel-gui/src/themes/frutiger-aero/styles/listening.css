@@ -35,6 +35,8 @@
   }
 
   .fs-artwork-wrap {
+    /* Блик ::after держится за обложку, а не за всю левую половину */
+    position: relative;
     box-sizing: border-box;
     border: 4px solid rgba(255, 255, 255, 0.82);
     border-radius: 14px;
@@ -76,6 +78,7 @@
   }
 
   .fs-track-artists {
+    max-width: calc(100% - 46px);
     color: #c5f6ff;
     text-shadow: 0 1px 3px rgba(0, 20, 44, 0.95);
   }
@@ -166,7 +169,7 @@
 
   /* Текст */
   .fs-right {
-    flex: 1 1 0;
+    --text3: #b9dcee;
     height: auto;
     max-height: none;
     margin: 58px clamp(18px, 3vw, 46px) 26px 0;
@@ -174,7 +177,7 @@
     border-radius: 16px;
     background:
       linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.05) 98%, transparent) 0 0 / 100% 44px no-repeat,
-      linear-gradient(rgba(0, 36, 74, 0.74), rgba(0, 48, 92, 0.6));
+      linear-gradient(rgba(0, 36, 74, 0.93), rgba(0, 44, 86, 0.88));
     box-shadow: inset 0 0 0 1px rgba(196, 240, 255, 0.5), 0 0 0 1px rgba(0, 20, 44, 0.7), 0 18px 46px rgba(0, 20, 44, 0.5);
   }
 
@@ -259,7 +262,7 @@
   }
 
   .blyrics-container > div:not(.blyrics--active) {
-    opacity: 0.86;
+    --lyric-idle-opacity: 0.86;
   }
 
   .fs-visual-quality-popover {

@@ -1,7 +1,13 @@
 /* Рамка окна: кнопки заголовка и навигация. */
 :root[data-theme="digital-rain"]:not(#_) {
+  /* Под кнопками чёрная подложка: иначе они теряются среди символов */
+  .titlebar-right {
+    background: #000;
+  }
+
   .titlebar-btn {
-    color: var(--dr-dim);
+    color: var(--dr-text);
+    opacity: 1;
   }
 
   .titlebar-btn:hover {

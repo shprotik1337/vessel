@@ -139,7 +139,7 @@
   }
 
   :is(.comm-mini-btn, .comm-card-mini-act):hover {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 
@@ -227,7 +227,7 @@
 
   .room-fs-pill-btn:hover,
   .room-fs-pill-btn.danger:hover {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { subscribeTauriEvent } from "../api/events";
 import { useNavigation, usePlaybackState, useRoom, useSession, useToastActions } from "../store";
+import { useRoomSwitchConfirm } from "../components/useRoomSwitchConfirm";
 import { Artwork } from "../components/Artwork";
 import { UserAvatar, formatDurationBadge, formatPlays } from "../components/UserAvatar";
 import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
@@ -81,6 +82,7 @@ export function UserProfile({ userId }: { userId: string }) {
   const { showToast } = useToastActions();
   const { playTracks } = usePlaybackState();
   const { setActiveRoom } = useRoom();
+  const roomSwitch = useRoomSwitchConfirm();
 
   const isAuth = accountState?.kind === "authenticated";
   const [period, setPeriod] = useState<"week" | "month" | "all">("all");
@@ -273,13 +275,18 @@ export function UserProfile({ userId }: { userId: string }) {
                     openAuthModal();
                     return;
                   }
-                  void api
-                    .communityRoomJoin({ roomId: u.current_room_id! })
-                    .then((r) => {
-                      setActiveRoom(r.room);
-                      navigateTo("room");
-                    })
-                    .catch((e) => showToast(String(e), true));
+                  const roomId = u.current_room_id!;
+                  roomSwitch.guard(
+                    () =>
+                      api
+                        .communityRoomJoin({ roomId })
+                        .then((r) => {
+                          setActiveRoom(r.room);
+                          navigateTo("room");
+                        })
+                        .catch((e) => showToast(String(e), true)),
+                    roomId,
+                  );
                 }}
               >
                 {lang === "ru" ? "В комнату" : "Join room"}
@@ -302,8 +309,8 @@ export function UserProfile({ userId }: { userId: string }) {
                 >
                   {profile.friendship_status === "friends"
                     ? lang === "ru"
-                      ? "В друзьях (удалить)"
-                      : "Friends (remove)"
+                      ? "Удалить из друзей"
+                      : "Remove friend"
                     : profile.friendship_status === "incoming"
                       ? lang === "ru"
                         ? "Принять в друзья"
@@ -498,6 +505,7 @@ export function UserProfile({ userId }: { userId: string }) {
           </div>
         </section>
       )}
+      {roomSwitch.modal}
     </div>
   );
 }

@@ -139,7 +139,7 @@ export function RoomPlayerStage({
                     background: "none",
                     border: "none",
                     color: smartShuffle
-                      ? "#1db954"
+                      ? "var(--smart-shuffle)"
                       : player?.shuffle
                         ? "var(--accent)"
                         : "var(--text3)",
@@ -169,7 +169,7 @@ export function RoomPlayerStage({
                         position: "absolute",
                         top: -2,
                         right: -2,
-                        color: "#1db954",
+                        color: "var(--smart-shuffle)",
                         display: "flex",
                       }}
                     >
@@ -257,8 +257,6 @@ export function RoomPlayerStage({
                 <RoomPlatformSwitchButton
                   track={roomTrack}
                   isHost={canControl}
-                  playerPositionMs={player?.position_ms}
-                  anchorPosMs={roomPlayback.anchor_pos_ms}
                 />
 
                 <button

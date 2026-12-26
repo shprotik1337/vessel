@@ -45,6 +45,8 @@ pub struct App {
     pub user_profile: Option<UserProfile>,
     pub user_dirty: bool,
     pub unshuffled_queue: Option<Vec<TrackRef>>,
+    /// Исходный порядок только что очищенной очереди — для кнопки «Вернуть».
+    pub(super) cleared_unshuffled_queue: Option<Vec<TrackRef>>,
     pub(super) effects: Vec<AppEffect>,
     /// Поколение воспроизведения на стороне App для фильтрации устаревших событий AudioProgress
     pub playback_generation: u64,
@@ -96,6 +98,7 @@ impl App {
             user_profile: None,
             user_dirty: false,
             unshuffled_queue: None,
+            cleared_unshuffled_queue: None,
             effects: Vec::new(),
             playback_generation: 0,
             now_playing_is_cached: false,

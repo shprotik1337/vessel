@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import * as api from "../api/commands";
 import { applyUserFont, type AccountChangeReason } from "../lib/utils";
 import { STORAGE_KEYS } from "../lib/storageKeys";
+import { stashAndClearAccountStorage } from "./accountStash";
 
 const PRESERVED_DEVICE_STORAGE_KEYS = new Set<string>([
   STORAGE_KEYS.LANG_LEGACY,
@@ -11,13 +12,7 @@ const PRESERVED_DEVICE_STORAGE_KEYS = new Set<string>([
 ]);
 
 export function clearAccountLocalStorage() {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("vessel_") && !PRESERVED_DEVICE_STORAGE_KEYS.has(key)) {
-        localStorage.removeItem(key);
-      }
-    }
-  } catch {}
+  stashAndClearAccountStorage(PRESERVED_DEVICE_STORAGE_KEYS);
 }
 
 interface UseAccountStateProps {

@@ -16,6 +16,7 @@ function loadReading(): boolean {
 /** Шапка текста песни: счётчик строк и режим чтения (его включает CSS по aria-pressed). */
 export function LyricsHead({ line, total }: { line: number; total: number }) {
   const { lang } = useSession();
+  const ru = lang === "ru";
   const [reading, setReading] = useState(loadReading);
 
   const toggle = () => {
@@ -27,10 +28,10 @@ export function LyricsHead({ line, total }: { line: number; total: number }) {
 
   return (
     <header className="ip-lyrics-head">
-      <span className="ip-lyrics-title">Lyrical transcription</span>
+      <span className="ip-lyrics-title">{ru ? "Текст песни" : "Lyrical transcription"}</span>
       {total > 0 && (
         <span className="ip-lyrics-count">
-          Line {pad(line)} / {pad(total)}
+          {ru ? "Строка" : "Line"} {pad(line)} / {pad(total)}
         </span>
       )}
       <button
@@ -38,9 +39,9 @@ export function LyricsHead({ line, total }: { line: number; total: number }) {
         className="ip-reading-toggle"
         aria-pressed={reading}
         onClick={toggle}
-        title={lang === "ru" ? "Режим чтения: только текст и обложка" : "Reading mode: lyrics and cover only"}
+        title={ru ? "Режим чтения: только текст и обложка" : "Reading mode: lyrics and cover only"}
       >
-        Reading mode
+        {ru ? "Чтение" : "Reading"}
       </button>
     </header>
   );

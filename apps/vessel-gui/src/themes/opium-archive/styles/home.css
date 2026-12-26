@@ -602,3 +602,10 @@
     transition: none;
   }
 }
+
+/* В узком окне крайним обложкам нет места: они ложились бы на надпись */
+@media (max-width: 1040px) {
+  :root[data-theme="opium-archive"]:not(#_) .wave-cover-item:not(.active) {
+    visibility: hidden;
+  }
+}

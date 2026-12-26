@@ -157,6 +157,41 @@
 
 .content{flex:1;overflow-y:auto;scrollbar-gutter:stable;min-width:0;min-height:0;padding-top:40px;padding-bottom:0;display:flex;flex-direction:column;position:relative;z-index:2;background:transparent}
 
+/* Страница растворяется под кнопками окна (только когда прокручена) и под плавающим плеером.
+   У комнаты фон position: fixed: маска срезала бы его по границе .content */
+@property --content-top-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+.content:not(:has(.room-fs-backdrop)) {
+  --content-bottom-cut: 0px;
+  -webkit-mask-image: linear-gradient(
+    rgb(0 0 0 / var(--content-top-alpha)) 24px,
+    #000 50px,
+    #000 calc(100% - 2 * var(--content-bottom-cut)),
+    transparent calc(100% - var(--content-bottom-cut))
+  );
+  mask-image: linear-gradient(
+    rgb(0 0 0 / var(--content-top-alpha)) 24px,
+    #000 50px,
+    #000 calc(100% - 2 * var(--content-bottom-cut)),
+    transparent calc(100% - var(--content-bottom-cut))
+  );
+  animation: contentTopFade linear both;
+  animation-timeline: scroll(self);
+  animation-range: 0 32px;
+}
+
+.app:has(.player.dock-bottom) .content:not(:has(.room-fs-backdrop)) {
+  --content-bottom-cut: 42px;
+}
+
+@keyframes contentTopFade {
+  to { --content-top-alpha: 0; }
+}
+
 .content:has(.library-page){overflow-y:scroll}
 
 .content.no-player-bottom{padding-bottom:0}

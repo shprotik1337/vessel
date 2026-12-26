@@ -9,18 +9,20 @@ import { Typed } from "../components/Typed";
 /** Шапка «Картотеки»: название раздела и шифр текущего запроса. */
 export function SearchMasthead({ query }: { query: string }) {
   const ref = archiveRef(query);
+  const { lang } = useSession();
+  const ru = lang === "ru";
   return (
     <div className="ip-archive-head">
       <div className="ip-archive-title">
-        <Cutout text="Classified Archives" />
+        <Cutout text={ru ? "Секретный архив" : "Classified Archives"} />
       </div>
       <div className="ip-archive-ref">
         {ref ? (
           <>
-            Archive ref. <Typed text={ref} />
+            {ru ? "Шифр" : "Archive ref."} <Typed text={ref} />
           </>
         ) : (
-          "Music index, A–Z"
+          ru ? "Музыкальный указатель, А–Я" : "Music index, A–Z"
         )}
       </div>
     </div>
@@ -43,7 +45,7 @@ export function RecentlyIndexed({ onSearch }: { onSearch: (query: string) => voi
 
   return (
     <div className="ip-indexed">
-      <div className="ip-kicker">Recently indexed</div>
+      <div className="ip-kicker">{lang === "ru" ? "Недавно слушали" : "Recently indexed"}</div>
       <div className="ip-indexed-list">
         {recent.map((track, i) => {
           const artist = artistLabel(track.artists);

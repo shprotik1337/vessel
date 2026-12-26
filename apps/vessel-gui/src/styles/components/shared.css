@@ -259,7 +259,7 @@
 
 .qx:hover{color:var(--text)}
 
-.np-skip-btn{width:36px;height:36px;padding:0;background:transparent;border:none;border-radius:0;box-shadow:none;color:var(--text,#ffffff);opacity:.72;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 3px rgba(0,0,0,.32));transition:opacity 140ms ease,color 140ms ease}
+.np-skip-btn{width:36px;height:36px;padding:0;background:transparent;border:none;border-radius:0;box-shadow:none;color:var(--text,#ffffff);opacity:.72;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:opacity 140ms ease,color 140ms ease}
 
 .np-skip-btn svg{width:20px;height:20px}
 
@@ -267,9 +267,9 @@
 
 .np-skip-btn:active{opacity:.55}
 
-.np-play-btn{width:44px;height:44px;border-radius:50%;background:#eaeaef;color:#121215;border:none;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.3);transition:background-color 140ms ease,box-shadow 140ms ease;flex-shrink:0}
+.np-play-btn{width:44px;height:44px;border-radius:50%;background:#eaeaef;color:#121215;border:none;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:none;transition:background-color 140ms ease;flex-shrink:0}
 
-.np-play-btn:hover{background:#ffffff;box-shadow:0 2px 14px rgba(0,0,0,.36)}
+.np-play-btn:hover{background:#ffffff}
 
 .np-play-btn:active{background:#d8d8df}
 
@@ -336,13 +336,10 @@
     height: 26px;
     gap: 6px;
   }
-  .fs-track-actions .platform-switch-wrap,
-  .fs-track-actions .platform-switch-btn,
   .fs-heart-btn {
     width: 26px;
     height: 26px;
   }
-  .fs-track-actions .platform-switch-btn svg,
   .fs-heart-btn svg {
     width: 17px;
     height: 17px;
@@ -437,13 +434,10 @@
     height: 22px;
     gap: 4px;
   }
-  .fs-track-actions .platform-switch-wrap,
-  .fs-track-actions .platform-switch-btn,
   .fs-heart-btn {
     width: 22px;
     height: 22px;
   }
-  .fs-track-actions .platform-switch-btn svg,
   .fs-heart-btn svg {
     width: 14px;
     height: 14px;
@@ -987,7 +981,7 @@ button.btn-primary,
   right: -2px;
   font-size: 10px;
   line-height: 1;
-  color: #1db954;
+  color: var(--smart-shuffle);
   animation: pulse-sparkle 1.8s ease-in-out infinite;
 }
 
@@ -1421,5 +1415,20 @@ button.btn-primary,
 
 .vessel-offline-btn:hover {
   background: var(--sett-surface-hover);
+}
+
+/* Кнопки строки трека: значок прежний, а нажать можно в квадрате 32 на 32 */
+.row-actions .row-act-btn {
+  position: relative;
+}
+
+.row-actions .row-act-btn::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
 }
 }

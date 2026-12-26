@@ -340,4 +340,10 @@
   color: var(--text3);
   flex-shrink: 0;
 }
+
+/* Цвет от аватара спорит с палитрой темы: в темах остаётся только лёгкий оттенок */
+:root[data-theme] .user-prof-banner-bg {
+  filter: blur(42px) saturate(40%);
+  opacity: 0.12;
+}
 }

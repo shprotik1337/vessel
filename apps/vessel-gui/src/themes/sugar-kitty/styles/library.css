@@ -71,7 +71,7 @@
   }
 
   .library-tab-btn.active {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     box-shadow: inset 0 -3px 0 var(--sk-syrup), 0 0 18px rgba(255, 79, 154, 0.5);
     color: #fff;
     font-weight: 800;
@@ -161,7 +161,7 @@
     align-self: flex-start;
     padding: 2px 9px 3px;
     border-radius: 9px;
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
     font-size: 11.5px;
     font-weight: 800;
@@ -193,7 +193,7 @@
   }
 
   :is(.library-card-more-btn, .library-artist-unfollow-btn):hover {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 
@@ -230,7 +230,7 @@
   }
 
   .library-row-delete-btn:hover {
-    background: var(--sk-hot);
+    background: var(--sk-fill);
     color: #fff;
   }
 }

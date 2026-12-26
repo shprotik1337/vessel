@@ -38,6 +38,7 @@ vi.mock("../../src/api/commands", async (importOriginal) => {
 
 const mockShowToast = vi.fn();
 vi.mock("../../src/store", () => ({
+  useEntryState: (_name: string, initial: unknown) => [initial, vi.fn()],
   useNavigation: () => ({ navigateTo: vi.fn() }),
   useSession: () => ({
     accountState: { kind: "authenticated", user_id: "u1", username: "tester" },

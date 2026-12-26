@@ -44,9 +44,13 @@
     letter-spacing: 0;
     line-height: 1.05;
     text-shadow: 0 0 10px #000, 0 0 30px rgba(255, 255, 255, 0.4);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin: -12px -20px;
+    padding: 12px 20px 0.24em;
     text-wrap: balance;
-    overflow: clip;
-    overflow-clip-margin: 34px;
   }
 
   .np-artists {

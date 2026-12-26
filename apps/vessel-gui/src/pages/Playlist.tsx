@@ -2,7 +2,7 @@ import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useState, useRef, useEffect } from "react";
 
-import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
+import { useEntryState, useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
 import { VirtualTrackList } from "../components/VirtualTrackList";
 import { PlaylistCover } from "../components/PlaylistCover";
@@ -32,8 +32,8 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
   const { lang, refresh } = useSession();
   const { navigateTo, goBack } = useNavigation();
   const { showToast } = useToastActions();
-  const [sort, setSort] = useState<SortMode>("custom");
-  const [dir, setDir] = useState<SortDir>("desc");
+  const [sort, setSort] = useEntryState<SortMode>("sort", "custom");
+  const [dir, setDir] = useEntryState<SortDir>("dir", "desc");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [addedTimes, setAddedTimes] = useState<Map<string, number>>(new Map());
@@ -138,7 +138,9 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
         author_url: foundPlaylist.author_url || (isExternal ? externalPlaylist?.author_url : null) || null,
         author_id: foundPlaylist.author_id || (isExternal ? externalPlaylist?.author_id : null) || null,
       }
-    : externalPlaylist;
+    : isExternal
+      ? externalPlaylist
+      : null;
   if (!playlist) {
     return (
       <div className="view">
@@ -176,7 +178,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
         case "artist":
           return artistLabel(a.artists).localeCompare(artistLabel(b.artists)) * mult;
         case "added": {
-          const diff = (addedTimes.get(trackKey(b)) ?? 0) - (addedTimes.get(trackKey(a)) ?? 0);
+          const diff = (addedTimes.get(trackKey(a)) ?? 0) - (addedTimes.get(trackKey(b)) ?? 0);
           if (diff !== 0) return diff * mult;
           return (origIndex.get(a) ?? 0) - (origIndex.get(b) ?? 0);
         }
@@ -337,7 +339,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
     try {
       await api.deletePlaylist(playlist.id);
       setDeleteOpen(false);
-      navigateTo("playlists");
+      navigateTo("playlists", { replace: true });
       showToast(`${t(lang, "common.deleted")} ${playlist.title}`);
     } catch (error) {
       showToast(String(error), true);
@@ -421,7 +423,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
       setDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
       setSort(mode);
-      setDir("desc");
+      setDir(mode === "added" ? "desc" : "asc");
     }
   };
 
@@ -604,7 +606,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                     style={{
                       cursor: "default",
                       opacity: 0.9,
-                      color: "var(--accent, #ffffff)",
+                      color: "var(--text)",
                     }}
                     title={isAlbum ? (lang === "ru" ? "Альбом уже в медиатеке" : "Album in library") : (lang === "ru" ? "Плейлист уже в медиатеке" : "Playlist in library")}
                   >

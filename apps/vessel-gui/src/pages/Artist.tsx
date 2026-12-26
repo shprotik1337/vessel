@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
+import { LoadError } from "../components/LoadError";
 import { ArtistBioModal } from "../components/ArtistBioModal";
 import { trackKey } from "../lib/utils";
 import { t } from "../i18n";
@@ -50,6 +51,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
     geniusData,
     loading,
     error,
+    retry,
     isFollowed,
     followLoading,
     isTasteExcluded,
@@ -136,10 +138,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
           )}
 
           {error && !loading && !profile && (
-            <div className="empty" style={{ padding: "40px 32px" }}>
-              <div className="t1">{t(lang, "artist.notFound")}</div>
-              <div className="t2">{error}</div>
-            </div>
+            <LoadError lang={lang} onRetry={retry} />
           )}
 
           {profile && (

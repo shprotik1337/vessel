@@ -103,6 +103,7 @@ pub async fn play_tracks(
     context: Option<String>,
     wave_session_id: Option<String>,
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
+    keep_order: Option<bool>,
 ) -> Result<(), String> {
     ensure_not_room_guest(&community)?;
     super::common::validate_playable_tracks_async(&core, &tracks).await?;
@@ -123,7 +124,11 @@ pub async fn play_tracks(
     if has_explicit_ctx {
         core.runtime.set_playback_collection_context(safe_collection);
     }
-    core.app.gui_play_tracks(tracks, start);
+    if keep_order.unwrap_or(false) {
+        core.app.gui_play_tracks_in_order(tracks, start);
+    } else {
+        core.app.gui_play_tracks(tracks, start);
+    }
     Ok(())
 }
 

@@ -1,9 +1,44 @@
+use std::collections::HashMap;
+
 use super::{App, PlaybackStatus, now_ms};
 use crate::{
     effect::AppEffect,
     model::{Playlist, RepeatMode, TrackRef},
     util::shuffle_slice,
 };
+
+/// Собирает исходный (не перемешанный) порядок для восстановленной очереди: треки, известные
+/// `base`, стоят на прежних местах, остальные занимают места пропавших и хвост.
+fn rebuild_unshuffled(base: Vec<TrackRef>, tracks: &[TrackRef]) -> Vec<TrackRef> {
+    let mut left: HashMap<String, usize> = HashMap::new();
+    for track in &base {
+        *left.entry(track.provider_key()).or_default() += 1;
+    }
+    let mut known: HashMap<String, Vec<TrackRef>> = HashMap::new();
+    let mut unknown = Vec::new();
+    for track in tracks {
+        let key = track.provider_key();
+        match left.get_mut(&key) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                known.entry(key).or_default().push(track.clone());
+            }
+            _ => unknown.push(track.clone()),
+        }
+    }
+    let mut unknown = unknown.into_iter();
+    let mut result: Vec<TrackRef> = base
+        .iter()
+        .filter_map(|track| {
+            known
+                .get_mut(&track.provider_key())
+                .and_then(Vec::pop)
+                .or_else(|| unknown.next())
+        })
+        .collect();
+    result.extend(unknown);
+    result
+}
 
 // ── GUI-методы ──────────────────────────────────────────────────────────────
 
@@ -26,6 +61,27 @@ impl App {
             index
         };
         self.start_track_at(target_index, true);
+        true
+    }
+
+    /// Ставит очередь ровно в переданном порядке, даже при включённом перемешивании:
+    /// возврат очищенной очереди, замена текущего трека на другую платформу.
+    pub fn gui_play_tracks_in_order(&mut self, tracks: Vec<TrackRef>, start: usize) -> bool {
+        if tracks.is_empty() {
+            return false;
+        }
+        let index = start.min(tracks.len() - 1);
+        let base = self
+            .unshuffled_queue
+            .take()
+            .or_else(|| self.cleared_unshuffled_queue.take());
+        self.cleared_unshuffled_queue = None;
+        self.unshuffled_queue = self
+            .player
+            .shuffle
+            .then(|| rebuild_unshuffled(base.unwrap_or_default(), &tracks));
+        self.queue = tracks;
+        self.start_track_at(index, true);
         true
     }
 
@@ -94,13 +150,7 @@ impl App {
                 }
             }
             self.queue_index = match self.queue_index {
-                Some(current) if current == index => {
-                    let generation = self.bump_playback_generation();
-                    self.now_playing = None;
-                    self.player.status = PlaybackStatus::Stopped;
-                    self.effects.push(AppEffect::Stop { generation });
-                    None
-                }
+                Some(current) if current == index => self.replace_removed_current(index),
                 Some(current) if current > index => Some(current - 1),
                 Some(_current) if self.queue.is_empty() => None,
                 Some(current) => Some(current.min(self.queue.len() - 1)),
@@ -108,6 +158,33 @@ impl App {
             };
             self.queue_dirty = true;
         }
+    }
+
+    /// Играющий трек убрали из очереди: его место занимает следующий, а если он был последним —
+    /// предыдущий. На паузе и после остановки новый трек только подставляется, без запуска.
+    fn replace_removed_current(&mut self, index: usize) -> Option<usize> {
+        let next = index.min(self.queue.len().saturating_sub(1));
+        let was_live = matches!(
+            self.player.status,
+            PlaybackStatus::Playing | PlaybackStatus::Buffering
+        );
+        if was_live && !self.queue.is_empty() {
+            self.start_track_at(next, true);
+            return Some(next);
+        }
+        let generation = self.bump_playback_generation();
+        self.now_playing = self.queue.get(next).cloned();
+        // Именно Stopped: «играть» после него запускает трек заново, а не продолжает убранный
+        self.player.status = PlaybackStatus::Stopped;
+        self.player.position_ms = 0;
+        self.player.buffered_ms = 0;
+        self.player.duration_ms = self
+            .now_playing
+            .as_ref()
+            .and_then(|track| track.duration_ms)
+            .unwrap_or_default();
+        self.effects.push(AppEffect::Stop { generation });
+        self.now_playing.is_some().then_some(next)
     }
 
     pub fn gui_clear_history(&mut self) {
@@ -128,6 +205,7 @@ impl App {
         self.now_playing = None;
         self.now_playing_is_cached = false;
         self.unshuffled_queue = None;
+        self.cleared_unshuffled_queue = None;
         self.player.status = PlaybackStatus::Stopped;
         self.player.position_ms = 0;
         self.player.buffered_ms = 0;

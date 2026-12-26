@@ -112,6 +112,7 @@ vi.mock("../../src/components/PlatformIcon", () => ({
 
 const mockNavigateTo = vi.fn();
 vi.mock("../../src/store", () => ({
+  useEntryState: (_name: string, initial: unknown) => [initial, vi.fn()],
   usePlaybackState: () => ({
     nowPlaying: null,
     playTracks: vi.fn(),
