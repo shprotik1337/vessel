@@ -231,7 +231,7 @@
     color: #fff;
   }
 
-  .platform-switch-btn {
+  .platform-switch-btn:not(.platform-switch-pill) {
     border-radius: 14px;
   }
 

@@ -162,3 +162,8 @@
     filter: brightness(1.1);
   }
 }
+
+/* Переключатель площадок везде как в обычной теме */
+:root[data-theme="frutiger-aero"]:not(#_) :is(.platform-switch-pill, .platform-switch-popover, .platform-switch-opt) {
+  font-family: Inter, -apple-system, "Segoe UI", sans-serif;
+}

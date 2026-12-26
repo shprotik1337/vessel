@@ -166,8 +166,8 @@
 
 :root[data-theme="opium-archive"]:not(#_) {
   /* Цветные значки площадок в чёрно-белой теме печатаются серым */
-  :is(.platform-switch-btn, .platform-switch-popover, .np-platform-switch, .search-provider-flyout, .search-pill-provider-btn,
-    .fs-track-actions, .mini-ctx-menu) svg {
+  :is(.platform-switch-btn:not(.platform-switch-pill), .search-provider-flyout, .search-pill-provider-btn, .mini-ctx-menu) svg,
+  .fs-track-actions svg:not(.platform-switch-wrap svg) {
     filter: grayscale(1) brightness(2.5);
   }
 

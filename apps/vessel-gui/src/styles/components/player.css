@@ -1064,13 +1064,21 @@
   transform: rotate(180deg);
 }
 
-/* Темы выключают glassMode, и --card-bg у них почти непрозрачный: меню площадок делаем стеклянным само */
 .platform-switch-popover {
   --platform-menu-bg: var(--card-bg);
 }
 
-:root[data-theme] .platform-switch-popover {
-  --platform-menu-bg: color-mix(in srgb, var(--card-bg) 55%, transparent);
+/* Переключатель площадок во всех авторских темах выглядит как в обычной: значения тёмного стекла без цветов темы */
+:root[data-theme] :is(.platform-switch-popover, .platform-switch-pill) {
+  --platform-menu-bg: rgba(0, 0, 0, 0.42);
+  --app-bg: #000;
+  --text: #fff;
+  --text2: #fff;
+  --sett-surface: rgba(255, 255, 255, 0.12);
+  --sett-surface-hover: rgba(255, 255, 255, 0.18);
+  --sett-active-pill: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-family: Inter, -apple-system, "Segoe UI", sans-serif;
 }
 
 /* Список площадок у пилюли: тот же вид, что в поиске комнаты (RoomSuggestSearch) */

@@ -187,3 +187,8 @@
     box-shadow: 0 0 0 3px var(--sk-icing);
   }
 }
+
+/* Переключатель площадок везде как в обычной теме */
+:root[data-theme="sugar-kitty"]:not(#_) :is(.platform-switch-pill, .platform-switch-popover, .platform-switch-opt) {
+  font-family: Inter, -apple-system, "Segoe UI", sans-serif;
+}

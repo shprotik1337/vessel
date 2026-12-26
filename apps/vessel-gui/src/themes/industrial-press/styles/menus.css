@@ -61,21 +61,12 @@
 
 :root[data-theme="industrial-press"]:not(#_) {
   /* Меню площадок, очередь и окно создания: углы и шрифт листа */
-  .platform-switch-popover,
-  .platform-switch-popover button,
   .search-provider-flyout,
   .search-provider-flyout button,
   .queue-drawer button,
   .create-import-playlist-card :is(button, input, textarea, label) {
     border-radius: 0;
     font-family: var(--ip-label);
-  }
-
-  .platform-switch-popover {
-    border: 2px solid #f4f4f0;
-    background: #141415;
-    box-shadow: 6px 8px 0 #000;
-    backdrop-filter: none;
   }
 
   .queue-track-title-text {

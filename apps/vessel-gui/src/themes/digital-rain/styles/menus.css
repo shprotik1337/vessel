@@ -60,7 +60,7 @@
     background: var(--dr-line);
   }
 
-  .platform-switch-btn,
+  .platform-switch-btn:not(.platform-switch-pill),
   .platform-switch-item {
     border-radius: 0 !important;
     transform: none;
@@ -370,11 +370,6 @@
 }
 
 :root[data-theme="digital-rain"]:not(#_) {
-  .platform-switch-popover,
-  .platform-switch-popover button {
-    border-radius: 0;
-  }
-
   /* Символы не бегут под мелкими подписями */
   .workshop-page .ws-meta {
     padding: 6px 8px;
@@ -386,4 +381,9 @@
   .workshop-page :is(.ws-btn, .ws-pill, .ws-search, .ws-panel, .ws-media, .ws-tag) {
     border-radius: 0;
   }
+}
+
+/* Переключатель площадок везде как в обычной теме */
+:root[data-theme="digital-rain"]:not(#_) :is(.platform-switch-pill, .platform-switch-popover, .platform-switch-opt) {
+  font-family: Inter, -apple-system, "Segoe UI", sans-serif;
 }
