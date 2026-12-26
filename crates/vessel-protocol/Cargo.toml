@@ -1,6 +1,6 @@
 [package]
 name = "vessel-protocol"
-version = "1.9.6"
+version = "1.9.7"
 edition = "2024"
 license-file = "../../LICENSE"
 publish = false
