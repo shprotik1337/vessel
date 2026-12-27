@@ -14,7 +14,7 @@ on:
         default: ''
         type: string
       publish_release:
-        description: Подписать и опубликовать релиз на GitHub (false — только собрать setup.exe в артефакт)
+        description: Подписать и опубликовать релиз на GitHub (false — только собрать Windows и Linux пакеты в артефакты)
         required: false
         default: true
         type: boolean
@@ -140,6 +140,140 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  linux:
+    name: Linux packages (.deb, .rpm, .AppImage) (isolated build)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      PACKAGE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Системные зависимости Linux (GTK / WebKit / RPM / AppImage)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+            libssl-dev patchelf rpm libfuse2 file
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      # Hermetic release build: намеренно без Swatinem/rust-cache (исключает cache poisoning подписанных релизов)
+
+      - name: Настройка Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Строгая сверка версий всех манифестов
+        run: |
+          set -euo pipefail
+          if ! [[ "$PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Некорректный формат PACKAGE_VERSION: '$PACKAGE_VERSION' (ожидается строго X.Y.Z)" >&2
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs");
+            const ver = (process.env.PACKAGE_VERSION || "").trim();
+            const tauri = JSON.parse(fs.readFileSync("apps/vessel-gui/src-tauri/tauri.conf.json", "utf8"));
+            const pkg = JSON.parse(fs.readFileSync("apps/vessel-gui/package.json", "utf8"));
+            const readCargo = (p) => {
+              const m = fs.readFileSync(p, "utf8").match(/^version\s*=\s*"([^"]+)"/m);
+              return m ? m[1] : "";
+            };
+            const checks = [
+              ["tauri.conf.json", tauri.version],
+              ["package.json", pkg.version],
+              ["Cargo.toml", readCargo("Cargo.toml")],
+              ["apps/vessel-gui/src-tauri/Cargo.toml", readCargo("apps/vessel-gui/src-tauri/Cargo.toml")],
+              ["crates/vessel-protocol/Cargo.toml", readCargo("crates/vessel-protocol/Cargo.toml")],
+              ["crates/vessel-common/Cargo.toml", readCargo("crates/vessel-common/Cargo.toml")],
+            ];
+            for (const [name, actual] of checks) {
+              if (actual !== ver) {
+                throw new Error(`${name} содержит ${actual}, ожидалась ${ver}`);
+              }
+            }
+            console.log(`OK: все манифесты совпадают с версией ${ver}`);
+          '
+
+      - name: Проверка URL официальных серверов (без доступа к ключу подписи)
+        env:
+          VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
+          VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
+          VESSEL_OFFICIAL_SERVER_URL_EU: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_EU }}
+        run: |
+          set -euo pipefail
+          has_primary=$([ -n "${VESSEL_OFFICIAL_SERVER_URL:-}" ] && echo true || echo false)
+          has_pl=$([ -n "${VESSEL_OFFICIAL_SERVER_URL_PL:-}" ] && echo true || echo false)
+          has_eu=$([ -n "${VESSEL_OFFICIAL_SERVER_URL_EU:-}" ] && echo true || echo false)
+          echo "VESSEL_OFFICIAL_SERVER_URL set: $has_primary"
+          echo "VESSEL_OFFICIAL_SERVER_URL_PL set: $has_pl"
+          echo "VESSEL_OFFICIAL_SERVER_URL_EU set: $has_eu"
+          if [ "$has_primary" = "false" ] && [ "$has_pl" = "false" ] && [ "$has_eu" = "false" ]; then
+            echo "Не заданы секреты VESSEL_OFFICIAL_SERVER_URL / VESSEL_OFFICIAL_SERVER_URL_PL / VESSEL_OFFICIAL_SERVER_URL_EU" >&2
+            exit 1
+          fi
+
+      - name: Зависимости и тесты фронтенда
+        working-directory: apps/vessel-gui
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Тесты Rust-клиента на Linux
+        run: |
+          cargo test --locked -p vessel --lib -- --test-threads=1
+          cargo test --locked -p vessel-common --lib -- --test-threads=1
+          cargo test --locked -p vessel-core --lib --tests -- --test-threads=1
+
+      - name: Сборка Linux-пакетов (.deb, .rpm, .AppImage)
+        working-directory: apps/vessel-gui
+        env:
+          VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
+          VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
+          VESSEL_OFFICIAL_SERVER_URL_EU: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_EU }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: npm run tauri build -- --config src-tauri/tauri.linux.conf.json --bundles deb,rpm,appimage -- --locked
+
+      - name: Проверка и нормализация артефактов Linux
+        run: |
+          set -euo pipefail
+          mkdir -p dist-artifacts-linux
+          mapfile -t debs < <(find target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | sort)
+          mapfile -t rpms < <(find target/release/bundle/rpm -maxdepth 1 -type f -name '*.rpm' | sort)
+          mapfile -t appimages < <(find target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | sort)
+          if [ "${#debs[@]}" -ne 1 ]; then
+            echo "Ожидался ровно 1 .deb файл, найдено ${#debs[@]}: ${debs[*]:-none}" >&2
+            exit 1
+          fi
+          if [ "${#rpms[@]}" -ne 1 ]; then
+            echo "Ожидался ровно 1 .rpm файл, найдено ${#rpms[@]}: ${rpms[*]:-none}" >&2
+            exit 1
+          fi
+          if [ "${#appimages[@]}" -ne 1 ]; then
+            echo "Ожидался ровно 1 .AppImage файл, найдено ${#appimages[@]}: ${appimages[*]:-none}" >&2
+            exit 1
+          fi
+          cp "${debs[0]}" "dist-artifacts-linux/Vessel_${PACKAGE_VERSION}_amd64.deb"
+          cp "${rpms[0]}" "dist-artifacts-linux/Vessel_${PACKAGE_VERSION}_x86_64.rpm"
+          cp "${appimages[0]}" "dist-artifacts-linux/Vessel_${PACKAGE_VERSION}_amd64.AppImage"
+          chmod +x "dist-artifacts-linux/Vessel_${PACKAGE_VERSION}_amd64.AppImage"
+          ls -lh dist-artifacts-linux/
+
+      - name: Загрузка собранных артефактов Linux
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-binaries
+          path: dist-artifacts-linux/*
+          if-no-files-found: error
+          retention-days: 1
+
   linux-server:
     name: Linux vessel-server (isolated build)
     runs-on: ubuntu-22.04
@@ -198,7 +332,7 @@ jobs:
 
   sign-and-publish:
     name: Ed25519 sign & publish release
-    needs: [windows, linux-server]
+    needs: [windows, linux, linux-server]
     if: ${{ github.ref == 'refs/heads/release' && inputs.publish_release != false && inputs.publish_release != 'false' }}
     runs-on: ubuntu-22.04
     # Настройте GitHub Environment `release` в Settings -> Environments:
@@ -227,8 +361,14 @@ jobs:
           fi
           SETUP="release-assets/Vessel_${PACKAGE_VERSION}_x64-setup.exe"
           EXE="release-assets/vessel.exe"
+          DEB="release-assets/Vessel_${PACKAGE_VERSION}_amd64.deb"
+          RPM="release-assets/Vessel_${PACKAGE_VERSION}_x86_64.rpm"
+          APPIMAGE="release-assets/Vessel_${PACKAGE_VERSION}_amd64.AppImage"
           test -f "$SETUP"
           test -f "$EXE"
+          test -f "$DEB"
+          test -f "$RPM"
+          test -f "$APPIMAGE"
           node -e '
             const fs = require("fs");
             const path = require("path");
@@ -238,7 +378,13 @@ jobs:
               throw new Error(`Invalid PACKAGE_VERSION: ${ver}`);
             }
             const dir = "release-assets";
-            const requiredNames = [`Vessel_${ver}_x64-setup.exe`, "vessel.exe"];
+            const requiredNames = [
+              `Vessel_${ver}_x64-setup.exe`,
+              "vessel.exe",
+              `Vessel_${ver}_amd64.deb`,
+              `Vessel_${ver}_x86_64.rpm`,
+              `Vessel_${ver}_amd64.AppImage`,
+            ];
             const optionalNames = ["vessel-server"];
             const allowedSet = new Set([...requiredNames, ...optionalNames]);
 
@@ -306,7 +452,11 @@ jobs:
             const parts = [
               `## Vessel ${ver}`,
               "",
-              `Установщик Windows (NSIS). Запусти \`Vessel_${ver}_x64-setup.exe\` и следуй шагам установщика (или используй портативный \`vessel.exe\`).`,
+              "### Установка",
+              `- **Windows:** запусти \`Vessel_${ver}_x64-setup.exe\` (NSIS-установщик) или используй портативный \`vessel.exe\`.`,
+              `- **Linux (Debian / Ubuntu):** \`sudo apt install ./Vessel_${ver}_amd64.deb\``,
+              `- **Linux (Fedora / RHEL / openSUSE):** \`sudo dnf install ./Vessel_${ver}_x86_64.rpm\``,
+              `- **Linux (AppImage):** \`chmod +x Vessel_${ver}_amd64.AppImage && ./Vessel_${ver}_amd64.AppImage\``,
             ];
             if (notes) {
               parts.push("", notes);
@@ -314,8 +464,8 @@ jobs:
             parts.push(
               "",
               "### Требования",
-              "- Windows 10/11 x64",
-              "- WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))",
+              "- **Windows:** Windows 10/11 x64, WebView2 Runtime (предустановлен в Windows 11, [скачать для Windows 10](https://developer.microsoft.com/en-us/microsoft-edge/webview2/))",
+              "- **Linux:** x86_64, `webkit2gtk-4.1`, `libasound2` / `alsa-lib`, `libayatana-appindicator`, рекомендуется `ffmpeg`",
               ""
             );
             fs.writeFileSync("release-body.md", parts.join("\n"), "utf8");
