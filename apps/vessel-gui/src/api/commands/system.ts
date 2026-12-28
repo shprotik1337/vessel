@@ -12,6 +12,7 @@ import type {
   FullState,
   GlobalHotkey,
   LoginRequest,
+  PlansListResponse,
   RegisterRequest,
   StorageStats,
   SyncedUserSettings,
@@ -256,6 +257,10 @@ export async function authGetProfile(): Promise<UserInfo> {
 
 export async function getAccountEntitlements(): Promise<AccountEntitlements> {
   return invokeCommand<AccountEntitlements>("get_account_entitlements");
+}
+
+export async function getAccountPlans(): Promise<PlansListResponse> {
+  return invokeCommand<PlansListResponse>("get_account_plans");
 }
 
 export async function authUpdateProfile(req: UpdateProfileRequest): Promise<UserInfo> {

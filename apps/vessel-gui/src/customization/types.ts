@@ -127,6 +127,12 @@ export interface ThemePreset {
   customTrackArt?: string | null;
 }
 
+export interface SkinTrialState {
+  skinId: ThemeSkinId;
+  name: string;
+  expiresAt: number;
+}
+
 export interface CustomizationContextType {
   config: CustomizationConfig;
   /** Сохранённая конфигурация пользователя без подмен от активного скина и system-mode. */
@@ -156,6 +162,10 @@ export interface CustomizationContextType {
   startPreview: (preset: ThemePreset) => void;
   applyPreview: () => void;
   cancelPreview: () => void;
+  /** Активная 3-минутная примерка авторской темы (не сохраняется на диск/облако). */
+  skinTrial: SkinTrialState | null;
+  startSkinTrial: (skinId: ThemeSkinId, name: string, durationMs?: number) => Promise<void>;
+  stopSkinTrial: () => void;
   customTrackArt: string | null;
   setCustomTrackArt: (url: string | null) => void;
   imageLibrary: ImageLibraryItem[];

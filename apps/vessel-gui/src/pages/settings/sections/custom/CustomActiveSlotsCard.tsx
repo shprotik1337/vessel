@@ -38,12 +38,11 @@ export function fileBaseName(pathOrUrl: string | null | undefined, fallback: str
 interface CustomActiveSlotsCardProps {
   ru: boolean;
   savedTheme: ThemeColors;
-  onPickSlot: (slot: "wallpaper" | "artwork" | "cursor" | "thumb") => void;
+  onPickSlot: (slot: "wallpaper" | "artwork" | "cursor") => void;
   onUpdateTheme: (patch: Partial<ThemeColors>) => void;
   onClearWallpaper: () => void;
   onClearArtwork: () => void;
   onClearCursor: () => void;
-  onClearThumb: () => void;
 }
 
 export function CustomActiveSlotsCard({
@@ -54,12 +53,10 @@ export function CustomActiveSlotsCard({
   onClearWallpaper,
   onClearArtwork,
   onClearCursor,
-  onClearThumb,
 }: CustomActiveSlotsCardProps) {
   const wallpaperUrl = resolveArtworkUrl(savedTheme.wallpaperData);
   const customArtUrl = resolveArtworkUrl(savedTheme.customTrackArt);
   const cursorPreviewUrl = resolveArtworkUrl(savedTheme.customCursorSourceUrl) || savedTheme.customCursor || undefined;
-  const thumbPreviewUrl = resolveArtworkUrl(savedTheme.customThumb);
   const artMode = savedTheme.customTrackArtMode === "missing_only" ? "missing_only" : "always";
 
   return (
@@ -202,42 +199,6 @@ export function CustomActiveSlotsCard({
           title={savedTheme.customCursor ? (ru ? "Сбросить курсор" : "Reset cursor") : (ru ? "Выбрать файл" : "Choose file")}
         >
           {savedTheme.customCursor ? <IconCloseX /> : <IconPlus />}
-        </button>
-      </div>
-
-      {/* Ползунок */}
-      <div className={styles.slotRow}>
-        <div
-          className={`${styles.slotThumb} ${styles.slotThumbContain}`}
-          onClick={() => onPickSlot("thumb")}
-          title={ru ? "Выбрать ползунок" : "Choose slider thumb"}
-        >
-          {thumbPreviewUrl ? (
-            <img src={thumbPreviewUrl} alt="" />
-          ) : (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="4" y1="8" x2="20" y2="8" />
-              <circle cx="14" cy="8" r="2.5" />
-              <line x1="4" y1="16" x2="20" y2="16" />
-              <circle cx="9" cy="16" r="2.5" />
-            </svg>
-          )}
-        </div>
-        <div className={styles.slotBody}>
-          <div className={styles.slotTitle}>{ru ? "Ползунок" : "Slider Thumb"}</div>
-          <div className={styles.slotSub}>
-            {thumbPreviewUrl
-              ? fileBaseName(savedTheme.customThumb, ru ? "Кастомный ползунок активен" : "Custom slider active")
-              : (ru ? "На бегунке ползунков" : "Shown on progress and volume sliders")}
-          </div>
-        </div>
-        <button
-          type="button"
-          className={styles.slotActionBtn}
-          onClick={() => (thumbPreviewUrl ? onClearThumb() : onPickSlot("thumb"))}
-          title={thumbPreviewUrl ? (ru ? "Сбросить ползунок" : "Reset slider thumb") : (ru ? "Выбрать файл" : "Choose file")}
-        >
-          {thumbPreviewUrl ? <IconCloseX /> : <IconPlus />}
         </button>
       </div>
     </div>

@@ -91,10 +91,18 @@ impl SubscriptionStatus {
 pub struct CosmeticEntitlements {
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub badge: Option<String>,
+    /// Подсветка бейджа подписки (доступна в Vessel+ и Елисей Pro).
+    pub badge_glow: bool,
+    /// Подсветка никнейма в профиле и комнатах.
+    pub nick_glow: bool,
     pub custom_profile_theme: bool,
     pub animated_avatar: bool,
     pub animated_banner: bool,
     pub custom_status_emoji: bool,
+    /// Отправка треков на оценку куратору @smokedope (Елисей Pro, скоро).
+    pub smokedope_track_review: bool,
+    /// Фановые перки поддержки автора (Елисей Pro).
+    pub fun_perks: bool,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     #[cfg_attr(feature = "ts-bindings", ts(type = "Record<string, unknown> | undefined"))]
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
@@ -104,21 +112,65 @@ const fn default_max_room_members() -> u32 {
     5
 }
 
+const fn default_max_saved_presets() -> u32 {
+    2
+}
+
+const fn default_max_liked_tracks() -> u32 {
+    5_000
+}
+
+const fn default_max_playlists() -> u32 {
+    50
+}
+
+const fn default_max_playlist_tracks() -> u32 {
+    5_000
+}
+
+const fn default_max_usernames() -> u32 {
+    1
+}
+
 /// Декларативные возможности тарифного плана.
-/// Музыка, плейлисты, загрузки и устройства всегда бесплатны (без квот).
+/// Музыка, качество звука, 11-полосный EQ, «Моя волна» и локальный кэш всегда бесплатны.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 #[serde(default)]
 pub struct PlanFeatures {
+    /// Включена ли жёсткая проверка лимитов (false до запуска платёжного шлюза).
+    pub paywall_enforced: bool,
     #[serde(default = "default_max_room_members")]
     pub max_room_members: u32,
+    #[serde(default = "default_max_saved_presets")]
+    pub max_saved_presets: u32,
+    #[serde(default = "default_max_liked_tracks")]
+    pub max_liked_tracks: u32,
+    #[serde(default = "default_max_playlists")]
+    pub max_playlists: u32,
+    #[serde(default = "default_max_playlist_tracks")]
+    pub max_playlist_tracks: u32,
+    #[serde(default = "default_max_usernames")]
+    pub max_usernames: u32,
+    pub profile_links_limit: u32,
+    pub custom_discord_rpc: bool,
+    pub premium_themes: bool,
     pub cosmetics: CosmeticEntitlements,
 }
 
 impl Default for PlanFeatures {
     fn default() -> Self {
         Self {
+            paywall_enforced: false,
             max_room_members: default_max_room_members(),
+            max_saved_presets: default_max_saved_presets(),
+            max_liked_tracks: default_max_liked_tracks(),
+            max_playlists: default_max_playlists(),
+            max_playlist_tracks: default_max_playlist_tracks(),
+            max_usernames: default_max_usernames(),
+            profile_links_limit: 0,
+            custom_discord_rpc: false,
+            premium_themes: false,
             cosmetics: CosmeticEntitlements::default(),
         }
     }
@@ -162,12 +214,26 @@ impl AccountEntitlements {
         self.features.max_room_members.max(2)
     }
 
+    /// Фактический потолок участников комнаты: пока `paywall_enforced == false`,
+    /// бесплатные пользователи сохраняют прежний лимит (5 участников).
+    pub fn effective_max_room_members(&self) -> u32 {
+        if self.features.paywall_enforced {
+            self.max_room_members()
+        } else {
+            self.features.max_room_members.max(5)
+        }
+    }
+
     pub fn has_cosmetic_flag(&self, key: &str) -> bool {
         match key {
+            "badge_glow" => self.features.cosmetics.badge_glow,
+            "nick_glow" => self.features.cosmetics.nick_glow,
             "custom_profile_theme" => self.features.cosmetics.custom_profile_theme,
             "animated_avatar" => self.features.cosmetics.animated_avatar,
             "animated_banner" => self.features.cosmetics.animated_banner,
             "custom_status_emoji" => self.features.cosmetics.custom_status_emoji,
+            "smokedope_track_review" => self.features.cosmetics.smokedope_track_review,
+            "fun_perks" => self.features.cosmetics.fun_perks,
             "badge" => self.features.cosmetics.badge.as_deref().is_some_and(|s| !s.is_empty()),
             other => self
                 .features

@@ -35,6 +35,7 @@ import { onAppEvent } from "./lib/appEvents";
 import { closeTopLayer, hasOpenLayer } from "./lib/escapeStack";
 import { STORAGE_KEYS } from "./lib/storageKeys";
 import { ThemeSlot } from "./themes/ThemeSlot";
+import { openSettingsTab } from "./pages/customize/customizeNav";
 import { applyLyricsTypography, loadLyricsTypography } from "./components/fullscreen/lyricsTypography";
 
 const loadSearch = () => import("./pages/Search").then((m) => ({ default: m.Search }));
@@ -349,11 +350,62 @@ function PlayerAmbientBackdrop({ hasWallpaper, ambientMode }: { hasWallpaper: bo
   return <div className="app-ambient-backdrop-fallback app-ambient-backdrop-fs" />;
 }
 
-/** Изолированная панель предпросмотра темы: изменения previewPreset не ре-рендерят весь shell. */
+/** Изолированная панель предпросмотра темы и 3-минутной примерки скина. */
 function PreviewFloatingBar() {
-  const { isPreviewActive, previewPreset, applyPreview, cancelPreview } = useCustomization();
+  const {
+    isPreviewActive,
+    previewPreset,
+    applyPreview,
+    cancelPreview,
+    skinTrial,
+    stopSkinTrial,
+  } = useCustomization();
   const { navigateTo } = useNavigation();
   const { lang } = useSession();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!skinTrial) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [skinTrial]);
+
+  if (skinTrial) {
+    const remainingSec = Math.max(0, Math.ceil((skinTrial.expiresAt - nowMs) / 1000));
+    const mins = Math.floor(remainingSec / 60);
+    const secs = String(remainingSec % 60).padStart(2, "0");
+    return (
+      <div className="preview-floating-bar">
+        <div className="preview-floating-info">
+          <span className="preview-pill-eye"><IconSparkles size={15} /></span>
+          <span className="preview-pill-text">
+            {lang === "ru" ? "Примерка темы: " : "Trying theme: "}
+            <strong>{skinTrial.name}</strong>
+            {" · "}
+            {mins}:{secs}
+          </span>
+        </div>
+        <div className="preview-floating-actions">
+          <button
+            type="button"
+            className="preview-btn-apply"
+            onClick={() => openSettingsTab(navigateTo, "account_subscription")}
+          >
+            {lang === "ru" ? "Оформить Vessel+" : "Get Vessel+"}
+          </button>
+          <button
+            type="button"
+            className="preview-btn-back"
+            onClick={stopSkinTrial}
+          >
+            {lang === "ru" ? "Завершить" : "Exit"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!isPreviewActive) return null;
   return (
     <div className="preview-floating-bar">

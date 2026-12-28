@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useSession } from "../store";
+import { useNavigation, useSession } from "../store";
 import { BUILTIN_THEMES, useCustomization } from "../customization";
 import { isThemeSkinId, type ThemeId } from "../themes/ids";
 import { loadSkin } from "../themes/loader";
@@ -14,11 +14,15 @@ const SAMPLE_PALETTE: PreviewPalette = BUILTIN_THEMES.find((theme) => theme.id =
 
 export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
   const { lang } = useSession();
+  const { closeSettings } = useNavigation();
   const {
     savedTheme,
     activeThemeId,
     userPresets,
     setThemeSkin,
+    skinTrial,
+    startSkinTrial,
+    stopSkinTrial,
   } = useCustomization();
   const ru = lang === "ru";
 
@@ -33,13 +37,25 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
   const togglePremiumTheme = async (id: ThemeId) => {
     if (!isThemeSkinId(id)) return;
     const token = ++skinSwitchTokenRef.current;
-    if (savedTheme.skin === id) {
+    if (savedTheme.skin === id && skinTrial?.skinId !== id) {
       withThemeTransition(() => setThemeSkin(null));
       return;
     }
     await loadSkin(id);
     if (skinSwitchTokenRef.current !== token) return;
     withThemeTransition(() => setThemeSkin(id));
+  };
+
+  const handleTryOn = async (id: ThemeId, name: string) => {
+    if (!isThemeSkinId(id)) return;
+    if (skinTrial?.skinId === id) {
+      withThemeTransition(() => stopSkinTrial());
+      return;
+    }
+    await startSkinTrial(id, name, 180_000);
+    if (embedded) {
+      closeSettings();
+    }
   };
 
   return (
@@ -49,13 +65,13 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{ru ? "Авторские темы" : "Designer themes"}</h1>
             <span className={styles.betaPill}>
-              {ru ? "Бесплатно для всех" : "Free for everyone"}
+              {ru ? "Бесплатно в бете · Примерка 3 мин" : "Free in beta · 3-min try-on"}
             </span>
           </div>
           <p className={styles.subtitle}>
             {ru
-              ? "Полное преображение Vessel: авторские шрифты, детали интерфейса и атмосфера каждого экрана. Ваши цвета и фон сохранятся и вернутся, когда тему отключите."
-              : "Full transformations of Vessel: bespoke typography, chrome details and screen atmosphere. Your colors and wallpaper are kept and return when the theme is off."}
+              ? "Полное преображение Vessel: авторские шрифты, детали интерфейса и атмосфера каждого экрана. Нажмите «Опробовать», чтобы походить по приложению 3 минуты под свою музыку."
+              : "Full transformations of Vessel: bespoke typography, chrome details and screen atmosphere. Click Try to explore the app for 3 minutes while your music keeps playing."}
           </p>
         </div>
 
@@ -65,27 +81,43 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
             className={styles.resetBtn}
             onClick={() => {
               skinSwitchTokenRef.current += 1;
-              withThemeTransition(() => setThemeSkin(null));
+              if (skinTrial) {
+                withThemeTransition(() => stopSkinTrial());
+              } else {
+                withThemeTransition(() => setThemeSkin(null));
+              }
             }}
           >
-            {ru ? `Отключить «${activeSkin.name}»` : `Disable ${activeSkin.name}`}
+            {skinTrial
+              ? ru ? `Завершить примерку «${activeSkin.name}»` : `Stop trying ${activeSkin.name}`
+              : ru ? `Отключить «${activeSkin.name}»` : `Disable ${activeSkin.name}`}
           </button>
         )}
       </header>
 
-      <div className={styles.grid}>
-        {PREMIUM_THEMES.map((theme) => (
-          <ThemeCard
-            key={theme.id}
-            theme={theme}
-            lang={lang}
-            active={theme.id === activeThemeId}
-            followsSystem={false}
-            customPalette={customPalette}
-            onApply={() => { void togglePremiumTheme(theme.id); }}
-          />
-        ))}
-      </div>
+      {PREMIUM_THEMES.length === 0 ? (
+        <div className={styles.emptyOssCard}>
+          {ru
+            ? "Авторские премиум-темы не входят в открытый исходный код (OSS) и доступны в официальных сборках Vessel."
+            : "Designer premium themes are not included in open-source builds and are available in official Vessel releases."}
+        </div>
+      ) : (
+        <div className={styles.grid}>
+          {PREMIUM_THEMES.map((theme) => (
+            <ThemeCard
+              key={theme.id}
+              theme={theme}
+              lang={lang}
+              active={theme.id === activeThemeId}
+              trialActive={skinTrial?.skinId === theme.id}
+              followsSystem={false}
+              customPalette={customPalette}
+              onApply={() => { void togglePremiumTheme(theme.id); }}
+              onTryOn={() => { void handleTryOn(theme.id, theme.name); }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

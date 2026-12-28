@@ -1,6 +1,7 @@
 use vessel_core::{
     protocol::{
-        AccountEntitlements, CaptchaChallenge, LoginRequest, MigrateDataRequest, RegisterRequest,
+        AccountEntitlements, CaptchaChallenge, LoginRequest, MigrateDataRequest, PlansListResponse,
+    RegisterRequest,
         UpdateProfileRequest, UserInfo,
     },
     remote::ServerClient,
@@ -701,6 +702,15 @@ pub async fn get_account_entitlements(core: CoreState<'_>) -> Result<AccountEnti
     let (client, token) = user_client_and_token(&core).await?;
     client
         .get_account_entitlements(&token)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_account_plans(core: CoreState<'_>) -> Result<PlansListResponse, String> {
+    let (client, token) = user_client_and_token(&core).await?;
+    client
+        .get_account_plans(&token)
         .await
         .map_err(|e| e.to_string())
 }

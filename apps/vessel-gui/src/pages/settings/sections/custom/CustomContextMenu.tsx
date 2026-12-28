@@ -17,7 +17,6 @@ interface CustomContextMenuProps {
   onSetWallpaper: (url: string) => void;
   onSetArtwork: (url: string) => void;
   onSetCursor: (url: string) => void;
-  onSetThumb: (url: string) => void;
   onRemoveFile: (file: ImageLibraryItem) => void;
   onApplyPreset: (preset: SavedCustomPreset) => void;
   onPublishPreset: (preset: SavedCustomPreset) => void;
@@ -33,7 +32,6 @@ export function CustomContextMenu({
   onSetWallpaper,
   onSetArtwork,
   onSetCursor,
-  onSetThumb,
   onRemoveFile,
   onApplyPreset,
   onPublishPreset,
@@ -131,19 +129,6 @@ export function CustomContextMenu({
             }}
           >
             <span>{ru ? "Поставить как Курсор" : "Set as Cursor"}</span>
-          </div>
-          <div
-            role="menuitem"
-            tabIndex={0}
-            className="mini-ctx-item"
-            style={{ whiteSpace: "nowrap" }}
-            onClick={() => {
-              const url = anchor.file!.url;
-              onClose();
-              onSetThumb(url);
-            }}
-          >
-            <span>{ru ? "Поставить на Ползунок" : "Set as Slider Thumb"}</span>
           </div>
           <div className="mini-ctx-sep" />
           <div

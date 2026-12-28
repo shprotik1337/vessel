@@ -23,6 +23,7 @@ import {
 import { SettingsNav } from "./settings/components/SettingsNav";
 import {
   UsersSection,
+  SubscriptionSection,
   TasteSection,
   StatsSection,
   PlaybackSection,
@@ -332,6 +333,7 @@ export function Settings({ onClose }: { onClose?: () => void } = {}) {
                   onProfileLoadedOrSaved={setProfilePreview}
                 />
               )}
+              {activeTab === "account_subscription" && <SubscriptionSection />}
               {activeTab === "account_taste" && <TasteSection />}
               {activeTab === "account_stats" && <StatsSection onClose={onClose} />}
             </div>

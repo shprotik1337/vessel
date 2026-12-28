@@ -134,6 +134,40 @@
   color: var(--text2);
 }
 
+.cardActions {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-btn);
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.tryBtn:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.tryBtnActive {
+  background: var(--sett-active-pill);
+  color: var(--text);
+}
+
 .cardStatus {
   flex-shrink: 0;
   display: inline-flex;
@@ -141,12 +175,15 @@
   gap: 6px;
   min-height: 32px;
   padding: 0 14px;
+  border: none;
   border-radius: var(--radius-btn);
   background: var(--sett-surface);
   color: var(--text);
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease;
 }
 
 .card:hover .cardStatus {
@@ -157,6 +194,15 @@
 .cardActive:hover .cardStatus {
   background: var(--accent);
   color: var(--accent-contrast-text);
+}
+
+.emptyOssCard {
+  padding: 24px 20px;
+  border-radius: var(--radius-panel);
+  background: var(--sett-card-bg);
+  color: var(--text2);
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 @media (max-width: 880px) {

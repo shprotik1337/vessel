@@ -1,5 +1,6 @@
 import type { ThemeSkinId } from "./ids";
 import type { ThemeSlots } from "./types";
+import { loadPremiumSkin } from "@vessel-premium-themes";
 
 const loadedSlots: Partial<Record<ThemeSkinId, ThemeSlots>> = {};
 const inflightLoads = new Map<ThemeSkinId, Promise<void>>();
@@ -38,54 +39,12 @@ export function loadSkin(skin: ThemeSkinId | null | undefined): Promise<void> {
   const existing = inflightLoads.get(skin);
   if (existing) return existing;
 
-  let loader: Promise<void>;
-  switch (skin) {
-    case "industrial-press":
-      loader = Promise.all([
-        import("./industrial-press/styles/index.css"),
-        import("./industrial-press"),
-      ]).then(([, mod]) => {
-        loadedSlots["industrial-press"] = mod.INDUSTRIAL_PRESS_SLOTS;
-        emitChange();
-      });
-      break;
-    case "frutiger-aero":
-      loader = Promise.all([
-        import("./frutiger-aero/styles/index.css"),
-        import("./frutiger-aero"),
-      ]).then(([, mod]) => {
-        loadedSlots["frutiger-aero"] = mod.FRUTIGER_AERO_SLOTS;
-        emitChange();
-      });
-      break;
-    case "opium-archive":
-      loader = Promise.all([
-        import("./opium-archive/styles/index.css"),
-        import("./opium-archive"),
-      ]).then(([, mod]) => {
-        loadedSlots["opium-archive"] = mod.OPIUM_ARCHIVE_SLOTS;
-        emitChange();
-      });
-      break;
-    case "sugar-kitty":
-      loader = Promise.all([
-        import("./sugar-kitty/styles/index.css"),
-        import("./sugar-kitty"),
-      ]).then(([, mod]) => {
-        loadedSlots["sugar-kitty"] = mod.SUGAR_KITTY_SLOTS;
-        emitChange();
-      });
-      break;
-    case "digital-rain":
-      loader = Promise.all([
-        import("./digital-rain/styles/index.css"),
-        import("./digital-rain"),
-      ]).then(([, mod]) => {
-        loadedSlots["digital-rain"] = mod.DIGITAL_RAIN_SLOTS;
-        emitChange();
-      });
-      break;
-  }
+  const loader = loadPremiumSkin(skin).then((slots) => {
+    if (slots) {
+      loadedSlots[skin] = slots;
+      emitChange();
+    }
+  });
 
   inflightLoads.set(skin, loader);
   loader.catch(() => {

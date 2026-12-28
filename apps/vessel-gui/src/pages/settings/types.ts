@@ -21,6 +21,7 @@ export type SettingsTab =
   | "storage"
   | "about"
   | "account"
+  | "account_subscription"
   | "account_taste"
   | "account_stats";
 
@@ -122,6 +123,16 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     keywords: ["аккаунт", "профиль", "account", "profile", "аватар", "avatar", "био", "bio"],
   },
   {
+    id: "account_subscription",
+    group: "account",
+    labelRu: "Подписка",
+    labelEn: "Subscription",
+    keywords: [
+      "подписка", "subscription", "vessel+", "plus", "плюс", "елисей", "elisey", "pro",
+      "премиум", "premium", "тариф", "купить", "подарить", "smokedope", "бейдж",
+    ],
+  },
+  {
     id: "account_taste",
     group: "account",
     labelRu: "Вкус",
@@ -200,7 +211,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     labelEn: "Custom",
     keywords: [
       "кастом", "custom", "фон", "обои", "wallpaper", "gif", "обложка", "курсор", "cursor",
-      "ползунок", "slider", "файлы", "пресеты", "presets", "прозрачность", "стекло",
+      "файлы", "пресеты", "presets", "прозрачность", "стекло",
     ],
   },
   {

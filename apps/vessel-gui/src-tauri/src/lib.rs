@@ -265,6 +265,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::auth_get_account_state,
             commands::auth_get_profile,
             commands::get_account_entitlements,
+            commands::get_account_plans,
             commands::auth_update_profile,
             commands::auth_get_user_settings,
             commands::auth_save_user_settings,

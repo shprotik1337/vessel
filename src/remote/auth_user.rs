@@ -94,6 +94,13 @@ impl ServerClient {
             .await
     }
 
+    pub async fn get_account_plans(
+        &self,
+        token: &str,
+    ) -> Result<crate::protocol::PlansListResponse> {
+        self.get_user_json("/account/plans", Some(token), &[]).await
+    }
+
     pub async fn user_update_profile(
         &self,
         token: &str,

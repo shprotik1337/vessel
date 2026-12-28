@@ -240,8 +240,9 @@ fn entitlement_and_subscription_json_contract_matches_ts() {
                 animated_avatar: true,
                 animated_banner: false,
                 custom_status_emoji: true,
-                extra: std::collections::BTreeMap::new(),
+                ..CosmeticEntitlements::default()
             },
+            ..PlanFeatures::default()
         },
     };
     let val = serde_json::to_value(&ent).unwrap();

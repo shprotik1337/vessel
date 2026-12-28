@@ -245,23 +245,28 @@ if (fs.existsSync(customAssetsCssPath)) {
   }
 }
 
-// 3. Контроль потолка !important и z-index >= 50 для ВСЕХ премиум-скинов (динамическое перечисление src/themes/*)
+// 3. Контроль потолка !important и z-index >= 50 для ВСЕХ премиум-скинов (src/themes/* и src/themes/premium/*)
 const themesDir = path.join(srcDir, "themes");
+const premiumThemesDir = path.join(themesDir, "premium");
 const themeSummary = [];
-const discoveredThemeDirs = fs.existsSync(themesDir)
-  ? fs
-      .readdirSync(themesDir, { withFileTypes: true })
-      .filter((ent) => ent.isDirectory())
-      .map((ent) => ent.name)
-      .filter((name) => collectFiles(path.join(themesDir, name), (f) => f.endsWith(".css")).length > 0)
-      .sort()
-  : [];
+const discoveredThemeEntries = [];
+for (const rootDir of [themesDir, premiumThemesDir]) {
+  if (!fs.existsSync(rootDir)) continue;
+  for (const ent of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    if (rootDir === themesDir && ent.name === "premium") continue;
+    const tDir = path.join(rootDir, ent.name);
+    if (collectFiles(tDir, (f) => f.endsWith(".css")).length > 0) {
+      discoveredThemeEntries.push({ name: ent.name, dir: tDir });
+    }
+  }
+}
+discoveredThemeEntries.sort((a, b) => a.name.localeCompare(b.name));
 
-for (const themeName of discoveredThemeDirs) {
+for (const { name: themeName, dir: tDir } of discoveredThemeEntries) {
   const ceiling = Object.prototype.hasOwnProperty.call(MAX_THEME_IMPORTANT, themeName)
     ? MAX_THEME_IMPORTANT[themeName]
     : 0;
-  const tDir = path.join(themesDir, themeName);
   const tIndexPath = path.join(tDir, "styles", "index.css");
   if (fs.existsSync(tIndexPath)) {
     const tIndexText = stripCssComments(fs.readFileSync(tIndexPath, "utf8"));

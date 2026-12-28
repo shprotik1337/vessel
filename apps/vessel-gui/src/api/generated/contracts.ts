@@ -123,9 +123,29 @@ export type UserRole = "user" | "moderator" | "admin" | "unknown";
 
 export type SubscriptionStatus = "active" | "trialing" | "past_due" | "canceled" | "expired" | "revoked" | "unknown";
 
-export type CosmeticEntitlements = { badge?: string | null, custom_profile_theme: boolean, animated_avatar: boolean, animated_banner: boolean, custom_status_emoji: boolean, extra: Record<string, unknown> | undefined, };
+export type CosmeticEntitlements = { badge?: string | null, 
+/**
+ * Подсветка бейджа подписки (доступна в Vessel+ и Елисей Pro).
+ */
+badge_glow: boolean, 
+/**
+ * Подсветка никнейма в профиле и комнатах.
+ */
+nick_glow: boolean, custom_profile_theme: boolean, animated_avatar: boolean, animated_banner: boolean, custom_status_emoji: boolean, 
+/**
+ * Отправка треков на оценку куратору @smokedope (Елисей Pro, скоро).
+ */
+smokedope_track_review: boolean, 
+/**
+ * Фановые перки поддержки автора (Елисей Pro).
+ */
+fun_perks: boolean, extra: Record<string, unknown> | undefined, };
 
-export type PlanFeatures = { max_room_members: number, cosmetics: CosmeticEntitlements, };
+export type PlanFeatures = { 
+/**
+ * Включена ли жёсткая проверка лимитов (false до запуска платёжного шлюза).
+ */
+paywall_enforced: boolean, max_room_members: number, max_saved_presets: number, max_liked_tracks: number, max_playlists: number, max_playlist_tracks: number, max_usernames: number, profile_links_limit: number, custom_discord_rpc: boolean, premium_themes: boolean, cosmetics: CosmeticEntitlements, };
 
 export type PlanInfo = { code: string, name: string, active: boolean, sort_order: number, features: PlanFeatures, };
 

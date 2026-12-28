@@ -1,10 +1,6 @@
 import type { ThemeColors } from "../customization/types";
 import type { ThemeSkinId } from "./ids";
-import { INDUSTRIAL_PRESS_PALETTE } from "./industrial-press/palette";
-import { FRUTIGER_AERO_PALETTE } from "./frutiger-aero/palette";
-import { OPIUM_ARCHIVE_PALETTE } from "./opium-archive/palette";
-import { SUGAR_KITTY_PALETTE } from "./sugar-kitty/palette";
-import { DIGITAL_RAIN_PALETTE } from "./digital-rain/palette";
+import { PREMIUM_SKIN_PALETTES } from "@vessel-premium-themes";
 
 /**
  * Базовая палитра скина. Нужна коду, который читает цвета темы из конфига
@@ -22,13 +18,7 @@ export type SkinPalette = Pick<
   | "textColor"
 >;
 
-export const SKIN_PALETTES: Record<ThemeSkinId, SkinPalette> = {
-  "industrial-press": INDUSTRIAL_PRESS_PALETTE,
-  "frutiger-aero": FRUTIGER_AERO_PALETTE,
-  "opium-archive": OPIUM_ARCHIVE_PALETTE,
-  "sugar-kitty": SUGAR_KITTY_PALETTE,
-  "digital-rain": DIGITAL_RAIN_PALETTE,
-};
+export const SKIN_PALETTES: Partial<Record<ThemeSkinId, SkinPalette>> = PREMIUM_SKIN_PALETTES;
 
 /**
  * Накладывает скин поверх сохранённых настроек. Сами настройки не меняются:
@@ -36,9 +26,11 @@ export const SKIN_PALETTES: Record<ThemeSkinId, SkinPalette> = {
  */
 export function withSkin(theme: ThemeColors): ThemeColors {
   if (!theme.skin) return theme;
+  const palette = SKIN_PALETTES[theme.skin];
+  if (!palette) return theme;
   return {
     ...theme,
-    ...SKIN_PALETTES[theme.skin],
+    ...palette,
     wallpaperData: null,
     customCursor: null,
     customThumb: null,
@@ -52,6 +44,6 @@ export function withSkin(theme: ThemeColors): ThemeColors {
 /** Включает стили скина. Возврат к обычной палитре — вызов с null. */
 export function applySkinAttribute(skin: ThemeSkinId | null | undefined): void {
   if (typeof document === "undefined") return;
-  if (skin) document.documentElement.setAttribute("data-theme", skin);
+  if (skin && SKIN_PALETTES[skin]) document.documentElement.setAttribute("data-theme", skin);
   else document.documentElement.removeAttribute("data-theme");
 }

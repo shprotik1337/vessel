@@ -22,6 +22,7 @@ try {
         ".agents/", ".private/", ".claude/", ".codex/", ".skills/", ".gitnexus/",
         "scratch/", "scripts/", "deploy/",
         "apps/vessel-server", "apps/vessel-server/",
+        "apps/vessel-gui/src/themes/premium", "apps/vessel-gui/src/themes/premium/",
         "vessel-rpc.gif", "vesselserver.zip",
         "server.toml", "vessel-server.toml", "guest_accounts.toml", "vault.key", "secrets.json"
     )

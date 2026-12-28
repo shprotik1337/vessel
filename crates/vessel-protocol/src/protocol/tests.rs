@@ -168,7 +168,9 @@
                     animated_banner: false,
                     custom_status_emoji: true,
                     extra,
+                    ..CosmeticEntitlements::default()
                 },
+                ..PlanFeatures::default()
             },
         };
         let encoded = serde_json::to_string(&ent).unwrap();

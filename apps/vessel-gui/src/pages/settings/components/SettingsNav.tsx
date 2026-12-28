@@ -98,6 +98,14 @@ function renderItemIcon(id: SettingsTab) {
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
       );
+    case "account_subscription":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 3h12l4 6-10 13L2 9l4-6z" />
+          <path d="M2 9h20" />
+          <path d="M12 22L8 9l4-6 4 6-4 13z" />
+        </svg>
+      );
     case "account_taste":
       return (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

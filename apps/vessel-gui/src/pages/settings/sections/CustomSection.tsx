@@ -74,7 +74,7 @@ export function CustomSection({
   const activeSkinName = savedTheme.skin
     ? (THEME_LIBRARY.find((theme) => theme.id === savedTheme.skin)?.name ?? savedTheme.skin)
     : null;
-  // Тема перекрывает фон, обложку, курсор и ползунок: сохраняем, но не обещаем, что это уже видно.
+  // Тема перекрывает фон, обложку и курсор: сохраняем, но не обещаем, что это уже видно.
   const toastSaved = (message: string) =>
     showToast(
       activeSkinName
@@ -95,13 +95,8 @@ export function CustomSection({
     }
   };
 
-  const applyAsThumb = (url: string) => {
-    updateThemeDirectly({ customThumb: url });
-    toastSaved(ru ? "Ползунок установлен" : "Custom slider thumb set");
-  };
-
   const pickFileAndRegister = async (
-    assignTo?: "wallpaper" | "artwork" | "cursor" | "thumb",
+    assignTo?: "wallpaper" | "artwork" | "cursor",
   ) => {
     try {
       const filePath = await api.pickFile(IMAGE_EXTENSIONS);
@@ -119,8 +114,6 @@ export function CustomSection({
         toastSaved(ru ? "Обложка трека установлена" : "Track artwork set");
       } else if (assignTo === "cursor") {
         await applyAsCursor(savedUrl);
-      } else if (assignTo === "thumb") {
-        applyAsThumb(savedUrl);
       } else {
         showToast(ru ? "Файл добавлен в библиотеку" : "File added to library");
       }
@@ -295,7 +288,6 @@ export function CustomSection({
     if (savedTheme.wallpaperData === item.url) roles.push(ru ? "Фон" : "Wallpaper");
     if (savedTheme.customTrackArt === item.url) roles.push(ru ? "Обложка" : "Artwork");
     if (savedTheme.customCursorSourceUrl === item.url) roles.push(ru ? "Курсор" : "Cursor");
-    if (savedTheme.customThumb === item.url) roles.push(ru ? "Ползунок" : "Slider");
     if (roles.length === 0) return null;
     return `${ru ? "Стоит" : "Active"}: ${roles.join(", ")}`;
   };
@@ -306,8 +298,8 @@ export function CustomSection({
         <h1 className="sett-page-title">{ru ? "Кастом" : "Custom"}</h1>
         <p className="sett-page-sub">
           {ru
-            ? "Фон, обложка трека, курсор, ползунок, ваши файлы и сохранённые пресеты."
-            : "Wallpaper, track artwork, cursor, slider thumb, your files and saved presets."}
+            ? "Фон, обложка трека, курсор, ваши файлы и сохранённые пресеты."
+            : "Wallpaper, track artwork, cursor, your files and saved presets."}
         </p>
       </div>
 
@@ -320,8 +312,8 @@ export function CustomSection({
               </div>
               <div className="sett-row-desc">
                 {ru
-                  ? "Фон, обложка, курсор и ползунок из этого раздела видны только без неё."
-                  : "Wallpaper, artwork, cursor and slider from this section only show without it."}
+                  ? "Фон, обложка и курсор из этого раздела видны только без неё."
+                  : "Wallpaper, artwork and cursor from this section only show without it."}
               </div>
             </div>
             <button type="button" className="sett-btn-secondary" onClick={() => setThemeSkin(null)}>
@@ -348,10 +340,6 @@ export function CustomSection({
           updateThemeDirectly({ customCursor: null, customCursorSourceUrl: null });
           showToast(ru ? "Курсор сброшен" : "Cursor reset");
         }}
-        onClearThumb={() => {
-          updateThemeDirectly({ customThumb: null });
-          showToast(ru ? "Ползунок сброшен" : "Slider thumb reset");
-        }}
       />
 
       {/* Ваши файлы */}
@@ -373,8 +361,8 @@ export function CustomSection({
         {imageLibrary.length === 0 ? (
           <div className={styles.emptyCard}>
             {ru
-              ? "Загрузите картинки или GIF — их можно быстро ставить на фон, обложку, курсор или ползунок."
-              : "Upload images or GIFs to quickly assign them as wallpaper, artwork, cursor or slider thumb."}
+              ? "Загрузите картинки или GIF — их можно быстро ставить на фон, обложку или курсор."
+              : "Upload images or GIFs to quickly assign them as wallpaper, artwork or cursor."}
           </div>
         ) : (
           <div className={styles.grid3}>
@@ -501,7 +489,6 @@ export function CustomSection({
           toastSaved(ru ? "Поставлено как обложка" : "Set as Track Artwork");
         }}
         onSetCursor={(url) => void applyAsCursor(url)}
-        onSetThumb={applyAsThumb}
         onRemoveFile={(target) => {
           if (savedTheme.wallpaperData === target.url) setWallpaperData(null);
           if (savedTheme.customTrackArt === target.url) setCustomTrackArt(null);

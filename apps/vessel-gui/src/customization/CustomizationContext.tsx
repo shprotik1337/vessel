@@ -11,6 +11,7 @@ import {
 } from "react";
 import type {
   CustomizationConfig,
+  SkinTrialState,
   ThemePreset,
   CustomizationContextType,
 } from "./types";
@@ -28,7 +29,7 @@ import {
 } from "./useCustomizationSync";
 import { useChromeControls } from "./useChromeControls";
 import { useThemePresets } from "./useThemePresets";
-import type { ThemeId } from "../themes/ids";
+import type { ThemeId, ThemeSkinId } from "../themes/ids";
 import { applySkinAttribute } from "../themes/skins";
 import { loadSkin } from "../themes/loader";
 
@@ -78,6 +79,14 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   const [prePreviewConfig, setPrePreviewConfig] = useState<CustomizationConfig | null>(null);
   const previewPresetRef = useRef<ThemePreset | null>(null);
   const prePreviewConfigRef = useRef<CustomizationConfig | null>(null);
+
+  // 3-minute Live Try-On state for premium skins (never persisted to localStorage or cloud).
+  const [skinTrial, setSkinTrial] = useState<SkinTrialState | null>(null);
+  const skinTrialRef = useRef<SkinTrialState | null>(null);
+  const skinTrialBackupRef = useRef<ThemeSkinId | null | undefined>(undefined);
+  const skinTrialTimerRef = useRef<number | null>(null);
+  const skinTrialTokenRef = useRef(0);
+
   const configLoadGenRef = useRef(0);
   const presetsLoadGenRef = useRef(0);
   const configLoadedRef = useRef(false);
@@ -151,6 +160,77 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
     }
   }, [activeConfig.theme.skin]);
 
+  const clearSkinTrialStateOnly = useCallback(() => {
+    skinTrialTokenRef.current += 1;
+    if (skinTrialTimerRef.current !== null) {
+      window.clearTimeout(skinTrialTimerRef.current);
+      skinTrialTimerRef.current = null;
+    }
+    skinTrialRef.current = null;
+    skinTrialBackupRef.current = undefined;
+    setSkinTrial(null);
+  }, []);
+
+  const stopSkinTrial = useCallback(() => {
+    if (!skinTrialRef.current && skinTrialBackupRef.current === undefined) return;
+    const backupSkin = skinTrialBackupRef.current ?? null;
+    clearSkinTrialStateOnly();
+    applyTransientConfig((prev) => ({
+      ...prev,
+      theme: {
+        ...prev.theme,
+        skin: backupSkin,
+      },
+    }));
+  }, [applyTransientConfig, clearSkinTrialStateOnly]);
+
+  const startSkinTrial = useCallback(
+    async (skinId: ThemeSkinId, name: string, durationMs = 180_000) => {
+      const token = ++skinTrialTokenRef.current;
+      await loadSkin(skinId);
+      if (skinTrialTokenRef.current !== token) return;
+
+      if (skinTrialBackupRef.current === undefined) {
+        skinTrialBackupRef.current = savedConfigRef.current.theme.skin ?? null;
+      }
+      if (skinTrialTimerRef.current !== null) {
+        window.clearTimeout(skinTrialTimerRef.current);
+        skinTrialTimerRef.current = null;
+      }
+
+      const nextTrial: SkinTrialState = {
+        skinId,
+        name,
+        expiresAt: Date.now() + durationMs,
+      };
+      skinTrialRef.current = nextTrial;
+      setSkinTrial(nextTrial);
+
+      applyTransientConfig((prev) => ({
+        ...prev,
+        theme: {
+          ...prev.theme,
+          skin: skinId,
+        },
+      }));
+
+      skinTrialTimerRef.current = window.setTimeout(() => {
+        skinTrialTimerRef.current = null;
+        stopSkinTrial();
+      }, durationMs);
+    },
+    [applyTransientConfig, stopSkinTrial],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (skinTrialTimerRef.current !== null) {
+        window.clearTimeout(skinTrialTimerRef.current);
+        skinTrialTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const flushPersistIpc = useCallback((next: CustomizationConfig) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -172,6 +252,11 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   const persistConfig = useCallback(
     (updater: (prev: CustomizationConfig) => CustomizationConfig) => {
       configLoadGenRef.current += 1;
+      const hadTrial = skinTrialRef.current !== null;
+      const trialBackupSkin = skinTrialBackupRef.current;
+      if (hadTrial) {
+        clearSkinTrialStateOnly();
+      }
       const baseBackup = prePreviewConfigRef.current;
       if (baseBackup || previewPresetRef.current) {
         previewPresetRef.current = null;
@@ -179,7 +264,14 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
         setPreviewPreset(null);
         setPrePreviewConfig(null);
       }
-      const next = sanitizeConfig(updater(baseBackup ?? savedConfigRef.current));
+      const sourceConfig = baseBackup
+        ?? (hadTrial && trialBackupSkin !== undefined
+          ? {
+              ...savedConfigRef.current,
+              theme: { ...savedConfigRef.current.theme, skin: trialBackupSkin },
+            }
+          : savedConfigRef.current);
+      const next = sanitizeConfig(updater(sourceConfig));
       savedConfigRef.current = next;
       // UI и CSS-переменные обновляются мгновенно (60 FPS),
       // а запись на диск / IPC / облачная синхронизация дебаунсятся (250 мс).
@@ -192,11 +284,14 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
         flushPersistIpc(savedConfigRef.current);
       }, 250);
     },
-    [flushPersistIpc],
+    [clearSkinTrialStateOnly, flushPersistIpc],
   );
 
   const replaceConfig = useCallback((nextRaw: CustomizationConfig, persist = true) => {
     configLoadGenRef.current += 1;
+    if (skinTrialRef.current) {
+      clearSkinTrialStateOnly();
+    }
     // Не теряем отложенную правку, если замена не персистится (например, примерка Мастерской).
     if (cancelPendingSave() && !persist && !prePreviewConfigRef.current) {
       flushPersistIpc(savedConfigRef.current);
@@ -215,7 +310,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       void api.saveCustomization(next).catch(() => {});
       notifySettingsDirty();
     }
-  }, [cancelPendingSave, flushPersistIpc]);
+  }, [cancelPendingSave, clearSkinTrialStateOnly, flushPersistIpc]);
 
   const chrome = useChromeControls({
     persistConfig,
@@ -256,6 +351,9 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       ...chrome,
       previewPreset,
       ...presets,
+      skinTrial,
+      startSkinTrial,
+      stopSkinTrial,
       userPresets,
     }),
     [
@@ -267,6 +365,9 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       chrome,
       previewPreset,
       presets,
+      skinTrial,
+      startSkinTrial,
+      stopSkinTrial,
       userPresets,
     ],
   );

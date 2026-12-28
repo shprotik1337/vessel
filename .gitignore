@@ -70,3 +70,7 @@ docs.*
 # Server standalone repo
 apps/vessel-server/
 
+# Private premium themes standalone repo
+apps/vessel-gui/src/themes/premium/
+
+

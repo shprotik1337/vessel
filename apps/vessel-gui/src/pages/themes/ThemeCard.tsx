@@ -9,6 +9,8 @@ interface ThemeCardProps {
   followsSystem: boolean;
   customPalette: PreviewPalette;
   onApply: () => void;
+  onTryOn?: () => void;
+  trialActive?: boolean;
 }
 
 export function ThemeCard({
@@ -18,20 +20,29 @@ export function ThemeCard({
   followsSystem,
   customPalette,
   onApply,
+  onTryOn,
+  trialActive = false,
 }: ThemeCardProps) {
   const { Preview } = theme;
-  const status = active
+  const status = active && !trialActive
     ? followsSystem
       ? lang === "ru" ? "Активна, как в Windows" : "Active, follows Windows"
       : lang === "ru" ? "Активна" : "Active"
     : lang === "ru" ? "Применить" : "Apply";
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       className={`${styles.card} ${active ? styles.cardActive : ""} theme-card`}
       aria-pressed={active}
       onClick={onApply}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onApply();
+        }
+      }}
       data-theme-id={theme.id}
     >
       <span className={styles.preview}>
@@ -42,15 +53,38 @@ export function ThemeCard({
           <span className={styles.cardName}>{theme.name}</span>
           <span className={styles.cardDesc}>{theme.description[lang]}</span>
         </span>
-        <span className={styles.cardStatus}>
-          {active && (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="5 12.5 10 17.5 19 7" />
-            </svg>
+        <span className={styles.cardActions}>
+          {onTryOn && (!active || trialActive) && (
+            <button
+              type="button"
+              className={`${styles.tryBtn} ${trialActive ? styles.tryBtnActive : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTryOn();
+              }}
+            >
+              {trialActive
+                ? lang === "ru" ? "Завершить примерку" : "Stop try-on"
+                : lang === "ru" ? "Опробовать · 3 мин" : "Try · 3 min"}
+            </button>
           )}
-          {status}
+          <button
+            type="button"
+            className={styles.cardStatus}
+            onClick={(e) => {
+              e.stopPropagation();
+              onApply();
+            }}
+          >
+            {active && !trialActive && (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="5 12.5 10 17.5 19 7" />
+              </svg>
+            )}
+            {status}
+          </button>
         </span>
       </span>
-    </button>
+    </div>
   );
 }
