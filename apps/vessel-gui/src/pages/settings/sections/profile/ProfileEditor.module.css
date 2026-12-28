@@ -11,59 +11,25 @@
   padding-bottom: 84px;
 }
 
-/* Live Preview Hero Card */
+/* Live Preview Hero Card — всегда в единой акцентной палитре карточки профиля */
 .previewCard {
   position: relative;
   border-radius: 18px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--prof-accent, var(--text)) 7%, var(--card-bg));
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 8%, color-mix(in srgb, var(--text) 5.5%, var(--app-bg)));
   transition: background-color 0.2s ease;
 }
 
-.previewCardBgColor {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background:
-    radial-gradient(
-      ellipse 90% 70% at 50% 0%,
-      color-mix(in srgb, var(--prof-bg-color, var(--prof-accent, var(--accent))) 58%, transparent) 0%,
-      transparent 75%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--prof-bg-color, var(--prof-accent, var(--accent))) 30%, var(--app-bg)) 0%,
-      var(--app-bg) 100%
-    );
-  pointer-events: none;
-}
-
-.previewCardBg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background-size: cover;
-  background-position: center;
-  filter: blur(var(--prof-bg-blur, 4px)) saturate(118%);
-  transform: scale(1.06);
-  pointer-events: none;
-}
-
-.previewCardBgDim {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: var(--prof-stroke-dark);
-  opacity: var(--prof-bg-dim, 0.45);
-  pointer-events: none;
-  transition: opacity 0.12s ease;
+.previewCardSidebarMode {
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 5%, var(--app-bg));
 }
 
 .previewBanner {
   position: relative;
   z-index: 1;
   width: 100%;
-  height: 156px;
+  aspect-ratio: 4.5 / 1;
+  min-height: 132px;
   overflow: hidden;
   background: linear-gradient(
     135deg,
@@ -71,6 +37,11 @@
     var(--sett-surface)
   );
   user-select: none;
+}
+
+.previewSidebarBanner {
+  aspect-ratio: 2.6 / 1;
+  min-height: 82px;
 }
 
 .previewBannerCropping {
@@ -126,6 +97,23 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--card-bg) 84%, transparent);
   backdrop-filter: blur(18px) saturate(160%);
+}
+
+.previewCropToolbarCompact {
+  top: 6px;
+  right: 6px;
+  gap: 4px;
+  padding: 3px 6px;
+}
+
+.previewCropToolbarCompact .previewCropSlider {
+  width: 52px;
+}
+
+.previewCropToolbarCompact .previewCropBtn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.5px;
 }
 
 .previewCropBtn {
@@ -195,22 +183,29 @@
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
-  padding: 16px 20px 20px;
+  padding: 14px;
 }
 
 .previewSidebarCard {
   display: flex;
   flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 8%, color-mix(in srgb, var(--text) 5.5%, var(--app-bg)));
+}
+
+.previewSidebarInner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 8px;
-  padding: 14px 12px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--prof-accent, var(--text)) 10%, color-mix(in srgb, var(--app-bg) 84%, transparent));
-  backdrop-filter: blur(12px);
+  gap: 6px;
+  padding: 0 12px 14px;
 }
 
 .previewSidebarRight {
@@ -220,20 +215,99 @@
   min-width: 0;
 }
 
-.previewSidebarDemoGrid {
+.previewSidebarStatsRow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-.previewSidebarDemoTile {
-  height: 46px;
+.previewSidebarStatTile {
   border-radius: 10px;
-  background: color-mix(in srgb, var(--prof-accent, var(--text)) 9%, var(--sett-surface));
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 8%, color-mix(in srgb, var(--text) 5.5%, var(--app-bg)));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.previewSidebarStatLbl {
+  font-size: 10px;
+  color: var(--text3);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.previewSidebarStatVal {
+  font-size: 12.5px;
+  color: var(--text);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.previewSidebarShowcaseRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.previewSidebarShowcaseCard {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 10%, var(--sett-surface));
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+}
+
+.previewSidebarShowcaseImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.previewSidebarShowcaseScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--prof-stroke-dark) 88%, transparent) 0%,
+    transparent 65%
+  );
+}
+
+.previewSidebarShowcaseTitle {
+  position: relative;
+  z-index: 1;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--prof-shine);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.previewSidebarEmptyHint {
+  border-radius: 10px;
+  padding: 14px 12px;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 6%, color-mix(in srgb, var(--text) 4%, var(--app-bg)));
+  color: var(--text3);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .previewCardImmersive .previewBanner {
-  height: 210px;
+  aspect-ratio: 3.4 / 1;
+  min-height: 185px;
 }
 
 .previewCardImmersive .previewBody {
@@ -270,9 +344,9 @@
 }
 
 .previewBodySidebar .previewAvatar {
-  margin-top: 0;
-  width: 64px;
-  height: 64px;
+  margin-top: -34px;
+  width: 60px;
+  height: 60px;
 }
 
 .previewCardImmersive .previewAvatar {
@@ -715,8 +789,8 @@
   line-height: 1.25;
   max-width: 100%;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 3px 5px;
+  margin: -3px -5px;
 }
 
 .styleTileCaption {

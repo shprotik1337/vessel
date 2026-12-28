@@ -168,7 +168,7 @@
   position: relative;
   z-index: 0;
   width: 100%;
-  height: 118px;
+  aspect-ratio: 2.6 / 1;
   overflow: hidden;
   background: linear-gradient(
     135deg,
@@ -304,7 +304,9 @@
   position: relative;
   z-index: 0;
   width: 100%;
-  height: 200px;
+  aspect-ratio: 4.5 / 1;
+  min-height: 168px;
+  max-height: 300px;
   overflow: hidden;
   background: linear-gradient(
     135deg,
@@ -421,7 +423,8 @@
 
 /* Layout: Immersive (full-bleed panoramic stage + editorial big typography) */
 .user-prof-hero.layout-immersive.has-banner .user-prof-banner-media {
-  height: 290px;
+  aspect-ratio: 3.4 / 1;
+  max-height: 360px;
 }
 
 .user-prof-hero.layout-immersive.has-banner .user-prof-hero-content {
@@ -838,10 +841,25 @@
   flex-shrink: 0;
 }
 
+:root[data-theme] .user-prof-banner-bg {
+  filter: blur(42px) saturate(40%);
+  opacity: 0.12;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-prof-anim,
+  .prof-styled-name.prof-fx-shimmer {
+    animation: none;
+  }
+}
+}
+
+@layer overrides {
 /* =========================================================
    Profiles 2.1 Typography & Nickname Effects
-   Размещены ПОСЛЕ .user-prof-name, чтобы цвет акцента и эффекты
-   ВСЕГДА гарантированно перекрывали базовый color: var(--text)!
+   В слое @layer overrides, чтобы шрифт, цвет акцента и эффекты
+   выглядели 100% одинаково в превью редактора, плитках выбора,
+   профиле пользователя, слушателях, друзьях и комнатах.
    ========================================================= */
 
 .prof-styled-name.prof-font-default {
@@ -903,8 +921,9 @@
 .prof-styled-name.prof-fx-glow {
   color: var(--prof-accent, var(--text));
   text-shadow:
-    0 0 10px color-mix(in srgb, var(--prof-accent, var(--accent)) 85%, transparent),
-    0 0 24px color-mix(in srgb, var(--prof-accent, var(--accent)) 55%, transparent);
+    0 0 8px color-mix(in srgb, var(--prof-accent, var(--accent)) 92%, transparent),
+    0 0 20px color-mix(in srgb, var(--prof-accent, var(--accent)) 68%, transparent),
+    0 0 34px color-mix(in srgb, var(--prof-accent, var(--accent)) 36%, transparent);
 }
 
 .prof-styled-name.prof-fx-gradient {
@@ -922,7 +941,7 @@
 .prof-styled-name.prof-fx-outline {
   color: var(--prof-accent, var(--text));
   -webkit-text-stroke: 1px color-mix(in srgb, var(--prof-stroke-dark) 60%, var(--prof-accent, var(--text)));
-  text-shadow: 0 2px 12px color-mix(in srgb, var(--prof-accent, var(--accent)) 40%, transparent);
+  text-shadow: 0 2px 12px color-mix(in srgb, var(--prof-accent, var(--accent)) 45%, transparent);
 }
 
 .prof-styled-name.prof-fx-shadow3d {
@@ -932,17 +951,5 @@
     2px 2px 0 color-mix(in srgb, var(--prof-accent, var(--accent)) 52%, var(--app-bg)),
     3px 3px 0 color-mix(in srgb, var(--prof-accent, var(--accent)) 36%, var(--app-bg)),
     4px 5px 14px color-mix(in srgb, var(--app-bg) 60%, transparent);
-}
-
-:root[data-theme] .user-prof-banner-bg {
-  filter: blur(42px) saturate(40%);
-  opacity: 0.12;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .user-prof-anim,
-  .prof-styled-name.prof-fx-shimmer {
-    animation: none;
-  }
 }
 }

@@ -324,6 +324,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             bio={profileBio}
             style={profileStyle}
             links={profileLinks}
+            showcase={profileShowcase}
             croppingBanner={croppingBanner}
             saving={profileSaving}
             onToggleCropBanner={setCroppingBanner}

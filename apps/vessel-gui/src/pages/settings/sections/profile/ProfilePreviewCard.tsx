@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import type { Lang } from "../../../../i18n";
-import type { ProfileLink, ProfileStyle } from "../../../../api/types";
+import type { ProfileLink, ProfileShowcaseItem, ProfileStyle } from "../../../../api/types";
 import { AccountPlanBadge } from "../../../../components/AccountPlanBadge";
-import { resolveArtworkUrl, safeCssUrl } from "../../../../lib/utils";
+import { resolveArtworkUrl } from "../../../../lib/utils";
 import {
   isValidHexColor,
   profileBannerImgStyle,
@@ -23,6 +23,7 @@ interface Props {
   bio: string;
   style: ProfileStyle;
   links: ProfileLink[];
+  showcase?: ProfileShowcaseItem[];
   croppingBanner: boolean;
   saving?: boolean;
   onToggleCropBanner: (active: boolean) => void;
@@ -41,6 +42,7 @@ export function ProfilePreviewCard({
   bio,
   style,
   links,
+  showcase = [],
   croppingBanner,
   saving = false,
   onToggleCropBanner,
@@ -59,12 +61,6 @@ export function ProfilePreviewCard({
 
   const safeBanner = resolveArtworkUrl(bannerUrl.trim());
   const safeAvatar = resolveArtworkUrl(avatarUrl.trim());
-  const safeCustomBg =
-    style.background_mode === "custom"
-      ? resolveArtworkUrl(style.background_url?.trim())
-      : style.background_mode === "banner"
-        ? safeBanner
-        : undefined;
   const shownName = displayName.trim() || username;
   const hasAccent = isValidHexColor(style.accent_color);
   const cssVars = profileStyleCssVars(style);
@@ -116,145 +112,194 @@ export function ProfilePreviewCard({
     hasAccent,
   )}`;
 
-  return (
+  const renderBannerBox = (extraClass = "", compactToolbar = false) => (
     <div
-      className={`${css.previewCard}${isImmersive ? ` ${css.previewCardImmersive}` : ""}`}
-      style={cssVars}
+      ref={bannerBoxRef}
+      className={`${css.previewBanner}${extraClass ? ` ${extraClass}` : ""}${
+        croppingBanner && safeBanner ? ` ${css.previewBannerCropping}` : ""
+      }`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
     >
-      {style.background_mode === "color" && <div className={css.previewCardBgColor} />}
-      {safeCustomBg && style.background_mode !== "none" && style.background_mode !== "color" && (
-        <>
-          <div
-            className={css.previewCardBg}
-            style={{ backgroundImage: safeCssUrl(safeCustomBg) }}
-          />
-          <div className={css.previewCardBgDim} />
-        </>
+      {safeBanner && !bannerErr && (
+        <img
+          key={safeBanner}
+          src={safeBanner}
+          alt="Banner"
+          className={css.previewBannerImg}
+          style={profileBannerImgStyle(style)}
+          onLoad={() => setBannerErr(false)}
+          onError={() => setBannerErr(true)}
+          draggable={false}
+        />
       )}
+      <div className={css.previewBannerDim} />
+      <div className={css.previewBannerFade} />
 
-      <div
-        ref={bannerBoxRef}
-        className={`${css.previewBanner}${croppingBanner && safeBanner ? ` ${css.previewBannerCropping}` : ""}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-      >
-        {safeBanner && !bannerErr && (
-          <img
-            key={safeBanner}
-            src={safeBanner}
-            alt="Banner"
-            className={css.previewBannerImg}
-            style={profileBannerImgStyle(style)}
-            onLoad={() => setBannerErr(false)}
-            onError={() => setBannerErr(true)}
-            draggable={false}
-          />
-        )}
-        <div className={css.previewBannerDim} />
-        <div className={css.previewBannerFade} />
-
-        {safeBanner && !bannerErr && (
-          <div
-            className={css.previewCropToolbar}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            {croppingBanner && (
-              <>
-                <input
-                  type="range"
-                  min={1}
-                  max={2.2}
-                  step={0.05}
-                  value={style.banner_zoom}
-                  onChange={(e) =>
-                    onChangeBannerFrame({ banner_zoom: parseFloat(e.target.value) || 1 })
-                  }
-                  className={css.previewCropSlider}
-                  aria-label={lang === "ru" ? "Масштаб баннера" : "Banner zoom"}
-                />
+      {safeBanner && !bannerErr && (
+        <div
+          className={`${css.previewCropToolbar}${compactToolbar ? ` ${css.previewCropToolbarCompact}` : ""}`}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {croppingBanner && (
+            <>
+              <input
+                type="range"
+                min={1}
+                max={2.2}
+                step={0.05}
+                value={style.banner_zoom}
+                onChange={(e) =>
+                  onChangeBannerFrame({ banner_zoom: parseFloat(e.target.value) || 1 })
+                }
+                className={css.previewCropSlider}
+                aria-label={lang === "ru" ? "Масштаб баннера" : "Banner zoom"}
+              />
+              {!compactToolbar && (
                 <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text2)" }}>
                   {style.banner_zoom.toFixed(1)}×
                 </span>
-                <button
-                  type="button"
-                  className={css.previewCropBtn}
-                  onClick={() =>
-                    onChangeBannerFrame({ banner_pos_x: 50, banner_pos_y: 50, banner_zoom: 1 })
-                  }
-                >
-                  {lang === "ru" ? "Сброс" : "Reset"}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className={`${css.previewCropBtn}${croppingBanner ? ` ${css.previewCropBtnActive}` : ""}`}
-              disabled={saving}
-              onClick={() => {
-                if (croppingBanner) {
-                  onSaveBannerFrame();
-                } else {
-                  onToggleCropBanner(true);
+              )}
+              <button
+                type="button"
+                className={css.previewCropBtn}
+                onClick={() =>
+                  onChangeBannerFrame({ banner_pos_x: 50, banner_pos_y: 50, banner_zoom: 1 })
                 }
-              }}
-            >
-              {croppingBanner
-                ? saving
-                  ? lang === "ru"
-                    ? "Сохранение..."
-                    : "Saving..."
-                  : lang === "ru"
-                    ? "Сохранить кадр"
-                    : "Save frame"
+              >
+                {lang === "ru" ? "Сброс" : "Reset"}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className={`${css.previewCropBtn}${croppingBanner ? ` ${css.previewCropBtnActive}` : ""}`}
+            disabled={saving}
+            onClick={() => {
+              if (croppingBanner) {
+                onSaveBannerFrame();
+              } else {
+                onToggleCropBanner(true);
+              }
+            }}
+          >
+            {croppingBanner
+              ? saving
+                ? lang === "ru"
+                  ? "…"
+                  : "…"
+                : lang === "ru"
+                  ? "Сохранить"
+                  : "Save"
+              : compactToolbar
+                ? lang === "ru"
+                  ? "Кадр"
+                  : "Crop"
                 : lang === "ru"
                   ? "Настроить кадр"
                   : "Adjust frame"}
-            </button>
-          </div>
-        )}
+          </button>
+        </div>
+      )}
 
-        {croppingBanner && safeBanner && (
-          <div className={css.previewCropHint}>
-            {lang === "ru"
-              ? `Фокус ${Math.round(style.banner_pos_x)}% / ${Math.round(style.banner_pos_y)}% · Перетащите баннер и нажмите «Сохранить кадр»`
-              : `Focus ${Math.round(style.banner_pos_x)}% / ${Math.round(style.banner_pos_y)}% · Drag and click Save frame`}
-          </div>
-        )}
-      </div>
+      {croppingBanner && safeBanner && !compactToolbar && (
+        <div className={css.previewCropHint}>
+          {lang === "ru"
+            ? `Фокус ${Math.round(style.banner_pos_x)}% / ${Math.round(style.banner_pos_y)}% · Перетащите баннер и нажмите «Сохранить»`
+            : `Focus ${Math.round(style.banner_pos_x)}% / ${Math.round(style.banner_pos_y)}% · Drag and click Save`}
+        </div>
+      )}
+    </div>
+  );
 
+  return (
+    <div
+      className={`${css.previewCard}${isImmersive ? ` ${css.previewCardImmersive}` : ""}${
+        isSidebar ? ` ${css.previewCardSidebarMode}` : ""
+      }`}
+      style={cssVars}
+    >
       {isSidebar ? (
         <div className={css.previewBodySidebar}>
           <div className={css.previewSidebarCard}>
-            <div className={css.previewAvatar}>
-              {safeAvatar && !avatarErr ? (
-                <img
-                  key={safeAvatar}
-                  src={safeAvatar}
-                  alt="Avatar"
-                  onLoad={() => setAvatarErr(false)}
-                  onError={() => setAvatarErr(true)}
-                />
-              ) : (
-                <span>{shownName.slice(0, 1).toUpperCase()}</span>
-              )}
+            {renderBannerBox(css.previewSidebarBanner, true)}
+            <div className={css.previewSidebarInner}>
+              <div className={css.previewAvatar}>
+                {safeAvatar && !avatarErr ? (
+                  <img
+                    key={safeAvatar}
+                    src={safeAvatar}
+                    alt="Avatar"
+                    onLoad={() => setAvatarErr(false)}
+                    onError={() => setAvatarErr(true)}
+                  />
+                ) : (
+                  <span>{shownName.slice(0, 1).toUpperCase()}</span>
+                )}
+              </div>
+              <span className={nameClasses} style={{ fontSize: 18 }}>
+                {shownName}
+              </span>
+              <span className={css.previewHandle}>@{username.replace(/^@+/, "")}</span>
+              <AccountPlanBadge lang={lang} />
+              {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
             </div>
-            <span className={nameClasses} style={{ fontSize: 18 }}>
-              {shownName}
-            </span>
-            <span className={css.previewHandle}>@{username.replace(/^@+/, "")}</span>
-            <AccountPlanBadge lang={lang} />
-            {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
           </div>
 
           <div className={css.previewSidebarRight}>
-            {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
-            <div className={css.previewSidebarDemoGrid}>
-              <div className={css.previewSidebarDemoTile} />
-              <div className={css.previewSidebarDemoTile} />
-              <div className={css.previewSidebarDemoTile} />
+            <div className={css.previewSidebarStatsRow}>
+              <div className={css.previewSidebarStatTile}>
+                <span className={css.previewSidebarStatLbl}>
+                  {lang === "ru" ? "Профиль" : "Profile"}
+                </span>
+                <span className={css.previewSidebarStatVal}>
+                  {lang === "ru" ? "Боковая панель" : "Sidebar"}
+                </span>
+              </div>
+              <div className={css.previewSidebarStatTile}>
+                <span className={css.previewSidebarStatLbl}>
+                  {lang === "ru" ? "Витрина" : "Showcase"}
+                </span>
+                <span className={css.previewSidebarStatVal}>
+                  {showcase.length} {lang === "ru" ? "слотов" : "items"}
+                </span>
+              </div>
+              <div className={css.previewSidebarStatTile}>
+                <span className={css.previewSidebarStatLbl}>
+                  {lang === "ru" ? "Ссылки" : "Links"}
+                </span>
+                <span className={css.previewSidebarStatVal}>{links.length}</span>
+              </div>
             </div>
+
+            {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
+
+            {showcase.length > 0 ? (
+              <div className={css.previewSidebarShowcaseRow}>
+                {showcase.slice(0, 4).map((item, idx) => {
+                  const art = resolveArtworkUrl(item.artwork_url);
+                  return (
+                    <div
+                      key={`${item.kind}-${item.id}-${idx}`}
+                      className={css.previewSidebarShowcaseCard}
+                    >
+                      {art && <img src={art} alt="" className={css.previewSidebarShowcaseImg} />}
+                      <div className={css.previewSidebarShowcaseScrim} />
+                      <span className={css.previewSidebarShowcaseTitle}>{item.title}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className={css.previewSidebarEmptyHint}>
+                {lang === "ru"
+                  ? "Здесь появятся карточки твоей витрины и статистика прослушиваний"
+                  : "Your showcase items and listening stats will appear here"}
+              </div>
+            )}
+
             {links.length > 0 && (
               <div className={css.previewLinksRow}>
                 {links.map((lnk, idx) => (
@@ -268,45 +313,48 @@ export function ProfilePreviewCard({
           </div>
         </div>
       ) : (
-        <div className={`${css.previewBody} ${bodyLayoutClass}`}>
-          <div className={css.previewAvatar}>
-            {safeAvatar && !avatarErr ? (
-              <img
-                key={safeAvatar}
-                src={safeAvatar}
-                alt="Avatar"
-                onLoad={() => setAvatarErr(false)}
-                onError={() => setAvatarErr(true)}
-              />
-            ) : (
-              <span>{shownName.slice(0, 1).toUpperCase()}</span>
-            )}
-          </div>
-
-          <div className={css.previewIdentity}>
-            <div className={css.previewNameRow}>
-              <span className={nameClasses}>{shownName}</span>
-              <span className={css.previewHandle}>
-                @{username.replace(/^@+/, "")} · ID {userId.slice(0, 8)}
-              </span>
-              <AccountPlanBadge lang={lang} />
+        <>
+          {renderBannerBox()}
+          <div className={`${css.previewBody} ${bodyLayoutClass}`}>
+            <div className={css.previewAvatar}>
+              {safeAvatar && !avatarErr ? (
+                <img
+                  key={safeAvatar}
+                  src={safeAvatar}
+                  alt="Avatar"
+                  onLoad={() => setAvatarErr(false)}
+                  onError={() => setAvatarErr(true)}
+                />
+              ) : (
+                <span>{shownName.slice(0, 1).toUpperCase()}</span>
+              )}
             </div>
 
-            {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
-            {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
-
-            {links.length > 0 && (
-              <div className={css.previewLinksRow}>
-                {links.map((lnk, idx) => (
-                  <span key={`${lnk.kind}-${idx}`} className={css.previewLinkPill}>
-                    <ProfileLinkIcon kind={lnk.kind} size={12} />
-                    <span>{lnk.label || lnk.kind}</span>
-                  </span>
-                ))}
+            <div className={css.previewIdentity}>
+              <div className={css.previewNameRow}>
+                <span className={nameClasses}>{shownName}</span>
+                <span className={css.previewHandle}>
+                  @{username.replace(/^@+/, "")} · ID {userId.slice(0, 8)}
+                </span>
+                <AccountPlanBadge lang={lang} />
               </div>
-            )}
+
+              {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
+              {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
+
+              {links.length > 0 && (
+                <div className={css.previewLinksRow}>
+                  {links.map((lnk, idx) => (
+                    <span key={`${lnk.kind}-${idx}`} className={css.previewLinkPill}>
+                      <ProfileLinkIcon kind={lnk.kind} size={12} />
+                      <span>{lnk.label || lnk.kind}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
