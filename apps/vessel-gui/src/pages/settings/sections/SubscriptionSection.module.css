@@ -1,78 +1,62 @@
 @layer modules {
+@keyframes subShimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  50% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-}
-
-.headerRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.statusLine {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 6px;
+  gap: 16px;
 }
 
 .statusText {
+  margin-top: 4px;
   font-size: 13.5px;
   color: var(--text2);
 }
 
-.betaNotice {
-  display: flex;
+.activeSubLine {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 15px;
-  border-radius: var(--radius-panel);
-  background: var(--sett-card-bg);
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 14px;
   color: var(--text2);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-.betaDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent-glow);
 }
 
 .tierTabs {
-  display: inline-grid;
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   padding: 5px;
-  border-radius: var(--radius-panel);
+  border-radius: 14px;
   background: var(--sett-card-bg);
   width: 100%;
 }
 
 .tierTab {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
+  height: 38px;
   padding: 0 14px;
   border: none;
-  border-radius: calc(var(--radius-panel) - 5px);
+  border-radius: 10px;
   background: transparent;
   color: var(--text2);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: background 0.16s ease, color 0.16s ease;
 }
 
 .tierTab:hover {
@@ -85,102 +69,117 @@
   color: var(--text);
 }
 
+.shimmerPlus {
+  display: inline-block;
+  font-weight: 700;
+  background: linear-gradient(
+    110deg,
+    var(--sub-plus-a) 0%,
+    var(--sub-plus-b) 35%,
+    var(--sub-plus-shine) 50%,
+    var(--sub-plus-b) 65%,
+    var(--sub-plus-a) 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: subShimmer 3.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--sub-plus-a) 45%, transparent));
+}
+
+.shimmerElisey {
+  display: inline-block;
+  font-weight: 700;
+  background: linear-gradient(
+    110deg,
+    var(--sub-elisey-a) 0%,
+    var(--sub-elisey-b) 35%,
+    var(--sub-elisey-shine) 50%,
+    var(--sub-elisey-b) 65%,
+    var(--sub-elisey-a) 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: subShimmer 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--sub-elisey-a) 48%, transparent));
+}
+
 .heroCard {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px;
-  border-radius: var(--radius-panel);
+  padding: 18px 20px;
+  border: none;
+  border-radius: 18px;
   background: var(--sett-card-bg);
-  overflow: hidden;
-}
-
-.heroGlowPlus {
-  box-shadow: inset 0 0 0 1px var(--border2), 0 0 28px color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.heroGlowElisey {
-  box-shadow: inset 0 0 0 1px var(--border3), 0 0 36px color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-.heroHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.tierBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--sett-active-pill);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.badgeGlowPlus {
-  box-shadow: 0 0 16px var(--accent-glow), inset 0 0 0 1px var(--border2);
-}
-
-.badgeGlowElisey {
-  box-shadow: 0 0 22px var(--accent-glow), 0 0 8px var(--accent-glow), inset 0 0 0 1px var(--border3);
 }
 
 .tierSubtitle {
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--text2);
   margin: 0;
-}
-
-.tierHighlight {
-  color: var(--accent);
-  font-weight: 700;
 }
 
 .actionsStack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
-.primaryBtn {
+.primaryBtnPlus {
   width: 100%;
-  height: 44px;
+  height: 46px;
   border: none;
-  border-radius: var(--radius-btn);
-  background: var(--accent);
-  color: var(--accent-contrast-text);
-  font-size: 14px;
+  border-radius: 12px;
+  background: var(--sub-plus-btn);
+  color: var(--sub-plus-btn-text);
+  font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: opacity 0.16s ease, transform 0.14s ease, box-shadow 0.18s ease;
-  box-shadow: 0 6px 22px color-mix(in srgb, var(--accent) 28%, transparent);
+  transition: background 0.16s ease, transform 0.12s ease;
 }
 
-.primaryBtn:hover {
+.primaryBtnPlus:hover {
+  background: var(--sub-plus-btn-hover);
+}
+
+.primaryBtnPlus:active {
+  transform: scale(0.99);
+}
+
+.primaryBtnElisey {
+  width: 100%;
+  height: 46px;
+  border: none;
+  border-radius: 12px;
+  background: var(--sub-elisey-btn);
+  color: var(--sub-elisey-btn-text);
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.16s ease, transform 0.12s ease;
+}
+
+.primaryBtnElisey:hover {
   opacity: 0.92;
 }
 
-.primaryBtn:active {
+.primaryBtnElisey:active {
   transform: scale(0.99);
 }
 
 .secondaryBtn {
   width: 100%;
-  height: 42px;
+  height: 44px;
   border: none;
-  border-radius: var(--radius-btn);
+  border-radius: 12px;
   background: var(--sett-surface);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.16s ease;
@@ -190,18 +189,169 @@
   background: var(--sett-surface-hover);
 }
 
-.sectionHeading {
-  font-size: 13px;
+/* Inline checkout panel (matches clean borderless flow) */
+.checkoutCard {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+  border: none;
+  border-radius: 18px;
+  background: var(--sett-card-bg);
+}
+
+.checkoutGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checkoutGroupTitle {
+  font-size: 14px;
   font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.checkoutGroupSub {
+  font-size: 12.5px;
   color: var(--text2);
-  margin: 4px 0 -8px 2px;
+  margin-top: -6px;
+}
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choicePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.choicePill:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.choicePillActive {
+  background: var(--sub-pill-active-bg);
+  color: var(--sub-pill-active-text);
+}
+
+.choicePillActive:hover {
+  background: var(--sub-pill-active-bg);
+  color: var(--sub-pill-active-text);
+}
+
+.discountTag {
+  color: var(--sub-plus-discount);
+  font-weight: 700;
+}
+
+.choicePillActive .discountTag {
+  color: var(--sub-plus-a);
+}
+
+.termsBar {
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.termsStrong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.promoToggle {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.promoToggle:hover {
+  color: var(--text);
+}
+
+.inlineInputRow {
+  display: flex;
+  gap: 8px;
+}
+
+.inlineInput {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.inlineInput:focus {
+  background: var(--sett-surface-hover);
+}
+
+.inlineInputBtn {
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sett-active-pill);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.inlineInputBtn:hover:not(:disabled) {
+  background: var(--sett-surface-hover);
+}
+
+.inlineInputBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sectionHeading {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text2);
+  margin: 6px 0 -6px 2px;
 }
 
 .perksCard {
   display: flex;
   flex-direction: column;
-  padding: 6px 0;
-  border-radius: var(--radius-panel);
+  padding: 10px 6px;
+  border: none;
+  border-radius: 18px;
   background: var(--sett-card-bg);
 }
 
@@ -210,25 +360,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 16px;
-}
-
-.perkRow + .perkRow {
-  border-top: 1px solid var(--border);
+  padding: 10px 14px;
 }
 
 .perkLeft {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
 }
 
 .perkCheck {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--text);
-  opacity: 0.85;
+  color: var(--text2);
 }
 
 .perkTextWrap {
@@ -253,8 +398,8 @@
 
 .freePill {
   flex-shrink: 0;
-  padding: 3px 9px;
-  border-radius: 999px;
+  padding: 4px 10px;
+  border-radius: 8px;
   background: var(--sett-surface);
   color: var(--text2);
   font-size: 11.5px;
@@ -264,8 +409,8 @@
 
 .soonPill {
   flex-shrink: 0;
-  padding: 3px 9px;
-  border-radius: 999px;
+  padding: 4px 10px;
+  border-radius: 8px;
   background: var(--sett-active-pill);
   color: var(--text);
   font-size: 11.5px;
@@ -277,9 +422,10 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 14px 16px;
-  border-radius: var(--radius-panel);
-  background: var(--sett-surface);
+  padding: 14px 18px;
+  border: none;
+  border-radius: 16px;
+  background: var(--sett-card-bg);
 }
 
 .freeForeverTitle {
@@ -292,40 +438,5 @@
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text2);
-}
-
-.dialogBody {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dialogHint {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text2);
-}
-
-.promoRow {
-  display: flex;
-  gap: 8px;
-}
-
-.promoInput {
-  flex: 1;
-  min-width: 0;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-btn);
-  background: var(--sett-surface);
-  color: var(--text);
-  font-size: 13px;
-  outline: none;
-}
-
-.promoInput:focus {
-  border-color: var(--accent);
 }
 }

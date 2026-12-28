@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import * as api from "../../../api/commands";
 import type { AccountEntitlements, PlanInfo } from "../../../api/types";
 import { useSession, useToastActions } from "../../../store";
 import styles from "./SubscriptionSection.module.css";
 
 type SelectedTier = "plus" | "elisey_pro";
+type CheckoutMode = null | "buy" | "gift";
+type BillingPeriod = "1m" | "3m" | "6m" | "1y";
+type PaymentMethod = "cryptobot" | "xrocket" | "platega" | "rollypay";
 
 interface PerkItem {
   id: string;
@@ -108,18 +110,62 @@ const FALLBACK_PLANS: Record<"free" | "plus" | "elisey_pro", PlanInfo> = {
   },
 };
 
+const PERIOD_OPTIONS: Array<{ id: BillingPeriod; labelRu: string; labelEn: string; discount?: string }> = [
+  { id: "1m", labelRu: "1 мес", labelEn: "1 mo" },
+  { id: "3m", labelRu: "3 мес", labelEn: "3 mo", discount: "-8%" },
+  { id: "6m", labelRu: "6 мес", labelEn: "6 mo", discount: "-16%" },
+  { id: "1y", labelRu: "1 год", labelEn: "1 yr", discount: "-25%" },
+];
+
+const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; kind: "wallet" | "globe" }> = [
+  { id: "cryptobot", label: "CryptoBot", kind: "wallet" },
+  { id: "xrocket", label: "xrocket", kind: "wallet" },
+  { id: "platega", label: "Platega", kind: "wallet" },
+  { id: "rollypay", label: "RollyPay", kind: "globe" },
+];
+
 function IconDiamond() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 3h12l4 6-10 13L2 9l4-6z" />
       <path d="M2 9h20" />
     </svg>
   );
 }
 
+function IconCrown() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z" />
+      <path d="M4 21h16" />
+    </svg>
+  );
+}
+
+function IconWallet() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2" y="6" width="20" height="14" rx="3" />
+      <path d="M16 13h4" />
+      <path d="M5 6V5a2 2 0 0 1 2-2h10" />
+    </svg>
+  );
+}
+
+function IconGlobe() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18" />
+      <path d="M12 3a14 14 0 0 0 0 18" />
+    </svg>
+  );
+}
+
 function IconCheck() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <polyline points="5 12.5 10 17.5 19 7" />
     </svg>
   );
@@ -137,7 +183,11 @@ export function SubscriptionSection() {
   const [entitlements, setEntitlements] = useState<AccountEntitlements | null>(null);
   const [plans, setPlans] = useState<PlanInfo[]>([]);
   const [selectedTier, setSelectedTier] = useState<SelectedTier>("plus");
-  const [dialogMode, setDialogMode] = useState<"buy" | "gift" | null>(null);
+  const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(null);
+  const [period, setPeriod] = useState<BillingPeriod>("1m");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("platega");
+  const [giftUsername, setGiftUsername] = useState("");
+  const [showPromo, setShowPromo] = useState(false);
   const [promoCode, setPromoCode] = useState("");
 
   useEffect(() => {
@@ -164,18 +214,6 @@ export function SubscriptionSection() {
     };
   }, [accountState]);
 
-  useEffect(() => {
-    if (!dialogMode) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setDialogMode(null);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [dialogMode]);
-
   const freePlan = useMemo(
     () => plans.find((p) => p.code === "free") ?? FALLBACK_PLANS.free,
     [plans],
@@ -190,22 +228,18 @@ export function SubscriptionSection() {
   );
 
   const activePlan = selectedTier === "elisey_pro" ? eliseyPlan : plusPlan;
-  const paywallEnforced = Boolean(
-    entitlements?.features.paywall_enforced ?? freePlan.features.paywall_enforced,
-  );
+  const isElisey = selectedTier === "elisey_pro";
 
   const perks: PerkItem[] = useMemo(() => {
     const f = activePlan.features;
     const fr = freePlan.features;
-    const isElisey = selectedTier === "elisey_pro";
-
     const list: PerkItem[] = [];
 
     if (isElisey) {
       list.push(
         {
           id: "badge_elisey",
-          title: ru ? "Бейдж Елисей Pro с усиленным свечением" : "Елисей Pro badge with enhanced glow",
+          title: ru ? "Бейдж Елисей Pro с короной и переливом" : "Елисей Pro crown badge with shimmer",
         },
         {
           id: "smokedope_review",
@@ -302,20 +336,23 @@ export function SubscriptionSection() {
     );
 
     return list;
-  }, [activePlan, freePlan, selectedTier, ru]);
+  }, [activePlan, freePlan, isElisey, ru]);
 
-  const currentPlanLabel = entitlements?.is_paid
-    ? entitlements.plan_name
-    : ru
-      ? "У вас нет активной подписки"
-      : "No active subscription";
+  const handleCheckoutSubmit = () => {
+    const providerLabel = PAYMENT_OPTIONS.find((p) => p.id === paymentMethod)?.label ?? paymentMethod;
+    showToast(
+      ru
+        ? `Оплата через ${providerLabel} скоро откроется — сейчас подключаем платёжные шлюзы`
+        : `${providerLabel} checkout is coming soon — payment gateways are being connected`,
+    );
+  };
 
   const handleApplyPromo = () => {
     const clean = promoCode.trim();
     if (!clean) return;
     showToast(
       ru
-        ? "Активация промокодов откроется вместе с запуском платёжной системы"
+        ? "Активация промокодов откроется вместе с запуском оплаты"
         : "Promo code redemption will open once billing goes live",
     );
     setPromoCode("");
@@ -324,40 +361,28 @@ export function SubscriptionSection() {
   return (
     <div className={styles.wrap}>
       <div className="sett-page-header" style={{ marginBottom: 0 }}>
-        <div className={styles.headerRow}>
-          <div>
-            <h1 className="sett-page-title">{ru ? "Подписка" : "Subscription"}</h1>
-            <div className={styles.statusLine}>
-              <span className={styles.statusText}>{currentPlanLabel}</span>
-              {entitlements?.is_paid && (
-                <span
-                  className={`${styles.tierBadge} ${
-                    entitlements.plan_code === "elisey_pro"
-                      ? styles.badgeGlowElisey
-                      : styles.badgeGlowPlus
-                  }`}
-                >
-                  <IconDiamond />
-                  <span>{entitlements.plan_name}</span>
-                </span>
-              )}
-            </div>
+        <h1 className="sett-page-title">{ru ? "Подписка" : "Subscription"}</h1>
+        {entitlements?.is_paid ? (
+          <div className={styles.activeSubLine}>
+            <span>{ru ? "Активный тариф:" : "Active plan:"}</span>
+            <span
+              className={
+                entitlements.plan_code === "elisey_pro"
+                  ? styles.shimmerElisey
+                  : styles.shimmerPlus
+              }
+            >
+              {entitlements.plan_name}
+            </span>
           </div>
-        </div>
+        ) : (
+          <div className={styles.statusText}>
+            {ru ? "У вас нет активной подписки" : "No active subscription"}
+          </div>
+        )}
       </div>
 
-      {!paywallEnforced && (
-        <div className={styles.betaNotice} role="note">
-          <span className={styles.betaDot} aria-hidden="true" />
-          <span>
-            {ru
-              ? "Оплата пока не подключена — базовые функции и темы сейчас доступны без ограничений. Ниже показаны будущие тарифы Vessel."
-              : "Payments are not enabled yet — all current features and themes remain unrestricted. Below is a preview of upcoming Vessel plans."}
-          </span>
-        </div>
-      )}
-
-      {/* Переключатель тарифов Vessel+ / Елисей Pro */}
+      {/* Переключатель тарифов Vessel+ (алмаз) / Елисей Pro (корона) */}
       <div className={styles.tierTabs} role="tablist" aria-label={ru ? "Выбор тарифа" : "Choose plan"}>
         <button
           type="button"
@@ -367,7 +392,9 @@ export function SubscriptionSection() {
           onClick={() => setSelectedTier("plus")}
         >
           <IconDiamond />
-          <span>{plusPlan.name}</span>
+          <span className={selectedTier === "plus" ? styles.shimmerPlus : undefined}>
+            {plusPlan.name}
+          </span>
         </button>
         <button
           type="button"
@@ -376,79 +403,198 @@ export function SubscriptionSection() {
           className={`${styles.tierTab} ${selectedTier === "elisey_pro" ? styles.tierTabActive : ""}`}
           onClick={() => setSelectedTier("elisey_pro")}
         >
-          <IconDiamond />
-          <span>{eliseyPlan.name}</span>
+          <IconCrown />
+          <span className={selectedTier === "elisey_pro" ? styles.shimmerElisey : undefined}>
+            {eliseyPlan.name}
+          </span>
         </button>
       </div>
 
-      {/* Главная карточка тарифа */}
-      <div
-        className={`${styles.heroCard} ${
-          selectedTier === "elisey_pro" ? styles.heroGlowElisey : styles.heroGlowPlus
-        }`}
-      >
-        <div className={styles.heroHead}>
-          <span
-            className={`${styles.tierBadge} ${
-              selectedTier === "elisey_pro" ? styles.badgeGlowElisey : styles.badgeGlowPlus
-            }`}
-          >
-            <IconDiamond />
-            <span>{activePlan.name}</span>
-          </span>
-        </div>
-
+      {/* Верхняя карточка с переливающимся названием тарифа */}
+      <div className={styles.heroCard}>
         <p className={styles.tierSubtitle}>
-          {selectedTier === "elisey_pro" ? (
+          {isElisey ? (
             ru ? (
               <>
-                Перейдите на <span className={styles.tierHighlight}>Елисей Pro</span>, чтобы поддержать автора,
-                открыть фановые перки и отправлять треки на оценку <span className={styles.tierHighlight}>@smokedope</span>
+                Перейдите на <span className={styles.shimmerElisey}>Елисей Pro</span>, чтобы поддержать автора,
+                открыть фановые перки и отправлять треки на оценку{" "}
+                <span className={styles.shimmerElisey}>@smokedope</span>
               </>
             ) : (
               <>
-                Upgrade to <span className={styles.tierHighlight}>Елисей Pro</span> to support the creator,
-                unlock fun perks and send tracks to <span className={styles.tierHighlight}>@smokedope</span> for review
+                Upgrade to <span className={styles.shimmerElisey}>Елисей Pro</span> to support the creator,
+                unlock fun perks and send tracks to{" "}
+                <span className={styles.shimmerElisey}>@smokedope</span>
               </>
             )
           ) : ru ? (
             <>
-              Перейдите на <span className={styles.tierHighlight}>Vessel+</span>, чтобы получить расширенную
-              кастомизацию, авторские темы и увеличенные лимиты
+              Перейдите на <span className={styles.shimmerPlus}>Vessel+</span>, чтобы получить расширенные
+              возможности
             </>
           ) : (
             <>
-              Upgrade to <span className={styles.tierHighlight}>Vessel+</span> for extended customization,
-              designer themes and higher limits
+              Upgrade to <span className={styles.shimmerPlus}>Vessel+</span> to unlock extended features
             </>
           )}
         </p>
 
-        <div className={styles.actionsStack}>
-          <button
-            type="button"
-            className={styles.primaryBtn}
-            onClick={() => setDialogMode("buy")}
-          >
-            {selectedTier === "elisey_pro"
-              ? ru
-                ? "Поддержать · Елисей Pro"
-                : "Support · Елисей Pro"
-              : ru
-                ? "Купить"
-                : "Subscribe"}
-          </button>
-          <button
-            type="button"
-            className={styles.secondaryBtn}
-            onClick={() => setDialogMode("gift")}
-          >
-            {ru ? "Подарить" : "Gift"}
-          </button>
-        </div>
+        {checkoutMode === null && (
+          <div className={styles.actionsStack}>
+            <button
+              type="button"
+              className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
+              onClick={() => setCheckoutMode("buy")}
+            >
+              {ru ? "Купить" : "Buy"}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setCheckoutMode("gift")}
+            >
+              {ru ? "Подарить" : "Gift"}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Список преимуществ */}
+      {/* Встроенная (inline) панель оформления — без наложенных модалок */}
+      {checkoutMode !== null && (
+        <div className={styles.checkoutCard}>
+          {checkoutMode === "gift" && (
+            <div className={styles.checkoutGroup}>
+              <div className={styles.checkoutGroupTitle}>
+                {ru ? "Получатель подарка" : "Gift recipient"}
+              </div>
+              <div className={styles.checkoutGroupSub}>
+                {ru
+                  ? "Укажите @username друга или оставьте пустым для подарочной ссылки"
+                  : "Enter a friend's @username or leave blank for a gift link"}
+              </div>
+              <input
+                type="text"
+                className={styles.inlineInput}
+                value={giftUsername}
+                onChange={(e) => setGiftUsername(e.target.value)}
+                placeholder="@username"
+              />
+            </div>
+          )}
+
+          <div className={styles.checkoutGroup}>
+            <div className={styles.checkoutGroupTitle}>{ru ? "Период" : "Period"}</div>
+            <div className={styles.checkoutGroupSub}>
+              {ru ? "На сколько оформить подписку" : "Choose subscription duration"}
+            </div>
+            <div className={styles.pillRow}>
+              {PERIOD_OPTIONS.map((opt) => {
+                const active = period === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
+                    onClick={() => setPeriod(opt.id)}
+                  >
+                    <span>{ru ? opt.labelRu : opt.labelEn}</span>
+                    {opt.discount && <span className={styles.discountTag}>{opt.discount}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={styles.checkoutGroup}>
+            <div className={styles.checkoutGroupTitle}>
+              {ru ? "Способ оплаты" : "Payment method"}
+            </div>
+            <div className={styles.checkoutGroupSub}>
+              {ru ? "Выберите удобный способ оплаты" : "Choose a convenient payment method"}
+            </div>
+            <div className={styles.pillRow}>
+              {PAYMENT_OPTIONS.map((opt) => {
+                const active = paymentMethod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
+                    onClick={() => setPaymentMethod(opt.id)}
+                  >
+                    {opt.kind === "globe" ? <IconGlobe /> : <IconWallet />}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={styles.termsBar}>
+            {ru ? (
+              <>
+                Оплачивая, вы принимаете <span className={styles.termsStrong}>условия подписки</span> и{" "}
+                <span className={styles.termsStrong}>соглашение</span>
+              </>
+            ) : (
+              <>
+                By paying, you accept the <span className={styles.termsStrong}>subscription terms</span> and{" "}
+                <span className={styles.termsStrong}>agreement</span>
+              </>
+            )}
+          </div>
+
+          {!showPromo ? (
+            <button
+              type="button"
+              className={styles.promoToggle}
+              onClick={() => setShowPromo(true)}
+            >
+              {ru ? "Есть промокод или подарочный ключ?" : "Have a promo or gift code?"}
+            </button>
+          ) : (
+            <div className={styles.inlineInputRow}>
+              <input
+                type="text"
+                className={styles.inlineInput}
+                value={promoCode}
+                onChange={(e) => setPromoCode(e.target.value)}
+                placeholder={ru ? "Введите промокод или ключ" : "Enter promo or gift code"}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleApplyPromo();
+                }}
+              />
+              <button
+                type="button"
+                className={styles.inlineInputBtn}
+                disabled={!promoCode.trim()}
+                onClick={handleApplyPromo}
+              >
+                {ru ? "Применить" : "Redeem"}
+              </button>
+            </div>
+          )}
+
+          <div className={styles.actionsStack}>
+            <button
+              type="button"
+              className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
+              onClick={handleCheckoutSubmit}
+            >
+              {checkoutMode === "gift" ? (ru ? "Подарить" : "Send gift") : (ru ? "Купить" : "Buy")}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setCheckoutMode(null)}
+            >
+              {ru ? "Отмена" : "Cancel"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Список преимуществ — без разделительных полосок */}
       <div className={styles.sectionHeading}>
         {ru ? `Преимущества ${activePlan.name}` : `${activePlan.name} benefits`}
       </div>
@@ -474,7 +620,6 @@ export function SubscriptionSection() {
         ))}
       </div>
 
-      {/* Обещание: музыка всегда бесплатна */}
       <div className={styles.freeForeverCard}>
         <div className={styles.freeForeverTitle}>
           {ru ? "Музыка в Vessel всегда бесплатна" : "Music in Vessel is always free"}
@@ -485,77 +630,6 @@ export function SubscriptionSection() {
             : "Ad-free streaming, high audio quality, 11-band equalizer, My Wave and local cache are never paywalled."}
         </div>
       </div>
-
-      {dialogMode &&
-        createPortal(
-          <div
-            className="ov vessel-dialog-ov show"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setDialogMode(null);
-            }}
-          >
-            <div className="vessel-dialog-card" style={{ maxWidth: 440 }}>
-              <div className="vessel-dialog-head">
-                <h3 className="vessel-dialog-title">
-                  {dialogMode === "gift"
-                    ? ru
-                      ? `Подарить ${activePlan.name}`
-                      : `Gift ${activePlan.name}`
-                    : ru
-                      ? `Оформление ${activePlan.name}`
-                      : `Get ${activePlan.name}`}
-                </h3>
-                <button
-                  type="button"
-                  className="vessel-dialog-close"
-                  aria-label={ru ? "Закрыть" : "Close"}
-                  onClick={() => setDialogMode(null)}
-                >
-                  ✕
-                </button>
-              </div>
-              <div className={`vessel-dialog-body ${styles.dialogBody}`}>
-                <p className={styles.dialogHint}>
-                  {ru
-                    ? "Платёжная система сейчас подключается. Пока оплата не запущена, базовые функции и примерка тем открыты бесплатно."
-                    : "The payment gateway is currently being integrated. Until launch, core features and theme try-on remain free."}
-                </p>
-                <div className={styles.promoRow}>
-                  <input
-                    type="text"
-                    className={styles.promoInput}
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value)}
-                    placeholder={ru ? "Промокод или подарочный ключ" : "Promo or gift code"}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleApplyPromo();
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="sett-btn-secondary"
-                    onClick={handleApplyPromo}
-                    disabled={!promoCode.trim()}
-                  >
-                    {ru ? "Применить" : "Redeem"}
-                  </button>
-                </div>
-              </div>
-              <div className="vessel-dialog-actions">
-                <button
-                  type="button"
-                  className="sett-btn-primary"
-                  onClick={() => setDialogMode(null)}
-                >
-                  {ru ? "Понятно" : "Got it"}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
     </div>
   );
 }
