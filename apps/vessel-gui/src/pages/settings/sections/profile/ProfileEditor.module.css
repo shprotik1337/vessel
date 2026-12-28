@@ -23,6 +23,7 @@
 .previewCardBgColor {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background:
     radial-gradient(
       ellipse 90% 70% at 50% 0%,
@@ -31,8 +32,8 @@
     ),
     linear-gradient(
       180deg,
-      color-mix(in srgb, var(--prof-bg-color, var(--prof-accent, var(--accent))) 30%, var(--bg)) 0%,
-      var(--bg) 100%
+      color-mix(in srgb, var(--prof-bg-color, var(--prof-accent, var(--accent))) 30%, var(--app-bg)) 0%,
+      var(--app-bg) 100%
     );
   pointer-events: none;
 }
@@ -40,6 +41,7 @@
 .previewCardBg {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background-size: cover;
   background-position: center;
   filter: blur(var(--prof-bg-blur, 4px)) saturate(118%);
@@ -50,13 +52,16 @@
 .previewCardBgDim {
   position: absolute;
   inset: 0;
-  background: var(--bg);
+  z-index: 0;
+  background: var(--prof-stroke-dark);
   opacity: var(--prof-bg-dim, 0.45);
   pointer-events: none;
+  transition: opacity 0.12s ease;
 }
 
 .previewBanner {
   position: relative;
+  z-index: 1;
   width: 100%;
   height: 156px;
   overflow: hidden;
@@ -78,6 +83,8 @@
 }
 
 .previewBannerImg {
+  position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -88,18 +95,21 @@
 .previewBannerDim {
   position: absolute;
   inset: 0;
-  background: var(--bg);
+  z-index: 1;
+  background: var(--prof-stroke-dark);
   opacity: var(--prof-banner-dim, 0.15);
   pointer-events: none;
+  transition: opacity 0.12s ease;
 }
 
 .previewBannerFade {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background: linear-gradient(
     to bottom,
     transparent 44%,
-    color-mix(in srgb, var(--card-bg) 88%, transparent) 100%
+    color-mix(in srgb, var(--app-bg) 82%, transparent) 100%
   );
   pointer-events: none;
 }
@@ -182,6 +192,8 @@
 }
 
 .previewBodySidebar {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
   gap: 16px;
@@ -197,7 +209,8 @@
   gap: 8px;
   padding: 14px 12px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--prof-accent, var(--text)) 10%, var(--card-bg));
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 10%, color-mix(in srgb, var(--app-bg) 84%, transparent));
+  backdrop-filter: blur(12px);
 }
 
 .previewSidebarRight {

@@ -86,8 +86,8 @@ export const PROFILE_LAYOUT_OPTIONS: readonly {
     id: "sidebar",
     labelRu: "Боковая панель",
     labelEn: "Sidebar Card",
-    descRu: "Липкая карточка профиля слева + сетка контента справа",
-    descEn: "Sticky left profile card + right content bento grid",
+    descRu: "Карточка профиля слева + сетка контента справа",
+    descEn: "Left profile card + right content bento grid",
   },
   {
     id: "centered",

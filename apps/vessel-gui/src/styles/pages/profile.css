@@ -14,14 +14,12 @@
   }
 }
 
-@keyframes profFadeUp {
+@keyframes profFadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -54,6 +52,7 @@
 .user-prof-fs-color {
   position: absolute;
   inset: 0;
+  animation: profFadeIn 0.22s ease-out both;
   background:
     radial-gradient(
       ellipse 85% 65% at 22% 0%,
@@ -91,12 +90,13 @@
   background-repeat: no-repeat;
   filter: blur(var(--prof-bg-blur, 4px)) saturate(112%);
   transform: scale(1.06);
+  animation: profFadeIn 0.22s ease-out both;
 }
 
 .user-prof-fs-dim {
   position: absolute;
   inset: 0;
-  background: var(--app-bg);
+  background: var(--prof-stroke-dark);
   opacity: var(--prof-bg-dim, 0.45);
 }
 
@@ -112,19 +112,13 @@
 }
 
 .user-prof-anim {
-  animation: profFadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: profFadeIn 0.2s ease-out both;
 }
 
-.user-prof-anim-d1 {
-  animation-delay: 45ms;
-}
-
-.user-prof-anim-d2 {
-  animation-delay: 90ms;
-}
-
+.user-prof-anim-d1,
+.user-prof-anim-d2,
 .user-prof-anim-d3 {
-  animation-delay: 135ms;
+  animation-delay: 0ms;
 }
 
 .user-prof-topbar {
@@ -140,7 +134,7 @@
 }
 
 /* =========================================================
-   Layout: Sidebar (2-column split with sticky left profile card)
+   Layout: Sidebar (2-column split with anchored left profile column)
    ========================================================= */
 
 .user-prof-sidebar-grid {
@@ -157,17 +151,9 @@
 }
 
 .user-prof-sidebar-rail {
-  position: sticky;
-  top: 12px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-@media (max-width: 980px) {
-  .user-prof-sidebar-rail {
-    position: static;
-  }
 }
 
 .user-prof-sidebar-card {
@@ -180,6 +166,7 @@
 
 .user-prof-sidebar-banner {
   position: relative;
+  z-index: 0;
   width: 100%;
   height: 118px;
   overflow: hidden;
@@ -191,6 +178,8 @@
 }
 
 .user-prof-sidebar-banner img {
+  position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -198,6 +187,8 @@
 }
 
 .user-prof-sidebar-body {
+  position: relative;
+  z-index: 2;
   padding: 0 18px 20px;
   display: flex;
   flex-direction: column;
@@ -311,6 +302,7 @@
 
 .user-prof-banner-media {
   position: relative;
+  z-index: 0;
   width: 100%;
   height: 200px;
   overflow: hidden;
@@ -322,6 +314,8 @@
 }
 
 .user-prof-banner-media img {
+  position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -331,7 +325,8 @@
 .user-prof-banner-dim {
   position: absolute;
   inset: 0;
-  background: var(--app-bg);
+  z-index: 1;
+  background: var(--prof-stroke-dark);
   opacity: var(--prof-banner-dim, 0.15);
   pointer-events: none;
 }
@@ -339,6 +334,7 @@
 .user-prof-banner-fade {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background: linear-gradient(
     to bottom,
     transparent 42%,
@@ -371,7 +367,7 @@
 
 .user-prof-hero-content {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 20px;

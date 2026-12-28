@@ -1037,7 +1037,7 @@ function AppContent() {
               <PageTransitionStage
                 key={routeKey}
                 direction={navDirection}
-                noTransform={view === "room"}
+                noTransform={view === "room" || view === "user-profile"}
               >
                 <MainPageView
                   view={view}
