@@ -154,6 +154,22 @@ fn default_profile_name_effect() -> String {
     "none".to_string()
 }
 
+fn default_profile_background_blur() -> f32 {
+    4.0
+}
+
+fn default_profile_background_dim() -> f32 {
+    45.0
+}
+
+fn default_profile_banner_blur() -> f32 {
+    0.0
+}
+
+fn default_profile_banner_dim() -> f32 {
+    15.0
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 pub struct ProfileStyle {
@@ -166,11 +182,22 @@ pub struct ProfileStyle {
     pub banner_pos_y: f32,
     #[serde(default = "default_profile_banner_zoom")]
     pub banner_zoom: f32,
+    #[serde(default = "default_profile_banner_blur")]
+    pub banner_blur: f32,
+    #[serde(default = "default_profile_banner_dim")]
+    pub banner_dim: f32,
     #[serde(default = "default_profile_background_mode")]
     pub background_mode: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub background_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub background_color: Option<String>,
+    #[serde(default = "default_profile_background_blur")]
+    pub background_blur: f32,
+    #[serde(default = "default_profile_background_dim")]
+    pub background_dim: f32,
     #[serde(default = "default_profile_layout")]
     pub layout: String,
     #[serde(default = "default_profile_name_font")]
@@ -186,8 +213,13 @@ impl Default for ProfileStyle {
             banner_pos_x: default_profile_banner_pos(),
             banner_pos_y: default_profile_banner_pos(),
             banner_zoom: default_profile_banner_zoom(),
+            banner_blur: default_profile_banner_blur(),
+            banner_dim: default_profile_banner_dim(),
             background_mode: default_profile_background_mode(),
             background_url: None,
+            background_color: None,
+            background_blur: default_profile_background_blur(),
+            background_dim: default_profile_background_dim(),
             layout: default_profile_layout(),
             name_font: default_profile_name_font(),
             name_effect: default_profile_name_effect(),

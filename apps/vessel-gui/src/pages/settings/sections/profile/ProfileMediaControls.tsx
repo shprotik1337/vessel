@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { Lang } from "../../../../i18n";
 import type { ProfileStyle } from "../../../../api/types";
 import { IconBackground } from "../../../../components/Icons";
@@ -7,6 +7,8 @@ import {
   fileToDataUrl,
   isAnimatedImageFile,
   isAnimatedWebpBytes,
+  isValidHexColor,
+  PROFILE_BG_COLOR_SWATCHES,
   type ProfileBackgroundMode,
 } from "../../../../lib/profileStyle";
 import * as api from "../../../../api/commands";
@@ -26,9 +28,10 @@ interface Props {
 }
 
 const BG_MODES: readonly { id: ProfileBackgroundMode; ru: string; en: string }[] = [
+  { id: "color", ru: "Цвет / Градиент", en: "Color / Gradient" },
+  { id: "custom", ru: "Свой файл", en: "Custom image" },
   { id: "banner", ru: "Как баннер", en: "From banner" },
   { id: "ambient_track", ru: "Живой трек", en: "Live track" },
-  { id: "custom", ru: "Свой файл", en: "Custom image" },
   { id: "none", ru: "Без фона", en: "None" },
 ];
 
@@ -89,8 +92,6 @@ export function ProfileMediaControls({
       const animated = isAnimatedImageFile(file) || (await isAnimatedWebpBytes(buf));
       const dataUrl = await fileToDataUrl(file);
 
-      // Для статичного аватара открываем бесплатный интерактивный 1:1 кроппер;
-      // для анимированного GIF/WebP загружаем напрямую, чтобы сохранить анимацию!
       if (slot === "avatar" && !animated) {
         setCropAvatarSource(dataUrl);
         return;
@@ -132,6 +133,7 @@ export function ProfileMediaControls({
   const safeAvatar = resolveArtworkUrl(avatarUrl.trim());
   const safeBanner = resolveArtworkUrl(bannerUrl.trim());
   const safeBg = resolveArtworkUrl(style.background_url?.trim());
+  const hasBgColor = isValidHexColor(style.background_color);
 
   return (
     <>
@@ -192,7 +194,7 @@ export function ProfileMediaControls({
           </div>
         </div>
 
-        {/* Banner Row */}
+        {/* Banner Row + Blur & Dim Controls */}
         <div className="sett-row-col">
           <input
             ref={bannerRef}
@@ -252,9 +254,44 @@ export function ProfileMediaControls({
               </button>
             </div>
           </div>
+
+          {safeBanner && (
+            <div className={css.sliderGrid}>
+              <label className={css.sliderControl}>
+                <span className={css.sliderHead}>
+                  <span>{lang === "ru" ? "Размытие баннера" : "Banner blur"}</span>
+                  <span>{Math.round(style.banner_blur)} px</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={16}
+                  step={1}
+                  value={style.banner_blur}
+                  onChange={(e) => onChangeStyle({ banner_blur: parseFloat(e.target.value) || 0 })}
+                  className={css.sliderInput}
+                />
+              </label>
+              <label className={css.sliderControl}>
+                <span className={css.sliderHead}>
+                  <span>{lang === "ru" ? "Затемнение баннера" : "Banner dim"}</span>
+                  <span>{Math.round(style.banner_dim)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={75}
+                  step={5}
+                  value={style.banner_dim}
+                  onChange={(e) => onChangeStyle({ banner_dim: parseFloat(e.target.value) || 0 })}
+                  className={css.sliderInput}
+                />
+              </label>
+            </div>
+          )}
         </div>
 
-        {/* Profile Page Background Mode & Custom File */}
+        {/* Profile Page Background Mode, Color, Custom File + Blur & Dim */}
         <div className="sett-row-col">
           <input
             ref={bgRef}
@@ -273,8 +310,8 @@ export function ProfileMediaControls({
             </div>
             <div className="sett-row-desc">
               {lang === "ru"
-                ? "Определяет атмосферную подложку, когда кто-то открывает твой профиль."
-                : "Sets the atmospheric backdrop shown behind your public profile."}
+                ? "Полностью перекрывает обои клиента зрителя — каждый видит твой профиль одинаково."
+                : "Replaces the viewer's wallpaper seamlessly across the entire window."}
             </div>
           </div>
           <div className={css.bgModeRow}>
@@ -289,6 +326,62 @@ export function ProfileMediaControls({
               </button>
             ))}
           </div>
+
+          {style.background_mode === "color" && (
+            <div style={{ marginTop: 12 }}>
+              <div className={css.swatchRow}>
+                <button
+                  type="button"
+                  className={`${css.swatchBtn} ${css.swatchResetBtn}${!hasBgColor ? ` ${css.swatchBtnActive}` : ""}`}
+                  onClick={() => onChangeStyle({ background_color: null })}
+                  title={lang === "ru" ? "От цвета акцента" : "Use accent color"}
+                >
+                  ∅
+                </button>
+                {PROFILE_BG_COLOR_SWATCHES.map((sw) => {
+                  const active = style.background_color?.toLowerCase() === sw.hex;
+                  return (
+                    <button
+                      key={sw.hex}
+                      type="button"
+                      className={`${css.swatchBtn}${active ? ` ${css.swatchBtnActive}` : ""}`}
+                      style={{ "--swatch-color": sw.hex } as CSSProperties}
+                      onClick={() => onChangeStyle({ background_color: sw.hex })}
+                      title={lang === "ru" ? sw.labelRu : sw.labelEn}
+                    >
+                      {active ? "✓" : null}
+                    </button>
+                  );
+                })}
+                <label
+                  className={`${css.swatchBtn} ${css.swatchResetBtn}${
+                    hasBgColor &&
+                    !PROFILE_BG_COLOR_SWATCHES.some(
+                      (s) => s.hex === style.background_color?.toLowerCase(),
+                    )
+                      ? ` ${css.swatchBtnActive}`
+                      : ""
+                  }`}
+                  style={
+                    hasBgColor
+                      ? ({ "--swatch-color": style.background_color } as CSSProperties)
+                      : undefined
+                  }
+                  title={lang === "ru" ? "Свой цвет фона HEX" : "Custom background HEX"}
+                >
+                  <span>#</span>
+                  <input
+                    type="color"
+                    className={css.swatchCustomInput}
+                    value={hasBgColor ? style.background_color! : "#2e1065"}
+                    onChange={(e) =>
+                      onChangeStyle({ background_color: e.target.value.toLowerCase() })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          )}
 
           {style.background_mode === "custom" && (
             <div className={css.mediaRow} style={{ marginTop: 10 }}>
@@ -330,6 +423,47 @@ export function ProfileMediaControls({
                   {uploadingSlot === "background" ? "…" : <IconBackground size={15} />}
                 </button>
               </div>
+            </div>
+          )}
+
+          {(style.background_mode === "custom" ||
+            style.background_mode === "banner" ||
+            style.background_mode === "ambient_track") && (
+            <div className={css.sliderGrid}>
+              <label className={css.sliderControl}>
+                <span className={css.sliderHead}>
+                  <span>{lang === "ru" ? "Размытие фона" : "Background blur"}</span>
+                  <span>{Math.round(style.background_blur)} px</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={1}
+                  value={style.background_blur}
+                  onChange={(e) =>
+                    onChangeStyle({ background_blur: parseFloat(e.target.value) || 0 })
+                  }
+                  className={css.sliderInput}
+                />
+              </label>
+              <label className={css.sliderControl}>
+                <span className={css.sliderHead}>
+                  <span>{lang === "ru" ? "Затемнение фона" : "Background dim"}</span>
+                  <span>{Math.round(style.background_dim)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={85}
+                  step={5}
+                  value={style.background_dim}
+                  onChange={(e) =>
+                    onChangeStyle({ background_dim: parseFloat(e.target.value) || 0 })
+                  }
+                  className={css.sliderInput}
+                />
+              </label>
             </div>
           )}
         </div>

@@ -17,9 +17,9 @@ import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/uti
 import {
   isValidHexColor,
   normalizeProfileStyle,
-  profileAccentCssVar,
   profileBannerImgStyle,
   profileNameClassNames,
+  profileStyleCssVars,
 } from "../lib/profileStyle";
 import * as api from "../api/commands";
 import type {
@@ -255,6 +255,7 @@ export function UserProfile({ userId }: { userId: string }) {
   if (loading && !profile) {
     return (
       <div className="view user-prof-page">
+        <div className="user-prof-fs-backdrop" aria-hidden="true" />
         <div className="user-prof-topbar">
           <button type="button" className="btn-back-pill" onClick={goBack}>
             {lang === "ru" ? "← Назад" : "← Back"}
@@ -270,6 +271,7 @@ export function UserProfile({ userId }: { userId: string }) {
   if (!profile) {
     return (
       <div className="view user-prof-page">
+        <div className="user-prof-fs-backdrop" aria-hidden="true" />
         <div className="user-prof-topbar">
           <button type="button" className="btn-back-pill" onClick={goBack}>
             {lang === "ru" ? "← Назад" : "← Back"}
@@ -288,30 +290,20 @@ export function UserProfile({ userId }: { userId: string }) {
   const pLinks = profile.profile_links ?? [];
   const pShowcase = profile.profile_showcase ?? [];
   const hasAccent = isValidHexColor(pStyle.accent_color);
-  const accentCss = profileAccentCssVar(pStyle.accent_color);
+  const styleVars = profileStyleCssVars(pStyle);
 
   const customBannerImg = resolveArtworkUrl(profile.banner_url);
   const ambientFallbackImg = !customBannerImg ? resolveArtworkUrl(u.avatar_url) : undefined;
   const reg = formatRegistrationInfo(profile.created_at_ms, lang);
 
-  // Атмосферный фон страницы в зависимости от background_mode
-  const pageBgUrl =
-    pStyle.background_mode === "none"
-      ? undefined
-      : pStyle.background_mode === "custom"
-        ? resolveArtworkUrl(pStyle.background_url)
-        : pStyle.background_mode === "ambient_track"
-          ? resolveArtworkUrl(u.current_track?.artwork_url) || customBannerImg || ambientFallbackImg
-          : customBannerImg || ambientFallbackImg;
-
-  const heroClasses = [
-    "user-prof-hero",
-    "user-prof-anim",
-    customBannerImg ? "has-banner" : "",
-    pStyle.layout !== "classic" ? `layout-${pStyle.layout}` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const pageBgImgUrl =
+    pStyle.background_mode === "custom"
+      ? resolveArtworkUrl(pStyle.background_url)
+      : pStyle.background_mode === "ambient_track"
+        ? resolveArtworkUrl(u.current_track?.artwork_url) || customBannerImg || ambientFallbackImg
+        : pStyle.background_mode === "banner"
+          ? customBannerImg || ambientFallbackImg
+          : undefined;
 
   const nameClasses = [
     "user-prof-name",
@@ -324,256 +316,144 @@ export function UserProfile({ userId }: { userId: string }) {
     return lang === "ru" ? "Артист" : "Artist";
   };
 
-  return (
-    <div className="view user-prof-page" style={accentCss}>
-      {pageBgUrl && (
-        <>
-          <div
-            className={`user-prof-page-bg${pStyle.background_mode === "custom" ? " is-custom" : ""}`}
-            style={{ backgroundImage: safeCssUrl(pageBgUrl) }}
-          />
-          <div className="user-prof-page-scrim" />
-        </>
+  const renderActionButtons = () => (
+    <>
+      {u.current_room_id && (
+        <button
+          type="button"
+          className="user-prof-accent-btn"
+          onClick={() => {
+            if (!isAuth) {
+              openAuthModal();
+              return;
+            }
+            const roomId = u.current_room_id!;
+            roomSwitch.guard(
+              () =>
+                api
+                  .communityRoomJoin({ roomId })
+                  .then((r) => {
+                    setActiveRoom(r.room);
+                    navigateTo("room");
+                  })
+                  .catch((e) => showToast(String(e), true)),
+              roomId,
+            );
+          }}
+        >
+          {lang === "ru" ? "В комнату" : "Join room"}
+        </button>
       )}
 
-      <div className="user-prof-topbar">
-        <button type="button" className="btn-back-pill" onClick={goBack}>
-          {lang === "ru" ? "← Назад" : "← Back"}
-        </button>
+      {profile.friendship_status !== "self" &&
+        (profile.friendship_status === "outgoing" ? (
+          <span className="user-prof-friend-badge">
+            {lang === "ru" ? "Заявка отправлена" : "Request sent"}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={
+              profile.friendship_status === "friends" ? "comm-ghost-btn" : "user-prof-accent-btn"
+            }
+            disabled={busyFriend}
+            onClick={() => void handleFriendAction()}
+          >
+            {profile.friendship_status === "friends"
+              ? lang === "ru"
+                ? "Удалить из друзей"
+                : "Remove friend"
+              : profile.friendship_status === "incoming"
+                ? lang === "ru"
+                  ? "Принять в друзья"
+                  : "Accept request"
+                : lang === "ru"
+                  ? "Добавить в друзья"
+                  : "Add friend"}
+          </button>
+        ))}
+    </>
+  );
+
+  const renderStatsSection = () => (
+    <section className="user-prof-summary-grid user-prof-anim user-prof-anim-d1">
+      <div className="user-prof-stat-tile">
+        <div className="user-prof-stat-label">
+          {lang === "ru" ? "За всё время" : "All time"}
+        </div>
+        <div className="user-prof-stat-val">
+          {formatDurationBadge(profile.all_time_played_ms, lang)}
+        </div>
+        <div className="user-prof-stat-sub">
+          {formatPlays(profile.all_time_plays, lang)}
+          {profile.all_time_rank ? ` · #${profile.all_time_rank}` : ""}
+        </div>
       </div>
 
-      {/* Герой профиля (4 раскладки + кадрирование баннера + шрифт/эффект + ссылки) */}
-      <section className={heroClasses}>
-        {customBannerImg ? (
-          <div className="user-prof-banner-media">
-            <img
-              key={customBannerImg}
-              src={customBannerImg}
-              alt=""
-              style={profileBannerImgStyle(pStyle)}
-            />
-            <div className="user-prof-banner-fade" />
-          </div>
-        ) : (
-          <>
-            {ambientFallbackImg && (
-              <div
-                className="user-prof-banner-bg"
-                style={{ backgroundImage: safeCssUrl(ambientFallbackImg) }}
-              />
-            )}
-            <div className="user-prof-hero-scrim" />
-          </>
-        )}
+      <div className="user-prof-stat-tile">
+        <div className="user-prof-stat-label">
+          {lang === "ru" ? "За месяц" : "Last 30 days"}
+        </div>
+        <div className="user-prof-stat-val">
+          {formatDurationBadge(profile.monthly_played_ms, lang)}
+        </div>
+        <div className="user-prof-stat-sub">
+          {formatPlays(profile.monthly_plays, lang)}
+          {profile.monthly_rank ? ` · #${profile.monthly_rank}` : ""}
+        </div>
+      </div>
 
-        <div className="user-prof-hero-content">
-          <div className="user-prof-avatar-wrap">
-            <UserAvatar
-              user={u}
-              size={pStyle.layout === "editorial" ? 72 : 92}
-              showOnline
-            />
-          </div>
+      <div className="user-prof-stat-tile">
+        <div className="user-prof-stat-label">
+          {lang === "ru" ? "За выбранный период" : "Selected period"}
+        </div>
+        <div className="user-prof-stat-val">
+          {formatDurationBadge(profile.stats.total_listened_ms, lang)}
+        </div>
+        <div className="user-prof-stat-sub">
+          {profile.stats.top_tracks.length}{" "}
+          {lang === "ru" ? "топ-треков" : "top tracks"}
+        </div>
+      </div>
+    </section>
+  );
 
-          <div className="user-prof-identity">
-            <div className="user-prof-name-row">
-              <h1 className={nameClasses}>{displayName}</h1>
-              <span className="user-prof-handle">@{u.username}</span>
-              <TierBadge badge={u.plan_badge} />
-              {u.status && <span className="user-prof-status-pill">{u.status}</span>}
-            </div>
-
-            {profile.bio && <p className="user-prof-bio">{profile.bio}</p>}
-
-            {pLinks.length > 0 && (
-              <div className="user-prof-links-row">
-                {pLinks.map((lnk, idx) => (
-                  <button
-                    key={`${lnk.kind}-${idx}`}
-                    type="button"
-                    className="user-prof-link-pill"
-                    onClick={() => {
-                      if (/^https:\/\//i.test(lnk.url)) {
-                        void api.openUrl(lnk.url);
-                      }
-                    }}
-                    title={lnk.url}
-                  >
-                    <ProfileLinkIcon kind={lnk.kind} size={13} />
-                    <span>{lnk.label || lnk.kind}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="user-prof-meta-line">
-              <span>{reg.tenureStr}</span>
-              <span>·</span>
-              <span>
-                {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
-              </span>
-              <span>·</span>
-              <span>
-                {profile.friends_count}{" "}
-                {lang === "ru"
-                  ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
-                  : profile.friends_count === 1
-                    ? "friend"
-                    : "friends"}
-              </span>
-            </div>
-
-            {u.current_track && (
+  const renderShowcaseSection = () =>
+    pShowcase.length > 0 ? (
+      <section className="user-prof-section user-prof-anim user-prof-anim-d2">
+        <h2 className="user-prof-sec-title">
+          {lang === "ru" ? "Витрина" : "Showcase"}
+        </h2>
+        <div className="user-prof-showcase-grid">
+          {pShowcase.map((item, idx) => {
+            const art = resolveArtworkUrl(item.artwork_url);
+            return (
               <button
+                key={`${item.kind}-${item.id}-${idx}`}
                 type="button"
-                className="user-prof-now-listening"
-                onClick={() => void playTracks([u.current_track!], 0)}
+                className="user-prof-showcase-card"
+                onClick={() => void handleShowcaseClick(item)}
               >
-                <span className="room-sync-dot live" />
-                <span>
-                  {lang === "ru" ? "Сейчас слушает:" : "Listening to:"} {u.current_track.title}
-                  {u.current_track.artists?.length ? ` — ${u.current_track.artists[0]}` : ""}
+                {art && <img src={art} alt="" className="user-prof-showcase-art" />}
+                <div className="user-prof-showcase-scrim" />
+                <span className="user-prof-showcase-kind">
+                  {showcaseKindLabel(item.kind)}
                 </span>
+                <div className="user-prof-showcase-meta">
+                  <div className="user-prof-showcase-title">{item.title}</div>
+                  {item.subtitle && (
+                    <div className="user-prof-showcase-sub">{item.subtitle}</div>
+                  )}
+                </div>
               </button>
-            )}
-          </div>
-
-          <div className="user-prof-actions">
-            {u.current_room_id && (
-              <button
-                type="button"
-                className="comm-primary-btn"
-                onClick={() => {
-                  if (!isAuth) {
-                    openAuthModal();
-                    return;
-                  }
-                  const roomId = u.current_room_id!;
-                  roomSwitch.guard(
-                    () =>
-                      api
-                        .communityRoomJoin({ roomId })
-                        .then((r) => {
-                          setActiveRoom(r.room);
-                          navigateTo("room");
-                        })
-                        .catch((e) => showToast(String(e), true)),
-                    roomId,
-                  );
-                }}
-              >
-                {lang === "ru" ? "В комнату" : "Join room"}
-              </button>
-            )}
-
-            {profile.friendship_status !== "self" &&
-              (profile.friendship_status === "outgoing" ? (
-                <span className="user-prof-friend-badge">
-                  {lang === "ru" ? "Заявка отправлена" : "Request sent"}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className={
-                    profile.friendship_status === "friends" ? "comm-ghost-btn" : "comm-primary-btn"
-                  }
-                  disabled={busyFriend}
-                  onClick={() => void handleFriendAction()}
-                >
-                  {profile.friendship_status === "friends"
-                    ? lang === "ru"
-                      ? "Удалить из друзей"
-                      : "Remove friend"
-                    : profile.friendship_status === "incoming"
-                      ? lang === "ru"
-                        ? "Принять в друзья"
-                        : "Accept request"
-                      : lang === "ru"
-                        ? "Добавить в друзья"
-                        : "Add friend"}
-                </button>
-              ))}
-          </div>
+            );
+          })}
         </div>
       </section>
+    ) : null;
 
-      {/* Сводная статистика */}
-      <section className="user-prof-summary-grid user-prof-anim user-prof-anim-d1">
-        <div className="user-prof-stat-tile">
-          <div className="user-prof-stat-label">
-            {lang === "ru" ? "За всё время" : "All time"}
-          </div>
-          <div className="user-prof-stat-val">
-            {formatDurationBadge(profile.all_time_played_ms, lang)}
-          </div>
-          <div className="user-prof-stat-sub">
-            {formatPlays(profile.all_time_plays, lang)}
-            {profile.all_time_rank ? ` · #${profile.all_time_rank}` : ""}
-          </div>
-        </div>
-
-        <div className="user-prof-stat-tile">
-          <div className="user-prof-stat-label">
-            {lang === "ru" ? "За месяц" : "Last 30 days"}
-          </div>
-          <div className="user-prof-stat-val">
-            {formatDurationBadge(profile.monthly_played_ms, lang)}
-          </div>
-          <div className="user-prof-stat-sub">
-            {formatPlays(profile.monthly_plays, lang)}
-            {profile.monthly_rank ? ` · #${profile.monthly_rank}` : ""}
-          </div>
-        </div>
-
-        <div className="user-prof-stat-tile">
-          <div className="user-prof-stat-label">
-            {lang === "ru" ? "За выбранный период" : "Selected period"}
-          </div>
-          <div className="user-prof-stat-val">
-            {formatDurationBadge(profile.stats.total_listened_ms, lang)}
-          </div>
-          <div className="user-prof-stat-sub">
-            {profile.stats.top_tracks.length}{" "}
-            {lang === "ru" ? "топ-треков" : "top tracks"}
-          </div>
-        </div>
-      </section>
-
-      {/* Музыкальная Витрина */}
-      {pShowcase.length > 0 && (
-        <section className="user-prof-section user-prof-anim user-prof-anim-d2">
-          <h2 className="user-prof-sec-title">
-            {lang === "ru" ? "Витрина" : "Showcase"}
-          </h2>
-          <div className="user-prof-showcase-grid">
-            {pShowcase.map((item, idx) => {
-              const art = resolveArtworkUrl(item.artwork_url);
-              return (
-                <button
-                  key={`${item.kind}-${item.id}-${idx}`}
-                  type="button"
-                  className="user-prof-showcase-card"
-                  onClick={() => void handleShowcaseClick(item)}
-                >
-                  {art && <img src={art} alt="" className="user-prof-showcase-art" />}
-                  <div className="user-prof-showcase-scrim" />
-                  <span className="user-prof-showcase-kind">
-                    {showcaseKindLabel(item.kind)}
-                  </span>
-                  <div className="user-prof-showcase-meta">
-                    <div className="user-prof-showcase-title">{item.title}</div>
-                    {item.subtitle && (
-                      <div className="user-prof-showcase-sub">{item.subtitle}</div>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Переключатель периода статистики */}
+  const renderTopsAndRecent = (withPanels = false) => (
+    <>
       <div className="user-prof-period-row user-prof-anim user-prof-anim-d2">
         <button
           type="button"
@@ -598,9 +478,8 @@ export function UserProfile({ userId }: { userId: string }) {
         </button>
       </div>
 
-      {/* Двухколоночная сетка: Топ треков + Топ исполнителей */}
       <div className="user-prof-cols user-prof-anim user-prof-anim-d3">
-        <section className="user-prof-section">
+        <section className={`user-prof-section${withPanels ? " user-prof-panel" : ""}`}>
           <h2 className="user-prof-sec-title">
             {lang === "ru" ? "Топ треков" : "Top tracks"}
           </h2>
@@ -644,7 +523,7 @@ export function UserProfile({ userId }: { userId: string }) {
           )}
         </section>
 
-        <section className="user-prof-section">
+        <section className={`user-prof-section${withPanels ? " user-prof-panel" : ""}`}>
           <h2 className="user-prof-sec-title">
             {lang === "ru" ? "Топ исполнителей" : "Top artists"}
           </h2>
@@ -690,9 +569,12 @@ export function UserProfile({ userId }: { userId: string }) {
         </section>
       </div>
 
-      {/* Недавно прослушанные */}
       {profile.stats.recent_tracks.length > 0 && (
-        <section className="user-prof-section user-prof-anim user-prof-anim-d3">
+        <section
+          className={`user-prof-section user-prof-anim user-prof-anim-d3${
+            withPanels ? " user-prof-panel" : ""
+          }`}
+        >
           <h2 className="user-prof-sec-title">
             {lang === "ru" ? "Недавно слушал" : "Recently played"}
           </h2>
@@ -722,6 +604,283 @@ export function UserProfile({ userId }: { userId: string }) {
           </div>
         </section>
       )}
+    </>
+  );
+
+  const heroClasses = [
+    "user-prof-hero",
+    "user-prof-anim",
+    customBannerImg ? "has-banner" : "",
+    pStyle.layout !== "classic" ? `layout-${pStyle.layout}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className="view user-prof-page" style={styleVars}>
+      {/* Бесшовный полнооконный фон профиля (полностью изолирован от обоев и прозрачности клиента зрителя) */}
+      <div className="user-prof-fs-backdrop" aria-hidden="true">
+        {pStyle.background_mode === "color" && <div className="user-prof-fs-color" />}
+        {pStyle.background_mode !== "none" && pStyle.background_mode !== "color" && pageBgImgUrl && (
+          <>
+            <div
+              className="user-prof-fs-img"
+              style={{ backgroundImage: safeCssUrl(pageBgImgUrl) }}
+            />
+            <div className="user-prof-fs-dim" />
+            <div className="user-prof-fs-bottom-fade" />
+          </>
+        )}
+        {hasAccent && pStyle.background_mode !== "color" && (
+          <div className="user-prof-fs-accent-glow" />
+        )}
+      </div>
+
+      <div className="user-prof-topbar">
+        <button type="button" className="btn-back-pill" onClick={goBack}>
+          {lang === "ru" ? "← Назад" : "← Back"}
+        </button>
+      </div>
+
+      {/* 1) Раскладка «Боковая панель» — полноценный 2-колоночный профиль */}
+      {pStyle.layout === "sidebar" ? (
+        <div className="user-prof-sidebar-grid">
+          <aside className="user-prof-sidebar-rail user-prof-anim">
+            <div className="user-prof-sidebar-card">
+              <div className="user-prof-sidebar-banner">
+                {customBannerImg && (
+                  <img
+                    key={customBannerImg}
+                    src={customBannerImg}
+                    alt=""
+                    style={profileBannerImgStyle(pStyle)}
+                  />
+                )}
+                <div className="user-prof-banner-dim" />
+                <div className="user-prof-banner-fade" />
+              </div>
+
+              <div className="user-prof-sidebar-body">
+                <div className="user-prof-sidebar-avatar">
+                  <UserAvatar user={u} size={86} showOnline />
+                </div>
+
+                <div className="user-prof-sidebar-name-row">
+                  <h1 className={nameClasses} style={{ fontSize: 23 }}>
+                    {displayName}
+                  </h1>
+                  <TierBadge badge={u.plan_badge} compact />
+                </div>
+
+                <div className="user-prof-handle">@{u.username}</div>
+
+                {u.status && <span className="user-prof-status-pill">{u.status}</span>}
+
+                <div className="user-prof-sidebar-actions">{renderActionButtons()}</div>
+
+                {profile.bio && (
+                  <p className="user-prof-bio" style={{ textAlign: "center" }}>
+                    {profile.bio}
+                  </p>
+                )}
+
+                {u.current_track && (
+                  <button
+                    type="button"
+                    className="user-prof-now-listening"
+                    style={{ alignSelf: "center", maxWidth: "100%" }}
+                    onClick={() => void playTracks([u.current_track!], 0)}
+                  >
+                    <span className="room-sync-dot live" />
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {u.current_track.title}
+                      {u.current_track.artists?.length ? ` — ${u.current_track.artists[0]}` : ""}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="user-prof-sidebar-meta-card">
+              <div>{reg.tenureStr}</div>
+              <div>
+                {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
+              </div>
+              <div>
+                {profile.friends_count}{" "}
+                {lang === "ru"
+                  ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
+                  : profile.friends_count === 1
+                    ? "friend"
+                    : "friends"}
+              </div>
+            </div>
+
+            {pLinks.length > 0 && (
+              <div className="user-prof-sidebar-links">
+                <div className="user-prof-sidebar-links-title">
+                  {lang === "ru" ? "Ссылки" : "Links"}
+                </div>
+                {pLinks.map((lnk, idx) => (
+                  <button
+                    key={`${lnk.kind}-${idx}`}
+                    type="button"
+                    className="user-prof-sidebar-link-row"
+                    onClick={() => {
+                      if (/^https:\/\//i.test(lnk.url)) {
+                        void api.openUrl(lnk.url);
+                      }
+                    }}
+                    title={lnk.url}
+                  >
+                    <ProfileLinkIcon kind={lnk.kind} size={14} />
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {lnk.label || lnk.kind}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </aside>
+
+          <div className="user-prof-sidebar-main">
+            {renderStatsSection()}
+            {renderShowcaseSection()}
+            {renderTopsAndRecent(true)}
+          </div>
+        </div>
+      ) : (
+        /* 2) Раскладки «Классический», «По центру» и «Погружение» */
+        <>
+          <section className={heroClasses}>
+            {customBannerImg ? (
+              <div className="user-prof-banner-media">
+                <img
+                  key={customBannerImg}
+                  src={customBannerImg}
+                  alt=""
+                  style={profileBannerImgStyle(pStyle)}
+                />
+                <div className="user-prof-banner-dim" />
+                <div className="user-prof-banner-fade" />
+              </div>
+            ) : (
+              <>
+                {ambientFallbackImg && (
+                  <div
+                    className="user-prof-banner-bg"
+                    style={{ backgroundImage: safeCssUrl(ambientFallbackImg) }}
+                  />
+                )}
+                <div className="user-prof-hero-scrim" />
+              </>
+            )}
+
+            <div className="user-prof-hero-content">
+              <div className="user-prof-avatar-wrap">
+                <UserAvatar
+                  user={u}
+                  size={pStyle.layout === "immersive" ? 78 : 92}
+                  showOnline
+                />
+              </div>
+
+              <div className="user-prof-identity">
+                <div className="user-prof-name-row">
+                  <h1 className={nameClasses}>{displayName}</h1>
+                  <span className="user-prof-handle">@{u.username}</span>
+                  <TierBadge badge={u.plan_badge} />
+                  {u.status && <span className="user-prof-status-pill">{u.status}</span>}
+                </div>
+
+                {profile.bio && <p className="user-prof-bio">{profile.bio}</p>}
+
+                {pLinks.length > 0 && (
+                  <div className="user-prof-links-row">
+                    {pLinks.map((lnk, idx) => (
+                      <button
+                        key={`${lnk.kind}-${idx}`}
+                        type="button"
+                        className="user-prof-link-pill"
+                        onClick={() => {
+                          if (/^https:\/\//i.test(lnk.url)) {
+                            void api.openUrl(lnk.url);
+                          }
+                        }}
+                        title={lnk.url}
+                      >
+                        <ProfileLinkIcon kind={lnk.kind} size={13} />
+                        <span>{lnk.label || lnk.kind}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="user-prof-meta-line">
+                  <span>{reg.tenureStr}</span>
+                  <span>·</span>
+                  <span>
+                    {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {profile.friends_count}{" "}
+                    {lang === "ru"
+                      ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
+                      : profile.friends_count === 1
+                        ? "friend"
+                        : "friends"}
+                  </span>
+                </div>
+
+                {u.current_track && (
+                  <button
+                    type="button"
+                    className="user-prof-now-listening"
+                    onClick={() => void playTracks([u.current_track!], 0)}
+                  >
+                    <span className="room-sync-dot live" />
+                    <span>
+                      {lang === "ru" ? "Сейчас слушает:" : "Listening to:"} {u.current_track.title}
+                      {u.current_track.artists?.length ? ` — ${u.current_track.artists[0]}` : ""}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <div className="user-prof-actions">{renderActionButtons()}</div>
+            </div>
+          </section>
+
+          {/* В раскладке «По центру» Витрина идёт сразу под шапкой для максимального акцента */}
+          {pStyle.layout === "centered" ? (
+            <>
+              {renderShowcaseSection()}
+              {renderStatsSection()}
+              {renderTopsAndRecent(false)}
+            </>
+          ) : (
+            <>
+              {renderStatsSection()}
+              {renderShowcaseSection()}
+              {renderTopsAndRecent(pStyle.layout === "immersive")}
+            </>
+          )}
+        </>
+      )}
+
       {roomSwitch.modal}
     </div>
   );

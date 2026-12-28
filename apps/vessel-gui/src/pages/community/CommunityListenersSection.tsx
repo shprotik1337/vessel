@@ -2,9 +2,9 @@ import {
   UserAvatar,
   formatDurationBadge,
   formatPlays,
-  userDisplayName,
 } from "../../components/UserAvatar";
 import { TierBadge } from "../../components/AccountPlanBadge";
+import { StyledUserName } from "../../components/StyledUserName";
 import type { Lang } from "../../i18n";
 import type { ListenerEntry } from "../../api/types";
 import { CommunityListenersSkeleton } from "./CommunitySkeletons";
@@ -51,7 +51,7 @@ export function CommunityListenersSection({
       <UserAvatar user={entry.user} size={38} showOnline />
       <div className="comm-listener-info">
         <div className="comm-listener-name">
-          <span>{userDisplayName(entry.user)}</span>
+          <StyledUserName user={entry.user} />
           {entry.user.id === myUserId && (
             <span className="comm-you-badge">{lang === "ru" ? "Вы" : "You"}</span>
           )}

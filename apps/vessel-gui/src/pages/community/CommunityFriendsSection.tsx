@@ -3,6 +3,7 @@ import { useRoomSwitchConfirm } from "../../components/useRoomSwitchConfirm";
 import { createPortal } from "react-dom";
 import { UserAvatar, userDisplayName } from "../../components/UserAvatar";
 import { TierBadge } from "../../components/AccountPlanBadge";
+import { StyledUserName } from "../../components/StyledUserName";
 import * as api from "../../api/commands";
 import type { Lang } from "../../i18n";
 import type { CommunityOverviewResponse, CommunityUser, RoomDetail } from "../../api/types";
@@ -188,7 +189,7 @@ export function CommunityFriendsSection({
                 <UserAvatar user={f.user} size={42} showOnline />
                 <div className="comm-friend-meta">
                   <div className="comm-friend-name">
-                    <span>{userDisplayName(f.user)}</span>
+                    <StyledUserName user={f.user} />
                     {" "}
                     <TierBadge badge={f.user.plan_badge} compact />
                   </div>

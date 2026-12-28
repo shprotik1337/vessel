@@ -32,6 +32,7 @@ const FALLBACK_PLANS: Record<"free" | "plus" | "elisey_pro", PlanInfo> = {
       max_playlist_tracks: 5000,
       max_usernames: 1,
       profile_links_limit: 0,
+      max_showcase_items: 3,
       custom_discord_rpc: false,
       premium_themes: false,
       cosmetics: {
@@ -62,6 +63,7 @@ const FALLBACK_PLANS: Record<"free" | "plus" | "elisey_pro", PlanInfo> = {
       max_playlist_tracks: 10000,
       max_usernames: 3,
       profile_links_limit: 3,
+      max_showcase_items: 10,
       custom_discord_rpc: true,
       premium_themes: true,
       cosmetics: {
@@ -92,6 +94,7 @@ const FALLBACK_PLANS: Record<"free" | "plus" | "elisey_pro", PlanInfo> = {
       max_playlist_tracks: 10000,
       max_usernames: 5,
       profile_links_limit: 5,
+      max_showcase_items: 10,
       custom_discord_rpc: true,
       premium_themes: true,
       cosmetics: {

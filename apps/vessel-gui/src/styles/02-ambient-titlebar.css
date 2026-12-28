@@ -165,7 +165,7 @@
   initial-value: 1;
 }
 
-.content:not(:has(.room-fs-backdrop)) {
+.content:not(:has(.room-fs-backdrop)):not(:has(.user-prof-fs-backdrop)) {
   --content-bottom-cut: 0px;
   -webkit-mask-image: linear-gradient(
     rgb(0 0 0 / var(--content-top-alpha)) 24px,
@@ -184,7 +184,7 @@
   animation-range: 0 32px;
 }
 
-.app:has(.player.dock-bottom) .content:not(:has(.room-fs-backdrop)) {
+.app:has(.player.dock-bottom) .content:not(:has(.room-fs-backdrop)):not(:has(.user-prof-fs-backdrop)) {
   --content-bottom-cut: 42px;
 }
 

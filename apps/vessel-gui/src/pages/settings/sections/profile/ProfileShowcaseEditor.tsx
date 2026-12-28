@@ -14,7 +14,7 @@ interface Props {
   onChangeItems: (items: ProfileShowcaseItem[]) => void;
 }
 
-export function ProfileShowcaseEditor({ lang, items, maxItems = 6, onChangeItems }: Props) {
+export function ProfileShowcaseEditor({ lang, items, maxItems = 10, onChangeItems }: Props) {
   const { library, playlists } = useLibrary();
   const [followedArtists, setFollowedArtists] = useState<FollowedArtist[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -127,8 +127,8 @@ export function ProfileShowcaseEditor({ lang, items, maxItems = 6, onChangeItems
               </div>
               <div className="sett-row-desc">
                 {lang === "ru"
-                  ? "Закреплённые треки, плейлисты и артисты запускаются в 1 клик прямо из твоего профиля."
-                  : "Pinned tracks, playlists and artists open or play in one click from your profile."}
+                  ? "Закрепи до 10 треков, плейлистов или артистов (3 на Free · до 10 с подпиской)."
+                  : "Pin up to 10 tracks, playlists or artists (3 on Free · up to 10 with subscription)."}
               </div>
             </div>
             <span className="sett-field-counter">

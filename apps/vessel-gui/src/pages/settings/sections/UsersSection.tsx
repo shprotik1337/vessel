@@ -182,7 +182,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
     setProfileStyle((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleSaveProfile = async () => {
+  const handleSaveProfile = async (toastOverride?: string) => {
     if (profileSaving) return;
     setProfileSaving(true);
     try {
@@ -226,7 +226,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         avatarUrl: av,
       });
       window.dispatchEvent(new CustomEvent("vessel:profile-updated"));
-      showToast(lang === "ru" ? "Профиль сохранён" : "Profile saved");
+      showToast(toastOverride || (lang === "ru" ? "Профиль сохранён" : "Profile saved"));
     } catch (e) {
       showToast(String(e), true);
     } finally {
@@ -325,8 +325,14 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             style={profileStyle}
             links={profileLinks}
             croppingBanner={croppingBanner}
+            saving={profileSaving}
             onToggleCropBanner={setCroppingBanner}
             onChangeBannerFrame={patchStyle}
+            onSaveBannerFrame={() =>
+              void handleSaveProfile(
+                lang === "ru" ? "Кадр баннера сохранён" : "Banner frame saved",
+              )
+            }
           />
 
           {/* 2. Картинки, GIF-анимация и фон страницы */}
@@ -433,11 +439,11 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             />
           </div>
 
-          {/* 5. Музыкальная витрина */}
+          {/* 5. Музыкальная витрина (3 на Free, до 10 с подпиской) */}
           <ProfileShowcaseEditor
             lang={lang}
             items={profileShowcase}
-            maxItems={6}
+            maxItems={10}
             onChangeItems={setProfileShowcase}
           />
 

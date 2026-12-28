@@ -145,7 +145,7 @@ export type PlanFeatures = {
 /**
  * Включена ли жёсткая проверка лимитов (false до запуска платёжного шлюза).
  */
-paywall_enforced: boolean, max_room_members: number, max_saved_presets: number, max_liked_tracks: number, max_playlists: number, max_playlist_tracks: number, max_usernames: number, profile_links_limit: number, custom_discord_rpc: boolean, premium_themes: boolean, cosmetics: CosmeticEntitlements, };
+paywall_enforced: boolean, max_room_members: number, max_saved_presets: number, max_liked_tracks: number, max_playlists: number, max_playlist_tracks: number, max_usernames: number, max_showcase_items: number, profile_links_limit: number, custom_discord_rpc: boolean, premium_themes: boolean, cosmetics: CosmeticEntitlements, };
 
 export type PlanInfo = { code: string, name: string, active: boolean, sort_order: number, features: PlanFeatures, };
 
@@ -208,7 +208,7 @@ export type GeniusSocialLink = { name: string, url: string, };
 
 export type GeniusArtistResponse = { name: string, header_image_url?: string | null, avatar_url?: string | null, biography?: string | null, biography_dom?: Record<string, unknown> | unknown[] | null, social_links: Array<GeniusSocialLink>, };
 
-export type ProfileStyle = { accent_color?: string | null, banner_pos_x: number, banner_pos_y: number, banner_zoom: number, background_mode: string, background_url?: string | null, layout: string, name_font: string, name_effect: string, };
+export type ProfileStyle = { accent_color?: string | null, banner_pos_x: number, banner_pos_y: number, banner_zoom: number, banner_blur: number, banner_dim: number, background_mode: string, background_url?: string | null, background_color?: string | null, background_blur: number, background_dim: number, layout: string, name_font: string, name_effect: string, };
 
 export type ProfileLink = { kind: string, label: string, url: string, };
 
@@ -284,7 +284,11 @@ export type CommunityUser = { id: string, username: string, display_name?: strin
 /**
  * Активный косметический бейдж подписки (`"plus"`, `"elisey_pro"`, `"pro"`).
  */
-plan_badge?: string | null, };
+plan_badge?: string | null, 
+/**
+ * Компактный стиль ника пользователя для отображения в Слушателях, Друзьях и Комнатах.
+ */
+nick_color?: string | null, name_font?: string | null, name_effect?: string | null, };
 
 export type FriendItem = { user: CommunityUser, since_ms: number, };
 

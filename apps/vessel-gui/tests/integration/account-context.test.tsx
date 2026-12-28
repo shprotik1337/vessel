@@ -45,6 +45,7 @@ function makeEntitlements(planCode: string): AccountEntitlements {
       max_playlist_tracks: isPro ? 10000 : 5000,
       max_usernames: isPro ? 3 : 1,
       profile_links_limit: isPro ? 3 : 0,
+      max_showcase_items: isPro ? 10 : 3,
       custom_discord_rpc: isPro,
       premium_themes: isPro,
       cosmetics: {

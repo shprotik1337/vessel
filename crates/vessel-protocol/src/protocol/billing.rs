@@ -132,6 +132,10 @@ const fn default_max_usernames() -> u32 {
     1
 }
 
+const fn default_max_showcase_items() -> u32 {
+    3
+}
+
 /// Декларативные возможности тарифного плана.
 /// Музыка, качество звука, 11-полосный EQ, «Моя волна» и локальный кэш всегда бесплатны.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -152,6 +156,8 @@ pub struct PlanFeatures {
     pub max_playlist_tracks: u32,
     #[serde(default = "default_max_usernames")]
     pub max_usernames: u32,
+    #[serde(default = "default_max_showcase_items")]
+    pub max_showcase_items: u32,
     pub profile_links_limit: u32,
     pub custom_discord_rpc: bool,
     pub premium_themes: bool,
@@ -168,6 +174,7 @@ impl Default for PlanFeatures {
             max_playlists: default_max_playlists(),
             max_playlist_tracks: default_max_playlist_tracks(),
             max_usernames: default_max_usernames(),
+            max_showcase_items: default_max_showcase_items(),
             profile_links_limit: 0,
             custom_discord_rpc: false,
             premium_themes: false,
@@ -221,6 +228,14 @@ impl AccountEntitlements {
             self.max_room_members()
         } else {
             self.features.max_room_members.max(5)
+        }
+    }
+
+    pub fn effective_max_showcase_items(&self) -> usize {
+        if self.features.paywall_enforced {
+            (self.features.max_showcase_items as usize).clamp(3, 10)
+        } else {
+            10
         }
     }
 

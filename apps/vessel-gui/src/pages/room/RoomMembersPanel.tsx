@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { UserAvatar } from "../../components/UserAvatar";
 import { TierBadge } from "../../components/AccountPlanBadge";
+import { StyledUserName } from "../../components/StyledUserName";
 import type { Lang } from "../../i18n";
 import type { RoomDetail, RoomMemberInfo } from "../../api/types";
 import { ConfirmModal } from "../../components/Modal";
@@ -96,7 +97,7 @@ export function RoomMembersPanel({
                 <UserAvatar user={m.user} size={40} showOnline />
                 <div className="room-member-meta">
                   <div className="room-member-name">
-                    <span>{m.user.display_name || m.user.username}</span>
+                    <StyledUserName user={m.user} />
                     {isMe && (
                       <span className="comm-you-badge">{lang === "ru" ? "Вы" : "You"}</span>
                     )}

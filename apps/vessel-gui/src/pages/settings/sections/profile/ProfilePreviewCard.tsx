@@ -5,9 +5,9 @@ import { AccountPlanBadge } from "../../../../components/AccountPlanBadge";
 import { resolveArtworkUrl, safeCssUrl } from "../../../../lib/utils";
 import {
   isValidHexColor,
-  profileAccentCssVar,
   profileBannerImgStyle,
   profileNameClassNames,
+  profileStyleCssVars,
 } from "../../../../lib/profileStyle";
 import { ProfileLinkIcon } from "./ProfileLinkIcon";
 import css from "./ProfileEditor.module.css";
@@ -24,8 +24,10 @@ interface Props {
   style: ProfileStyle;
   links: ProfileLink[];
   croppingBanner: boolean;
+  saving?: boolean;
   onToggleCropBanner: (active: boolean) => void;
   onChangeBannerFrame: (patch: { banner_pos_x?: number; banner_pos_y?: number; banner_zoom?: number }) => void;
+  onSaveBannerFrame: () => void;
 }
 
 export function ProfilePreviewCard({
@@ -40,8 +42,10 @@ export function ProfilePreviewCard({
   style,
   links,
   croppingBanner,
+  saving = false,
   onToggleCropBanner,
   onChangeBannerFrame,
+  onSaveBannerFrame,
 }: Props) {
   const [bannerErr, setBannerErr] = useState(false);
   const [avatarErr, setAvatarErr] = useState(false);
@@ -56,10 +60,14 @@ export function ProfilePreviewCard({
   const safeBanner = resolveArtworkUrl(bannerUrl.trim());
   const safeAvatar = resolveArtworkUrl(avatarUrl.trim());
   const safeCustomBg =
-    style.background_mode === "custom" ? resolveArtworkUrl(style.background_url?.trim()) : undefined;
+    style.background_mode === "custom"
+      ? resolveArtworkUrl(style.background_url?.trim())
+      : style.background_mode === "banner"
+        ? safeBanner
+        : undefined;
   const shownName = displayName.trim() || username;
   const hasAccent = isValidHexColor(style.accent_color);
-  const accentStyle = profileAccentCssVar(style.accent_color);
+  const cssVars = profileStyleCssVars(style);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!croppingBanner || !safeBanner) return;
@@ -80,7 +88,6 @@ export function ProfilePreviewCard({
     const rect = box.getBoundingClientRect();
     const dx = ((e.clientX - drag.startX) / Math.max(rect.width, 1)) * 100;
     const dy = ((e.clientY - drag.startY) / Math.max(rect.height, 1)) * 100;
-    // Перетаскивание вправо двигает изображение вправо -> object-position X уменьшается
     const nextX = Math.min(100, Math.max(0, drag.originPosX - dx));
     const nextY = Math.min(100, Math.max(0, drag.originPosY - dy));
     onChangeBannerFrame({
@@ -99,12 +106,9 @@ export function ProfilePreviewCard({
   };
 
   const isImmersive = style.layout === "immersive";
+  const isSidebar = style.layout === "sidebar";
   const bodyLayoutClass =
-    style.layout === "centered"
-      ? css.previewBodyCentered
-      : style.layout === "editorial"
-        ? css.previewBodyEditorial
-        : "";
+    style.layout === "centered" ? css.previewBodyCentered : "";
 
   const nameClasses = `${css.previewDisplayName} ${profileNameClassNames(
     style.name_font,
@@ -115,13 +119,17 @@ export function ProfilePreviewCard({
   return (
     <div
       className={`${css.previewCard}${isImmersive ? ` ${css.previewCardImmersive}` : ""}`}
-      style={accentStyle}
+      style={cssVars}
     >
-      {safeCustomBg && (
-        <div
-          className={css.previewCardBg}
-          style={{ backgroundImage: safeCssUrl(safeCustomBg) }}
-        />
+      {style.background_mode === "color" && <div className={css.previewCardBgColor} />}
+      {safeCustomBg && style.background_mode !== "none" && style.background_mode !== "color" && (
+        <>
+          <div
+            className={css.previewCardBg}
+            style={{ backgroundImage: safeCssUrl(safeCustomBg) }}
+          />
+          <div className={css.previewCardBgDim} />
+        </>
       )}
 
       <div
@@ -144,6 +152,7 @@ export function ProfilePreviewCard({
             draggable={false}
           />
         )}
+        <div className={css.previewBannerDim} />
         <div className={css.previewBannerFade} />
 
         {safeBanner && !bannerErr && (
@@ -165,6 +174,9 @@ export function ProfilePreviewCard({
                   className={css.previewCropSlider}
                   aria-label={lang === "ru" ? "Масштаб баннера" : "Banner zoom"}
                 />
+                <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text2)" }}>
+                  {style.banner_zoom.toFixed(1)}×
+                </span>
                 <button
                   type="button"
                   className={css.previewCropBtn}
@@ -179,12 +191,23 @@ export function ProfilePreviewCard({
             <button
               type="button"
               className={`${css.previewCropBtn}${croppingBanner ? ` ${css.previewCropBtnActive}` : ""}`}
-              onClick={() => onToggleCropBanner(!croppingBanner)}
+              disabled={saving}
+              onClick={() => {
+                if (croppingBanner) {
+                  onSaveBannerFrame();
+                } else {
+                  onToggleCropBanner(true);
+                }
+              }}
             >
               {croppingBanner
-                ? lang === "ru"
-                  ? "Готово"
-                  : "Done"
+                ? saving
+                  ? lang === "ru"
+                    ? "Сохранение..."
+                    : "Saving..."
+                  : lang === "ru"
+                    ? "Сохранить кадр"
+                    : "Save frame"
                 : lang === "ru"
                   ? "Настроить кадр"
                   : "Adjust frame"}
@@ -195,51 +218,96 @@ export function ProfilePreviewCard({
         {croppingBanner && safeBanner && (
           <div className={css.previewCropHint}>
             {lang === "ru"
-              ? "Перетаскивайте баннер мышкой и крутите зум"
-              : "Drag banner to reposition and adjust zoom"}
+              ? `Фокус ${Math.round(style.banner_pos_x)}% / ${Math.round(style.banner_pos_y)}% · Перетащите баннер и нажмите «Сохранить кадр»`
+              : `Focus ${Math.round(style.banner_pos_x)}% / ${Math.round(style.banner_pos_y)}% · Drag and click Save frame`}
           </div>
         )}
       </div>
 
-      <div className={`${css.previewBody} ${bodyLayoutClass}`}>
-        <div className={css.previewAvatar}>
-          {safeAvatar && !avatarErr ? (
-            <img
-              key={safeAvatar}
-              src={safeAvatar}
-              alt="Avatar"
-              onLoad={() => setAvatarErr(false)}
-              onError={() => setAvatarErr(true)}
-            />
-          ) : (
-            <span>{shownName.slice(0, 1).toUpperCase()}</span>
-          )}
-        </div>
-
-        <div className={css.previewIdentity}>
-          <div className={css.previewNameRow}>
-            <span className={nameClasses}>{shownName}</span>
-            <span className={css.previewHandle}>
-              @{username.replace(/^@+/, "")} · ID {userId.slice(0, 8)}
+      {isSidebar ? (
+        <div className={css.previewBodySidebar}>
+          <div className={css.previewSidebarCard}>
+            <div className={css.previewAvatar}>
+              {safeAvatar && !avatarErr ? (
+                <img
+                  key={safeAvatar}
+                  src={safeAvatar}
+                  alt="Avatar"
+                  onLoad={() => setAvatarErr(false)}
+                  onError={() => setAvatarErr(true)}
+                />
+              ) : (
+                <span>{shownName.slice(0, 1).toUpperCase()}</span>
+              )}
+            </div>
+            <span className={nameClasses} style={{ fontSize: 18 }}>
+              {shownName}
             </span>
+            <span className={css.previewHandle}>@{username.replace(/^@+/, "")}</span>
             <AccountPlanBadge lang={lang} />
+            {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
           </div>
 
-          {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
-          {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
-
-          {links.length > 0 && (
-            <div className={css.previewLinksRow}>
-              {links.map((lnk, idx) => (
-                <span key={`${lnk.kind}-${idx}`} className={css.previewLinkPill}>
-                  <ProfileLinkIcon kind={lnk.kind} size={12} />
-                  <span>{lnk.label || lnk.kind}</span>
-                </span>
-              ))}
+          <div className={css.previewSidebarRight}>
+            {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
+            <div className={css.previewSidebarDemoGrid}>
+              <div className={css.previewSidebarDemoTile} />
+              <div className={css.previewSidebarDemoTile} />
+              <div className={css.previewSidebarDemoTile} />
             </div>
-          )}
+            {links.length > 0 && (
+              <div className={css.previewLinksRow}>
+                {links.map((lnk, idx) => (
+                  <span key={`${lnk.kind}-${idx}`} className={css.previewLinkPill}>
+                    <ProfileLinkIcon kind={lnk.kind} size={12} />
+                    <span>{lnk.label || lnk.kind}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={`${css.previewBody} ${bodyLayoutClass}`}>
+          <div className={css.previewAvatar}>
+            {safeAvatar && !avatarErr ? (
+              <img
+                key={safeAvatar}
+                src={safeAvatar}
+                alt="Avatar"
+                onLoad={() => setAvatarErr(false)}
+                onError={() => setAvatarErr(true)}
+              />
+            ) : (
+              <span>{shownName.slice(0, 1).toUpperCase()}</span>
+            )}
+          </div>
+
+          <div className={css.previewIdentity}>
+            <div className={css.previewNameRow}>
+              <span className={nameClasses}>{shownName}</span>
+              <span className={css.previewHandle}>
+                @{username.replace(/^@+/, "")} · ID {userId.slice(0, 8)}
+              </span>
+              <AccountPlanBadge lang={lang} />
+            </div>
+
+            {status.trim() && <div className={css.previewStatus}>{status.trim()}</div>}
+            {bio.trim() && <div className={css.previewBio}>{bio.trim()}</div>}
+
+            {links.length > 0 && (
+              <div className={css.previewLinksRow}>
+                {links.map((lnk, idx) => (
+                  <span key={`${lnk.kind}-${idx}`} className={css.previewLinkPill}>
+                    <ProfileLinkIcon kind={lnk.kind} size={12} />
+                    <span>{lnk.label || lnk.kind}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

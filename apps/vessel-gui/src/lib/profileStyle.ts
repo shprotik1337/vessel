@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 import type { ProfileLink, ProfileShowcaseItem, ProfileStyle } from "../api/types";
 
-export type ProfileLayoutId = "classic" | "centered" | "editorial" | "immersive";
-export type ProfileBackgroundMode = "banner" | "ambient_track" | "custom" | "none";
+export type ProfileLayoutId = "classic" | "sidebar" | "centered" | "immersive";
+export type ProfileBackgroundMode = "color" | "custom" | "banner" | "ambient_track" | "none";
 export type ProfileNameFontId =
   | "default"
   | "display"
@@ -32,8 +32,13 @@ export const DEFAULT_PROFILE_STYLE: ProfileStyle = {
   banner_pos_x: 50,
   banner_pos_y: 50,
   banner_zoom: 1,
+  banner_blur: 0,
+  banner_dim: 15,
   background_mode: "banner",
   background_url: null,
+  background_color: null,
+  background_blur: 4,
+  background_dim: 45,
   layout: "classic",
   name_font: "default",
   name_effect: "none",
@@ -52,6 +57,17 @@ export const PROFILE_ACCENT_SWATCHES: readonly { hex: string; labelRu: string; l
   { hex: "#f4f4f5", labelRu: "Жемчужный", labelEn: "Pearl" },
 ];
 
+export const PROFILE_BG_COLOR_SWATCHES: readonly { hex: string; labelRu: string; labelEn: string }[] = [
+  { hex: "#2e1065", labelRu: "Глубокий фиолетовый", labelEn: "Deep Violet" },
+  { hex: "#4c0519", labelRu: "Бордовый", labelEn: "Burgundy" },
+  { hex: "#0c1e35", labelRu: "Полуночный синий", labelEn: "Midnight Blue" },
+  { hex: "#052e16", labelRu: "Тёмный изумруд", labelEn: "Deep Emerald" },
+  { hex: "#27180c", labelRu: "Тёплый янтарь", labelEn: "Warm Amber" },
+  { hex: "#1e1b4b", labelRu: "Ночной индиго", labelEn: "Night Indigo" },
+  { hex: "#3b0764", labelRu: "Аметист", labelEn: "Amethyst" },
+  { hex: "#18181b", labelRu: "Графит", labelEn: "Graphite" },
+];
+
 export const PROFILE_LAYOUT_OPTIONS: readonly {
   id: ProfileLayoutId;
   labelRu: string;
@@ -63,29 +79,29 @@ export const PROFILE_LAYOUT_OPTIONS: readonly {
     id: "classic",
     labelRu: "Классический",
     labelEn: "Classic",
-    descRu: "Широкий баннер и аватар слева",
-    descEn: "Wide banner with left avatar",
+    descRu: "Широкий баннер сверху, статистика и витрина ниже",
+    descEn: "Wide banner on top, stats and showcase below",
+  },
+  {
+    id: "sidebar",
+    labelRu: "Боковая панель",
+    labelEn: "Sidebar Card",
+    descRu: "Липкая карточка профиля слева + сетка контента справа",
+    descEn: "Sticky left profile card + right content bento grid",
   },
   {
     id: "centered",
     labelRu: "По центру",
     labelEn: "Centered",
-    descRu: "Симметричная шапка по центру",
-    descEn: "Symmetrical centered hero",
-  },
-  {
-    id: "editorial",
-    labelRu: "Журнальный",
-    labelEn: "Editorial",
-    descRu: "Крупный ник и компактный аватар",
-    descEn: "Bold display name & compact avatar",
+    descRu: "Симметричная шапка по центру и крупная витрина",
+    descEn: "Centered profile hero with prominent showcase",
   },
   {
     id: "immersive",
     labelRu: "Погружение",
     labelEn: "Immersive",
-    descRu: "Баннер на всю карточку со стеклом",
-    descEn: "Full-bleed glass card backdrop",
+    descRu: "Панорамная сцена с крупным ником и стеклом",
+    descEn: "Full-bleed panoramic hero with editorial typography",
   },
 ];
 
@@ -133,14 +149,20 @@ export const PROFILE_LINK_PRESETS: readonly {
 
 export function normalizeProfileStyle(raw?: ProfileStyle | null): ProfileStyle {
   if (!raw) return { ...DEFAULT_PROFILE_STYLE };
+  const rawLayout = raw.layout === "editorial" ? "immersive" : raw.layout;
   return {
     accent_color: isValidHexColor(raw.accent_color) ? raw.accent_color!.toLowerCase() : null,
     banner_pos_x: clampNumber(raw.banner_pos_x, 0, 100, 50),
     banner_pos_y: clampNumber(raw.banner_pos_y, 0, 100, 50),
     banner_zoom: clampNumber(raw.banner_zoom, 1, 2.2, 1),
+    banner_blur: clampNumber(raw.banner_blur, 0, 16, 0),
+    banner_dim: clampNumber(raw.banner_dim, 0, 75, 15),
     background_mode: isValidBgMode(raw.background_mode) ? raw.background_mode : "banner",
     background_url: raw.background_url?.trim() || null,
-    layout: isValidLayout(raw.layout) ? raw.layout : "classic",
+    background_color: isValidHexColor(raw.background_color) ? raw.background_color!.toLowerCase() : null,
+    background_blur: clampNumber(raw.background_blur, 0, 24, 4),
+    background_dim: clampNumber(raw.background_dim, 0, 85, 45),
+    layout: isValidLayout(rawLayout) ? rawLayout : "classic",
     name_font: isValidFont(raw.name_font) ? raw.name_font : "default",
     name_effect: isValidEffect(raw.name_effect) ? raw.name_effect : "none",
   };
@@ -150,17 +172,26 @@ export function isValidHexColor(v?: string | null): boolean {
   return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v.trim());
 }
 
+export function computeContrastText(hex: string): string {
+  const clean = hex.replace("#", "");
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.56 ? "#0b0b0e" : "#ffffff";
+}
+
 function clampNumber(val: unknown, min: number, max: number, fallback: number): number {
   if (typeof val !== "number" || !Number.isFinite(val)) return fallback;
   return Math.min(max, Math.max(min, val));
 }
 
 function isValidBgMode(v: string): v is ProfileBackgroundMode {
-  return v === "banner" || v === "ambient_track" || v === "custom" || v === "none";
+  return v === "color" || v === "banner" || v === "ambient_track" || v === "custom" || v === "none";
 }
 
 function isValidLayout(v: string): v is ProfileLayoutId {
-  return v === "classic" || v === "centered" || v === "editorial" || v === "immersive";
+  return v === "classic" || v === "sidebar" || v === "centered" || v === "immersive";
 }
 
 function isValidFont(v: string): v is ProfileNameFontId {
@@ -190,26 +221,55 @@ export function profileBannerImgStyle(style: ProfileStyle): CSSProperties {
   const x = clampNumber(style.banner_pos_x, 0, 100, 50);
   const y = clampNumber(style.banner_pos_y, 0, 100, 50);
   const zoom = clampNumber(style.banner_zoom, 1, 2.2, 1);
+  const blur = clampNumber(style.banner_blur, 0, 16, 0);
   return {
     objectPosition: `${x.toFixed(1)}% ${y.toFixed(1)}%`,
-    transform: zoom > 1.001 ? `scale(${zoom.toFixed(3)})` : undefined,
+    transform: zoom > 1.001 ? `scale(${zoom.toFixed(3)})` : blur > 0.1 ? "scale(1.06)" : undefined,
     transformOrigin: `${x.toFixed(1)}% ${y.toFixed(1)}%`,
+    filter: blur > 0.1 ? `blur(${blur.toFixed(1)}px)` : undefined,
   };
 }
 
 export function profileAccentCssVar(accentColor?: string | null): CSSProperties | undefined {
   if (!isValidHexColor(accentColor)) return undefined;
-  return { "--prof-accent": accentColor!.toLowerCase() } as CSSProperties;
+  const hex = accentColor!.toLowerCase();
+  return {
+    "--prof-accent": hex,
+    "--prof-accent-contrast": computeContrastText(hex),
+  } as CSSProperties;
+}
+
+export function profileStyleCssVars(style: ProfileStyle): CSSProperties {
+  const vars: Record<string, string> = {
+    "--prof-bg-blur": `${clampNumber(style.background_blur, 0, 24, 4).toFixed(1)}px`,
+    "--prof-bg-dim": (clampNumber(style.background_dim, 0, 85, 45) / 100).toFixed(2),
+    "--prof-banner-blur": `${clampNumber(style.banner_blur, 0, 16, 0).toFixed(1)}px`,
+    "--prof-banner-dim": (clampNumber(style.banner_dim, 0, 75, 15) / 100).toFixed(2),
+  };
+  if (isValidHexColor(style.accent_color)) {
+    const hex = style.accent_color!.toLowerCase();
+    vars["--prof-accent"] = hex;
+    vars["--prof-accent-contrast"] = computeContrastText(hex);
+  }
+  const bgHex = isValidHexColor(style.background_color)
+    ? style.background_color!.toLowerCase()
+    : isValidHexColor(style.accent_color)
+      ? style.accent_color!.toLowerCase()
+      : null;
+  if (bgHex) {
+    vars["--prof-bg-color"] = bgHex;
+  }
+  return vars as CSSProperties;
 }
 
 export function profileNameClassNames(
-  font: string | undefined,
-  effect: string | undefined,
+  font: string | undefined | null,
+  effect: string | undefined | null,
   hasAccent: boolean,
 ): string {
   const safeFont = font && isValidFont(font) ? font : "default";
   const safeEffect = effect && isValidEffect(effect) ? effect : "none";
-  const classes = [`prof-font-${safeFont}`, `prof-fx-${safeEffect}`];
+  const classes = ["prof-styled-name", `prof-font-${safeFont}`, `prof-fx-${safeEffect}`];
   if (hasAccent) classes.push("prof-has-accent");
   return classes.join(" ");
 }

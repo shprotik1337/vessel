@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding-bottom: 72px;
+  padding-bottom: 84px;
 }
 
 /* Live Preview Hero Card */
@@ -16,8 +16,25 @@
   position: relative;
   border-radius: 18px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 7%, var(--card-bg));
   transition: background-color 0.2s ease;
+}
+
+.previewCardBgColor {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 90% 70% at 50% 0%,
+      color-mix(in srgb, var(--prof-bg-color, var(--prof-accent, var(--accent))) 58%, transparent) 0%,
+      transparent 75%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--prof-bg-color, var(--prof-accent, var(--accent))) 30%, var(--bg)) 0%,
+      var(--bg) 100%
+    );
+  pointer-events: none;
 }
 
 .previewCardBg {
@@ -25,9 +42,16 @@
   inset: 0;
   background-size: cover;
   background-position: center;
-  opacity: 0.24;
-  filter: blur(26px) saturate(135%);
-  transform: scale(1.14);
+  filter: blur(var(--prof-bg-blur, 4px)) saturate(118%);
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+.previewCardBgDim {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: var(--prof-bg-dim, 0.45);
   pointer-events: none;
 }
 
@@ -38,7 +62,7 @@
   overflow: hidden;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--prof-accent, var(--accent)) 28%, var(--sett-surface)),
+    color-mix(in srgb, var(--prof-accent, var(--accent)) 32%, var(--sett-surface)),
     var(--sett-surface)
   );
   user-select: none;
@@ -61,12 +85,20 @@
   pointer-events: none;
 }
 
+.previewBannerDim {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: var(--prof-banner-dim, 0.15);
+  pointer-events: none;
+}
+
 .previewBannerFade {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to bottom,
-    transparent 38%,
+    transparent 44%,
     color-mix(in srgb, var(--card-bg) 88%, transparent) 100%
   );
   pointer-events: none;
@@ -82,13 +114,13 @@
   gap: 8px;
   padding: 5px 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--card-bg) 78%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 84%, transparent);
   backdrop-filter: blur(18px) saturate(160%);
 }
 
 .previewCropBtn {
   height: 26px;
-  padding: 0 10px;
+  padding: 0 11px;
   border-radius: 999px;
   border: none;
   background: var(--sett-surface);
@@ -106,7 +138,7 @@
 
 .previewCropBtnActive {
   background: var(--prof-accent, var(--accent));
-  color: var(--accent-contrast-text, var(--app-bg));
+  color: var(--prof-accent-contrast, var(--accent-contrast-text, var(--app-bg)));
 }
 
 .previewCropSlider {
@@ -123,12 +155,13 @@
   z-index: 4;
   padding: 4px 12px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 86%, transparent);
   backdrop-filter: blur(14px);
   color: var(--text);
   font-size: 11.5px;
   font-weight: 600;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 /* Preview Body Layouts */
@@ -148,11 +181,42 @@
   padding: 12px 20px 20px;
 }
 
-.previewBodyEditorial {
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  align-items: flex-end;
-  padding: 16px 22px 20px;
+.previewBodySidebar {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 16px 20px 20px;
+}
+
+.previewSidebarCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 10%, var(--card-bg));
+}
+
+.previewSidebarRight {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.previewSidebarDemoGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.previewSidebarDemoTile {
+  height: 46px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 9%, var(--sett-surface));
 }
 
 .previewCardImmersive .previewBanner {
@@ -160,12 +224,12 @@
 }
 
 .previewCardImmersive .previewBody {
-  margin-top: -92px;
-  padding: 16px 20px 18px;
+  margin-top: -98px;
+  padding: 18px 20px 18px;
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    color-mix(in srgb, var(--card-bg) 82%, transparent) 38%,
+    color-mix(in srgb, var(--card-bg) 80%, transparent) 38%,
     color-mix(in srgb, var(--card-bg) 96%, transparent) 100%
   );
   backdrop-filter: blur(12px);
@@ -178,31 +242,31 @@
   overflow: hidden;
   flex-shrink: 0;
   margin-top: -46px;
-  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 22%, var(--elev));
+  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 28%, var(--elev));
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 26px;
   font-weight: 800;
   color: var(--text);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--prof-accent, var(--text)) 22%, var(--card-bg));
 }
 
 .previewBodyCentered .previewAvatar {
   margin-top: -50px;
 }
 
-.previewBodyEditorial .previewAvatar {
-  width: 56px;
-  height: 56px;
+.previewBodySidebar .previewAvatar {
   margin-top: 0;
-  border-radius: 16px;
+  width: 64px;
+  height: 64px;
 }
 
 .previewCardImmersive .previewAvatar {
   margin-top: 0;
-  width: 68px;
-  height: 68px;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
 }
 
 .previewAvatar img {
@@ -243,9 +307,9 @@
   word-break: break-word;
 }
 
-.previewBodyEditorial .previewDisplayName {
-  font-size: 30px;
-  letter-spacing: -0.03em;
+.previewCardImmersive .previewDisplayName {
+  font-size: 28px;
+  letter-spacing: -0.025em;
 }
 
 .previewHandle {
@@ -280,7 +344,7 @@
   gap: 5px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--prof-accent, var(--text)) 12%, transparent);
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 16%, transparent);
   color: var(--text);
   font-size: 11.5px;
   font-weight: 600;
@@ -341,6 +405,37 @@
   gap: 6px;
 }
 
+.sliderGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.sliderControl {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sliderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text2);
+  font-weight: 600;
+}
+
+.sliderInput {
+  width: 100%;
+  accent-color: var(--prof-accent, var(--accent));
+  cursor: pointer;
+}
+
 .bgModeRow {
   display: flex;
   align-items: center;
@@ -370,7 +465,7 @@
 
 .chipBtnActive {
   background: var(--prof-accent, var(--accent));
-  color: var(--accent-contrast-text, var(--app-bg));
+  color: var(--prof-accent-contrast, var(--accent-contrast-text, var(--app-bg)));
 }
 
 /* Accent Color Swatches */
@@ -419,7 +514,7 @@
   height: 100%;
 }
 
-/* Layout Selector */
+/* Layout Selector — Full-Page Wireframe Schematics */
 .layoutGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -456,58 +551,99 @@
   box-shadow: inset 0 0 0 1.5px var(--prof-accent, var(--accent));
 }
 
-.layoutMini {
-  height: 46px;
+.layoutWireframe {
+  height: 62px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--text) 6%, var(--card-bg));
-  padding: 7px 8px;
+  background: color-mix(in srgb, var(--text) 5%, var(--card-bg));
+  padding: 6px;
   display: flex;
-  align-items: center;
-  gap: 7px;
+  flex-direction: column;
+  gap: 5px;
   overflow: hidden;
 }
 
-.layoutMiniCentered {
+.wfSidebarSplit {
+  flex-direction: row;
+  gap: 5px;
+}
+
+.wfLeftCol {
+  width: 34%;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 24%, var(--sett-surface));
+  display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 4px;
+  padding: 4px;
+}
+
+.wfRightCol {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   gap: 4px;
 }
 
-.layoutMiniEditorial {
-  justify-content: space-between;
+.wfBannerTop {
+  height: 22px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 28%, var(--sett-surface));
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  gap: 5px;
 }
 
-.layoutMiniImmersive {
+.wfBannerTall {
+  height: 36px;
+  border-radius: 5px;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--prof-accent, var(--accent)) 32%, var(--card-bg)),
-    color-mix(in srgb, var(--text) 8%, var(--card-bg))
+    color-mix(in srgb, var(--prof-accent, var(--accent)) 40%, var(--sett-surface)),
+    color-mix(in srgb, var(--text) 6%, var(--card-bg))
   );
+  display: flex;
   align-items: flex-end;
+  padding: 5px 6px;
+  gap: 5px;
 }
 
-.layoutMiniDot {
-  width: 16px;
-  height: 16px;
+.wfRowBlocks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1;
+}
+
+.wfBlock {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.wfCenteredHead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 0;
+}
+
+.wfDot {
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--prof-accent, var(--accent));
   flex-shrink: 0;
-  opacity: 0.85;
 }
 
-.layoutMiniName {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.layoutMiniNameBig {
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: -0.03em;
+.wfLine {
+  height: 5px;
+  width: 55%;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 35%, transparent);
 }
 
 .layoutTileLabel {
@@ -563,12 +699,11 @@
 .styleTileSample {
   font-size: 17px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--prof-accent, var(--text));
 }
 
 .styleTileCaption {
@@ -613,29 +748,29 @@
   text-align: center;
 }
 
-/* Showcase Grid */
+/* Showcase Grid in Editor (5 columns) */
 .showcaseGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
 }
 
 @media (max-width: 720px) {
   .showcaseGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 .showcaseCard {
   position: relative;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   aspect-ratio: 1 / 1;
   background: var(--sett-surface);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 10px;
+  padding: 8px;
 }
 
 .showcaseCardImg {
@@ -663,7 +798,7 @@
 }
 
 .showcaseCardTitle {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
@@ -672,7 +807,7 @@
 }
 
 .showcaseCardSub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
@@ -681,16 +816,16 @@
 
 .showcaseRemoveBtn {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 6px;
+  right: 6px;
   z-index: 2;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: none;
-  background: color-mix(in srgb, var(--card-bg) 80%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 84%, transparent);
   color: var(--text);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -703,7 +838,7 @@
 }
 
 .showcaseAddTile {
-  border-radius: 14px;
+  border-radius: 12px;
   aspect-ratio: 1 / 1;
   border: none;
   background: var(--sett-surface);
@@ -712,10 +847,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   transition: background-color 0.14s ease, color 0.14s ease;
 }
@@ -818,11 +953,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 11px 16px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--card-bg) 86%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
   backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
   animation: unsavedSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

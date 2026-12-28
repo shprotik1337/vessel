@@ -7,8 +7,9 @@ import {
   PROFILE_EFFECT_OPTIONS,
   PROFILE_FONT_OPTIONS,
   PROFILE_LAYOUT_OPTIONS,
-  profileAccentCssVar,
   profileNameClassNames,
+  profileStyleCssVars,
+  type ProfileLayoutId,
 } from "../../../../lib/profileStyle";
 import css from "./ProfileEditor.module.css";
 
@@ -19,13 +20,81 @@ interface Props {
   onChangeStyle: (patch: Partial<ProfileStyle>) => void;
 }
 
+function LayoutSchematic({ id }: { id: ProfileLayoutId }) {
+  if (id === "sidebar") {
+    return (
+      <div className={`${css.layoutWireframe} ${css.wfSidebarSplit}`}>
+        <div className={css.wfLeftCol}>
+          <span className={css.wfDot} />
+          <span className={css.wfLine} />
+        </div>
+        <div className={css.wfRightCol}>
+          <div className={css.wfRowBlocks}>
+            <div className={css.wfBlock} />
+            <div className={css.wfBlock} />
+            <div className={css.wfBlock} />
+          </div>
+          <div className={css.wfRowBlocks}>
+            <div className={css.wfBlock} />
+            <div className={css.wfBlock} />
+            <div className={css.wfBlock} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (id === "centered") {
+    return (
+      <div className={css.layoutWireframe}>
+        <div className={css.wfCenteredHead}>
+          <span className={css.wfDot} />
+          <span className={css.wfLine} style={{ width: "38%" }} />
+        </div>
+        <div className={css.wfRowBlocks}>
+          <div className={css.wfBlock} />
+          <div className={css.wfBlock} />
+          <div className={css.wfBlock} />
+        </div>
+      </div>
+    );
+  }
+  if (id === "immersive") {
+    return (
+      <div className={css.layoutWireframe}>
+        <div className={css.wfBannerTall}>
+          <span className={css.wfDot} />
+          <span className={css.wfLine} style={{ width: "48%" }} />
+        </div>
+        <div className={css.wfRowBlocks}>
+          <div className={css.wfBlock} />
+          <div className={css.wfBlock} />
+          <div className={css.wfBlock} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={css.layoutWireframe}>
+      <div className={css.wfBannerTop}>
+        <span className={css.wfDot} />
+        <span className={css.wfLine} />
+      </div>
+      <div className={css.wfRowBlocks}>
+        <div className={css.wfBlock} />
+        <div className={css.wfBlock} />
+        <div className={css.wfBlock} />
+      </div>
+    </div>
+  );
+}
+
 export function ProfileStylePicker({ lang, sampleName, style, onChangeStyle }: Props) {
   const hasAccent = isValidHexColor(style.accent_color);
-  const accentVar = profileAccentCssVar(style.accent_color);
+  const styleVars = profileStyleCssVars(style);
   const displaySample = sampleName.trim() || "Vessel";
 
   return (
-    <div style={accentVar}>
+    <div style={styleVars}>
       <div className="sett-section-label">
         {lang === "ru" ? "Оформление профиля" : "Profile Appearance"}
       </div>
@@ -38,8 +107,8 @@ export function ProfileStylePicker({ lang, sampleName, style, onChangeStyle }: P
             </div>
             <div className="sett-row-desc">
               {lang === "ru"
-                ? "Подсвечивает ник, ссылки и детали твоей карточки профиля."
-                : "Highlights your nickname, links and profile accents."}
+                ? "Окрашивает ник (в профиле и слушателях), кнопки, ссылки и тонировку карточек."
+                : "Colors your nickname (in profile and listeners), buttons, links and card tint."}
             </div>
           </div>
           <div className={css.swatchRow}>
@@ -86,14 +155,14 @@ export function ProfileStylePicker({ lang, sampleName, style, onChangeStyle }: P
               <input
                 type="color"
                 className={css.swatchCustomInput}
-                value={hasAccent ? style.accent_color! : "#ff3864"}
+                value={hasAccent ? style.accent_color! : "#a855f7"}
                 onChange={(e) => onChangeStyle({ accent_color: e.target.value.toLowerCase() })}
               />
             </label>
           </div>
         </div>
 
-        {/* Profile Header Layout */}
+        {/* Profile Full-Page Layout */}
         <div className="sett-row-col">
           <div className="sett-row-info" style={{ marginBottom: 10 }}>
             <div className="sett-row-title">
@@ -101,21 +170,13 @@ export function ProfileStylePicker({ lang, sampleName, style, onChangeStyle }: P
             </div>
             <div className="sett-row-desc">
               {lang === "ru"
-                ? "Четыре авторские раскладки шапки профиля Vessel."
-                : "Choose how your profile header is arranged."}
+                ? "Меняет композицию всей страницы профиля."
+                : "Changes the layout of the entire profile page."}
             </div>
           </div>
           <div className={css.layoutGrid}>
             {PROFILE_LAYOUT_OPTIONS.map((opt) => {
               const active = style.layout === opt.id;
-              const miniClass =
-                opt.id === "centered"
-                  ? `${css.layoutMini} ${css.layoutMiniCentered}`
-                  : opt.id === "editorial"
-                    ? `${css.layoutMini} ${css.layoutMiniEditorial}`
-                    : opt.id === "immersive"
-                      ? `${css.layoutMini} ${css.layoutMiniImmersive}`
-                      : css.layoutMini;
               return (
                 <button
                   key={opt.id}
@@ -124,21 +185,7 @@ export function ProfileStylePicker({ lang, sampleName, style, onChangeStyle }: P
                   onClick={() => onChangeStyle({ layout: opt.id })}
                   title={lang === "ru" ? opt.descRu : opt.descEn}
                 >
-                  <div className={miniClass}>
-                    {opt.id === "editorial" ? (
-                      <>
-                        <span className={`${css.layoutMiniName} ${css.layoutMiniNameBig}`}>
-                          {displaySample}
-                        </span>
-                        <span className={css.layoutMiniDot} />
-                      </>
-                    ) : (
-                      <>
-                        <span className={css.layoutMiniDot} />
-                        <span className={css.layoutMiniName}>{displaySample}</span>
-                      </>
-                    )}
-                  </div>
+                  <LayoutSchematic id={opt.id} />
                   <span className={css.layoutTileLabel}>
                     {lang === "ru" ? opt.labelRu : opt.labelEn}
                   </span>
