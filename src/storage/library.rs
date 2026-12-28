@@ -29,6 +29,74 @@ impl LibraryRepository {
         Ok(())
     }
 
+    /// Безопасный ленивый backfill `artist_ids` в локальной `library_tracks`:
+    /// обновляет только треки того же провайдера с точным совпадением имени артиста,
+    /// у которых `artist_ids[idx]` ещё отсутствует (`None`).
+    pub fn backfill_artist_id(
+        connection: &mut Connection,
+        provider: ProviderKind,
+        artist_name: &str,
+        artist_id: &str,
+    ) -> Result<usize> {
+        let Some(clean_id) = crate::model::sanitize_artist_id(artist_id) else {
+            return Ok(0);
+        };
+        let norm_target = crate::artist_resolver::normalize_artist_name(artist_name);
+        if norm_target.is_empty() {
+            return Ok(0);
+        }
+        let rows: Vec<(String, String)> = {
+            let mut stmt = connection.prepare_cached(
+                "SELECT provider_key, track_json FROM library_tracks WHERE provider_key LIKE ?1",
+            )?;
+            let prefix = format!("{}:%", provider.label());
+            let mapped = stmt.query_map(params![prefix], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            mapped.flatten().collect()
+        };
+        let mut updates: Vec<(String, String)> = Vec::new();
+        for (pkey, raw_json) in rows {
+            let Some(mut track) = decode_track_opt(&raw_json) else {
+                continue;
+            };
+            if track.provider != provider {
+                continue;
+            }
+            let mut changed = false;
+            for (idx, a) in track.artists.iter().enumerate() {
+                if crate::artist_resolver::normalize_artist_name(a) == norm_target {
+                    if track.artist_ids.len() <= idx {
+                        track.artist_ids.resize(idx + 1, None);
+                    }
+                    if track.artist_ids[idx].is_none() {
+                        track.artist_ids[idx] = Some(clean_id.clone());
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                if let Ok(encoded) = encode_track(&track) {
+                    updates.push((pkey, encoded));
+                }
+            }
+        }
+        if updates.is_empty() {
+            return Ok(0);
+        }
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        {
+            let mut upd = tx.prepare_cached(
+                "UPDATE library_tracks SET track_json = ?1 WHERE provider_key = ?2",
+            )?;
+            for (pkey, encoded) in &updates {
+                upd.execute(params![encoded, pkey])?;
+            }
+        }
+        tx.commit()?;
+        Ok(updates.len())
+    }
+
     /// Пакетное добавление треков в локальную `library_tracks` за одну транзакцию
     /// (с опциональной постановкой не-локальных треков в `pending_library_imports` для гарантированной
     /// доотправки в облако при сбое сети). Сохраняет существующие `liked_at_ms` и `sort_position`.

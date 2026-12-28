@@ -503,9 +503,19 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                         className="hero-ref-author-link"
                         onClick={() => {
                           const prov = inferPlaylistProvider(playlist.tracks, playlist.source_url);
+                          const targetName = playlist.artist_name!.trim().toLowerCase();
+                          let matchedId: string | undefined;
+                          for (const tr of playlist.tracks) {
+                            const idx = tr.artists?.findIndex((a) => a.trim().toLowerCase() === targetName) ?? -1;
+                            if (idx >= 0 && tr.artist_ids?.[idx]) {
+                              matchedId = tr.artist_ids[idx] ?? undefined;
+                              break;
+                            }
+                          }
                           navigateTo("artist", {
                             artist: playlist.artist_name!,
                             provider: prov && prov !== "local" ? prov : undefined,
+                            artistId: matchedId,
                           });
                         }}
                         title={

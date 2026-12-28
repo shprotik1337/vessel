@@ -1,7 +1,8 @@
 import type { MutableRefObject, PointerEvent, RefObject } from "react";
-import { artistLabel, resolveArtworkUrl } from "../../lib/utils";
+import { artistLabel } from "../../lib/utils";
 import type { TrackRef } from "../../api/types";
 import type { MiniContextMenuState } from "../MiniContextMenu";
+import { Artwork } from "../Artwork";
 
 export interface WaveCoverItem {
   track: TrackRef;
@@ -75,7 +76,7 @@ export function WaveArcCovers({
               : isLightTheme
                 ? "brightness(0.97)"
                 : "brightness(0.88)";
-            const coverSrc = resolveArtworkUrl(track.artwork_url);
+            const coverUrl = track.artwork_url;
             const itemLoading = isCenter && isActiveBuffering;
 
             return (
@@ -102,8 +103,14 @@ export function WaveArcCovers({
                 }}
                 title={`${artistLabel(track.artists)} — ${track.title}`}
               >
-                {coverSrc ? (
-                  <img src={coverSrc} alt={track.title} decoding="async" draggable={false} />
+                {coverUrl ? (
+                  <Artwork
+                    url={coverUrl}
+                    alt={track.title}
+                    square={false}
+                    seed={index}
+                    style={{ width: "100%", height: "100%" }}
+                  />
                 ) : (
                   <div className="wave-cover-fallback">
                     {track.title.charAt(0).toUpperCase()}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Lang } from "../../i18n";
 import type { ArtistProfile } from "../../api/types";
 import * as api from "../../api/commands";
@@ -21,12 +22,20 @@ export function useArtistActions({
   lang: Lang;
   showToast: (message: string, error?: boolean) => void;
 }) {
+  const queryClient = useQueryClient();
   const [isFollowed, setIsFollowed] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [isTasteExcluded, setIsTasteExcluded] = useState(false);
   const [tasteExcludeLoading, setTasteExcludeLoading] = useState(false);
 
   const currentArtistName = (profile?.name || artist || "").trim();
+
+  const tasteQuery = useQuery({
+    queryKey: ["user-taste"] as const,
+    enabled: Boolean(currentArtistName),
+    staleTime: 60_000,
+    queryFn: () => api.getUserTaste(),
+  });
 
   useEffect(() => {
     const checkId = activeTarget?.id || artistId || profile?.name || artist;
@@ -45,25 +54,20 @@ export function useArtistActions({
 
   useEffect(() => {
     if (!currentArtistName) return;
-    let alive = true;
     const normTarget = currentArtistName.toLowerCase();
-    const syncStatus = () => {
-      void api
-        .getUserTaste()
-        .then((res) => {
-          if (!alive) return;
-          const list = res.excluded_artists ?? [];
-          setIsTasteExcluded(list.some((n) => n.trim().toLowerCase() === normTarget));
-        })
-        .catch(() => {});
+    const list = tasteQuery.data?.excluded_artists ?? [];
+    setIsTasteExcluded(list.some((n) => n.trim().toLowerCase() === normTarget));
+  }, [currentArtistName, tasteQuery.data]);
+
+  useEffect(() => {
+    const onTasteChanged = () => {
+      void queryClient.invalidateQueries({ queryKey: ["user-taste"] });
     };
-    syncStatus();
-    window.addEventListener("vessel:taste-changed", syncStatus);
+    window.addEventListener("vessel:taste-changed", onTasteChanged);
     return () => {
-      alive = false;
-      window.removeEventListener("vessel:taste-changed", syncStatus);
+      window.removeEventListener("vessel:taste-changed", onTasteChanged);
     };
-  }, [currentArtistName]);
+  }, [queryClient]);
 
   const handleToggleTasteExclude = async () => {
     if (!currentArtistName || tasteExcludeLoading) return;

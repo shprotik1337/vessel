@@ -170,9 +170,15 @@ export function Library() {
   const handleOpenAlbumArtist = (pl: Playlist) => {
     const artist = (pl.artist_name || pl.tracks[0]?.artists?.[0] || "").trim();
     if (!artist) return;
-    const provider = pl.tracks[0]?.provider;
+    const first = pl.tracks[0];
+    const provider = first?.provider;
     if (provider === "local") return;
-    navigateTo("artist", { artist, provider });
+    const matchIdx = first?.artists?.findIndex(
+      (a) => a.trim().toLowerCase() === artist.toLowerCase(),
+    );
+    const artistId =
+      matchIdx !== undefined && matchIdx >= 0 ? first?.artist_ids?.[matchIdx] ?? undefined : undefined;
+    navigateTo("artist", { artist, provider, artistId });
   };
 
   const handleCacheCollection = async (pl: Playlist) => {

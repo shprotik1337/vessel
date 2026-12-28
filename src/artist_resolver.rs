@@ -39,6 +39,9 @@ fn strip_topic_suffix(lower: &str) -> &str {
 }
 
 /// Мягкое совпадение имени артиста (используется ТОЛЬКО в пределах одной выбранной платформы).
+/// Запрещает обрезать/склеивать разные имена вроде `"DOPE"` vs `"dope17"`:
+/// допускает только точное совпадение, совпадение без пробелов/пунктуации (`"dope 17"` == `"dope17"`)
+/// либо совпадение по целым словам (границам токенов) с совпадающими цифрами.
 pub fn is_soft_artist_match(candidate_title: &str, norm_query: &str) -> bool {
     let norm_title = normalize_artist_name(candidate_title);
     if norm_title.is_empty() || norm_query.is_empty() {
@@ -47,11 +50,31 @@ pub fn is_soft_artist_match(candidate_title: &str, norm_query: &str) -> bool {
     if norm_title == norm_query {
         return true;
     }
+    let compact_title: String = norm_title.chars().filter(|c| c.is_alphanumeric()).collect();
+    let compact_query: String = norm_query.chars().filter(|c| c.is_alphanumeric()).collect();
+    if !compact_query.is_empty() && compact_title == compact_query {
+        return true;
+    }
     if norm_query.chars().count() < 3 {
         return false;
     }
-    norm_title.contains(norm_query)
-        || (norm_title.chars().count() >= 3 && norm_query.contains(&norm_title))
+    let title_words: Vec<&str> = norm_title.split_whitespace().collect();
+    let query_words: Vec<&str> = norm_query.split_whitespace().collect();
+    if title_words.is_empty() || query_words.is_empty() {
+        return false;
+    }
+    let title_digits: String = norm_title.chars().filter(|c| c.is_ascii_digit()).collect();
+    let query_digits: String = norm_query.chars().filter(|c| c.is_ascii_digit()).collect();
+    if title_digits != query_digits {
+        return false;
+    }
+    let contains_word_seq = |hay: &[&str], needle: &[&str]| -> bool {
+        !needle.is_empty()
+            && hay.len() >= needle.len()
+            && hay.windows(needle.len()).any(|w| w == needle)
+    };
+    contains_word_seq(&title_words, &query_words)
+        || (title_words.len() >= 2 && contains_word_seq(&query_words, &title_words))
 }
 
 /// Приоритет провайдеров при кросс-платформенном поиске карточки (только для Spotify / без провайдера).
@@ -393,6 +416,10 @@ mod tests {
         assert!(is_soft_artist_match("Linkin Park Official", "linkin park"));
         assert!(!is_soft_artist_match("ABBA", "ab"));
         assert!(is_soft_artist_match("AB", "ab"));
+        assert!(!is_soft_artist_match("DOPE", "dope17"));
+        assert!(!is_soft_artist_match("DOPE", "dope 17"));
+        assert!(is_soft_artist_match("dope17", "dope 17"));
+        assert!(is_soft_artist_match("dope17", "dope17"));
     }
 
     #[test]

@@ -9,7 +9,6 @@ import {
   canPlay,
   filterValidArtists,
   filterValidArtistsWithIds,
-  resolveArtworkUrl,
   trackKey,
 } from "../../lib/utils";
 import type {
@@ -147,24 +146,12 @@ function ChartRankCell({ rank }: { rank: number }) {
 }
 
 function ChartArtistAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  const resolved = resolveArtworkUrl(avatarUrl);
   const letter = (name.trim().slice(0, 1) || "?").toUpperCase();
-
-  useEffect(() => {
-    setFailed(false);
-  }, [resolved]);
 
   return (
     <div className="vessel-chart-art round">
-      {resolved && !failed ? (
-        <img
-          src={resolved}
-          alt={name}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(true)}
-        />
+      {avatarUrl ? (
+        <Artwork url={avatarUrl} alt={name} size={40} seed={name.length} style={CHART_ART_FILL} />
       ) : (
         <span className="vessel-chart-artist-initial">{letter}</span>
       )}
@@ -203,14 +190,20 @@ function ChartPlaylistThumb({
     return (
       <div className="vessel-chart-art">
         <div className="vessel-chart-mosaic">
-          {tiles.map((u, idx) => {
-            const src = resolveArtworkUrl(u);
-            return src ? (
-              <img key={`${u}-${idx}`} src={src} alt="" loading="lazy" decoding="async" />
+          {tiles.map((u, idx) =>
+            u ? (
+              <Artwork
+                key={`${u}-${idx}`}
+                url={u}
+                alt=""
+                size={20}
+                seed={idx}
+                style={CHART_ART_FILL}
+              />
             ) : (
               <span key={idx} className="vessel-chart-mosaic-empty" />
-            );
-          })}
+            ),
+          )}
         </div>
       </div>
     );

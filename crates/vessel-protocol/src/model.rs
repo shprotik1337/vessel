@@ -1188,11 +1188,11 @@ impl PlaybackSourceKind {
         }
     }
 
-    /// Цепочка probing'а: Auto = YouTube Music → Deezer;
+    /// Цепочка probing'а: Auto = Deezer → YouTube Music (разгружает YouTube IP за счёт кэша Deezer);
     /// ручные режимы — только выбранный источник.
     pub fn chain(self) -> Vec<Self> {
         match self {
-            Self::Auto => vec![Self::YouTubeMusic, Self::Deezer],
+            Self::Auto => vec![Self::Deezer, Self::YouTubeMusic],
             other => vec![other],
         }
     }
@@ -1203,7 +1203,7 @@ impl PlaybackSourceKind {
             Self::YouTubeMusic => Self::Deezer,
             Self::Deezer => Self::YouTubeMusic,
             Self::SoundCloud => Self::YouTubeMusic,
-            Self::Auto => Self::Deezer,
+            Self::Auto => Self::YouTubeMusic,
         }
     }
 }

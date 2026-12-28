@@ -456,6 +456,16 @@ impl Storage {
         LibraryRepository::list(&conn)
     }
 
+    pub fn backfill_artist_id(
+        &self,
+        provider: crate::model::ProviderKind,
+        artist_name: &str,
+        artist_id: &str,
+    ) -> Result<usize> {
+        let mut conn = self.connection()?;
+        LibraryRepository::backfill_artist_id(&mut conn, provider, artist_name, artist_id)
+    }
+
     pub fn liked_tracks_with_time(&self) -> Result<Vec<(TrackRef, i64)>> {
         let conn = self.read_connection()?;
         LibraryRepository::list_with_time(&conn)

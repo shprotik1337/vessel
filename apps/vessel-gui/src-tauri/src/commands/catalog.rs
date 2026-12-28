@@ -156,6 +156,42 @@ pub async fn resolve_artist_profile(
         &local_tracks,
     )
     .await;
+    // Безопасный ленивый backfill `artist_ids` в локальную библиотеку:
+    // пишем ТОЛЬКО при точном совпадении имени профиля и провайдера (никогда для soft-матча!).
+    if let Some(ref target) = resolved.target {
+        let clicked_norm = vessel_core::artist_resolver::normalize_artist_name(&artist);
+        let resolved_norm = vessel_core::artist_resolver::normalize_artist_name(&resolved.profile.name);
+        let provider_matches = provider_kind.is_none_or(|p| p == target.provider);
+        if provider_matches && !clicked_norm.is_empty() && clicked_norm == resolved_norm {
+            let st_bf = storage.clone();
+            let prov_bf = target.provider;
+            let name_bf = artist.clone();
+            let id_bf = target.id.clone();
+            let updated = tokio::task::spawn_blocking(move || {
+                st_bf.backfill_artist_id(prov_bf, &name_bf, &id_bf).unwrap_or(0)
+            })
+            .await
+            .unwrap_or(0);
+            if updated > 0 {
+                let mut core_guard = lock(&core);
+                for tr in &mut core_guard.app.library {
+                    if tr.provider != target.provider {
+                        continue;
+                    }
+                    for (idx, a) in tr.artists.iter().enumerate() {
+                        if vessel_core::artist_resolver::normalize_artist_name(a) == clicked_norm {
+                            if tr.artist_ids.len() <= idx {
+                                tr.artist_ids.resize(idx + 1, None);
+                            }
+                            if tr.artist_ids[idx].is_none() {
+                                tr.artist_ids[idx] = Some(target.id.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // Читаем SQLite-историю ТОЛЬКО если сработал крайний fallback без целевого профиля и треков мало
     // (фильтруем локально без повторного сетевого поиска).
     if resolved.target.is_none()
