@@ -3,6 +3,24 @@ import React from "react";
 /**
  * Normalizes and formats error messages from Vessel authentication server.
  */
+function extractServerDetail(msg: string): string {
+  const cleaned = msg.replace(/^Vessel Server \[[^\]]+\] [^:]+: */i, "").trim();
+  const braceIdx = cleaned.indexOf("{");
+  if (braceIdx >= 0) {
+    try {
+      const parsed = JSON.parse(cleaned.slice(braceIdx)) as { detail?: unknown; error?: unknown };
+      const detail =
+        typeof parsed?.detail === "string"
+          ? parsed.detail.trim()
+          : typeof parsed?.error === "string"
+            ? parsed.error.trim()
+            : "";
+      if (detail) return detail;
+    } catch {}
+  }
+  return cleaned;
+}
+
 export function formatAuthError(err: unknown, mode: "login" | "register"): string {
   const errMsg =
     typeof err === "string"
@@ -12,26 +30,11 @@ export function formatAuthError(err: unknown, mode: "login" | "register"): strin
         : typeof err === "object" && err !== null && "message" in err
           ? String((err as { message?: unknown }).message ?? "")
           : "";
-  const raw = errMsg.toLowerCase();
+  const cleaned = extractServerDetail(errMsg);
+  const raw = cleaned.toLowerCase();
 
   if (raw.includes("captcha") || raw.includes("challenge") || raw.includes("капч")) {
     return "Неверно введены символы проверки. Попробуйте ещё раз.";
-  }
-
-  if (
-    raw.includes("invalid credential") ||
-    raw.includes("unauthorized") ||
-    raw.includes("401") ||
-    raw.includes("password") ||
-    raw.includes("user not found") ||
-    raw.includes("not found") ||
-    raw.includes("wrong password") ||
-    raw.includes("неверный") ||
-    raw.includes("bad credentials")
-  ) {
-    return mode === "login"
-      ? "Неверное имя пользователя или пароль"
-      : "Проверьте правильность введенных данных";
   }
 
   if (
@@ -39,9 +42,10 @@ export function formatAuthError(err: unknown, mode: "login" | "register"): strin
     raw.includes("taken") ||
     raw.includes("conflict") ||
     raw.includes("409") ||
-    raw.includes("уже существует")
+    raw.includes("уже существует") ||
+    raw.includes("уже занят")
   ) {
-    return "Пользователь с таким никнеймом уже зарегистрирован";
+    return "Пользователь с таким юзернеймом уже зарегистрирован";
   }
 
   if (
@@ -56,15 +60,36 @@ export function formatAuthError(err: unknown, mode: "login" | "register"): strin
     return "Не удалось связаться с сервером. Проверьте интернет-соединение.";
   }
 
-  if (raw.includes("username") || raw.includes("ник")) {
-    return "Недопустимое имя пользователя";
+  // Если сервер вернул понятное русское сообщение валидации (например, о длине пароля или юзернейме) — показываем напрямую.
+  if (/[а-яё]/i.test(cleaned) && cleaned.length >= 6 && cleaned.length <= 220 && !cleaned.startsWith("{")) {
+    return cleaned;
   }
 
-  if (typeof err === "string") {
-    const cleaned = err.replace(/^Vessel Server \[[^\]]+\] [^:]+: */i, "").trim();
-    if (cleaned && cleaned.length < 80 && !cleaned.startsWith("{")) {
-      return cleaned;
-    }
+  if (
+    raw.includes("invalid credential") ||
+    raw.includes("unauthorized") ||
+    raw.includes("401") ||
+    raw.includes("user not found") ||
+    raw.includes("not found") ||
+    raw.includes("wrong password") ||
+    raw.includes("неверный") ||
+    raw.includes("bad credentials")
+  ) {
+    return mode === "login"
+      ? "Неверное имя пользователя или пароль"
+      : "Проверьте правильность введённых данных";
+  }
+
+  if (raw.includes("username") || raw.includes("ник")) {
+    return "Юзернейм: 3–32 символа (латиница, цифры, _ - .)";
+  }
+
+  if (raw.includes("password") || raw.includes("парол")) {
+    return "Пароль должен быть не короче 8 символов и не слишком простым";
+  }
+
+  if (cleaned && cleaned.length < 140 && !cleaned.startsWith("{")) {
+    return cleaned;
   }
 
   return mode === "login"

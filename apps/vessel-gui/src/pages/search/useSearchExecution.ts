@@ -27,6 +27,46 @@ const EMPTY_SEARCH: SearchQueryResult = {
   message: null,
 };
 
+function looksLikeDirectTrackUrl(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || /\s/.test(s)) return false;
+  if (/^vessel:\/\/track\//i.test(s) || /^spotify:track:[a-zA-Z0-9]+/i.test(s)) return true;
+  if (!/^https?:\/\//i.test(s)) return false;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.toLowerCase();
+    if (host === "vesselmusic.fun" || host === "www.vesselmusic.fun") {
+      return path.startsWith("/t/");
+    }
+    if (host === "on.soundcloud.com" || host === "link.deezer.com" || host === "youtu.be") {
+      return path.length > 1;
+    }
+    if (host === "soundcloud.com" || host.endsWith(".soundcloud.com")) {
+      const segs = path.split("/").filter(Boolean);
+      return segs.length === 2 && segs[0] !== "discover" && segs[1] !== "sets" && segs[1] !== "likes";
+    }
+    if (host === "deezer.com" || host.endsWith(".deezer.com")) {
+      return path.includes("/track/");
+    }
+    if (host === "open.spotify.com" || host === "play.spotify.com") {
+      return path.includes("/track/");
+    }
+    if (host === "youtube.com" || host.endsWith(".youtube.com")) {
+      return u.searchParams.has("v") || path.startsWith("/shorts/");
+    }
+    if (host.startsWith("music.yandex.")) {
+      return path.includes("/track/");
+    }
+    if (host === "vk.com" || host === "m.vk.com" || host === "vk.ru" || host === "m.vk.ru") {
+      return /\/audio-?\d+_\d+/.test(path);
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function useSearchExecution(
   query: string,
   provider: string,
@@ -57,6 +97,21 @@ export function useSearchExecution(
     staleTime: 60_000,
     placeholderData: keepPreviousData,
     queryFn: async () => {
+      // Прямой резолв ссылки на трек с любой из 6 платформ (вкл. Spotify, SoundCloud, Deezer, YT, Яндекс, VK и vessel://)
+      if ((category === "all" || category === "tracks") && looksLikeDirectTrackUrl(debouncedQuery)) {
+        try {
+          const resolved = await api.resolveTrackUrl(debouncedQuery);
+          return {
+            ...EMPTY_SEARCH,
+            results: category === "tracks" ? [resolved] : [],
+            allTracks: category === "all" ? [resolved] : [],
+            message: null,
+          };
+        } catch {
+          // Если ссылка не распознана как трек (например, короткая ссылка вела на плейлист) — падаем в обычный поиск.
+        }
+      }
+
       if (category === "all") {
         let failed = false;
         const orEmpty = <T,>(fallback: T) => () => {

@@ -157,6 +157,50 @@ impl ServerClient {
         self.get_user_json("/user/stats", None, &query).await
     }
 
+    pub async fn user_wrapped(
+        &self,
+        year: Option<i32>,
+    ) -> Result<crate::protocol::WrappedResponse> {
+        let mut query = Vec::new();
+        if let Some(y) = year {
+            query.push(("year", y.to_string()));
+        }
+        self.get_user_json("/user/wrapped", None, &query).await
+    }
+
+    pub async fn resolve_track_by_id(
+        &self,
+        provider_seg: &str,
+        track_id: &str,
+    ) -> Result<crate::protocol::ResolveTrackResponse> {
+        let path = format!("/providers/{provider_seg}/track/{track_id}");
+        self.get_user_json(&path, None, &[]).await
+    }
+
+    pub async fn resolve_track_url(
+        &self,
+        url: &str,
+    ) -> Result<crate::protocol::ResolveTrackResponse> {
+        let req = crate::protocol::ResolveTrackUrlRequest {
+            url: url.to_string(),
+        };
+        self.post_user_json_with_timeout(
+            "/providers/resolve-url",
+            None,
+            &req,
+            Duration::from_secs(20),
+        )
+        .await
+    }
+
+    pub async fn submit_bug_report(
+        &self,
+        req: &crate::protocol::BugReportRequest,
+    ) -> Result<crate::protocol::BugReportResponse> {
+        self.post_user_json_with_timeout("/bug-report", None, req, Duration::from_secs(20))
+            .await
+    }
+
     pub async fn exclude_track(
         &self,
         req: &crate::protocol::ExcludeTrackRequest,

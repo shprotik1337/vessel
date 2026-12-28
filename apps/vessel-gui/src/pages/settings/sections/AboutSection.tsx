@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { subscribeTauriEvent } from "../../../api/events";
+import * as api from "../../../api/commands";
 import { useSession, useToastActions } from "../../../store";
 import {
   APP_CURRENT_VERSION,
@@ -23,6 +24,36 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
   const [installPct, setInstallPct] = useState<number | null>(null);
   const [updateResult, setUpdateResult] = useState<UpdateInfo | null>(null);
   const [checkedOnce, setCheckedOnce] = useState(false);
+  const [bugOpen, setBugOpen] = useState(false);
+  const [bugSummary, setBugSummary] = useState("");
+  const [bugDetails, setBugDetails] = useState("");
+  const [bugIncludeLogs, setBugIncludeLogs] = useState(true);
+  const [bugSending, setBugSending] = useState(false);
+
+  const handleSendBugReport = async () => {
+    const cleanSummary = bugSummary.trim();
+    if (!cleanSummary || bugSending) return;
+    setBugSending(true);
+    try {
+      const resp = await api.submitBugReport({
+        summary: cleanSummary,
+        details: bugDetails.trim(),
+        includeLogs: bugIncludeLogs,
+      });
+      setBugSummary("");
+      setBugDetails("");
+      setBugOpen(false);
+      showToast(
+        lang === "ru"
+          ? `Отчёт отправлен (${resp.report_id.slice(0, 12)})`
+          : `Report sent (${resp.report_id.slice(0, 12)})`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setBugSending(false);
+    }
+  };
 
   useEffect(() => {
     return subscribeTauriEvent("vessel://update-progress", (payload) => {
@@ -172,6 +203,74 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
             {lang === "ru" ? "Открыть" : "Open"}
           </button>
         </div>
+
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {lang === "ru" ? "Сообщить об ошибке" : "Report a Bug"}
+            </div>
+            <div className="sett-row-desc">
+              {lang === "ru"
+                ? "Отправить описание проблемы и обезличенный журнал логов (токены и пути маскируются)."
+                : "Send a short issue summary with sanitized logs (tokens & local paths are redacted)."}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sett-btn-secondary"
+            onClick={() => setBugOpen((v) => !v)}
+          >
+            {bugOpen
+              ? (lang === "ru" ? "Скрыть" : "Hide")
+              : (lang === "ru" ? "Написать" : "Report")}
+          </button>
+        </div>
+
+        {bugOpen && (
+          <div className="sett-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+            <input
+              type="text"
+              className="sett-input"
+              maxLength={200}
+              placeholder={lang === "ru" ? "Коротко: что пошло не так?" : "Summary: what went wrong?"}
+              value={bugSummary}
+              onChange={(e) => setBugSummary(e.target.value)}
+            />
+            <textarea
+              className="sett-input"
+              rows={3}
+              maxLength={3000}
+              style={{ height: "auto", padding: "10px 12px", resize: "vertical" }}
+              placeholder={
+                lang === "ru"
+                  ? "Шаги воспроизведения (необязательно)"
+                  : "Steps to reproduce (optional)"
+              }
+              value={bugDetails}
+              onChange={(e) => setBugDetails(e.target.value)}
+            />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text2)", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={bugIncludeLogs}
+                  onChange={(e) => setBugIncludeLogs(e.target.checked)}
+                />
+                {lang === "ru" ? "Прикрепить обезличенный лог" : "Attach sanitized log tail"}
+              </label>
+              <button
+                type="button"
+                className="sett-btn-primary"
+                disabled={!bugSummary.trim() || bugSending}
+                onClick={() => void handleSendBugReport()}
+              >
+                {bugSending
+                  ? (lang === "ru" ? "Отправка…" : "Sending…")
+                  : (lang === "ru" ? "Отправить отчёт" : "Send Report")}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Reset / Danger Zone */}

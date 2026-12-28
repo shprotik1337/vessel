@@ -143,6 +143,16 @@ pub fn render_contracts_ts() -> String {
         export_decl::<protocol::WorkshopListResponse>(),
         export_decl::<protocol::WorkshopPublishRequest>(),
         export_decl::<protocol::WorkshopInstallResponse>(),
+        export_decl::<protocol::WrappedGenreItem>(),
+        export_decl::<protocol::WrappedTrackItem>(),
+        export_decl::<protocol::WrappedAlbumItem>(),
+        export_decl::<protocol::WrappedArtistItem>(),
+        export_decl::<protocol::WrappedResponse>(),
+        export_decl::<protocol::ResolveTrackUrlRequest>(),
+        export_decl::<protocol::ResolveTrackResponse>(),
+        export_decl::<protocol::PublicShareTrackResponse>(),
+        export_decl::<protocol::BugReportRequest>(),
+        export_decl::<protocol::BugReportResponse>(),
     ];
 
     let mut out = String::new();

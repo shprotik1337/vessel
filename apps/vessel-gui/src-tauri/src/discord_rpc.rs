@@ -12,7 +12,6 @@ use vessel_core::{
 };
 
 const DEFAULT_CLIENT_ID: &str = "1575313641517883463"; // Registered as "Vessel"
-const VESSEL_RELEASES_URL: &str = "https://github.com/shprotik1337/vessel/releases/latest";
 const MAX_IMAGE_URL_LENGTH: usize = 256;
 const IPC_IO_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -625,7 +624,7 @@ fn build_room_idle_activity(
         activity["buttons"] = json!([
             {
                 "label": label,
-                "url": VESSEL_RELEASES_URL
+                "url": "https://vesselmusic.fun"
             }
         ]);
     }
@@ -787,14 +786,41 @@ fn build_playback_activity(
         });
     }
 
-    if settings.show_download_button {
-        let label = if is_ru { "Скачать Vessel" } else { "Download Vessel" };
-        activity["buttons"] = json!([
-            {
+    let mut buttons: Vec<serde_json::Value> = Vec::new();
+    // Кнопка «Открыть в Vessel» (для комнаты -> /r/CODE, для онлайн-трека -> /t/provider/id).
+    if let Some(ref r) = room
+        && !r.is_private
+        && !r.id.trim().is_empty()
+    {
+        let label = if is_ru { "Зайти в комнату" } else { "Join Room" };
+        buttons.push(json!({
+            "label": label,
+            "url": format!("https://vesselmusic.fun/r/{}", r.id.trim())
+        }));
+    } else if track.provider != ProviderKind::Local && !track.id.trim().is_empty() {
+        let prov_seg = track.provider.api_segment();
+        let clean_id = track.id.trim();
+        if clean_id.len() <= 128
+            && clean_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'))
+        {
+            let label = if is_ru { "Открыть в Vessel" } else { "Listen in Vessel" };
+            buttons.push(json!({
                 "label": label,
-                "url": VESSEL_RELEASES_URL
-            }
-        ]);
+                "url": format!("https://vesselmusic.fun/t/{prov_seg}/{clean_id}")
+            }));
+        }
+    }
+    if settings.show_download_button && buttons.len() < 2 {
+        let label = if is_ru { "Скачать Vessel" } else { "Download Vessel" };
+        buttons.push(json!({
+            "label": label,
+            "url": "https://vesselmusic.fun"
+        }));
+    }
+    if !buttons.is_empty() {
+        activity["buttons"] = serde_json::Value::Array(buttons);
     }
 
     activity

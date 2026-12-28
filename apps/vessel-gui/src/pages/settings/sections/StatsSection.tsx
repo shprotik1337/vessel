@@ -100,6 +100,39 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
+      {/* Баннер «Vessel Итоги 2026» */}
+      <div
+        className="sett-group-card"
+        style={{
+          marginBottom: 14,
+          background:
+            "linear-gradient(125deg, color-mix(in srgb, var(--accent) 16%, var(--sett-card-bg)), var(--sett-card-bg) 62%)",
+        }}
+      >
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {lang === "ru" ? "Vessel · Итоги 2026" : "Vessel · 2026 Wrapped"}
+            </div>
+            <div className="sett-row-desc">
+              {lang === "ru"
+                ? "Главные треки, исполнители, жанры и постер года с музыкой"
+                : "Your top tracks, artists, genres, and shareable poster with music"}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sett-btn-primary"
+            onClick={() => {
+              onClose?.();
+              window.dispatchEvent(new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }));
+            }}
+          >
+            {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
+          </button>
+        </div>
+      </div>
+
       {loading && !stats ? (
         <div className="sett-group-card taste-loading-state">
           <div className="taste-loader-spinner" />

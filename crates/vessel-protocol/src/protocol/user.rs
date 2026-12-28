@@ -294,3 +294,22 @@ pub struct GeniusSocialLink {
     pub url: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct BugReportRequest {
+    pub platform: String,
+    pub app_version: String,
+    pub summary: String,
+    #[serde(default)]
+    pub details: String,
+    #[serde(default)]
+    pub log_tail: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct BugReportResponse {
+    pub report_id: String,
+    pub accepted: bool,
+}
+

@@ -55,6 +55,16 @@ pub trait MusicProvider: Send + Sync {
         Ok(None)
     }
 
+    /// Прямое получение метаданных одного трека по провайдерскому ID.
+    async fn resolve_track_by_id(&self, _track_id: &str) -> Result<Option<TrackRef>> {
+        Ok(None)
+    }
+
+    /// Прямое получение метаданных одного трека по его публичной ссылке на платформе.
+    async fn resolve_track_url(&self, _url: &Url) -> Result<Option<TrackRef>> {
+        Ok(None)
+    }
+
     async fn search_collections(
         &self,
         _query: &str,

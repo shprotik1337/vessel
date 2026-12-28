@@ -15,6 +15,8 @@ import {
   useToastActions,
 } from "./store";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
+import * as api from "./api/commands";
+import { subscribeTauriEvent } from "./api/events";
 import { Sidebar } from "./components/Sidebar";
 import { BottomPlayer } from "./components/BottomPlayer";
 import { Home } from "./pages/Home";
@@ -65,6 +67,14 @@ const UserSelector = lazy(() =>
 );
 const UpdateModal = lazy(() =>
   import("./components/UpdateModal").then((m) => ({ default: m.UpdateModal })),
+);
+const WrappedModal = lazy(() =>
+  import("./components/wrapped/WrappedModal").then((m) => ({ default: m.WrappedModal })),
+);
+const WrappedInviteModal = lazy(() =>
+  import("./components/wrapped/WrappedInviteModal").then((m) => ({
+    default: m.WrappedInviteModal,
+  })),
 );
 
 interface ErrorBoundaryProps {
@@ -656,7 +666,129 @@ function AppContent() {
     syncCloudSettings,
   } = useSession();
   const { activeRoom } = useRoom();
+  const { playTracks } = usePlaybackState();
   const { showToast } = useToastActions();
+  const [wrappedOpenYear, setWrappedOpenYear] = useState<number | null>(null);
+  const [wrappedInviteYear, setWrappedInviteYear] = useState<number | null>(null);
+
+  // Открытие Итогов года по глобальному событию (из Статистики / Профиля / Главной)
+  useEffect(() => {
+    const onOpenWrapped = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ year?: number }>).detail;
+      setWrappedInviteYear(null);
+      setWrappedOpenYear(detail?.year ?? 2026);
+    };
+    window.addEventListener("vessel:open-wrapped", onOpenWrapped);
+    return () => window.removeEventListener("vessel:open-wrapped", onOpenWrapped);
+  }, []);
+
+  // Автопоказ праздничного окна «Итоги 2026» 1 раз начиная с 30 декабря 2026
+  useEffect(() => {
+    if (accountState?.kind !== "authenticated" || serverOffline) return;
+    const now = Date.now();
+    const startMs = Date.parse("2026-12-30T00:00:00");
+    const endMs = Date.parse("2027-01-20T23:59:59");
+    const previewFlag = (() => {
+      try {
+        return localStorage.getItem("vessel:wrapped-preview") === "1";
+      } catch {
+        return false;
+      }
+    })();
+    if (!previewFlag && (now < startMs || now > endMs)) return;
+    const seenKey = `vessel:wrapped-2026-seen:${accountState.user_id}`;
+    try {
+      if (!previewFlag && localStorage.getItem(seenKey) === "1") return;
+    } catch {}
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api
+        .getUserWrapped(2026)
+        .then((resp) => {
+          if (cancelled || !resp.eligible) return;
+          setWrappedInviteYear(2026);
+          try {
+            localStorage.setItem(seenKey, "1");
+          } catch {}
+        })
+        .catch(() => {});
+    }, 2400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [accountState, serverOffline]);
+
+  // Обработка входящих ссылок vessel://track/{provider}/{id} и vessel://room/{code}
+  const handleDeepLink = useCallback(
+    async (rawUrl: string) => {
+      const trimmed = rawUrl.trim();
+      if (!trimmed.startsWith("vessel://")) return;
+      if (trimmed.startsWith("vessel://track/")) {
+        const parts = trimmed
+          .slice("vessel://track/".length)
+          .split(/[?#]/)[0]
+          .split("/")
+          .filter(Boolean);
+        if (parts.length >= 2) {
+          try {
+            const track = await api.resolveTrackById(parts[0], parts[1]);
+            await playTracks([track], 0, false);
+            showToast(
+              lang === "ru"
+                ? `Включаем: ${track.title}`
+                : `Playing: ${track.title}`,
+            );
+          } catch (err) {
+            showToast(
+              lang === "ru"
+                ? `Не удалось открыть трек по ссылке: ${String(err)}`
+                : `Failed to open track link: ${String(err)}`,
+              true,
+            );
+          }
+        }
+        return;
+      }
+      if (trimmed.startsWith("vessel://room/")) {
+        const code = trimmed
+          .slice("vessel://room/".length)
+          .split(/[?#/]/)[0]
+          .trim()
+          .toUpperCase();
+        if (code.length >= 4) {
+          try {
+            await api.communityRoomJoin({ code });
+            navigateTo("room");
+          } catch (err) {
+            showToast(
+              lang === "ru"
+                ? `Не удалось войти в комнату ${code}: ${String(err)}`
+                : `Failed to join room ${code}: ${String(err)}`,
+              true,
+            );
+          }
+        }
+      }
+    },
+    [playTracks, showToast, lang, navigateTo],
+  );
+
+  useEffect(() => {
+    if (accountState?.kind !== "authenticated" || serverOffline) return;
+    void api
+      .takePendingDeepLink()
+      .then((pending) => {
+        if (pending) void handleDeepLink(pending);
+      })
+      .catch(() => {});
+    return subscribeTauriEvent("vessel:deep-link", (url) => {
+      if (typeof url === "string") {
+        void handleDeepLink(url);
+      }
+    });
+  }, [accountState?.kind, serverOffline, handleDeepLink]);
 
   useEffect(() => {
     // Сначала закрываем верхний слой (окно, меню, очередь, полноэкранный плеер), страницы под ним не листаем
@@ -873,6 +1005,31 @@ function AppContent() {
                   isOpen={isUpdateModalOpen}
                   updateInfo={updateInfo}
                   onClose={() => setIsUpdateModalOpen(false)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {wrappedInviteYear !== null && wrappedOpenYear === null && (
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <WrappedInviteModal
+                  year={wrappedInviteYear}
+                  onDismiss={() => setWrappedInviteYear(null)}
+                  onOpenWrapped={() => {
+                    const y = wrappedInviteYear;
+                    setWrappedInviteYear(null);
+                    setWrappedOpenYear(y);
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {wrappedOpenYear !== null && (
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <WrappedModal
+                  year={wrappedOpenYear}
+                  onClose={() => setWrappedOpenYear(null)}
                 />
               </Suspense>
             </ErrorBoundary>

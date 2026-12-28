@@ -1,6 +1,9 @@
 use std::{
     collections::HashSet,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -186,16 +189,37 @@ pub struct CommunityManager {
     inner: Mutex<CommunityRuntime>,
     auth_epoch_tx: tokio::sync::watch::Sender<u64>,
     room_notify: Arc<tokio::sync::Notify>,
+    events_ws_connected: AtomicBool,
+    presence_tx: tokio::sync::watch::Sender<Option<TrackRef>>,
 }
 
 impl CommunityManager {
     pub fn new() -> Self {
         let (auth_epoch_tx, _) = tokio::sync::watch::channel(0u64);
+        let (presence_tx, _) = tokio::sync::watch::channel(None);
         Self {
             inner: Mutex::new(CommunityRuntime::default()),
             auth_epoch_tx,
             room_notify: Arc::new(tokio::sync::Notify::new()),
+            events_ws_connected: AtomicBool::new(false),
+            presence_tx,
         }
+    }
+
+    pub fn is_events_ws_connected(&self) -> bool {
+        self.events_ws_connected.load(Ordering::Acquire)
+    }
+
+    pub fn set_events_ws_connected(&self, connected: bool) {
+        self.events_ws_connected.store(connected, Ordering::Release);
+    }
+
+    pub fn subscribe_presence_track(&self) -> tokio::sync::watch::Receiver<Option<TrackRef>> {
+        self.presence_tx.subscribe()
+    }
+
+    pub fn set_presence_track(&self, track: Option<TrackRef>) {
+        let _ = self.presence_tx.send(track);
     }
 
     pub fn has_active_room(&self) -> bool {
@@ -1025,14 +1049,45 @@ async fn run_community_events_ws_loop(
         };
 
         backoff_secs = 1;
+        mgr.set_events_ws_connected(true);
         let (mut ws_sink, mut ws_source) = ws_stream.split();
+        let mut presence_rx = mgr.subscribe_presence_track();
         let ping_task = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(20));
+            // Сразу отправляем актуальный трек при подключении WS.
+            let initial_track = presence_rx.borrow_and_update().clone();
+            if let Ok(payload) = serde_json::to_string(&serde_json::json!({
+                "type": "presence",
+                "track": initial_track,
+            })) {
+                if ws_sink.send(Message::Text(payload.into())).await.is_err() {
+                    return;
+                }
+            }
+            let mut interval = tokio::time::interval(Duration::from_secs(25));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            interval.tick().await;
             loop {
-                interval.tick().await;
-                if ws_sink.send(Message::Text("{}".into())).await.is_err() {
-                    break;
+                tokio::select! {
+                    _ = interval.tick() => {
+                        if ws_sink.send(Message::Text("{}".into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    changed = presence_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                        let current_track = presence_rx.borrow_and_update().clone();
+                        let Ok(payload) = serde_json::to_string(&serde_json::json!({
+                            "type": "presence",
+                            "track": current_track,
+                        })) else {
+                            continue;
+                        };
+                        if ws_sink.send(Message::Text(payload.into())).await.is_err() {
+                            break;
+                        }
+                    }
                 }
             }
         });
@@ -1042,6 +1097,7 @@ async fn run_community_events_ws_loop(
             let next_frame = tokio::select! {
                 frame = ws_source.next() => frame,
                 _ = shutdown_rx.changed() => {
+                    mgr.set_events_ws_connected(false);
                     ping_task.abort();
                     return;
                 }
@@ -1080,6 +1136,7 @@ async fn run_community_events_ws_loop(
                 _ => {}
             }
         }
+        mgr.set_events_ws_connected(false);
         ping_task.abort();
         if auth_dropped {
             backoff_secs = 1;
@@ -1331,32 +1388,38 @@ pub async fn run_community_background_loop(
             }
         }
 
-        // Фоновый heartbeat присутствия для вкладки «Друзья» (показывает кто что слушает)
+        // Presence присутствия для вкладки «Друзья»: при живом /community/ws шлём строго по событию
+        // через WebSocket (0 лишних HTTP-запросов), а HTTP-heartbeat используем только как фоллбек раз в 55с.
         let cur_presence_key = if is_playing {
             now_track.as_ref().map(|t| t.provider_key())
         } else {
             None
         };
         let track_switched_for_presence = last_presence_state != cur_presence_key;
-        let presence_due = last_presence_at
-            .map(|at| at.elapsed() >= Duration::from_secs(8))
-            .unwrap_or(true);
-        if track_switched_for_presence || presence_due {
+        if track_switched_for_presence {
             last_presence_state = cur_presence_key;
-            last_presence_at = Some(Instant::now());
-            // Отправляем presence heartbeat в отдельной задаче, чтобы HTTP-таймауты не тормозили 150ms цикл комнат.
-            let secrets_path = secrets_file;
-            let track_for_presence = if is_playing { now_track } else { None };
-            tokio::spawn(async move {
-                if vessel_core::vault_sync::current_account_generation() != start_gen {
-                    return;
-                }
-                let secrets = SecretStore::new(secrets_path);
-                if let Ok(client) = commands::official_client_with_secrets(secrets).await {
-                    let client = client.with_account_generation(start_gen);
-                    let _ = client.community_presence_heartbeat(track_for_presence).await;
-                }
-            });
+            let track_for_ws = if is_playing { now_track.clone() } else { None };
+            mgr.set_presence_track(track_for_ws);
+        }
+        if !mgr.is_events_ws_connected() {
+            let presence_due = last_presence_at
+                .map(|at| at.elapsed() >= Duration::from_secs(55))
+                .unwrap_or(true);
+            if track_switched_for_presence || presence_due {
+                last_presence_at = Some(Instant::now());
+                let secrets_path = secrets_file;
+                let track_for_presence = if is_playing { now_track } else { None };
+                tokio::spawn(async move {
+                    if vessel_core::vault_sync::current_account_generation() != start_gen {
+                        return;
+                    }
+                    let secrets = SecretStore::new(secrets_path);
+                    if let Ok(client) = commands::official_client_with_secrets(secrets).await {
+                        let client = client.with_account_generation(start_gen);
+                        let _ = client.community_presence_heartbeat(track_for_presence).await;
+                    }
+                });
+            }
         }
     }
 }

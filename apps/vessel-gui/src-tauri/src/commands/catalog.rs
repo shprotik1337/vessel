@@ -1351,6 +1351,177 @@ pub async fn get_user_stats(
 }
 
 #[tauri::command]
+pub async fn get_user_wrapped(
+    core: CoreState<'_>,
+    year: Option<i32>,
+) -> Result<vessel_core::protocol::WrappedResponse, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client.user_wrapped(year).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn resolve_track_url(
+    core: CoreState<'_>,
+    url: String,
+) -> Result<TrackRef, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let resp = client
+        .resolve_track_url(&url)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(resp.track)
+}
+
+#[tauri::command]
+pub async fn resolve_track_by_id(
+    core: CoreState<'_>,
+    provider: String,
+    track_id: String,
+) -> Result<TrackRef, String> {
+    let secrets_file = {
+        let core = lock(&core);
+        core.paths.secrets_file.clone()
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    let resp = client
+        .resolve_track_by_id(&provider, &track_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(resp.track)
+}
+
+fn sanitize_client_log_for_report(raw: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_chars));
+    let chars: Vec<char> = raw.chars().collect();
+    let start = chars.len().saturating_sub(max_chars);
+    let slice = &chars[start..];
+    let mut i = 0usize;
+    while i < slice.len() {
+        let rest: String = slice[i..].iter().take(48).collect();
+        let low = rest.to_ascii_lowercase();
+        if low.starts_with("vsl_") {
+            out.push_str("[REDACTED_TOKEN]");
+            i += 4;
+            while i < slice.len()
+                && (slice[i].is_ascii_alphanumeric() || matches!(slice[i], '_' | '-' | '.'))
+            {
+                i += 1;
+            }
+            continue;
+        }
+        if low.starts_with("bearer ") {
+            out.push_str("Bearer [REDACTED]");
+            i += 7;
+            while i < slice.len() && !slice[i].is_whitespace() && slice[i] != '"' {
+                i += 1;
+            }
+            continue;
+        }
+        if low.starts_with("users\\") || low.starts_with("users/") {
+            let sep = slice[i + 5];
+            out.push_str("Users");
+            out.push(sep);
+            out.push_str("<user>");
+            i += 6;
+            while i < slice.len()
+                && slice[i] != '\\'
+                && slice[i] != '/'
+                && !slice[i].is_whitespace()
+            {
+                i += 1;
+            }
+            continue;
+        }
+        if low.starts_with("/home/") {
+            out.push_str("/home/<user>");
+            i += 6;
+            while i < slice.len() && slice[i] != '/' && !slice[i].is_whitespace() {
+                i += 1;
+            }
+            continue;
+        }
+        out.push(slice[i]);
+        i += 1;
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn submit_bug_report(
+    core: CoreState<'_>,
+    summary: String,
+    details: Option<String>,
+    include_logs: Option<bool>,
+) -> Result<vessel_core::protocol::BugReportResponse, String> {
+    let (secrets_file, data_dir) = {
+        let core = lock(&core);
+        (
+            core.paths.secrets_file.clone(),
+            core.paths.data_dir.clone(),
+        )
+    };
+    let attach_logs = include_logs.unwrap_or(true);
+    let mut combined_log = String::new();
+    if attach_logs {
+        for fname in ["vessel.log", "startup-debug.log"] {
+            let p = data_dir.join(fname);
+            if let Ok(bytes) = std::fs::read(&p) {
+                let tail_start = bytes.len().saturating_sub(140_000);
+                let text = String::from_utf8_lossy(&bytes[tail_start..]);
+                if !text.trim().is_empty() {
+                    combined_log.push_str(&format!("=== {fname} ===\n"));
+                    combined_log.push_str(&text);
+                    combined_log.push('\n');
+                }
+            }
+        }
+    }
+    let sanitized_log = sanitize_client_log_for_report(&combined_log, 220_000);
+    let platform = format!("desktop-{}", std::env::consts::OS);
+    let req = vessel_core::protocol::BugReportRequest {
+        platform,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        summary,
+        details: details.unwrap_or_default(),
+        log_tail: sanitized_log,
+    };
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    let client = super::auth::official_client_with_secrets(secrets).await?;
+    client
+        .submit_bug_report(&req)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn take_pending_deep_link(core: CoreState<'_>) -> Option<String> {
+    let data_dir = {
+        let core = lock(&core);
+        core.paths.data_dir.clone()
+    };
+    let path = data_dir.join("pending-deep-link.txt");
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    let trimmed = raw.trim();
+    if trimmed.starts_with("vessel://") && trimmed.len() <= 512 {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
 pub async fn exclude_track_from_taste(
     core: CoreState<'_>,
     track: TrackRef,

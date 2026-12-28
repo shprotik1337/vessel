@@ -336,8 +336,12 @@ export function Community() {
   const handleCopyCode = async (e: React.MouseEvent, code: string) => {
     e.stopPropagation();
     try {
-      await navigator.clipboard.writeText(code);
-      showToast(lang === "ru" ? `Код скопирован: ${code}` : `Code copied: ${code}`);
+      await navigator.clipboard.writeText(`https://vesselmusic.fun/r/${code}`);
+      showToast(
+        lang === "ru"
+          ? `Ссылка на комнату скопирована (${code})`
+          : `Room link copied (${code})`,
+      );
     } catch {
       showToast(code);
     }

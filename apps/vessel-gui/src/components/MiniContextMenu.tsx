@@ -268,10 +268,26 @@ export function MiniContextMenu({
 
   const handleShare = async () => {
     if (!track) return;
-    const shareText = `${track.title} — ${track.artists.join(", ")}`;
+    const prov = String(track.provider || "").trim();
+    const normalizedProv = prov === "you_tube_music" ? "youtube_music" : prov;
+    const isShareableOnline =
+      normalizedProv !== "local" &&
+      Boolean(track.id) &&
+      /^[a-zA-Z0-9_:-]{1,128}$/.test(track.id);
+    const shareText = isShareableOnline
+      ? `https://vesselmusic.fun/t/${normalizedProv}/${track.id}`
+      : `${track.title} — ${track.artists.join(", ")}`;
     try {
       await navigator.clipboard.writeText(shareText);
-      showToast(lang === "ru" ? "Скопировано в буфер обмена" : "Copied to clipboard");
+      showToast(
+        isShareableOnline
+          ? lang === "ru"
+            ? "Ссылка на трек скопирована"
+            : "Track link copied"
+          : lang === "ru"
+            ? "Скопировано в буфер обмена"
+            : "Copied to clipboard",
+      );
     } catch {
       showToast(shareText);
     }

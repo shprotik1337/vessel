@@ -591,6 +591,17 @@ impl ServerClient {
         else {
             return String::new();
         };
+        if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+            if let Some(detail) = json
+                .get("detail")
+                .or_else(|| json.get("error"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return detail.chars().take(256).collect();
+            }
+        }
         let text = String::from_utf8_lossy(&bytes);
         text.lines()
             .next()

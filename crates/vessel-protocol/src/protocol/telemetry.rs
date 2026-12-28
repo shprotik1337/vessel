@@ -640,3 +640,119 @@ pub struct PublicPlaylistResponse {
     pub author_id: Option<String>,
 }
 
+// ---------------------------------------------------------------------------
+// Yearly Wrapped ("Итоги года") DTOs
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct WrappedGenreItem {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub share_percent: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub sample_track: Option<TrackRef>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct WrappedTrackItem {
+    pub rank: usize,
+    pub track: TrackRef,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub play_count: u64,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub total_played_ms: u64,
+    #[serde(default)]
+    pub max_plays_in_day: u32,
+    #[serde(default)]
+    pub max_streak_days: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub first_played_ms: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct WrappedAlbumItem {
+    pub rank: usize,
+    pub title: String,
+    pub artist_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub artwork_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub album_url: Option<String>,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub play_count: u64,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub total_played_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub sample_track: Option<TrackRef>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct WrappedArtistItem {
+    pub rank: usize,
+    pub artist_norm: String,
+    pub display_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub artwork_url: Option<String>,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub play_count: u64,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub total_played_ms: u64,
+    /// Топ % фанатов этого артиста среди слушателей Vessel (например, 0.5 или 5.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub top_fan_percent: Option<f32>,
+    /// 1-based ранг пользователя среди слушателей этого артиста в Vessel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub global_fan_rank: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub sample_track: Option<TrackRef>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct WrappedResponse {
+    pub year: i32,
+    pub eligible: bool,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub total_listened_ms: u64,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub total_plays: u64,
+    #[serde(default)]
+    pub unique_tracks: usize,
+    #[serde(default)]
+    pub unique_artists: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub listener_top_percent: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub outplayed_listeners: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub period_start_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub period_end_ms: Option<i64>,
+    #[serde(default)]
+    pub top_genres: Vec<WrappedGenreItem>,
+    #[serde(default)]
+    pub top_tracks: Vec<WrappedTrackItem>,
+    #[serde(default)]
+    pub top_albums: Vec<WrappedAlbumItem>,
+    #[serde(default)]
+    pub top_artists: Vec<WrappedArtistItem>,
+}
+

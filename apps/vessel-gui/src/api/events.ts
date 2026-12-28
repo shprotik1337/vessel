@@ -39,6 +39,7 @@ export interface TauriEventPayloadMap {
   "vessel:room-kicked": RoomClosurePayload;
   "vessel:room-error": string;
   "vessel:community-updated": string;
+  "vessel:deep-link": string;
   "vessel://update-progress": UpdateProgressEvent;
   "global-hotkey": string;
 }

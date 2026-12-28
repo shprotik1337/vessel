@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use vessel_core::config::AppPaths;
 
 mod commands;
@@ -166,6 +166,11 @@ pub fn run() -> anyhow::Result<()> {
             commands::unexclude_track_from_taste,
             commands::exclude_artist_from_taste,
             commands::get_user_stats,
+            commands::get_user_wrapped,
+            commands::resolve_track_url,
+            commands::resolve_track_by_id,
+            commands::submit_bug_report,
+            commands::take_pending_deep_link,
             commands::get_wave_source,
             commands::set_wave_source,
             commands::get_wave_providers,
@@ -336,8 +341,39 @@ pub fn run() -> anyhow::Result<()> {
             let community_state = app.state::<Arc<community::CommunityManager>>().inner();
             let community_mgr_bg = Arc::clone(community_state);
 
-            session_sync::spawn_background_workers(app_handle, core, community_mgr_bg);
+            session_sync::spawn_background_workers(app_handle.clone(), Arc::clone(&core), community_mgr_bg);
             tray::setup_tray(app)?;
+
+            // Перехват входящих deep links (vessel://track/... и vessel://room/...) из pending-deep-link.txt
+            {
+                let data_dir = {
+                    let guard = core.lock().unwrap_or_else(|p| p.into_inner());
+                    guard.paths.data_dir.clone()
+                };
+                let dl_app = app_handle;
+                tauri::async_runtime::spawn(async move {
+                    let path = data_dir.join("pending-deep-link.txt");
+                    let mut interval = tokio::time::interval(std::time::Duration::from_millis(450));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    // Даём окну 1.2с на первичную инициализацию React-слушателей
+                    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                    loop {
+                        interval.tick().await;
+                        if let Ok(raw) = std::fs::read_to_string(&path) {
+                            let _ = std::fs::remove_file(&path);
+                            let trimmed = raw.trim();
+                            if trimmed.starts_with("vessel://") && trimmed.len() <= 512 {
+                                if let Some(win) = dl_app.get_webview_window("main") {
+                                    let _ = win.show();
+                                    let _ = win.unminimize();
+                                    let _ = win.set_focus();
+                                }
+                                let _ = dl_app.emit_to("main", "vessel:deep-link", trimmed.to_string());
+                            }
+                        }
+                    }
+                });
+            }
 
             vessel_core::dlog!("[setup] done");
             Ok(())

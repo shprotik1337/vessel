@@ -560,6 +560,9 @@ export const AuthForm: React.FC<AuthFormProps> = ({
                       )}
                     </button>
                   </div>
+                  <div className="auth-field-hint">
+                    Юзернейм: 3–32 символа (латиница, цифры, _ - .) · Пароль: от 8 символов
+                  </div>
 
                   <div className="auth-captcha-box" aria-label="Проверка безопасности">
                     <div className="auth-captcha-head">

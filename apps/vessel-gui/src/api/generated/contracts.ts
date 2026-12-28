@@ -333,3 +333,31 @@ export type WorkshopPublishRequest = { kind: WorkshopKind, title: string, descri
 extra_media_data_urls: Record<string, string> | undefined, };
 
 export type WorkshopInstallResponse = { item_id: string, installed: boolean, downloads_count: number, };
+
+export type WrappedGenreItem = { id: string, label: string, share_percent: number, sample_track?: TrackRef | null, };
+
+export type WrappedTrackItem = { rank: number, track: TrackRef, play_count: number, total_played_ms: number, max_plays_in_day: number, max_streak_days: number, first_played_ms?: number | null, };
+
+export type WrappedAlbumItem = { rank: number, title: string, artist_name: string, artwork_url?: string | null, album_url?: string | null, play_count: number, total_played_ms: number, sample_track?: TrackRef | null, };
+
+export type WrappedArtistItem = { rank: number, artist_norm: string, display_name: string, artwork_url?: string | null, play_count: number, total_played_ms: number, 
+/**
+ * Топ % фанатов этого артиста среди слушателей Vessel (например, 0.5 или 5.0).
+ */
+top_fan_percent?: number | null, 
+/**
+ * 1-based ранг пользователя среди слушателей этого артиста в Vessel.
+ */
+global_fan_rank?: number | null, sample_track?: TrackRef | null, };
+
+export type WrappedResponse = { year: number, eligible: boolean, total_listened_ms: number, total_plays: number, unique_tracks: number, unique_artists: number, listener_top_percent?: number | null, outplayed_listeners?: number | null, period_start_ms?: number | null, period_end_ms?: number | null, top_genres: Array<WrappedGenreItem>, top_tracks: Array<WrappedTrackItem>, top_albums: Array<WrappedAlbumItem>, top_artists: Array<WrappedArtistItem>, };
+
+export type ResolveTrackUrlRequest = { url: string, };
+
+export type ResolveTrackResponse = { track: TrackRef, };
+
+export type PublicShareTrackResponse = { provider: ProviderKind, id: string, title: string, artists: Array<string>, artwork_url?: string | null, album_title?: string | null, duration_ms?: number | null, };
+
+export type BugReportRequest = { platform: string, app_version: string, summary: string, details: string, log_tail: string, };
+
+export type BugReportResponse = { report_id: string, accepted: boolean, };

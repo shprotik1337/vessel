@@ -18,6 +18,8 @@ import type {
   ResolvedArtistProfile,
   UserStatsResponse,
   UserTasteResponse,
+  WrappedResponse,
+  BugReportResponse,
 } from "../types";
 
 export async function search(query: string, provider?: string): Promise<SearchOutcome> {
@@ -243,6 +245,34 @@ export async function setGenrePreference(params: {
 
 export async function getUserStats(period?: "week" | "month" | "all"): Promise<UserStatsResponse> {
   return invokeCommand<UserStatsResponse>("get_user_stats", { period: period ?? "month" });
+}
+
+export async function getUserWrapped(year?: number): Promise<WrappedResponse> {
+  return invokeCommand<WrappedResponse>("get_user_wrapped", { year: year ?? null });
+}
+
+export async function resolveTrackUrl(url: string): Promise<TrackRef> {
+  return invokeCommand<TrackRef>("resolve_track_url", { url });
+}
+
+export async function resolveTrackById(provider: string, trackId: string): Promise<TrackRef> {
+  return invokeCommand<TrackRef>("resolve_track_by_id", { provider, trackId });
+}
+
+export async function submitBugReport(params: {
+  summary: string;
+  details?: string;
+  includeLogs?: boolean;
+}): Promise<BugReportResponse> {
+  return invokeCommand<BugReportResponse>("submit_bug_report", {
+    summary: params.summary,
+    details: params.details ?? null,
+    includeLogs: params.includeLogs ?? true,
+  });
+}
+
+export async function takePendingDeepLink(): Promise<string | null> {
+  return invokeCommand<string | null>("take_pending_deep_link");
 }
 
 export async function excludeTrackFromTaste(track: TrackRef): Promise<ExcludeTrackResponse> {

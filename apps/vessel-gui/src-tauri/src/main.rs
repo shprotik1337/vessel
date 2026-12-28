@@ -111,15 +111,128 @@ fn work_around_nvidia_webkit() {
     unsafe { std::env::set_var(var, "1") };
 }
 
+fn extract_deep_link_arg() -> Option<String> {
+    std::env::args()
+        .skip(1)
+        .find(|a| a.starts_with("vessel://") && a.len() <= 512)
+}
+
+fn persist_pending_deep_link(url: &str) {
+    let dir = startup_log_path()
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let tmp = dir.join("pending-deep-link.txt.tmp");
+    let target = dir.join("pending-deep-link.txt");
+    if std::fs::write(&tmp, url).is_ok() {
+        let _ = std::fs::rename(&tmp, &target);
+    }
+}
+
+#[cfg(windows)]
+fn register_vessel_uri_scheme() {
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::null_mut;
+
+    const HKEY_CURRENT_USER: isize = 0x80000001u32 as isize;
+    const KEY_WRITE: u32 = 0x20006;
+    const REG_SZ: u32 = 1;
+
+    unsafe extern "system" {
+        fn RegCreateKeyExW(
+            hKey: isize,
+            lpSubKey: *const u16,
+            Reserved: u32,
+            lpClass: *const u16,
+            dwOptions: u32,
+            samDesired: u32,
+            lpSecurityAttributes: *mut std::ffi::c_void,
+            phkResult: *mut isize,
+            lpdwDisposition: *mut u32,
+        ) -> i32;
+        fn RegSetValueExW(
+            hKey: isize,
+            lpValueName: *const u16,
+            Reserved: u32,
+            dwType: u32,
+            lpData: *const u8,
+            cbData: u32,
+        ) -> i32;
+        fn RegCloseKey(hKey: isize) -> i32;
+    }
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    fn set_reg_sz(subkey: &str, name: Option<&str>, value: &str) {
+        let sub_w = to_wide(subkey);
+        let mut hkey: isize = 0;
+        let rc = unsafe {
+            RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                sub_w.as_ptr(),
+                0,
+                null_mut(),
+                0,
+                KEY_WRITE,
+                null_mut(),
+                &mut hkey,
+                null_mut(),
+            )
+        };
+        if rc != 0 || hkey == 0 {
+            return;
+        }
+        let name_w = name.map(to_wide);
+        let name_ptr = name_w.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+        let val_w = to_wide(value);
+        unsafe {
+            RegSetValueExW(
+                hkey,
+                name_ptr,
+                0,
+                REG_SZ,
+                val_w.as_ptr() as *const u8,
+                (val_w.len() * 2) as u32,
+            );
+            RegCloseKey(hkey);
+        }
+    }
+
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let exe_str = exe.to_string_lossy();
+    set_reg_sz("Software\\Classes\\vessel", None, "URL:Vessel Protocol");
+    set_reg_sz("Software\\Classes\\vessel", Some("URL Protocol"), "");
+    set_reg_sz(
+        "Software\\Classes\\vessel\\shell\\open\\command",
+        None,
+        &format!("\"{exe_str}\" \"%1\""),
+    );
+}
+
 fn main() {
     #[cfg(target_os = "linux")]
     work_around_nvidia_webkit();
 
+    if let Some(dl) = extract_deep_link_arg() {
+        persist_pending_deep_link(&dl);
+    }
+
     #[cfg(windows)]
     let _instance_guard = match single_instance::acquire() {
-        Some(guard) => guard,
+        Some(guard) => {
+            register_vessel_uri_scheme();
+            guard
+        }
         None => {
-            // Уже запущено другое окно приложения, вывели его на передний план
+            // Уже запущено другое окно приложения, передали deep link и вывели окно на передний план
             return;
         }
     };
