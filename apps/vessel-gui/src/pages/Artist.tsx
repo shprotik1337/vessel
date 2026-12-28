@@ -275,39 +275,39 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                   </div>
                 )}
 
-                {(displayedAllTracks == null || displayedAllTracks.length > 0) && (
-                  <div className="section">
-                    <div className="sec-head">
-                      <span className="sec-title">{t(lang, "artist.music")}</span>
-                      {displayedAllTracks != null && displayedAllTracks.length > INITIAL_TRACKS && (
-                        <span
-                          className="sec-link"
-                          onClick={() => navigateTo("artist-tracks")}
-                        >
-                          {t(lang, "artist.showAll")} ({displayedAllTracks.length})
-                        </span>
-                      )}
-                    </div>
-                    {displayedAllTracks == null ? (
-                      <div className="tracklist">
-                        <div className="skel" />
-                        <div className="skel" />
-                        <div className="skel" />
-                        <div className="skel" />
+                {(() => {
+                  const previewMusicTracks = displayedAllTracks ?? popular;
+                  const canExpandAllMusic = Boolean(
+                    activeTargetState && !loading && (displayedAllTracks == null || displayedAllTracks.length > INITIAL_TRACKS),
+                  );
+                  if (previewMusicTracks.length === 0 && !canExpandAllMusic) return null;
+                  return (
+                    <div className="section">
+                      <div className="sec-head">
+                        <span className="sec-title">{t(lang, "artist.music")}</span>
+                        {canExpandAllMusic && (
+                          <span
+                            className="sec-link"
+                            onClick={() => navigateTo("artist-tracks")}
+                          >
+                            {displayedAllTracks != null
+                              ? `${t(lang, "artist.showAll")} (${displayedAllTracks.length})`
+                              : t(lang, "artist.showAll")}
+                          </span>
+                        )}
                       </div>
-                    ) : (
                       <div className="tracklist">
-                        {displayedAllTracks.slice(0, INITIAL_TRACKS).map((track, i) => (
+                        {previewMusicTracks.slice(0, INITIAL_TRACKS).map((track, i) => (
                           <TrackRow
                             key={trackKey(track) + i}
                             track={track}
                             index={i}
                             nowKey={nowKey}
                             onPlay={(tr) => {
-                              const idx = displayedAllTracks.findIndex(
+                              const idx = previewMusicTracks.findIndex(
                                 (x) => trackKey(x) === trackKey(tr),
                               );
-                              void playTracks(displayedAllTracks, idx < 0 ? 0 : idx);
+                              void playTracks(previewMusicTracks, idx < 0 ? 0 : idx);
                             }}
                             onArtistClick={(name, prov, aid) =>
                               navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })
@@ -315,9 +315,9 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                           />
                         ))}
                       </div>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
 
                 {popular.length === 0 &&
                   releases.length === 0 &&

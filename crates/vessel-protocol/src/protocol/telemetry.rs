@@ -217,6 +217,42 @@ pub struct ServerExploreResponse {
     pub taste_profile_ready: bool,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MixItem {
+    pub id: usize,
+    pub pill_color: String,
+    pub pill_text_color: String,
+    pub title: String,
+    pub artist: String,
+    pub related_artists: Vec<String>,
+    pub cover_url: Option<String>,
+    pub tracks: Vec<TrackRef>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ServerPersonalMixesRequest {
+    #[serde(default)]
+    pub providers: Vec<ProviderKind>,
+    #[serde(default)]
+    pub liked_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub seed_tracks: Vec<TrackRef>,
+    #[serde(default)]
+    pub limit: usize,
+    #[serde(default)]
+    pub force_refresh: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ServerPersonalMixesResponse {
+    #[serde(default)]
+    pub mixes: Vec<MixItem>,
+    #[serde(default)]
+    pub taste_profile_ready: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]

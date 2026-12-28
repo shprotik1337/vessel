@@ -193,50 +193,27 @@ pub async fn generate_home_recommendations(
             }
         }
 
-        let semaphore = Arc::new(Semaphore::new(10));
+        let semaphore = Arc::new(Semaphore::new(6));
         let mut new_candidates = Vec::new();
         let mut seen_candidates = HashSet::new();
 
-        // Параллельный сбор: related для сидов на родном сервисе, поиск артиста на остальных
+        // Оффлайн-резерв: только `related` на родном провайдере (до 6 сидов) без перебора всех платформ поиском.
         let mut tasks = Vec::new();
-        for seed in &seed_tracks {
-            let seed_artist = seed.artists.first().cloned();
-            for &prov_kind in &allowed_providers {
-                if let Some(provider) = providers.get(prov_kind) {
+        for seed in seed_tracks.iter().take(6) {
+            if allowed_providers.contains(&seed.provider) {
+                if let Some(provider) = providers.get(seed.provider) {
                     let sem = semaphore.clone();
                     let seed_clone = seed.clone();
-                    let artist_clone = seed_artist.clone();
                     tasks.push(async move {
                         let _permit = sem.acquire().await;
-                        if seed_clone.provider == prov_kind {
-                            timeout(
-                                Duration::from_millis(3000),
-                                provider.related(&seed_clone, 12),
-                            )
-                            .await
-                            .ok()
-                            .and_then(|r| r.ok())
-                            .unwrap_or_default()
-                        } else if let Some(artist) = artist_clone {
-                            let expected = clean_artist_name(&artist);
-                            timeout(Duration::from_millis(3000), provider.search(&artist, None))
-                                .await
-                                .ok()
-                                .and_then(|r| r.ok())
-                                .map(|res| {
-                                    res.tracks
-                                        .into_iter()
-                                        .filter(|t| {
-                                            is_clean_rec_track(t)
-                                                && (expected.is_empty()
-                                                    || track_mentions_artist(t, &expected))
-                                        })
-                                        .collect::<Vec<TrackRef>>()
-                                })
-                                .unwrap_or_default()
-                        } else {
-                            Vec::new()
-                        }
+                        timeout(
+                            Duration::from_millis(3000),
+                            provider.related(&seed_clone, 14),
+                        )
+                        .await
+                        .ok()
+                        .and_then(|r| r.ok())
+                        .unwrap_or_default()
                     });
                 }
             }
@@ -259,40 +236,43 @@ pub async fn generate_home_recommendations(
             }
         }
 
-        // Добираем треки соавторов любимых артистов (до 8 соавторов)
-        if new_candidates.len() < 70 {
+        // Ограниченный добор соавторов (максимум 3 поиска по 1 провайдеру, только если кандидатов < 24)
+        if new_candidates.len() < 24 && !allowed_providers.is_empty() {
             let mut collab_tasks = Vec::new();
-            for (_artist, collabs) in profile.collaborator_map.iter().take(8) {
-                for collab in collabs.iter().take(2) {
-                    let expected = clean_artist_name(collab);
-                    for &prov_kind in &allowed_providers {
-                        if let Some(provider) = providers.get(prov_kind) {
-                            let sem = semaphore.clone();
-                            let collab_clone = collab.clone();
-                            let expected_clone = expected.clone();
-                            collab_tasks.push(async move {
-                                let _permit = sem.acquire().await;
-                                timeout(
-                                    Duration::from_millis(2500),
-                                    provider.search(&collab_clone, None),
-                                )
-                                .await
-                                .ok()
-                                .and_then(|r| r.ok())
-                                .map(|res| {
-                                    res.tracks
-                                        .into_iter()
-                                        .filter(|t| {
-                                            is_clean_rec_track(t)
-                                                && (expected_clone.is_empty()
-                                                    || track_mentions_artist(t, &expected_clone))
-                                        })
-                                        .take(4)
-                                        .collect::<Vec<TrackRef>>()
-                                })
-                                .unwrap_or_default()
-                            });
-                        }
+            let mut collab_idx = 0usize;
+            'collab_loop: for (_artist, collabs) in profile.collaborator_map.iter().take(3) {
+                for collab in collabs.iter().take(1) {
+                    let prov_kind = allowed_providers[collab_idx % allowed_providers.len()];
+                    collab_idx += 1;
+                    if let Some(provider) = providers.get(prov_kind) {
+                        let expected = clean_artist_name(collab);
+                        let sem = semaphore.clone();
+                        let collab_clone = collab.clone();
+                        collab_tasks.push(async move {
+                            let _permit = sem.acquire().await;
+                            timeout(
+                                Duration::from_millis(2500),
+                                provider.search(&collab_clone, None),
+                            )
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok())
+                            .map(|res| {
+                                res.tracks
+                                    .into_iter()
+                                    .filter(|t| {
+                                        is_clean_rec_track(t)
+                                            && (expected.is_empty()
+                                                || track_mentions_artist(t, &expected))
+                                    })
+                                    .take(4)
+                                    .collect::<Vec<TrackRef>>()
+                            })
+                            .unwrap_or_default()
+                        });
+                    }
+                    if collab_tasks.len() >= 3 {
+                        break 'collab_loop;
                     }
                 }
             }

@@ -598,12 +598,13 @@ pub async fn get_personal_mixes(
     force_refresh: Option<bool>,
     providers: Option<String>,
 ) -> Result<Vec<vessel_core::recommendation::MixItem>, String> {
-    let (registry, storage, rec_config, library, include_pl, excl_pl) = {
+    let (registry, storage, rec_config, secrets_file, library, include_pl, excl_pl) = {
         let core = lock(&core);
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
             core.config.recommendation_providers.clone(),
+            core.paths.secrets_file.clone(),
             core.app.library.clone(),
             core.config.include_playlists_in_recommendations,
             core.config.excluded_recommendation_playlist_ids.clone(),
@@ -611,14 +612,95 @@ pub async fn get_personal_mixes(
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
     let filter = explicit_filter.or(rec_config.as_deref());
-    let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
-        .unwrap_or_else(|| registry.kinds().collect());
+    let allowed_providers: Vec<vessel_core::model::ProviderKind> =
+        vessel_core::recommendation::parse_provider_filter(filter)
+            .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec())
+            .into_iter()
+            .filter(|p| *p != vessel_core::model::ProviderKind::Spotify)
+            .collect();
+    if allowed_providers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let force = force_refresh.unwrap_or(false);
+
+    let mut prov_sorted: Vec<&'static str> =
+        allowed_providers.iter().map(|p| p.as_str()).collect();
+    prov_sorted.sort_unstable();
+    let srv_cache_key = format!("personal_mixes_srv_v1_{}", prov_sorted.join("_"));
+
+    if !force {
+        let storage_c = storage.clone();
+        let key_c = srv_cache_key.clone();
+        if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
+            storage_c
+                .get_cached_recommendation(&key_c, 4 * 3600)
+                .ok()
+                .flatten()
+                .and_then(|json| {
+                    serde_json::from_str::<Vec<vessel_core::recommendation::MixItem>>(&json).ok()
+                })
+                .filter(|mixes| !mixes.is_empty())
+        })
+        .await
+        {
+            return Ok(cached);
+        }
+    }
+
+    // 1) Основной путь: серверная генерация Персональных миксов (`POST /api/v1/recommendations/mixes`)
+    // за 1 HTTP-запрос из серверного каталога/телеметрии вместо шторма локальных `/providers/*/search`.
+    let db_library = storage.library_tracks().unwrap_or_default();
+    let effective_library = if db_library.is_empty() {
+        &library[..]
+    } else {
+        &db_library[..]
+    };
+    let history_tracks: Vec<TrackRef> = storage
+        .recent_history(40)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| !entry.skipped)
+        .map(|entry| entry.track)
+        .collect();
+    let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
+        effective_library,
+        &history_tracks,
+        60,
+        30,
+    );
+
+    let req = vessel_core::protocol::ServerPersonalMixesRequest {
+        providers: allowed_providers.clone(),
+        liked_tracks,
+        seed_tracks,
+        limit: 12,
+        force_refresh: force,
+    };
+
+    let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
+    if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
+        if let Ok(resp) = client.personal_mixes(&req).await {
+            if !resp.mixes.is_empty() {
+                if let Ok(json) = serde_json::to_string(&resp.mixes) {
+                    let storage_c = storage.clone();
+                    let key_c = srv_cache_key.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                    })
+                    .await;
+                }
+                return Ok(resp.mixes);
+            }
+        }
+    }
+
+    // 2) Оффлайн-резерв (ограниченный, <= 6 поисковых запросов)
     vessel_core::recommendation::get_or_generate_personal_mixes(
         &storage,
         &registry,
         &library,
         &allowed_providers,
-        force_refresh.unwrap_or(false),
+        force,
         include_pl,
         &excl_pl,
     )

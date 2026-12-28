@@ -140,11 +140,11 @@ pub async fn get_or_generate_personal_mixes(
         );
         let cached_mixes = if !force_refresh {
             storage_c
-                .get_cached_recommendation(&cache_key, 3600)
+                .get_cached_recommendation(&cache_key, 4 * 3600)
                 .ok()
                 .flatten()
                 .and_then(|json| serde_json::from_str::<Vec<MixItem>>(&json).ok())
-                .filter(|mixes| mixes.len() == 12 && mixes.iter().all(|m| m.tracks.len() >= 8))
+                .filter(|mixes| !mixes.is_empty() && mixes.iter().any(|m| m.tracks.len() >= 4))
         } else {
             None
         };
@@ -245,8 +245,9 @@ pub async fn get_or_generate_personal_mixes(
     >::new()));
     let mut mix_futures = Vec::new();
 
-    for i in 0..12 {
-        let artist_name = mix_seeds[i % mix_seeds.len()].clone();
+    let fallback_mix_count = mix_seeds.len().min(6);
+    for i in 0..fallback_mix_count {
+        let artist_name = mix_seeds[i].clone();
         let theme = MIX_THEMES[i % MIX_THEMES.len()];
         let allowed = allowed_providers.to_vec();
         let profile_ref = Arc::clone(&profile);
@@ -258,7 +259,7 @@ pub async fn get_or_generate_personal_mixes(
             let mut seen_ids = HashSet::new();
             let mut seen_keys = HashSet::new();
 
-            // СЛОЙ 1: 40% (~7 треков) ЯКОРЯ — Любимые треки хэдлайнера и прямых коллабораторов
+            // СЛОЙ 1: ЯКОРЯ — Любимые треки хэдлайнера и прямых коллабораторов (без сетевых вызовов)
             if let Some(liked) = profile_ref.artist_tracks.get(&artist_name) {
                 for t in liked {
                     if allowed.contains(&t.provider) && seen_ids.insert(t.id.clone()) {
@@ -291,74 +292,49 @@ pub async fn get_or_generate_personal_mixes(
                 }
             }
 
-            // СЛОЙ 2: 30% (~6 треков) ДИСКОГРАФИЯ — Неоткрытые треки хэдлайнера
-            // Собираем кандидатов от каждого разрешенного провайдера
-            let mut layer2_by_prov: HashMap<ProviderKind, Vec<TrackRef>> = HashMap::new();
-            for &prov_kind in &allowed {
-                if let Some(provider) = providers.get(prov_kind) {
-                    let cache_key = (prov_kind, artist_name.to_lowercase());
-                    let cached_res = {
-                        let c = cache_ref.lock().await;
-                        c.get(&cache_key).cloned()
-                    };
-                    let raw_tracks = if let Some(cached) = cached_res {
-                        cached
+            // СЛОЙ 2 (оффлайн-резерв): максимум 1 поисковый запрос на хэдлайнера (round-robin по провайдерам)
+            // вместо перебора всех платформ × коллабораторов.
+            let target_prov = allowed[i % allowed.len()];
+            if let Some(provider) = providers.get(target_prov) {
+                let cache_key = (target_prov, artist_name.to_lowercase());
+                let cached_res = {
+                    let c = cache_ref.lock().await;
+                    c.get(&cache_key).cloned()
+                };
+                let raw_tracks = if let Some(cached) = cached_res {
+                    cached
+                } else {
+                    let _permit = sem.acquire().await;
+                    if let Ok(Ok(search_res)) = timeout(
+                        Duration::from_millis(2500),
+                        provider.search(&artist_name, None),
+                    )
+                    .await
+                    {
+                        let mut c = cache_ref.lock().await;
+                        c.insert(cache_key, search_res.tracks.clone());
+                        search_res.tracks
                     } else {
-                        let _permit = sem.acquire().await;
-                        if let Ok(Ok(search_res)) = timeout(
-                            Duration::from_millis(2500),
-                            provider.search(&artist_name, None),
-                        )
-                        .await
-                        {
-                            let mut c = cache_ref.lock().await;
-                            c.insert(cache_key, search_res.tracks.clone());
-                            search_res.tracks
-                        } else {
-                            Vec::new()
-                        }
-                    };
-
-                    let mut prov_tracks = Vec::new();
-                    for t in raw_tracks {
-                        if t.provider != prov_kind {
-                            continue;
-                        }
-                        let sk = track_semantic_key(&t);
-                        if !profile_ref.known_track_ids.contains(&t.id)
-                            && !profile_ref.known_semantic_keys.contains(&sk)
-                            && is_tracklike(&t)
-                        {
-                            prov_tracks.push(t);
-                            if prov_tracks.len() >= 6 {
-                                break;
-                            }
-                        }
+                        Vec::new()
                     }
-                    if !prov_tracks.is_empty() {
-                        layer2_by_prov.insert(prov_kind, prov_tracks);
-                    }
-                }
-            }
+                };
 
-            // Честное круговое распределение (round-robin) между всеми активными провайдерами
-            let mut layer2_count = 0;
-            let mut layer2_changed = true;
-            while layer2_count < 6 && layer2_changed {
-                layer2_changed = false;
-                for &prov_kind in &allowed {
-                    if let Some(list) = layer2_by_prov.get_mut(&prov_kind) {
-                        if !list.is_empty() {
-                            let t = list.remove(0);
-                            let sk = track_semantic_key(&t);
-                            if seen_ids.insert(t.id.clone()) && seen_keys.insert(sk) {
-                                candidate_pool.push(t);
-                                layer2_count += 1;
-                                layer2_changed = true;
-                                if layer2_count >= 6 {
-                                    break;
-                                }
-                            }
+                let mut layer2_count = 0usize;
+                for t in raw_tracks {
+                    if t.provider != target_prov {
+                        continue;
+                    }
+                    let sk = track_semantic_key(&t);
+                    if !profile_ref.known_track_ids.contains(&t.id)
+                        && !profile_ref.known_semantic_keys.contains(&sk)
+                        && is_tracklike(&t)
+                        && seen_ids.insert(t.id.clone())
+                        && seen_keys.insert(sk)
+                    {
+                        candidate_pool.push(t);
+                        layer2_count += 1;
+                        if layer2_count >= 6 {
+                            break;
                         }
                     }
                 }
@@ -366,92 +342,6 @@ pub async fn get_or_generate_personal_mixes(
 
             // Вычисляем акустический и жанровый профиль именно этого конкретного микса по трекам хэдлайнера
             let mix_genre_profile = WaveGenreProfile::from_tracks(&candidate_pool);
-
-            // СЛОЙ 3: 30% (~6 треков) ОТКРЫТИЯ — Треки похожих артистов в том же жанре
-            let partner_opt = profile_ref
-                .collaborator_map
-                .get(&artist_name)
-                .and_then(|set| set.iter().next().cloned());
-
-            if let Some(partner_name) = partner_opt {
-                let mut layer3_by_prov: HashMap<ProviderKind, Vec<TrackRef>> = HashMap::new();
-                for &prov_kind in &allowed {
-                    if let Some(provider) = providers.get(prov_kind) {
-                        let cache_key = (prov_kind, partner_name.to_lowercase());
-                        let cached_res = {
-                            let c = cache_ref.lock().await;
-                            c.get(&cache_key).cloned()
-                        };
-                        let raw_tracks = if let Some(cached) = cached_res {
-                            cached
-                        } else {
-                            let _permit = sem.acquire().await;
-                            if let Ok(Ok(search_res)) = timeout(
-                                Duration::from_millis(2500),
-                                provider.search(&partner_name, None),
-                            )
-                            .await
-                            {
-                                let mut c = cache_ref.lock().await;
-                                c.insert(cache_key, search_res.tracks.clone());
-                                search_res.tracks
-                            } else {
-                                Vec::new()
-                            }
-                        };
-
-                        let mut prov_tracks = Vec::new();
-                        for t in raw_tracks {
-                            if t.provider != prov_kind {
-                                continue;
-                            }
-                            let sk = track_semantic_key(&t);
-                            let genre_sim = if !mix_genre_profile.is_empty() {
-                                mix_genre_profile.similarity(&t)
-                            } else {
-                                profile_ref.genre_profile.similarity(&t)
-                            };
-                            if !profile_ref.known_track_ids.contains(&t.id)
-                                && !profile_ref.known_semantic_keys.contains(&sk)
-                                && is_tracklike(&t)
-                                && (genre_sim >= 0.22
-                                    || (mix_genre_profile.is_empty()
-                                        && profile_ref.genre_profile.is_empty()))
-                            {
-                                prov_tracks.push(t);
-                                if prov_tracks.len() >= 6 {
-                                    break;
-                                }
-                            }
-                        }
-                        if !prov_tracks.is_empty() {
-                            layer3_by_prov.insert(prov_kind, prov_tracks);
-                        }
-                    }
-                }
-
-                let mut layer3_count = 0;
-                let mut layer3_changed = true;
-                while layer3_count < 6 && layer3_changed {
-                    layer3_changed = false;
-                    for &prov_kind in &allowed {
-                        if let Some(list) = layer3_by_prov.get_mut(&prov_kind) {
-                            if !list.is_empty() {
-                                let t = list.remove(0);
-                                let sk = track_semantic_key(&t);
-                                if seen_ids.insert(t.id.clone()) && seen_keys.insert(sk) {
-                                    candidate_pool.push(t);
-                                    layer3_count += 1;
-                                    layer3_changed = true;
-                                    if layer3_count >= 6 {
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
 
             // Добор из фонотеки ТОЛЬКО релевантных треков того же жанра (исключает чужие жанры вроде рэпа в брейккоре)
             if candidate_pool.len() < 15 {

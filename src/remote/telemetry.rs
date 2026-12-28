@@ -119,6 +119,19 @@ impl ServerClient {
         .await
     }
 
+    pub async fn personal_mixes(
+        &self,
+        req: &crate::protocol::ServerPersonalMixesRequest,
+    ) -> Result<crate::protocol::ServerPersonalMixesResponse> {
+        self.post_user_json_with_timeout(
+            "/recommendations/mixes",
+            None,
+            req,
+            Duration::from_secs(30),
+        )
+        .await
+    }
+
     pub async fn user_taste(&self) -> Result<crate::protocol::UserTasteResponse> {
         self.get_user_json("/user/taste", None, &[]).await
     }

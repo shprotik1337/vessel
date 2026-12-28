@@ -92,6 +92,8 @@ export function useArtistData({
     queryFn: () => fetchArtistBioFallback(baseProfile!.name, lang),
   });
 
+  // Ленивая подгрузка полного каталога треков: НЕ запускаем тяжёлый artistAllTracks
+  // на экране профиля (`mode === "profile"`), грузим только когда пользователь открыл «Показать все».
   const allTracksQuery = useQuery({
     queryKey: queryKeys.artistAllTracks(
       activeTargetState?.provider ?? "",
@@ -100,7 +102,7 @@ export function useArtistData({
     enabled: Boolean(
       activeTargetState &&
         !fallbackTracks &&
-        (mode === "tracks" || mode === "profile"),
+        mode === "tracks",
     ),
     staleTime: ARTIST_STALE_MS,
     queryFn: async () => {

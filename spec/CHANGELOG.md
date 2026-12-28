@@ -3,6 +3,11 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-28 (`v1.9.8` — Серверная генерация Персональных миксов `POST /api/v1/recommendations/mixes`)
+- **C3 / C10 (`ServerPersonalMixesRequest`, `ServerPersonalMixesResponse`, `MixItem`):**
+  - `MixItem` перенесён из `vessel_protocol::ipc` в общий `vessel_protocol::protocol` (с обратным реэкспортом `pub use crate::protocol::MixItem;` в `ipc.rs`, без изменения JSON-схемы `camelCase` и TypeScript-контракта `contracts.ts`).
+  - Добавлен серверный контракт `POST /api/v1/recommendations/mixes` (`ServerPersonalMixesRequest { providers, liked_tracks, seed_tracks, limit, force_refresh }` → `ServerPersonalMixesResponse { mixes: Vec<MixItem>, taste_profile_ready: bool }`), устраняющий шторм из 70+ клиентских `/providers/*/search` при запуске ПК-клиента.
+
 ## 2026-12-28 (`v1.9.5` — `TrackRef.artist_ids` для точного перехода к артисту по ID)
 - **C1 / C10 (`TrackRef`):** обратно-совместимо добавлено поле `artist_ids: Vec<Option<String>>` (`#[serde(default, skip_serializing_if = "Vec::is_empty")]`, `artist_ids?: Array<string | null>` в `contracts.ts`), выровненное по индексам `artists`.
   - Серверные провайдеры заполняют `artist_ids` из ответа трека без дополнительных HTTP-запросов: SoundCloud (`uid:<user_id>` с прямым `GET /users/{id}` и обратной совместимостью с legacy-слагами через `/resolve`), VK Музыка (`main_artists`/`featured_artists[].id`), YouTube Music (`browseEndpoint.browseId`), Яндекс Музыка (`artist.id`), Deezer (`artist.id`/`contributors[].id`/`ART_ID`), Spotify (`artist.uri`).

@@ -454,19 +454,7 @@ pub struct ResolvedArtistProfile {
     pub fallback_tracks: Option<Vec<TrackRef>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct MixItem {
-    pub id: usize,
-    pub pill_color: String,
-    pub pill_text_color: String,
-    pub title: String,
-    pub artist: String,
-    pub related_artists: Vec<String>,
-    pub cover_url: Option<String>,
-    pub tracks: Vec<TrackRef>,
-}
+pub use crate::protocol::MixItem;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
