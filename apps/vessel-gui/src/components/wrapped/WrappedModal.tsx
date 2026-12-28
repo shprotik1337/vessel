@@ -767,7 +767,7 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
               );
             })}
           </div>
-          <div className="wrapped-albums-list" style={{ maxWidth: 420 }}>
+          <div className="wrapped-albums-list" style={{ maxWidth: 480 }}>
             {data.top_artists.slice(0, 5).map((art) => (
               <button
                 key={`${art.rank}-${art.artist_norm}`}
@@ -825,7 +825,7 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
               <div className="wrapped-poster-col-title">
                 {lang === "ru" ? "Минут" : "Minutes"}
               </div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: "#ffffff" }}>
+              <div className="wrapped-poster-footer-mins">
                 {totalMinutes.toLocaleString(lang === "ru" ? "ru-RU" : "en-US")}
               </div>
             </div>
@@ -837,6 +837,10 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
                 {data.top_genres[0]?.label || "Vessel"}
               </div>
             </div>
+          </div>
+          <div className="wrapped-poster-brand">
+            <span>VESSEL · {lang === "ru" ? `ИТОГИ ${data.year}` : `WRAPPED ${data.year}`}</span>
+            <span>vesselmusic.fun</span>
           </div>
         </div>
       </div>

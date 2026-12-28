@@ -265,48 +265,53 @@
     font-weight: 800;
   }
 
-  /* --- Top Genres Slide --- */
+  /* --- Top Genres Slide (clean borderless editorial rows, no boxy slabs) --- */
   .wrapped-genre-list {
     width: 100%;
-    max-width: 540px;
+    max-width: 600px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 10px;
+    gap: 0;
+    margin-top: 14px;
   }
 
   .wrapped-genre-row {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 13px 16px;
+    gap: 18px;
+    padding: 15px 18px;
     border: none;
-    background: rgba(14, 14, 18, 0.44);
-    backdrop-filter: blur(26px) saturate(175%);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    background: transparent;
     color: #ffffff;
     cursor: pointer;
     text-align: left;
     transition: background 0.16s ease, transform 0.16s ease;
-    border-radius: 16px;
+    border-radius: 14px;
     min-width: 0;
     box-sizing: border-box;
   }
 
+  .wrapped-genre-row:last-child {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
   .wrapped-genre-row:hover {
-    background: rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .wrapped-genre-row.is-active {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.13);
+    backdrop-filter: blur(20px);
   }
 
   .wrapped-genre-num {
-    width: 22px;
+    width: 26px;
     flex-shrink: 0;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 800;
-    opacity: 0.6;
+    opacity: 0.55;
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -317,9 +322,9 @@
   }
 
   .wrapped-genre-name {
-    font-size: clamp(19px, 2.7vw, 27px);
+    font-size: clamp(23px, 3.2vw, 34px);
     font-weight: 900;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.03em;
     color: #ffffff;
     white-space: nowrap;
     overflow: hidden;
@@ -407,12 +412,11 @@
   .wrapped-top20-row {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 8px 12px;
+    gap: 14px;
+    padding: 9px 14px;
     border-radius: 14px;
     border: none;
-    background: rgba(14, 14, 18, 0.48);
-    backdrop-filter: blur(22px);
+    background: transparent;
     color: #ffffff;
     cursor: pointer;
     text-align: left;
@@ -421,11 +425,12 @@
   }
 
   .wrapped-top20-row:hover {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.09);
   }
 
   .wrapped-top20-row.is-active {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(18px);
   }
 
   .wrapped-top20-rank {
@@ -508,10 +513,10 @@
 
   .wrapped-albums-list {
     width: 100%;
-    max-width: 480px;
+    max-width: 540px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     text-align: left;
   }
 
@@ -519,22 +524,26 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 16px;
     cursor: pointer;
     border: none;
-    background: rgba(14, 14, 18, 0.44);
-    backdrop-filter: blur(22px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: transparent;
     color: inherit;
-    padding: 9px 14px;
-    border-radius: 14px;
+    padding: 11px 14px;
+    border-radius: 12px;
     text-align: left;
     min-width: 0;
     box-sizing: border-box;
     transition: background 0.14s ease;
   }
 
+  .wrapped-album-row:last-child {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
   .wrapped-album-row:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.09);
   }
 
   .wrapped-album-text {
@@ -543,8 +552,9 @@
   }
 
   .wrapped-album-title {
-    font-size: 16px;
-    font-weight: 800;
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
     color: #ffffff;
     white-space: nowrap;
     overflow: hidden;
@@ -552,8 +562,8 @@
   }
 
   .wrapped-album-sub {
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.68);
+    font-size: 13.5px;
+    color: rgba(255, 255, 255, 0.66);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -627,30 +637,31 @@
     color: #ffffff;
   }
 
-  /* --- Top 5 Artists Cascade --- */
+  /* --- Top 5 Artists Cascade (all 5 bubbles in one balanced row) --- */
   .wrapped-artists-bubbles {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 14px;
-    max-width: 440px;
-    margin: 8px auto 18px;
+    max-width: 620px;
+    margin: 12px auto 24px;
   }
 
   .wrapped-artist-bubble {
     border-radius: 999px;
     overflow: hidden;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.58);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.62);
     border: none;
     padding: 0;
     background: rgba(255, 255, 255, 0.08);
     cursor: pointer;
+    flex-shrink: 0;
     transition: transform 0.2s ease;
   }
 
   .wrapped-artist-bubble:hover {
-    transform: scale(1.06);
+    transform: scale(1.07);
   }
 
   .wrapped-artist-bubble img {
@@ -660,40 +671,40 @@
     display: block;
   }
 
-  .wrapped-artist-bubble.size-0 { width: 120px; height: 120px; }
-  .wrapped-artist-bubble.size-1 { width: 100px; height: 100px; }
-  .wrapped-artist-bubble.size-2 { width: 84px; height: 84px; }
-  .wrapped-artist-bubble.size-3 { width: 72px; height: 72px; }
-  .wrapped-artist-bubble.size-4 { width: 62px; height: 62px; }
+  .wrapped-artist-bubble.size-0 { width: 132px; height: 132px; }
+  .wrapped-artist-bubble.size-1 { width: 108px; height: 108px; }
+  .wrapped-artist-bubble.size-2 { width: 92px; height: 92px; }
+  .wrapped-artist-bubble.size-3 { width: 78px; height: 78px; }
+  .wrapped-artist-bubble.size-4 { width: 66px; height: 66px; }
 
-  /* --- Final Share Poster Card (Vessel Frosted Glass, zero overflow) --- */
+  /* --- Final Share Poster Card (Large Vessel Hero Frosted Glass) --- */
   .wrapped-poster-preview {
-    width: min(440px, 90vw);
-    border-radius: 26px;
-    padding: 22px 24px;
-    background: rgba(10, 10, 14, 0.58);
-    backdrop-filter: blur(34px) saturate(190%);
-    box-shadow: 0 32px 84px rgba(0, 0, 0, 0.72);
+    width: min(640px, 92vw);
+    border-radius: 30px;
+    padding: 30px 36px 26px;
+    background: rgba(12, 12, 16, 0.46);
+    backdrop-filter: blur(40px) saturate(190%);
+    box-shadow: 0 36px 96px rgba(0, 0, 0, 0.68);
     text-align: left;
     box-sizing: border-box;
     overflow: hidden;
   }
 
   .wrapped-poster-cover {
-    width: 148px;
-    height: 148px;
-    border-radius: 18px;
+    width: 196px;
+    height: 196px;
+    border-radius: 22px;
     object-fit: cover;
     display: block;
-    margin: 0 auto 18px;
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+    margin: 0 auto 26px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62);
   }
 
   .wrapped-poster-cols {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 18px;
-    margin-bottom: 16px;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 28px;
+    margin-bottom: 24px;
     min-width: 0;
   }
 
@@ -703,27 +714,28 @@
   }
 
   .wrapped-poster-col-title {
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.56);
-    margin-bottom: 7px;
+    color: rgba(255, 255, 255, 0.54);
+    margin-bottom: 10px;
   }
 
   .wrapped-poster-col-item {
     display: flex;
     align-items: baseline;
-    gap: 6px;
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1.5;
-    color: rgba(255, 255, 255, 0.94);
+    gap: 8px;
+    font-size: 16.5px;
+    font-weight: 800;
+    line-height: 1.56;
+    color: rgba(255, 255, 255, 0.96);
     min-width: 0;
   }
 
   .wrapped-poster-col-rank {
-    opacity: 0.55;
+    opacity: 0.48;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
   }
@@ -739,10 +751,19 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 16px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    gap: 20px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
     min-width: 0;
+  }
+
+  .wrapped-poster-footer-mins {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
   }
 
   .wrapped-poster-footer-genre {
@@ -752,12 +773,26 @@
   }
 
   .wrapped-poster-footer-genre-val {
-    font-size: 18px;
+    font-size: 26px;
     font-weight: 900;
+    letter-spacing: -0.025em;
+    line-height: 1.08;
     color: #ffffff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .wrapped-poster-brand {
+    margin-top: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.42);
   }
 
   /* --- Bottom Nav Bar --- */
