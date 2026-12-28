@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as api from "../../api/commands";
-import type { TrackRef, WrappedResponse } from "../../api/types";
+import type { RepeatMode, TrackRef, WrappedResponse } from "../../api/types";
 import { resolveArtworkUrl, trackKey } from "../../lib/utils";
 import { usePlaybackState, useSession, useToastActions } from "../../store";
+import { KawarpBackground } from "../fullscreen/KawarpBackground";
 import { renderWrappedPosterBlob } from "./wrappedPosterCanvas";
 import "./wrapped.css";
 
@@ -23,49 +24,6 @@ type SlideId =
   | "topArtist"
   | "topArtists"
   | "poster";
-
-const SLIDE_PALETTES: Record<SlideId, { aura: string; accent: string }> = {
-  minutes: {
-    aura: "radial-gradient(circle at 20% 12%, #47f0ff 0%, #8338ec 35%, transparent 62%), radial-gradient(circle at 82% 88%, #d9f99d 0%, #fb7185 38%, transparent 65%)",
-    accent: "#d9f99d",
-  },
-  genres: {
-    aura: "radial-gradient(circle at 30% 10%, #22c55e 0%, #3b82f6 32%, transparent 58%), radial-gradient(circle at 75% 92%, #f43f5e 0%, #f59e0b 38%, transparent 62%)",
-    accent: "#fda4af",
-  },
-  track3: {
-    aura: "radial-gradient(circle at 50% 20%, #dc2626 0%, #7f1d1d 40%, transparent 72%)",
-    accent: "#fca5a5",
-  },
-  track2: {
-    aura: "radial-gradient(circle at 25% 15%, #38bdf8 0%, #ec4899 42%, transparent 66%), radial-gradient(circle at 80% 80%, #a3e635 0%, transparent 55%)",
-    accent: "#fda4af",
-  },
-  track1: {
-    aura: "radial-gradient(circle at 50% 8%, #22d3ee 0%, #fb923c 34%, #a855f7 62%, transparent 80%)",
-    accent: "#fda4af",
-  },
-  top20: {
-    aura: "radial-gradient(circle at 20% 10%, #fb7185 0%, #6366f1 42%, transparent 68%)",
-    accent: "#fda4af",
-  },
-  albums: {
-    aura: "radial-gradient(circle at 78% 26%, #6366f1 0%, #38bdf8 36%, transparent 66%), radial-gradient(circle at 18% 72%, #a855f7 0%, transparent 55%)",
-    accent: "#a5b4fc",
-  },
-  topArtist: {
-    aura: "radial-gradient(circle at 50% 25%, #818cf8 0%, #4c1d95 48%, transparent 76%)",
-    accent: "#c4b5fd",
-  },
-  topArtists: {
-    aura: "radial-gradient(circle at 50% 22%, #6366f1 0%, #312e81 48%, transparent 76%)",
-    accent: "#c4b5fd",
-  },
-  poster: {
-    aura: "radial-gradient(circle at 30% 15%, #a855f7 0%, #f43f5e 40%, transparent 68%), radial-gradient(circle at 80% 85%, #4ade80 0%, transparent 60%)",
-    accent: "#fda4af",
-  },
-};
 
 function formatMonthName(tsMs: number, lang: "ru" | "en"): string {
   try {
@@ -108,12 +66,34 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
   const [muted, setMuted] = useState(false);
   const [activeGenreIdx, setActiveGenreIdx] = useState(0);
   const [activeSlideTrack, setActiveSlideTrack] = useState<TrackRef | null>(null);
+  const [overrideCoverUrl, setOverrideCoverUrl] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [holoTilt, setHoloTilt] = useState({ rx: 0, ry: 0 });
 
+  const mutedRef = useRef<boolean>(false);
   const lastPlayedKeyRef = useRef<string | null>(null);
   const playDebounceRef = useRef<number | null>(null);
   const wasPlayingBeforeRef = useRef<boolean>(player?.status === "playing");
+  const prevRepeatRef = useRef<RepeatMode>(player?.repeat ?? "off");
+  const playerStatusRef = useRef<string>(player?.status ?? "stopped");
+  playerStatusRef.current = player?.status ?? "stopped";
+
+  // Включаем repeat="one" на время Итогов, чтобы useQueueExpansion никогда не запускал случайные треки
+  useEffect(() => {
+    const savedRepeat = prevRepeatRef.current;
+    if (savedRepeat !== "one") {
+      void api.setRepeat("one").catch(() => {});
+    }
+    return () => {
+      if (playDebounceRef.current) {
+        window.clearTimeout(playDebounceRef.current);
+        playDebounceRef.current = null;
+      }
+      if (savedRepeat !== "one") {
+        void api.setRepeat(savedRepeat).catch(() => {});
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -153,7 +133,11 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
   }, [data]);
 
   const currentSlide: SlideId = slides[slideIdx] ?? "minutes";
-  const palette = SLIDE_PALETTES[currentSlide] ?? SLIDE_PALETTES.minutes;
+
+  // Сбрасываем ручной override обложки при переключении слайда
+  useEffect(() => {
+    setOverrideCoverUrl(null);
+  }, [currentSlide]);
 
   const desiredTrackForSlide = useMemo<TrackRef | null>(() => {
     if (!data || !data.eligible) return null;
@@ -190,51 +174,119 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     }
   }, [data, currentSlide, activeGenreIdx]);
 
+  // Обложка для живого WebGL KawarpBackground (начиная со 2-го слайда и далее)
+  const slideCoverUrl = useMemo<string | null>(() => {
+    if (overrideCoverUrl) return overrideCoverUrl;
+    if (!data || !data.eligible) return null;
+    let raw: string | null | undefined = null;
+    switch (currentSlide) {
+      case "minutes":
+        raw = data.top_tracks[0]?.track.artwork_url;
+        break;
+      case "genres":
+        raw =
+          data.top_genres[activeGenreIdx]?.sample_track?.artwork_url ??
+          data.top_tracks[activeGenreIdx]?.track.artwork_url ??
+          data.top_tracks[0]?.track.artwork_url;
+        break;
+      case "track3":
+        raw = data.top_tracks[2]?.track.artwork_url;
+        break;
+      case "track2":
+        raw = data.top_tracks[1]?.track.artwork_url;
+        break;
+      case "track1":
+      case "top20":
+        raw = activeSlideTrack?.artwork_url ?? data.top_tracks[0]?.track.artwork_url;
+        break;
+      case "albums":
+        raw = data.top_albums[0]?.artwork_url ?? data.top_tracks[0]?.track.artwork_url;
+        break;
+      case "topArtist":
+        raw = data.top_artists[0]?.artwork_url ?? data.top_tracks[0]?.track.artwork_url;
+        break;
+      case "topArtists":
+        raw =
+          data.top_artists[1]?.artwork_url ??
+          data.top_artists[0]?.artwork_url ??
+          data.top_tracks[0]?.track.artwork_url;
+        break;
+      case "poster":
+        raw = data.top_artists[0]?.artwork_url ?? data.top_tracks[0]?.track.artwork_url;
+        break;
+    }
+    return raw ? (resolveArtworkUrl(raw) ?? null) : null;
+  }, [data, currentSlide, activeGenreIdx, activeSlideTrack, overrideCoverUrl]);
+
+  const pauseIfPlaying = useCallback(() => {
+    if (playerStatusRef.current === "playing" || playerStatusRef.current === "buffering") {
+      void api.togglePlayback().catch(() => {});
+    }
+  }, []);
+
   const triggerPlayTrack = useCallback(
-    (track: TrackRef | null, force = false) => {
+    (track: TrackRef | null, force = false, coverOverride?: string | null) => {
+      if (coverOverride) {
+        setOverrideCoverUrl(resolveArtworkUrl(coverOverride) ?? null);
+      } else if (track?.artwork_url && force) {
+        setOverrideCoverUrl(resolveArtworkUrl(track.artwork_url) ?? null);
+      }
       if (!track) return;
       setActiveSlideTrack(track);
-      if (muted) return;
+      if (mutedRef.current) {
+        if (playDebounceRef.current) {
+          window.clearTimeout(playDebounceRef.current);
+          playDebounceRef.current = null;
+        }
+        return;
+      }
       const k = trackKey(track);
       if (!force && lastPlayedKeyRef.current === k) return;
       if (playDebounceRef.current) {
         window.clearTimeout(playDebounceRef.current);
       }
       playDebounceRef.current = window.setTimeout(() => {
+        playDebounceRef.current = null;
+        if (mutedRef.current) return;
         lastPlayedKeyRef.current = k;
-        void playTracks([track], 0, false);
+        // forceNewQueue = true изолирует Wrapped-трек от старой очереди/Волны
+        void playTracks([track], 0, true);
       }, force ? 20 : 240);
     },
-    [muted, playTracks],
+    [playTracks],
   );
 
   useEffect(() => {
     triggerPlayTrack(desiredTrackForSlide, false);
   }, [desiredTrackForSlide, triggerPlayTrack]);
 
-  // Аккуратно ставим паузу при закрытии Wrapped, если до открытия музыка не играла
+  // Аккуратно ставим паузу при закрытии Wrapped, если до открытия музыка не играла (не stopPlayback, чтобы не будить autoplay!)
   const handleClose = useCallback(() => {
     if (playDebounceRef.current) {
       window.clearTimeout(playDebounceRef.current);
+      playDebounceRef.current = null;
     }
     if (!wasPlayingBeforeRef.current && lastPlayedKeyRef.current) {
-      void api.stopPlayback().catch(() => {});
+      pauseIfPlaying();
     }
     onClose();
-  }, [onClose]);
+  }, [onClose, pauseIfPlaying]);
 
   const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      if (next) {
-        void api.stopPlayback().catch(() => {});
-      } else if (activeSlideTrack) {
-        lastPlayedKeyRef.current = null;
-        void playTracks([activeSlideTrack], 0, false);
-      }
-      return next;
-    });
-  }, [activeSlideTrack, playTracks]);
+    if (playDebounceRef.current) {
+      window.clearTimeout(playDebounceRef.current);
+      playDebounceRef.current = null;
+    }
+    const nextMuted = !mutedRef.current;
+    mutedRef.current = nextMuted;
+    setMuted(nextMuted);
+    if (nextMuted) {
+      pauseIfPlaying();
+    } else if (activeSlideTrack) {
+      lastPlayedKeyRef.current = trackKey(activeSlideTrack);
+      void playTracks([activeSlideTrack], 0, true);
+    }
+  }, [activeSlideTrack, pauseIfPlaying, playTracks]);
 
   const goNext = useCallback(() => {
     setSlideIdx((i) => (i + 1 < slides.length ? i + 1 : i));
@@ -411,13 +463,13 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     if (currentSlide === "minutes") {
       return (
         <div className="wrapped-slide" key="minutes">
-          <div className="wrapped-kicker" style={{ color: palette.accent }}>
+          <div className="wrapped-kicker">
             {lang === "ru" ? `Твой ${data.year} в Vessel` : `Your ${data.year} in Vessel`}
           </div>
-          <div className="wrapped-hero-number" style={{ color: palette.accent }}>
+          <div className="wrapped-hero-number">
             {animatedMinutes.toLocaleString(lang === "ru" ? "ru-RU" : "en-US")}
           </div>
-          <div className="wrapped-hero-unit" style={{ color: palette.accent }}>
+          <div className="wrapped-hero-unit">
             {lang === "ru" ? "минут прослушано" : "minutes listened"}
           </div>
           <p className="wrapped-subtext">
@@ -454,12 +506,13 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     if (currentSlide === "genres") {
       return (
         <div className="wrapped-slide" key="genres">
-          <div className="wrapped-kicker" style={{ color: palette.accent }}>
+          <div className="wrapped-kicker">
             {lang === "ru" ? "Твои главные жанры" : "Your top genres"}
           </div>
           <div className="wrapped-genre-list">
             {data.top_genres.map((g, idx) => {
               const isActive = idx === activeGenreIdx;
+              const sample = g.sample_track ?? data.top_tracks[idx]?.track ?? null;
               return (
                 <button
                   key={g.id}
@@ -467,24 +520,23 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
                   className={`wrapped-genre-row${isActive ? " is-active" : ""}`}
                   onClick={() => {
                     setActiveGenreIdx(idx);
-                    triggerPlayTrack(g.sample_track ?? data.top_tracks[idx]?.track ?? null, true);
+                    triggerPlayTrack(sample, true, sample?.artwork_url);
                   }}
                 >
                   <span className="wrapped-genre-num">{idx + 1}</span>
-                  <div style={{ flex: 1 }}>
-                    <div
-                      className="wrapped-genre-name"
-                      style={{ color: isActive ? "#ffffff" : palette.accent }}
-                    >
-                      {g.label}
-                    </div>
-                    {idx === 0 && (
+                  <div className="wrapped-genre-body">
+                    <div className="wrapped-genre-name">{g.label}</div>
+                    {isActive && sample ? (
+                      <div className="wrapped-genre-hint">
+                        {sample.title} · {sample.artists.join(", ")}
+                      </div>
+                    ) : idx === 0 ? (
                       <div className="wrapped-genre-hint">
                         {lang === "ru" ? "Нажми на жанр, чтобы переключить трек" : "Tap a genre to switch tracks"}
                       </div>
-                    )}
+                    ) : null}
                   </div>
-                  <span style={{ opacity: isActive ? 1 : 0.65, fontSize: 15 }}>
+                  <span style={{ opacity: isActive ? 1 : 0.6, fontSize: 14, flexShrink: 0 }}>
                     {isActive ? "❚❚" : "▶"}
                   </span>
                 </button>
@@ -512,16 +564,14 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
               />
             )}
           </div>
-          <div className="wrapped-track-rank" style={{ color: palette.accent }}>
+          <div className="wrapped-track-rank">
             {idx === 0
               ? lang === "ru"
                 ? "Твой главный трек года"
                 : "Your top song"
               : `#${idx + 1}`}
           </div>
-          <h2 className="wrapped-track-title" style={{ color: palette.accent }}>
-            {item.track.title}
-          </h2>
+          <h2 className="wrapped-track-title">{item.track.title}</h2>
           <p className="wrapped-track-artist">{item.track.artists.join(", ")}</p>
           {renderTrackFact(item, idx === 0)}
         </div>
@@ -529,20 +579,22 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     }
 
     if (currentSlide === "top20") {
+      const activeKey = activeSlideTrack ? trackKey(activeSlideTrack) : null;
       return (
         <div className="wrapped-slide" key="top20">
-          <div className="wrapped-kicker" style={{ color: palette.accent }}>
+          <div className="wrapped-kicker">
             {lang === "ru" ? `Топ треков ${data.year}` : `Top songs · ${data.year}`}
           </div>
           <div className="wrapped-top20-scroll">
             {data.top_tracks.map((item) => {
               const cover = item.track.artwork_url ? resolveArtworkUrl(item.track.artwork_url) : "";
+              const isRowActive = activeKey === trackKey(item.track);
               return (
                 <button
                   key={`${item.rank}-${item.track.id}`}
                   type="button"
-                  className="wrapped-top20-row"
-                  onClick={() => triggerPlayTrack(item.track, true)}
+                  className={`wrapped-top20-row${isRowActive ? " is-active" : ""}`}
+                  onClick={() => triggerPlayTrack(item.track, true, item.track.artwork_url)}
                 >
                   <span className="wrapped-top20-rank">{item.rank}</span>
                   {cover ? (
@@ -569,7 +621,7 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     if (currentSlide === "albums") {
       return (
         <div className="wrapped-slide" key="albums">
-          <div className="wrapped-kicker" style={{ color: palette.accent }}>
+          <div className="wrapped-kicker">
             {lang === "ru" ? "Твои главные альбомы" : "Your top albums"}
           </div>
           <div className="wrapped-albums-collage">
@@ -592,12 +644,12 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
                 key={`${alb.rank}-${alb.title}`}
                 type="button"
                 className="wrapped-album-row"
-                onClick={() => triggerPlayTrack(alb.sample_track ?? null, true)}
+                onClick={() => triggerPlayTrack(alb.sample_track ?? null, true, alb.artwork_url)}
               >
                 <span className="wrapped-genre-num">{alb.rank}</span>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: palette.accent }}>{alb.title}</div>
-                  <div style={{ fontSize: 13.5, opacity: 0.72 }}>{alb.artist_name}</div>
+                <div className="wrapped-album-text">
+                  <div className="wrapped-album-title">{alb.title}</div>
+                  <div className="wrapped-album-sub">{alb.artist_name}</div>
                 </div>
               </button>
             ))}
@@ -613,7 +665,7 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
       const art = top.artwork_url ? resolveArtworkUrl(top.artwork_url) : "";
       return (
         <div className="wrapped-slide" key="topArtist">
-          <div className="wrapped-kicker" style={{ color: palette.accent }}>
+          <div className="wrapped-kicker">
             {lang === "ru" ? "Твой главный исполнитель" : "Your top artist"}
           </div>
           <p className="wrapped-subtext">
@@ -651,12 +703,12 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
               const r = e.currentTarget.getBoundingClientRect();
               const nx = (e.clientX - r.left) / r.width - 0.5;
               const ny = (e.clientY - r.top) / r.height - 0.5;
-              setHoloTilt({ rx: -ny * 12, ry: nx * 12 });
+              setHoloTilt({ rx: -ny * 10, ry: nx * 10 });
             }}
             onMouseLeave={() => setHoloTilt({ rx: 0, ry: 0 })}
           >
             <div className="wrapped-holo-shine" />
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.1em", opacity: 0.72 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.1em", opacity: 0.65 }}>
               VESSEL · {data.year} · #1 ARTIST
             </div>
             {art ? (
@@ -692,7 +744,7 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     if (currentSlide === "topArtists") {
       return (
         <div className="wrapped-slide" key="topArtists">
-          <div className="wrapped-kicker" style={{ color: palette.accent }}>
+          <div className="wrapped-kicker">
             {lang === "ru" ? "Топ-5 исполнителей" : "Your top artists"}
           </div>
           <div className="wrapped-artists-bubbles">
@@ -703,7 +755,7 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
                   key={art.artist_norm}
                   type="button"
                   className={`wrapped-artist-bubble size-${idx}`}
-                  onClick={() => triggerPlayTrack(art.sample_track ?? null, true)}
+                  onClick={() => triggerPlayTrack(art.sample_track ?? null, true, art.artwork_url)}
                   title={art.display_name}
                 >
                   {img ? (
@@ -715,17 +767,17 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
               );
             })}
           </div>
-          <div className="wrapped-albums-list" style={{ maxWidth: 360 }}>
+          <div className="wrapped-albums-list" style={{ maxWidth: 420 }}>
             {data.top_artists.slice(0, 5).map((art) => (
               <button
                 key={`${art.rank}-${art.artist_norm}`}
                 type="button"
                 className="wrapped-album-row"
-                onClick={() => triggerPlayTrack(art.sample_track ?? null, true)}
+                onClick={() => triggerPlayTrack(art.sample_track ?? null, true, art.artwork_url)}
               >
                 <span className="wrapped-genre-num">{art.rank}</span>
-                <div style={{ fontSize: 21, fontWeight: 900, color: palette.accent }}>
-                  {art.display_name}
+                <div className="wrapped-album-text">
+                  <div className="wrapped-album-title">{art.display_name}</div>
                 </div>
               </button>
             ))}
@@ -745,23 +797,25 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
             <img className="wrapped-poster-cover" src={posterCover} alt="" />
           )}
           <div className="wrapped-poster-cols">
-            <div>
+            <div className="wrapped-poster-col">
               <div className="wrapped-poster-col-title">
                 {lang === "ru" ? "Топ артистов" : "Top Artists"}
               </div>
               {data.top_artists.slice(0, 5).map((a) => (
-                <div key={a.artist_norm} className="wrapped-poster-col-item" style={{ color: palette.accent }}>
-                  {a.rank} {a.display_name}
+                <div key={a.artist_norm} className="wrapped-poster-col-item" title={a.display_name}>
+                  <span className="wrapped-poster-col-rank">{a.rank}</span>
+                  <span className="wrapped-poster-col-text">{a.display_name}</span>
                 </div>
               ))}
             </div>
-            <div>
+            <div className="wrapped-poster-col">
               <div className="wrapped-poster-col-title">
                 {lang === "ru" ? "Топ треков" : "Top Songs"}
               </div>
               {data.top_tracks.slice(0, 5).map((t) => (
-                <div key={t.track.id} className="wrapped-poster-col-item" style={{ color: palette.accent }}>
-                  {t.rank} {t.track.title}
+                <div key={t.track.id} className="wrapped-poster-col-item" title={t.track.title}>
+                  <span className="wrapped-poster-col-rank">{t.rank}</span>
+                  <span className="wrapped-poster-col-text">{t.track.title}</span>
                 </div>
               ))}
             </div>
@@ -771,15 +825,15 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
               <div className="wrapped-poster-col-title">
                 {lang === "ru" ? "Минут" : "Minutes"}
               </div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: palette.accent }}>
+              <div style={{ fontSize: 22, fontWeight: 900, color: "#ffffff" }}>
                 {totalMinutes.toLocaleString(lang === "ru" ? "ru-RU" : "en-US")}
               </div>
             </div>
-            <div style={{ textAlign: "right" }}>
+            <div className="wrapped-poster-footer-genre">
               <div className="wrapped-poster-col-title">
                 {lang === "ru" ? "Главный жанр" : "Top Genre"}
               </div>
-              <div style={{ fontSize: 18, fontWeight: 900, color: palette.accent }}>
+              <div className="wrapped-poster-footer-genre-val">
                 {data.top_genres[0]?.label || "Vessel"}
               </div>
             </div>
@@ -789,9 +843,16 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
     );
   };
 
+  // Первый слайд использует спокойную фирменную AMOLED-подложку Vessel; со 2-го — живой KawarpBackground по обложкам
+  const useKawarp = currentSlide !== "minutes" && Boolean(slideCoverUrl);
+
   return createPortal(
     <div className="wrapped-overlay" role="dialog" aria-modal="true" aria-label={`Vessel Wrapped ${year}`}>
-      <div className="wrapped-aura" style={{ background: palette.aura }} />
+      <div className={`wrapped-slide1-aura${!useKawarp ? " is-visible" : ""}`} />
+      <div className={`wrapped-kawarp-layer${useKawarp ? " is-visible" : ""}`}>
+        {slideCoverUrl && <KawarpBackground coverUrl={slideCoverUrl} deferMs={60} />}
+      </div>
+      <div className="wrapped-vignette" />
       <div className="wrapped-grain" />
 
       <div className="wrapped-topbar">

@@ -1,14 +1,21 @@
 import { createPortal } from "react-dom";
 import { useSession } from "../../store";
+import { KawarpBackground } from "../fullscreen/KawarpBackground";
 import "./wrapped.css";
 
 interface WrappedInviteModalProps {
   year: number;
+  coverUrl?: string | null;
   onOpenWrapped: () => void;
   onDismiss: () => void;
 }
 
-export function WrappedInviteModal({ year, onOpenWrapped, onDismiss }: WrappedInviteModalProps) {
+export function WrappedInviteModal({
+  year,
+  coverUrl,
+  onOpenWrapped,
+  onDismiss,
+}: WrappedInviteModalProps) {
   const { lang } = useSession();
 
   return createPortal(
@@ -21,17 +28,23 @@ export function WrappedInviteModal({ year, onOpenWrapped, onDismiss }: WrappedIn
       }}
     >
       <div className="wrapped-invite-card">
-        <div className="wrapped-invite-glow" />
+        {coverUrl && (
+          <div className="wrapped-invite-kawarp">
+            <KawarpBackground coverUrl={coverUrl} deferMs={40} />
+          </div>
+        )}
+        <div className="wrapped-invite-scrim" />
         <div style={{ position: "relative", zIndex: 2 }}>
           <div
             style={{
               display: "inline-block",
-              padding: "5px 12px",
+              padding: "5px 13px",
               borderRadius: 999,
-              background: "rgba(255,255,255,0.1)",
+              background: "rgba(255,255,255,0.12)",
+              backdropFilter: "blur(20px)",
               fontSize: 11.5,
               fontWeight: 800,
-              letterSpacing: "0.08em",
+              letterSpacing: "0.09em",
               marginBottom: 16,
             }}
           >
@@ -39,20 +52,20 @@ export function WrappedInviteModal({ year, onOpenWrapped, onDismiss }: WrappedIn
           </div>
           <h2 style={{ fontSize: 28, fontWeight: 900, margin: "0 0 10px", letterSpacing: "-0.03em" }}>
             {lang === "ru"
-              ? `Твой музыкальный ${year} готов`
-              : `Your ${year} in Vessel is ready`}
+              ? `Хочешь посмотреть итоги ${year}?`
+              : `Ready for your ${year} Wrapped?`}
           </h2>
           <p
             style={{
               fontSize: 14.5,
-              lineHeight: 1.5,
-              color: "rgba(255,255,255,0.74)",
+              lineHeight: 1.52,
+              color: "rgba(255,255,255,0.76)",
               margin: "0 0 24px",
             }}
           >
             {lang === "ru"
-              ? "Вспомни главные треки, исполнителей, жанры и минуты, которые звучали с тобой в этом году."
-              : "Relive your top tracks, artists, genres, and minutes listened this year."}
+              ? "Мы собрали твои главные треки, исполнителей, жанры и минуты в Vessel — всё под твою музыку."
+              : "We gathered your top songs, artists, genres, and minutes listened in Vessel — set to your music."}
           </p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
             <button type="button" className="wrapped-secondary-btn" onClick={onDismiss}>

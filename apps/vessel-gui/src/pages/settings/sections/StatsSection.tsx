@@ -120,16 +120,28 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
                 : "Your top tracks, artists, genres, and shareable poster with music"}
             </div>
           </div>
-          <button
-            type="button"
-            className="sett-btn-primary"
-            onClick={() => {
-              onClose?.();
-              window.dispatchEvent(new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }));
-            }}
-          >
-            {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="sett-btn-secondary"
+              onClick={() => {
+                onClose?.();
+                window.dispatchEvent(new CustomEvent("vessel:open-wrapped-invite", { detail: { year: 2026 } }));
+              }}
+            >
+              {lang === "ru" ? "Окно 30 дек" : "Dec 30 popup"}
+            </button>
+            <button
+              type="button"
+              className="sett-btn-primary"
+              onClick={() => {
+                onClose?.();
+                window.dispatchEvent(new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }));
+              }}
+            >
+              {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
+            </button>
+          </div>
         </div>
       </div>
 

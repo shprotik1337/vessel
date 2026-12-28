@@ -1,6 +1,6 @@
 /* =========================================================================
-   VESSEL WRAPPED 2026 ("ИТОГИ ГОДА") — BORDERLESS CINEMATIC STORIES
-   Isolated dark AMOLED surface with dynamic cover-tinted aura & film grain.
+   VESSEL WRAPPED 2026 ("ИТОГИ ГОДА") — BORDERLESS VESSEL GLASS STORIES
+   AMOLED #000000 + native KawarpBackground canvas + frosted glass surfaces.
    ========================================================================= */
 
 @layer overrides {
@@ -19,24 +19,58 @@
     animation: wrappedFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .wrapped-aura {
+  /* Живой WebGL-фон Vessel (как в FullscreenPlayer) */
+  .wrapped-kawarp-layer {
     position: absolute;
-    inset: -18%;
+    inset: 0;
+    z-index: 0;
     pointer-events: none;
-    transition: background 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s ease;
-    filter: blur(72px) saturate(165%);
-    opacity: 0.72;
-    transform: translateZ(0);
-    animation: wrappedAuraDrift 16s ease-in-out infinite alternate;
+    opacity: 0;
+    transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .wrapped-kawarp-layer.is-visible {
+    opacity: 0.88;
+  }
+
+  /* Спокойный фирменный AMOLED-фон для первого стартового слайда */
+  .wrapped-slide1-aura {
+    position: absolute;
+    inset: -16%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.11) 0%, rgba(120, 140, 210, 0.14) 28%, transparent 60%),
+      radial-gradient(circle at 78% 82%, rgba(92, 114, 188, 0.18) 0%, rgba(40, 48, 86, 0.12) 34%, transparent 64%);
+    filter: blur(76px);
+    opacity: 0;
+    transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: wrappedAuraDrift 18s ease-in-out infinite alternate;
+  }
+
+  .wrapped-slide1-aura.is-visible {
+    opacity: 1;
+  }
+
+  /* Мягкая AMOLED-виньетка поверх Kawarp для идеального контраста текста */
+  .wrapped-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.62) 72%, rgba(0, 0, 0, 0.86) 100%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.12) 30%, rgba(0, 0, 0, 0.18) 70%, rgba(0, 0, 0, 0.62) 100%);
   }
 
   .wrapped-grain {
     position: absolute;
     inset: 0;
+    z-index: 2;
     pointer-events: none;
-    opacity: 0.085;
+    opacity: 0.045;
     mix-blend-mode: overlay;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.65) 0.6px, transparent 0.6px);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.65) 0.5px, transparent 0.5px);
     background-size: 3px 3px;
   }
 
@@ -44,12 +78,13 @@
     position: relative;
     z-index: 4;
     width: 100%;
-    max-width: 760px;
-    padding: 18px 24px 10px;
+    max-width: 780px;
+    padding: 18px 24px 8px;
     display: flex;
     flex-direction: column;
     gap: 14px;
     box-sizing: border-box;
+    flex-shrink: 0;
   }
 
   .wrapped-progress-row {
@@ -62,7 +97,7 @@
     flex: 1;
     height: 3px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.2);
     overflow: hidden;
     cursor: pointer;
     border: none;
@@ -88,8 +123,8 @@
     height: 38px;
     border-radius: 999px;
     border: none;
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(24px) saturate(180%);
+    background: rgba(255, 255, 255, 0.11);
+    backdrop-filter: blur(28px) saturate(190%);
     color: #ffffff;
     display: inline-flex;
     align-items: center;
@@ -100,7 +135,7 @@
   }
 
   .wrapped-icon-btn:hover {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.2);
     transform: scale(1.05);
   }
 
@@ -108,23 +143,24 @@
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    max-width: min(440px, 66vw);
+    max-width: min(460px, 64vw);
     height: 36px;
     padding: 0 14px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(16, 16, 20, 0.54);
     backdrop-filter: blur(28px) saturate(190%);
     font-size: 12.5px;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.94);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .wrapped-now-pill-text {
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .wrapped-eq-bars {
@@ -160,58 +196,67 @@
     position: relative;
     z-index: 3;
     flex: 1;
+    min-height: 0;
     width: 100%;
-    max-width: 760px;
+    max-width: 780px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px 28px 16px;
+    padding: 8px 24px 12px;
     box-sizing: border-box;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+  }
+
+  .wrapped-stage::-webkit-scrollbar {
+    display: none;
   }
 
   .wrapped-slide {
     width: 100%;
-    max-height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
-    animation: wrappedSlideIn 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: wrappedSlideIn 0.46s cubic-bezier(0.16, 1, 0.3, 1);
+    min-width: 0;
   }
 
   .wrapped-kicker {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    opacity: 0.82;
+    color: rgba(255, 255, 255, 0.68);
     margin-bottom: 10px;
   }
 
   .wrapped-hero-number {
-    font-size: clamp(56px, 10vw, 108px);
+    font-size: clamp(58px, 10vw, 110px);
     font-weight: 900;
     line-height: 0.96;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.045em;
     font-variant-numeric: tabular-nums;
+    color: #ffffff;
     margin: 6px 0 10px;
-    text-shadow: 0 12px 44px rgba(0, 0, 0, 0.45);
+    text-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
   }
 
   .wrapped-hero-unit {
-    font-size: clamp(22px, 3vw, 32px);
+    font-size: clamp(20px, 3vw, 30px);
     font-weight: 800;
     letter-spacing: -0.02em;
+    color: rgba(255, 255, 255, 0.92);
     margin-bottom: 16px;
   }
 
   .wrapped-subtext {
-    font-size: 16px;
+    font-size: 15.5px;
     line-height: 1.5;
     max-width: 480px;
-    color: rgba(255, 255, 255, 0.8);
+    color: rgba(255, 255, 255, 0.78);
     margin: 0 auto;
   }
 
@@ -223,71 +268,84 @@
   /* --- Top Genres Slide --- */
   .wrapped-genre-list {
     width: 100%;
-    max-width: 520px;
+    max-width: 540px;
     display: flex;
     flex-direction: column;
-    margin-top: 12px;
+    gap: 6px;
+    margin-top: 10px;
   }
 
   .wrapped-genre-row {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 15px 14px;
+    gap: 14px;
+    padding: 13px 16px;
     border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-    background: transparent;
+    background: rgba(14, 14, 18, 0.44);
+    backdrop-filter: blur(26px) saturate(175%);
     color: #ffffff;
     cursor: pointer;
     text-align: left;
     transition: background 0.16s ease, transform 0.16s ease;
-    border-radius: 10px;
-  }
-
-  .wrapped-genre-row:last-child {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    min-width: 0;
+    box-sizing: border-box;
   }
 
   .wrapped-genre-row:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .wrapped-genre-row.is-active {
     background: rgba(255, 255, 255, 0.13);
   }
 
+  .wrapped-genre-row.is-active {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
   .wrapped-genre-num {
-    width: 24px;
-    font-size: 17px;
-    font-weight: 700;
-    opacity: 0.65;
+    width: 22px;
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 800;
+    opacity: 0.6;
     font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .wrapped-genre-body {
+    flex: 1;
+    min-width: 0;
   }
 
   .wrapped-genre-name {
-    flex: 1;
-    font-size: clamp(22px, 3.2vw, 32px);
+    font-size: clamp(19px, 2.7vw, 27px);
     font-weight: 900;
     letter-spacing: -0.025em;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .wrapped-genre-hint {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(255, 255, 255, 0.62);
     margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* --- Countdown Track Slides (#3, #2, #1) --- */
   .wrapped-track-cover-wrap {
     position: relative;
-    width: clamp(220px, 34vh, 330px);
-    height: clamp(220px, 34vh, 330px);
+    width: clamp(200px, 32vh, 310px);
+    height: clamp(200px, 32vh, 310px);
     border-radius: 22px;
     overflow: hidden;
-    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
-    margin-bottom: 24px;
-    animation: wrappedCoverPop 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 28px 75px rgba(0, 0, 0, 0.68);
+    margin-bottom: 22px;
+    flex-shrink: 0;
+    animation: wrappedCoverPop 0.58s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .wrapped-track-cover {
@@ -298,39 +356,51 @@
   }
 
   .wrapped-track-rank {
-    font-size: 18px;
+    font-size: 15px;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.72);
     margin-bottom: 6px;
   }
 
   .wrapped-track-title {
-    font-size: clamp(26px, 4vw, 40px);
+    font-size: clamp(22px, 3.6vw, 36px);
     font-weight: 900;
     letter-spacing: -0.03em;
-    line-height: 1.08;
+    line-height: 1.12;
+    color: #ffffff;
     margin: 0 0 6px;
-    max-width: 560px;
+    max-width: min(560px, 88vw);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
   }
 
   .wrapped-track-artist {
-    font-size: 18px;
+    font-size: 16.5px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.78);
-    margin: 0 0 18px;
+    color: rgba(255, 255, 255, 0.76);
+    margin: 0 0 16px;
+    max-width: min(520px, 84vw);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* --- Full Top 20 Tracks List --- */
   .wrapped-top20-scroll {
     width: 100%;
     max-width: 580px;
-    max-height: min(58vh, 460px);
+    max-height: min(56vh, 450px);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding: 4px 6px;
-    margin-top: 10px;
+    margin-top: 8px;
     scrollbar-width: thin;
   }
 
@@ -339,24 +409,31 @@
     align-items: center;
     gap: 12px;
     padding: 8px 12px;
-    border-radius: 12px;
+    border-radius: 14px;
     border: none;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(14, 14, 18, 0.48);
+    backdrop-filter: blur(22px);
     color: #ffffff;
     cursor: pointer;
     text-align: left;
     transition: background 0.14s ease;
+    min-width: 0;
   }
 
   .wrapped-top20-row:hover {
-    background: rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  .wrapped-top20-row.is-active {
+    background: rgba(255, 255, 255, 0.2);
   }
 
   .wrapped-top20-rank {
     width: 24px;
-    font-size: 14px;
+    flex-shrink: 0;
+    font-size: 13.5px;
     font-weight: 700;
-    opacity: 0.65;
+    opacity: 0.62;
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -364,7 +441,7 @@
   .wrapped-top20-art {
     width: 44px;
     height: 44px;
-    border-radius: 8px;
+    border-radius: 9px;
     object-fit: cover;
     flex-shrink: 0;
   }
@@ -391,24 +468,26 @@
   }
 
   .wrapped-top20-plays {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: rgba(255, 255, 255, 0.85);
     padding-left: 8px;
+    flex-shrink: 0;
   }
 
   /* --- Top Albums Collage --- */
   .wrapped-albums-collage {
     position: relative;
     width: 340px;
-    height: 210px;
-    margin: 8px auto 20px;
+    height: 196px;
+    margin: 4px auto 16px;
+    flex-shrink: 0;
   }
 
   .wrapped-album-tile {
     position: absolute;
-    border-radius: 12px;
+    border-radius: 13px;
     overflow: hidden;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.62);
     transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
@@ -421,47 +500,74 @@
     display: block;
   }
 
-  .wrapped-album-tile.pos-0 { width: 132px; height: 132px; left: 10px; top: 6px; z-index: 4; transform: rotate(-3deg); }
-  .wrapped-album-tile.pos-1 { width: 124px; height: 124px; left: 122px; top: 14px; z-index: 3; transform: rotate(2.5deg); }
-  .wrapped-album-tile.pos-2 { width: 106px; height: 106px; left: 54px; top: 96px; z-index: 5; transform: rotate(-1.5deg); }
-  .wrapped-album-tile.pos-3 { width: 96px; height: 96px; left: 152px; top: 104px; z-index: 6; transform: rotate(2deg); }
-  .wrapped-album-tile.pos-4 { width: 92px; height: 92px; right: 6px; top: 70px; z-index: 5; transform: rotate(-2deg); }
+  .wrapped-album-tile.pos-0 { width: 126px; height: 126px; left: 10px; top: 6px; z-index: 4; transform: rotate(-3deg); }
+  .wrapped-album-tile.pos-1 { width: 118px; height: 118px; left: 122px; top: 12px; z-index: 3; transform: rotate(2.5deg); }
+  .wrapped-album-tile.pos-2 { width: 100px; height: 100px; left: 54px; top: 90px; z-index: 5; transform: rotate(-1.5deg); }
+  .wrapped-album-tile.pos-3 { width: 92px; height: 92px; left: 152px; top: 98px; z-index: 6; transform: rotate(2deg); }
+  .wrapped-album-tile.pos-4 { width: 88px; height: 88px; right: 6px; top: 64px; z-index: 5; transform: rotate(-2deg); }
 
   .wrapped-albums-list {
     width: 100%;
-    max-width: 440px;
+    max-width: 480px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
     text-align: left;
   }
 
   .wrapped-album-row {
+    width: 100%;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
     cursor: pointer;
     border: none;
-    background: transparent;
+    background: rgba(14, 14, 18, 0.44);
+    backdrop-filter: blur(22px);
     color: inherit;
-    padding: 4px 8px;
-    border-radius: 10px;
+    padding: 9px 14px;
+    border-radius: 14px;
     text-align: left;
+    min-width: 0;
+    box-sizing: border-box;
+    transition: background 0.14s ease;
   }
 
   .wrapped-album-row:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.14);
   }
 
-  /* --- Top Artist #1 Holographic Card --- */
+  .wrapped-album-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .wrapped-album-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wrapped-album-sub {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.68);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* --- Top Artist #1 Frosted Glass Card --- */
   .wrapped-holo-card {
     position: relative;
-    width: min(330px, 84vw);
-    border-radius: 24px;
-    padding: 24px 22px 22px;
-    background: linear-gradient(145deg, rgba(118, 128, 255, 0.38), rgba(40, 26, 98, 0.72) 55%, rgba(16, 16, 26, 0.92));
-    backdrop-filter: blur(28px) saturate(190%);
-    box-shadow: 0 30px 75px rgba(0, 0, 0, 0.68);
+    width: min(340px, 86vw);
+    border-radius: 26px;
+    padding: 24px 24px 22px;
+    background: rgba(14, 14, 18, 0.56);
+    backdrop-filter: blur(34px) saturate(190%);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72);
     overflow: hidden;
     margin-top: 14px;
     transition: transform 0.16s ease-out;
@@ -472,40 +578,44 @@
     position: absolute;
     inset: -40%;
     pointer-events: none;
-    background: radial-gradient(circle at 30% 20%, rgba(255, 245, 210, 0.34), transparent 55%);
+    background: radial-gradient(circle at 28% 18%, rgba(255, 255, 255, 0.16), transparent 55%);
     mix-blend-mode: screen;
   }
 
   .wrapped-holo-avatar {
-    width: 156px;
-    height: 156px;
+    width: 152px;
+    height: 152px;
     border-radius: 999px;
     object-fit: cover;
     display: block;
-    margin: 4px auto 18px;
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+    margin: 6px auto 18px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58);
   }
 
   .wrapped-holo-name {
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 900;
     letter-spacing: -0.03em;
     margin: 0 0 14px;
-    line-height: 1.06;
+    line-height: 1.08;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .wrapped-holo-stats {
     display: flex;
     gap: 24px;
     padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
   }
 
   .wrapped-holo-stat-label {
     font-size: 10.5px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    opacity: 0.68;
+    opacity: 0.65;
     text-transform: uppercase;
   }
 
@@ -514,6 +624,7 @@
     font-weight: 900;
     font-variant-numeric: tabular-nums;
     margin-top: 2px;
+    color: #ffffff;
   }
 
   /* --- Top 5 Artists Cascade --- */
@@ -523,14 +634,14 @@
     justify-content: center;
     flex-wrap: wrap;
     gap: 14px;
-    max-width: 420px;
-    margin: 12px auto 20px;
+    max-width: 440px;
+    margin: 8px auto 18px;
   }
 
   .wrapped-artist-bubble {
     border-radius: 999px;
     overflow: hidden;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.58);
     border: none;
     padding: 0;
     background: rgba(255, 255, 255, 0.08);
@@ -549,64 +660,104 @@
     display: block;
   }
 
-  .wrapped-artist-bubble.size-0 { width: 126px; height: 126px; }
-  .wrapped-artist-bubble.size-1 { width: 104px; height: 104px; }
-  .wrapped-artist-bubble.size-2 { width: 88px; height: 88px; }
-  .wrapped-artist-bubble.size-3 { width: 76px; height: 76px; }
-  .wrapped-artist-bubble.size-4 { width: 66px; height: 66px; }
+  .wrapped-artist-bubble.size-0 { width: 120px; height: 120px; }
+  .wrapped-artist-bubble.size-1 { width: 100px; height: 100px; }
+  .wrapped-artist-bubble.size-2 { width: 84px; height: 84px; }
+  .wrapped-artist-bubble.size-3 { width: 72px; height: 72px; }
+  .wrapped-artist-bubble.size-4 { width: 62px; height: 62px; }
 
-  /* --- Final Share Poster Card --- */
+  /* --- Final Share Poster Card (Vessel Frosted Glass, zero overflow) --- */
   .wrapped-poster-preview {
-    width: min(360px, 88vw);
-    border-radius: 22px;
-    padding: 20px 22px;
-    background: rgba(14, 14, 18, 0.82);
-    backdrop-filter: blur(28px) saturate(185%);
-    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+    width: min(440px, 90vw);
+    border-radius: 26px;
+    padding: 22px 24px;
+    background: rgba(10, 10, 14, 0.58);
+    backdrop-filter: blur(34px) saturate(190%);
+    box-shadow: 0 32px 84px rgba(0, 0, 0, 0.72);
     text-align: left;
+    box-sizing: border-box;
+    overflow: hidden;
   }
 
   .wrapped-poster-cover {
-    width: 152px;
-    height: 152px;
-    border-radius: 16px;
+    width: 148px;
+    height: 148px;
+    border-radius: 18px;
     object-fit: cover;
     display: block;
     margin: 0 auto 18px;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
   }
 
   .wrapped-poster-cols {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 18px;
     margin-bottom: 16px;
+    min-width: 0;
+  }
+
+  .wrapped-poster-col {
+    min-width: 0;
+    overflow: hidden;
   }
 
   .wrapped-poster-col-title {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    opacity: 0.65;
-    margin-bottom: 6px;
+    color: rgba(255, 255, 255, 0.56);
+    margin-bottom: 7px;
   }
 
   .wrapped-poster-col-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
     font-size: 13px;
     font-weight: 700;
-    line-height: 1.45;
-    white-space: nowrap;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.94);
+    min-width: 0;
+  }
+
+  .wrapped-poster-col-rank {
+    opacity: 0.55;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .wrapped-poster-col-text {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .wrapped-poster-footer {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
+    gap: 16px;
     padding-top: 12px;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
+    min-width: 0;
+  }
+
+  .wrapped-poster-footer-genre {
+    min-width: 0;
+    text-align: right;
+    overflow: hidden;
+  }
+
+  .wrapped-poster-footer-genre-val {
+    font-size: 18px;
+    font-weight: 900;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* --- Bottom Nav Bar --- */
@@ -614,13 +765,14 @@
     position: relative;
     z-index: 4;
     width: 100%;
-    max-width: 760px;
-    padding: 12px 24px 24px;
+    max-width: 780px;
+    padding: 10px 24px 22px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     box-sizing: border-box;
+    flex-shrink: 0;
   }
 
   .wrapped-primary-btn {
@@ -654,7 +806,7 @@
     border-radius: 999px;
     border: none;
     background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(24px);
+    backdrop-filter: blur(26px);
     color: #ffffff;
     font-size: 13.5px;
     font-weight: 700;
@@ -669,13 +821,13 @@
     background: rgba(255, 255, 255, 0.2);
   }
 
-  /* --- Festive Invite Popup (Dec 30) --- */
+  /* --- Festive Invite Popup (Dec 30) — Native Vessel Glass + Kawarp --- */
   .wrapped-invite-backdrop {
     position: fixed;
     inset: 0;
     z-index: 64000;
-    background: rgba(0, 0, 0, 0.72);
-    backdrop-filter: blur(14px);
+    background: rgba(0, 0, 0, 0.76);
+    backdrop-filter: blur(18px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -686,23 +838,30 @@
   .wrapped-invite-card {
     position: relative;
     width: min(440px, 92vw);
-    border-radius: 24px;
-    padding: 32px 28px 26px;
-    background: #0a0a0d;
+    border-radius: 26px;
+    padding: 34px 28px 28px;
+    background: #08080b;
     color: #ffffff;
     overflow: hidden;
     text-align: center;
-    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 36px 96px rgba(0, 0, 0, 0.85);
     animation: wrappedCoverPop 0.42s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .wrapped-invite-glow {
+  .wrapped-invite-kawarp {
     position: absolute;
-    inset: -30%;
-    background: radial-gradient(circle at 20% 10%, rgba(167, 243, 107, 0.35), transparent 50%),
-      radial-gradient(circle at 85% 90%, rgba(139, 92, 246, 0.42), transparent 52%);
-    filter: blur(50px);
+    inset: 0;
+    z-index: 0;
     pointer-events: none;
+    opacity: 0.65;
+  }
+
+  .wrapped-invite-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 25%, rgba(8, 8, 12, 0.32), rgba(6, 6, 9, 0.84) 85%);
   }
 
   @keyframes wrappedFadeIn {
@@ -713,7 +872,7 @@
   @keyframes wrappedSlideIn {
     from {
       opacity: 0;
-      transform: translateY(22px) scale(0.97);
+      transform: translateY(20px) scale(0.975);
     }
     to {
       opacity: 1;
@@ -724,7 +883,7 @@
   @keyframes wrappedCoverPop {
     from {
       opacity: 0;
-      transform: scale(0.86) translateY(16px);
+      transform: scale(0.88) translateY(14px);
     }
     to {
       opacity: 1;

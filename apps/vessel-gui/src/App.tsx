@@ -670,16 +670,34 @@ function AppContent() {
   const { showToast } = useToastActions();
   const [wrappedOpenYear, setWrappedOpenYear] = useState<number | null>(null);
   const [wrappedInviteYear, setWrappedInviteYear] = useState<number | null>(null);
+  const [wrappedInviteCover, setWrappedInviteCover] = useState<string | null>(null);
 
-  // Открытие Итогов года по глобальному событию (из Статистики / Профиля / Главной)
+  // Открытие Итогов года и предпросмотр окна 30 декабря по глобальным событиям
   useEffect(() => {
     const onOpenWrapped = (ev: Event) => {
       const detail = (ev as CustomEvent<{ year?: number }>).detail;
       setWrappedInviteYear(null);
       setWrappedOpenYear(detail?.year ?? 2026);
     };
+    const onOpenWrappedInvite = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ year?: number }>).detail;
+      const y = detail?.year ?? 2026;
+      setWrappedOpenYear(null);
+      setWrappedInviteYear(y);
+      void api
+        .getUserWrapped(y)
+        .then((resp) => {
+          const raw = resp.top_tracks[0]?.track.artwork_url ?? resp.top_artists[0]?.artwork_url ?? null;
+          setWrappedInviteCover(raw ? (resolveArtworkUrl(raw) ?? null) : null);
+        })
+        .catch(() => {});
+    };
     window.addEventListener("vessel:open-wrapped", onOpenWrapped);
-    return () => window.removeEventListener("vessel:open-wrapped", onOpenWrapped);
+    window.addEventListener("vessel:open-wrapped-invite", onOpenWrappedInvite);
+    return () => {
+      window.removeEventListener("vessel:open-wrapped", onOpenWrapped);
+      window.removeEventListener("vessel:open-wrapped-invite", onOpenWrappedInvite);
+    };
   }, []);
 
   // Автопоказ праздничного окна «Итоги 2026» 1 раз начиная с 30 декабря 2026
@@ -707,6 +725,8 @@ function AppContent() {
         .getUserWrapped(2026)
         .then((resp) => {
           if (cancelled || !resp.eligible) return;
+          const raw = resp.top_tracks[0]?.track.artwork_url ?? resp.top_artists[0]?.artwork_url ?? null;
+          setWrappedInviteCover(raw ? (resolveArtworkUrl(raw) ?? null) : null);
           setWrappedInviteYear(2026);
           try {
             localStorage.setItem(seenKey, "1");
@@ -1014,6 +1034,7 @@ function AppContent() {
               <Suspense fallback={null}>
                 <WrappedInviteModal
                   year={wrappedInviteYear}
+                  coverUrl={wrappedInviteCover}
                   onDismiss={() => setWrappedInviteYear(null)}
                   onOpenWrapped={() => {
                     const y = wrappedInviteYear;
