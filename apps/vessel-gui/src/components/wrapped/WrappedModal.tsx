@@ -526,15 +526,13 @@ export function WrappedModal({ year = 2026, onClose }: WrappedModalProps) {
                   <span className="wrapped-genre-num">{idx + 1}</span>
                   <div className="wrapped-genre-body">
                     <div className="wrapped-genre-name">{g.label}</div>
-                    {isActive && sample ? (
-                      <div className="wrapped-genre-hint">
-                        {sample.title} · {sample.artists.join(", ")}
-                      </div>
-                    ) : idx === 0 ? (
-                      <div className="wrapped-genre-hint">
-                        {lang === "ru" ? "Нажми на жанр, чтобы переключить трек" : "Tap a genre to switch tracks"}
-                      </div>
-                    ) : null}
+                    <div className="wrapped-genre-hint">
+                      {sample
+                        ? `${sample.title} · ${sample.artists.join(", ")}`
+                        : lang === "ru"
+                          ? "Нажми, чтобы послушать"
+                          : "Tap to listen"}
+                    </div>
                   </div>
                   <span style={{ opacity: isActive ? 1 : 0.6, fontSize: 14, flexShrink: 0 }}>
                     {isActive ? "❚❚" : "▶"}
