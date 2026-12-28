@@ -110,7 +110,6 @@
 .heroCard {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   padding: 18px 20px;
   border: none;
   border-radius: 18px;
@@ -122,6 +121,47 @@
   line-height: 1.5;
   color: var(--text2);
   margin: 0;
+}
+
+.collapseGrid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.collapseGridOpen {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.heroActionsWrap {
+  margin-top: 0;
+}
+
+.heroActionsWrapOpen {
+  margin-top: 14px;
+}
+
+.checkoutOuter {
+  margin-top: -16px;
+}
+
+.checkoutOuterOpen {
+  margin-top: 0;
+}
+
+.collapseInner {
+  overflow: hidden;
+  min-height: 0;
 }
 
 .actionsStack {
@@ -303,14 +343,15 @@
 .inlineInput {
   flex: 1;
   min-width: 0;
-  height: 38px;
-  padding: 0 13px;
+  height: 42px;
+  padding: 0 14px;
   border: none;
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--sett-surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: 13.5px;
   outline: none;
+  transition: background 0.15s ease;
 }
 
 .inlineInput:focus {
@@ -318,10 +359,10 @@
 }
 
 .inlineInputBtn {
-  height: 38px;
-  padding: 0 14px;
+  height: 42px;
+  padding: 0 15px;
   border: none;
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--sett-active-pill);
   color: var(--text);
   font-size: 13px;

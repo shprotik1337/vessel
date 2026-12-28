@@ -184,7 +184,13 @@ export function SubscriptionSection() {
   const [plans, setPlans] = useState<PlanInfo[]>([]);
   const [selectedTier, setSelectedTier] = useState<SelectedTier>("plus");
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(null);
+  const [lastCheckoutMode, setLastCheckoutMode] = useState<"buy" | "gift">("buy");
   const [period, setPeriod] = useState<BillingPeriod>("1m");
+
+  const openCheckout = (mode: "buy" | "gift") => {
+    setLastCheckoutMode(mode);
+    setCheckoutMode(mode);
+  };
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("platega");
   const [giftUsername, setGiftUsername] = useState("");
   const [showPromo, setShowPromo] = useState(false);
@@ -439,160 +445,191 @@ export function SubscriptionSection() {
           )}
         </p>
 
-        {checkoutMode === null && (
-          <div className={styles.actionsStack}>
-            <button
-              type="button"
-              className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
-              onClick={() => setCheckoutMode("buy")}
-            >
-              {ru ? "Купить" : "Buy"}
-            </button>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={() => setCheckoutMode("gift")}
-            >
-              {ru ? "Подарить" : "Gift"}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Встроенная (inline) панель оформления — без наложенных модалок */}
-      {checkoutMode !== null && (
-        <div className={styles.checkoutCard}>
-          {checkoutMode === "gift" && (
-            <div className={styles.checkoutGroup}>
-              <div className={styles.checkoutGroupTitle}>
-                {ru ? "Получатель подарка" : "Gift recipient"}
-              </div>
-              <div className={styles.checkoutGroupSub}>
-                {ru
-                  ? "Укажите @username друга или оставьте пустым для подарочной ссылки"
-                  : "Enter a friend's @username or leave blank for a gift link"}
-              </div>
-              <input
-                type="text"
-                className={styles.inlineInput}
-                value={giftUsername}
-                onChange={(e) => setGiftUsername(e.target.value)}
-                placeholder="@username"
-              />
-            </div>
-          )}
-
-          <div className={styles.checkoutGroup}>
-            <div className={styles.checkoutGroupTitle}>{ru ? "Период" : "Period"}</div>
-            <div className={styles.checkoutGroupSub}>
-              {ru ? "На сколько оформить подписку" : "Choose subscription duration"}
-            </div>
-            <div className={styles.pillRow}>
-              {PERIOD_OPTIONS.map((opt) => {
-                const active = period === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
-                    onClick={() => setPeriod(opt.id)}
-                  >
-                    <span>{ru ? opt.labelRu : opt.labelEn}</span>
-                    {opt.discount && <span className={styles.discountTag}>{opt.discount}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.checkoutGroup}>
-            <div className={styles.checkoutGroupTitle}>
-              {ru ? "Способ оплаты" : "Payment method"}
-            </div>
-            <div className={styles.checkoutGroupSub}>
-              {ru ? "Выберите удобный способ оплаты" : "Choose a convenient payment method"}
-            </div>
-            <div className={styles.pillRow}>
-              {PAYMENT_OPTIONS.map((opt) => {
-                const active = paymentMethod === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
-                    onClick={() => setPaymentMethod(opt.id)}
-                  >
-                    {opt.kind === "globe" ? <IconGlobe /> : <IconWallet />}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.termsBar}>
-            {ru ? (
-              <>
-                Оплачивая, вы принимаете <span className={styles.termsStrong}>условия подписки</span> и{" "}
-                <span className={styles.termsStrong}>соглашение</span>
-              </>
-            ) : (
-              <>
-                By paying, you accept the <span className={styles.termsStrong}>subscription terms</span> and{" "}
-                <span className={styles.termsStrong}>agreement</span>
-              </>
-            )}
-          </div>
-
-          {!showPromo ? (
-            <button
-              type="button"
-              className={styles.promoToggle}
-              onClick={() => setShowPromo(true)}
-            >
-              {ru ? "Есть промокод или подарочный ключ?" : "Have a promo or gift code?"}
-            </button>
-          ) : (
-            <div className={styles.inlineInputRow}>
-              <input
-                type="text"
-                className={styles.inlineInput}
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value)}
-                placeholder={ru ? "Введите промокод или ключ" : "Enter promo or gift code"}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleApplyPromo();
-                }}
-              />
+        <div
+          className={`${styles.collapseGrid} ${styles.heroActionsWrap} ${
+            checkoutMode === null ? `${styles.collapseGridOpen} ${styles.heroActionsWrapOpen}` : ""
+          }`}
+          aria-hidden={checkoutMode !== null}
+        >
+          <div className={styles.collapseInner}>
+            <div className={styles.actionsStack}>
               <button
                 type="button"
-                className={styles.inlineInputBtn}
-                disabled={!promoCode.trim()}
-                onClick={handleApplyPromo}
+                className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
+                onClick={() => openCheckout("buy")}
+                tabIndex={checkoutMode === null ? 0 : -1}
               >
-                {ru ? "Применить" : "Redeem"}
+                {ru ? "Купить" : "Buy"}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => openCheckout("gift")}
+                tabIndex={checkoutMode === null ? 0 : -1}
+              >
+                {ru ? "Подарить" : "Gift"}
               </button>
             </div>
-          )}
-
-          <div className={styles.actionsStack}>
-            <button
-              type="button"
-              className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
-              onClick={handleCheckoutSubmit}
-            >
-              {checkoutMode === "gift" ? (ru ? "Подарить" : "Send gift") : (ru ? "Купить" : "Buy")}
-            </button>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={() => setCheckoutMode(null)}
-            >
-              {ru ? "Отмена" : "Cancel"}
-            </button>
           </div>
         </div>
-      )}
+      </div>
+
+      {/* Встроенная (inline) панель оформления с плавным раскрытием */}
+      <div
+        className={`${styles.collapseGrid} ${styles.checkoutOuter} ${
+          checkoutMode !== null ? `${styles.collapseGridOpen} ${styles.checkoutOuterOpen}` : ""
+        }`}
+        aria-hidden={checkoutMode === null}
+      >
+        <div className={styles.collapseInner}>
+          <div className={styles.checkoutCard}>
+            <div
+              className={`${styles.collapseGrid} ${
+                lastCheckoutMode === "gift" ? styles.collapseGridOpen : ""
+              }`}
+              aria-hidden={lastCheckoutMode !== "gift"}
+            >
+              <div className={styles.collapseInner}>
+                <div className={styles.checkoutGroup}>
+                  <div className={styles.checkoutGroupTitle}>
+                    {ru ? "Получатель подарка" : "Gift recipient"}
+                  </div>
+                  <div className={styles.checkoutGroupSub}>
+                    {ru
+                      ? "Укажите @username друга или оставьте пустым для подарочной ссылки"
+                      : "Enter a friend's @username or leave blank for a gift link"}
+                  </div>
+                  <input
+                    type="text"
+                    className={styles.inlineInput}
+                    value={giftUsername}
+                    onChange={(e) => setGiftUsername(e.target.value)}
+                    placeholder="@username"
+                    tabIndex={checkoutMode === "gift" ? 0 : -1}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.checkoutGroup}>
+              <div className={styles.checkoutGroupTitle}>{ru ? "Период" : "Period"}</div>
+              <div className={styles.checkoutGroupSub}>
+                {ru ? "На сколько оформить подписку" : "Choose subscription duration"}
+              </div>
+              <div className={styles.pillRow}>
+                {PERIOD_OPTIONS.map((opt) => {
+                  const active = period === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
+                      onClick={() => setPeriod(opt.id)}
+                      tabIndex={checkoutMode !== null ? 0 : -1}
+                    >
+                      <span>{ru ? opt.labelRu : opt.labelEn}</span>
+                      {opt.discount && <span className={styles.discountTag}>{opt.discount}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className={styles.checkoutGroup}>
+              <div className={styles.checkoutGroupTitle}>
+                {ru ? "Способ оплаты" : "Payment method"}
+              </div>
+              <div className={styles.checkoutGroupSub}>
+                {ru ? "Выберите удобный способ оплаты" : "Choose a convenient payment method"}
+              </div>
+              <div className={styles.pillRow}>
+                {PAYMENT_OPTIONS.map((opt) => {
+                  const active = paymentMethod === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
+                      onClick={() => setPaymentMethod(opt.id)}
+                      tabIndex={checkoutMode !== null ? 0 : -1}
+                    >
+                      {opt.kind === "globe" ? <IconGlobe /> : <IconWallet />}
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className={styles.termsBar}>
+              {ru ? (
+                <>
+                  Оплачивая, вы принимаете <span className={styles.termsStrong}>условия подписки</span> и{" "}
+                  <span className={styles.termsStrong}>соглашение</span>
+                </>
+              ) : (
+                <>
+                  By paying, you accept the <span className={styles.termsStrong}>subscription terms</span> and{" "}
+                  <span className={styles.termsStrong}>agreement</span>
+                </>
+              )}
+            </div>
+
+            {!showPromo ? (
+              <button
+                type="button"
+                className={styles.promoToggle}
+                onClick={() => setShowPromo(true)}
+                tabIndex={checkoutMode !== null ? 0 : -1}
+              >
+                {ru ? "Есть промокод или подарочный ключ?" : "Have a promo or gift code?"}
+              </button>
+            ) : (
+              <div className={styles.inlineInputRow}>
+                <input
+                  type="text"
+                  className={styles.inlineInput}
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value)}
+                  placeholder={ru ? "Введите промокод или ключ" : "Enter promo or gift code"}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleApplyPromo();
+                  }}
+                  tabIndex={checkoutMode !== null ? 0 : -1}
+                />
+                <button
+                  type="button"
+                  className={styles.inlineInputBtn}
+                  disabled={!promoCode.trim()}
+                  onClick={handleApplyPromo}
+                  tabIndex={checkoutMode !== null ? 0 : -1}
+                >
+                  {ru ? "Применить" : "Redeem"}
+                </button>
+              </div>
+            )}
+
+            <div className={styles.actionsStack}>
+              <button
+                type="button"
+                className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
+                onClick={handleCheckoutSubmit}
+                tabIndex={checkoutMode !== null ? 0 : -1}
+              >
+                {lastCheckoutMode === "gift" ? (ru ? "Подарить" : "Send gift") : (ru ? "Купить" : "Buy")}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setCheckoutMode(null)}
+                tabIndex={checkoutMode !== null ? 0 : -1}
+              >
+                {ru ? "Отмена" : "Cancel"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Список преимуществ — без разделительных полосок */}
       <div className={styles.sectionHeading}>

@@ -52,10 +52,10 @@ export function CommunityListenersSection({
       <div className="comm-listener-info">
         <div className="comm-listener-name">
           <span>{userDisplayName(entry.user)}</span>
-          <TierBadge badge={entry.user.plan_badge} compact />
           {entry.user.id === myUserId && (
             <span className="comm-you-badge">{lang === "ru" ? "Вы" : "You"}</span>
           )}
+          <TierBadge badge={entry.user.plan_badge} compact />
         </div>
         <div className="comm-listener-sub">
           {isPinnedSelf

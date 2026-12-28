@@ -97,10 +97,10 @@ export function RoomMembersPanel({
                 <div className="room-member-meta">
                   <div className="room-member-name">
                     <span>{m.user.display_name || m.user.username}</span>
-                    <TierBadge badge={m.user.plan_badge} compact />
                     {isMe && (
                       <span className="comm-you-badge">{lang === "ru" ? "Вы" : "You"}</span>
                     )}
+                    <TierBadge badge={m.user.plan_badge} compact />
                   </div>
                   <div className="room-member-role">
                     {isMemberHost

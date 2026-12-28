@@ -228,8 +228,8 @@ export function UserProfile({ userId }: { userId: string }) {
           <div className="user-prof-identity">
             <div className="user-prof-name-row">
               <h1 className="user-prof-name">{displayName}</h1>
-              <TierBadge badge={u.plan_badge} />
               <span className="user-prof-handle">@{u.username}</span>
+              <TierBadge badge={u.plan_badge} />
               {u.status && <span className="user-prof-status-pill">{u.status}</span>}
             </div>
 
