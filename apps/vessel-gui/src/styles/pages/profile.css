@@ -1,14 +1,177 @@
 @layer pages {
 /* =========================================================
-   User Profile View (Borderless, Theme-Adaptive)
+   Profiles 2.0 Typography & Nickname Effects (Offline, Theme-First)
+   ========================================================= */
+
+.prof-font-default {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.prof-font-display {
+  font-family: "Bahnschrift", "Segoe UI Variable Display", "Arial Black", "Inter", sans-serif;
+  letter-spacing: -0.025em;
+  font-weight: 900;
+}
+
+.prof-font-mono {
+  font-family: "Cascadia Mono", "JetBrains Mono", "Consolas", ui-monospace, monospace;
+  letter-spacing: -0.02em;
+}
+
+.prof-font-serif {
+  font-family: "Georgia", "Palatino Linotype", "Times New Roman", serif;
+  font-style: italic;
+  letter-spacing: 0.005em;
+}
+
+.prof-font-handwritten {
+  font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  font-weight: 700;
+}
+
+.prof-font-pixel {
+  font-family: "Consolas", "Lucida Console", ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 900;
+}
+
+.prof-font-rounded {
+  font-family: "Trebuchet MS", "Segoe UI", ui-rounded, sans-serif;
+  letter-spacing: 0.01em;
+}
+
+.prof-has-accent {
+  color: var(--prof-accent, var(--text));
+}
+
+.prof-fx-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--prof-accent, var(--text)) 15%,
+    var(--prof-shine) 48%,
+    var(--prof-accent, var(--text)) 82%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: profNameShimmer 3.6s ease-in-out infinite;
+}
+
+.prof-fx-glow {
+  color: var(--prof-accent, var(--text));
+  text-shadow:
+    0 0 12px color-mix(in srgb, var(--prof-accent, var(--accent)) 65%, transparent),
+    0 0 26px color-mix(in srgb, var(--prof-accent, var(--accent)) 35%, transparent);
+}
+
+.prof-fx-gradient {
+  background: linear-gradient(
+    125deg,
+    var(--prof-accent, var(--accent)) 0%,
+    color-mix(in srgb, var(--prof-accent, var(--accent)) 45%, var(--prof-shine)) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.prof-fx-outline {
+  color: var(--prof-accent, var(--text));
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--prof-stroke-dark) 55%, var(--prof-accent, var(--text)));
+  text-shadow: 0 2px 10px color-mix(in srgb, var(--prof-accent, var(--accent)) 28%, transparent);
+}
+
+.prof-fx-shadow3d {
+  color: var(--prof-accent, var(--text));
+  text-shadow:
+    1px 1px 0 color-mix(in srgb, var(--prof-accent, var(--accent)) 60%, var(--app-bg)),
+    2px 2px 0 color-mix(in srgb, var(--prof-accent, var(--accent)) 45%, var(--app-bg)),
+    3px 3px 0 color-mix(in srgb, var(--prof-accent, var(--accent)) 30%, var(--app-bg)),
+    4px 5px 12px color-mix(in srgb, var(--app-bg) 55%, transparent);
+}
+
+@keyframes profNameShimmer {
+  0%,
+  100% {
+    background-position: 100% 50%;
+  }
+  50% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes profFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================================
+   User Profile View 2.0 (Borderless, Theme-Adaptive, 4 Layouts)
    ========================================================= */
 
 .user-prof-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 24px;
   padding-top: 6px;
   padding-bottom: var(--safe-area-bottom);
+  isolation: isolate;
+}
+
+.user-prof-page-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.16;
+  filter: blur(42px) saturate(135%);
+  transform: scale(1.08);
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.user-prof-page-bg.is-custom {
+  filter: blur(18px) saturate(118%);
+  opacity: 0.22;
+}
+
+.user-prof-page-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--app-bg) 42%, transparent) 0%,
+    color-mix(in srgb, var(--app-bg) 82%, transparent) 62%,
+    var(--app-bg) 100%
+  );
+  pointer-events: none;
+}
+
+.user-prof-anim {
+  animation: profFadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.user-prof-anim-d1 {
+  animation-delay: 45ms;
+}
+
+.user-prof-anim-d2 {
+  animation-delay: 90ms;
+}
+
+.user-prof-anim-d3 {
+  animation-delay: 135ms;
 }
 
 .user-prof-topbar {
@@ -25,10 +188,11 @@
 
 .user-prof-hero {
   position: relative;
-  border-radius: 18px;
+  border-radius: 20px;
   overflow: hidden;
   padding: 26px 24px;
   background: color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+  backdrop-filter: blur(22px) saturate(150%);
 }
 
 .user-prof-hero.has-banner {
@@ -38,9 +202,13 @@
 .user-prof-banner-media {
   position: relative;
   width: 100%;
-  height: 176px;
+  height: 196px;
   overflow: hidden;
-  background: var(--sett-surface);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--prof-accent, var(--accent)) 22%, var(--sett-surface)),
+    var(--sett-surface)
+  );
 }
 
 .user-prof-banner-media img {
@@ -56,8 +224,8 @@
   inset: 0;
   background: linear-gradient(
     to bottom,
-    transparent 42%,
-    color-mix(in srgb, var(--card-bg) 82%, transparent) 100%
+    transparent 36%,
+    color-mix(in srgb, var(--card-bg) 86%, transparent) 100%
   );
   pointer-events: none;
 }
@@ -112,6 +280,68 @@
   align-self: center;
 }
 
+/* Layout: Centered */
+.user-prof-hero.layout-centered .user-prof-hero-content {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 26px 26px;
+}
+
+.user-prof-hero.layout-centered .user-prof-identity {
+  align-items: center;
+}
+
+.user-prof-hero.layout-centered .user-prof-name-row,
+.user-prof-hero.layout-centered .user-prof-meta-line,
+.user-prof-hero.layout-centered .user-prof-links-row,
+.user-prof-hero.layout-centered .user-prof-actions {
+  justify-content: center;
+}
+
+.user-prof-hero.layout-centered .user-prof-now-listening {
+  align-self: center;
+}
+
+/* Layout: Editorial */
+.user-prof-hero.layout-editorial .user-prof-hero-content {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 20px 26px 24px;
+}
+
+.user-prof-hero.layout-editorial .user-prof-avatar-wrap {
+  margin-top: 0;
+}
+
+.user-prof-hero.layout-editorial .user-prof-name {
+  font-size: 36px;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+/* Layout: Immersive */
+.user-prof-hero.layout-immersive.has-banner .user-prof-banner-media {
+  height: 270px;
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-hero-content {
+  margin-top: -124px;
+  padding: 22px 24px 22px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--card-bg) 78%, transparent) 38%,
+    color-mix(in srgb, var(--card-bg) 94%, transparent) 100%
+  );
+  backdrop-filter: blur(14px);
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-avatar-wrap {
+  margin-top: 0;
+}
+
 .user-prof-identity {
   flex: 1;
   min-width: 240px;
@@ -122,14 +352,14 @@
 
 .user-prof-name-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 
 .user-prof-name {
   margin: 0;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -143,9 +373,9 @@
 .user-prof-status-pill {
   font-size: 11.5px;
   font-weight: 600;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 12%, transparent);
   color: var(--text2);
 }
 
@@ -153,8 +383,39 @@
   margin: 2px 0 0;
   font-size: 13.5px;
   color: var(--text2);
-  line-height: 1.45;
+  line-height: 1.48;
   max-width: 640px;
+  white-space: pre-line;
+}
+
+.user-prof-links-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.user-prof-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: none;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 12%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.user-prof-link-pill:hover {
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 22%, transparent);
+  transform: translateY(-1px);
 }
 
 .user-prof-meta-line {
@@ -176,7 +437,7 @@
   padding: 5px 11px;
   border-radius: 9999px;
   border: none;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 11%, transparent);
   color: var(--text);
   font-size: 12px;
   font-weight: 600;
@@ -185,7 +446,7 @@
 }
 
 .user-prof-now-listening:hover {
-  background: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 18%, transparent);
 }
 
 .user-prof-actions {
@@ -220,6 +481,7 @@
   padding: 16px 18px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+  backdrop-filter: blur(18px);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -243,6 +505,95 @@
   color: var(--text2);
 }
 
+/* Music Showcase Gallery */
+.user-prof-showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 12px;
+}
+
+.user-prof-showcase-card {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  border: none;
+  padding: 12px;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 8%, var(--card-bg));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.user-prof-showcase-card:hover {
+  transform: translateY(-2px);
+}
+
+.user-prof-showcase-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.user-prof-showcase-card:hover .user-prof-showcase-art {
+  transform: scale(1.04);
+}
+
+.user-prof-showcase-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--app-bg) 90%, transparent) 0%,
+    color-mix(in srgb, var(--app-bg) 25%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+.user-prof-showcase-kind {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--card-bg) 74%, transparent);
+  backdrop-filter: blur(12px);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.user-prof-showcase-meta {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.user-prof-showcase-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-prof-showcase-sub {
+  font-size: 11.5px;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .user-prof-period-row {
   display: flex;
   align-items: center;
@@ -263,7 +614,7 @@
 }
 
 .user-prof-period-btn.active {
-  background: var(--accent);
+  background: var(--prof-accent, var(--accent));
   color: var(--accent-contrast-text, var(--app-bg));
 }
 
@@ -330,7 +681,6 @@
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
-/* Блок, а не flex из списка слушателей: иначе длинное название режется без многоточия */
 .user-prof-track-row .comm-listener-name {
   display: block;
 }
@@ -341,9 +691,15 @@
   flex-shrink: 0;
 }
 
-/* Цвет от аватара спорит с палитрой темы: в темах остаётся только лёгкий оттенок */
 :root[data-theme] .user-prof-banner-bg {
   filter: blur(42px) saturate(40%);
   opacity: 0.12;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-prof-anim,
+  .prof-fx-shimmer {
+    animation: none;
+  }
 }
 }

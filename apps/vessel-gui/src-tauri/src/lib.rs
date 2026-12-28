@@ -267,6 +267,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::get_account_entitlements,
             commands::get_account_plans,
             commands::auth_update_profile,
+            commands::auth_upload_profile_media,
             commands::auth_get_user_settings,
             commands::auth_save_user_settings,
             commands::auth_sync_settings,

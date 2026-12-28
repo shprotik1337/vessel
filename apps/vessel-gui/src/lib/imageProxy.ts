@@ -13,7 +13,7 @@ function imageProxyBase(): string {
   }
 }
 
-export function imageProxyUrl(param: "url" | "file" | "workshop_media", value: string): string {
+export function imageProxyUrl(param: "url" | "file" | "workshop_media" | "profile_media", value: string): string {
   return `${imageProxyBase()}?${param}=${encodeURIComponent(value)}`;
 }
 

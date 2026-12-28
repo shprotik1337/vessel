@@ -14,6 +14,10 @@
   --sub-elisey-a:#f59e0b;--sub-elisey-b:#f43f5e;--sub-elisey-shine:#fff7e6;
   --sub-elisey-btn:linear-gradient(135deg,#f59e0b,#f43f5e);--sub-elisey-btn-text:#ffffff;
   --sub-pill-active-bg:#ffffff;--sub-pill-active-text:#0b0b0e;
+  --prof-shine:#ffffff;
+  --prof-stroke-dark:#0b0b0e;
+  --prof-overlay-scrim:rgba(0,0,0,0.45);
+  --prof-check-icon:#ffffff;
   --trow-bg-opacity: 0;
   --trow-active-opacity: 0.08;
   --trow-now-bg: rgba(255, 255, 255, 0.08);

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::UserStatsResponse;
+use super::{ProfileLink, ProfileShowcaseItem, ProfileStyle, UserStatsResponse};
 use crate::model::TrackRef;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -87,6 +87,15 @@ pub struct CommunityUserProfileResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub banner_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_style: Option<ProfileStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_links: Option<Vec<ProfileLink>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_showcase: Option<Vec<ProfileShowcaseItem>>,
     /// "self" | "friends" | "incoming" | "outgoing" | "none"
     pub friendship_status: String,
     #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]

@@ -110,6 +110,48 @@ impl ServerClient {
             .await
     }
 
+    pub async fn user_upload_profile_media(
+        &self,
+        token: &str,
+        slot: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<crate::protocol::ProfileMediaUploadResponse> {
+        self.ensure_secure_transport()?;
+        if !matches!(slot, "avatar" | "banner" | "background") {
+            anyhow::bail!("некорректный слот медиа профиля");
+        }
+        let path = format!("/user/profile/media?slot={slot}");
+        let ct = content_type.to_string();
+        let (_, response) = self
+            .execute_mutating(&path, Some(token), |http, base| {
+                http.post(Self::endpoint_for(base, &path))
+                    .header("Content-Type", ct.as_str())
+                    .body(bytes.clone())
+                    .timeout(std::time::Duration::from_secs(30))
+            })
+            .await?;
+        Self::decode(response, &path).await
+    }
+
+    pub async fn profile_download_media(&self, media_id: &str) -> Result<Vec<u8>> {
+        let (hash, ext) = media_id
+            .split_once('.')
+            .ok_or_else(|| anyhow::anyhow!("некорректный идентификатор медиа профиля"))?;
+        if hash.len() != 64
+            || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            || !matches!(ext, "webp" | "jpg" | "png" | "gif")
+        {
+            anyhow::bail!("некорректный идентификатор медиа профиля");
+        }
+        self.get_user_bytes_capped(
+            &format!("/media/profile/{media_id}"),
+            None,
+            9 * 1024 * 1024,
+        )
+        .await
+    }
+
     pub async fn user_library(&self, token: &str) -> Result<UserLibraryResponse> {
         self.get_user_json("/user/library", Some(token), &[]).await
     }

@@ -751,6 +751,41 @@ pub async fn auth_update_profile(
 }
 
 #[tauri::command]
+pub async fn auth_upload_profile_media(
+    core: CoreState<'_>,
+    slot: String,
+    data_base64: String,
+) -> Result<vessel_core::protocol::ProfileMediaUploadResponse, String> {
+    use base64::Engine as _;
+    let slot = slot.trim().to_ascii_lowercase();
+    if !matches!(slot.as_str(), "avatar" | "banner" | "background") {
+        return Err("Некорректный слот медиа профиля".to_string());
+    }
+    let trimmed = data_base64.trim();
+    let payload = trimmed
+        .split_once(";base64,")
+        .map(|(_, b64)| b64)
+        .unwrap_or(trimmed);
+    if payload.len() > 12 * 1024 * 1024 {
+        return Err("Файл слишком велик (максимум 8 МБ)".to_string());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload.trim())
+        .map_err(|_| "Повреждённые данные изображения".to_string())?;
+    if bytes.is_empty() || bytes.len() > 8 * 1024 * 1024 {
+        return Err("Размер изображения должен быть до 8 МБ".to_string());
+    }
+    let mime = super::common::detect_safe_raster_mime(&bytes).ok_or_else(|| {
+        "Разрешены только растровые изображения PNG, JPEG, WebP или GIF".to_string()
+    })?;
+    let (client, token) = user_client_and_token(&core).await?;
+    client
+        .user_upload_profile_media(&token, &slot, bytes, mime)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn auth_migrate_data(core: CoreState<'_>) -> Result<(), String> {
     let start_gen = vessel_core::vault_sync::current_account_generation();
     let (secrets_file, storage_clone, prev_app_playlists) = {

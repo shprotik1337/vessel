@@ -1,13 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { subscribeTauriEvent } from "../api/events";
-import { useNavigation, usePlaybackState, useRoom, useSession, useToastActions } from "../store";
+import {
+  useLibrary,
+  useNavigation,
+  usePlaybackState,
+  useRoom,
+  useSession,
+  useToastActions,
+} from "../store";
 import { useRoomSwitchConfirm } from "../components/useRoomSwitchConfirm";
 import { Artwork } from "../components/Artwork";
 import { UserAvatar, formatDurationBadge, formatPlays } from "../components/UserAvatar";
 import { TierBadge } from "../components/AccountPlanBadge";
+import { ProfileLinkIcon } from "./settings/sections/profile/ProfileLinkIcon";
 import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
+import {
+  isValidHexColor,
+  normalizeProfileStyle,
+  profileAccentCssVar,
+  profileBannerImgStyle,
+  profileNameClassNames,
+} from "../lib/profileStyle";
 import * as api from "../api/commands";
-import type { CommunityUserProfileResponse } from "../api/types";
+import type {
+  CommunityUserProfileResponse,
+  ProfileShowcaseItem,
+  ProviderKind,
+} from "../api/types";
 
 function pluralRu(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;
@@ -82,6 +101,7 @@ export function UserProfile({ userId }: { userId: string }) {
   const { navigateTo, goBack } = useNavigation();
   const { showToast } = useToastActions();
   const { playTracks } = usePlaybackState();
+  const { playlists, setExternalPlaylist } = useLibrary();
   const { setActiveRoom } = useRoom();
   const roomSwitch = useRoomSwitchConfirm();
 
@@ -157,6 +177,81 @@ export function UserProfile({ userId }: { userId: string }) {
     }
   };
 
+  const handleShowcaseClick = async (item: ProfileShowcaseItem) => {
+    try {
+      if (item.kind === "artist") {
+        navigateTo("artist", {
+          artist: item.title,
+          artistId: item.id,
+          provider: (item.provider as ProviderKind | undefined) || undefined,
+        });
+        return;
+      }
+      if (item.kind === "playlist") {
+        const own = playlists.find((p) => p.id === item.id);
+        if (own) {
+          navigateTo("playlist", { playlistId: own.id });
+          return;
+        }
+        try {
+          const pub = await api.getPublicPlaylist(item.id);
+          if (pub?.playlist) {
+            setExternalPlaylist({ ...pub.playlist, author_id: pub.author_id ?? null });
+            navigateTo("playlist", { playlistId: "external" });
+            return;
+          }
+        } catch {
+          // Фоллбэк: если плейлист приватный или внешний
+        }
+        if (item.web_url && /^https:\/\//i.test(item.web_url)) {
+          await api.openUrl(item.web_url);
+        } else {
+          showToast(lang === "ru" ? "Плейлист недоступен" : "Playlist unavailable", true);
+        }
+        return;
+      }
+      if (item.kind === "track") {
+        const provider = (item.provider || "deezer") as ProviderKind;
+        if (item.provider && item.id) {
+          try {
+            const resolved = await api.resolveTrackById(item.provider, item.id);
+            if (resolved) {
+              await playTracks([resolved], 0);
+              return;
+            }
+          } catch {
+            // Фоллбэк на прямой TrackRef
+          }
+        }
+        await playTracks(
+          [
+            {
+              provider,
+              id: item.id,
+              title: item.title,
+              artists: item.subtitle ? [item.subtitle] : [],
+              duration_ms: null,
+              artwork_url: item.artwork_url ?? null,
+              web_url: item.web_url || `https://vesselmusic.fun/t/${provider}/${item.id}`,
+              capability: { kind: "full" },
+              genres: [],
+              explicit: false,
+              drm: false,
+              isrc: null,
+              origin: "original",
+              album_url: null,
+              album_title: null,
+              artist_ids: [],
+            },
+          ],
+          0,
+        );
+      }
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  };
+
   if (loading && !profile) {
     return (
       <div className="view user-prof-page">
@@ -189,23 +284,74 @@ export function UserProfile({ userId }: { userId: string }) {
 
   const u = profile.user;
   const displayName = u.display_name || u.username;
+  const pStyle = normalizeProfileStyle(profile.profile_style);
+  const pLinks = profile.profile_links ?? [];
+  const pShowcase = profile.profile_showcase ?? [];
+  const hasAccent = isValidHexColor(pStyle.accent_color);
+  const accentCss = profileAccentCssVar(pStyle.accent_color);
+
   const customBannerImg = resolveArtworkUrl(profile.banner_url);
   const ambientFallbackImg = !customBannerImg ? resolveArtworkUrl(u.avatar_url) : undefined;
   const reg = formatRegistrationInfo(profile.created_at_ms, lang);
 
+  // Атмосферный фон страницы в зависимости от background_mode
+  const pageBgUrl =
+    pStyle.background_mode === "none"
+      ? undefined
+      : pStyle.background_mode === "custom"
+        ? resolveArtworkUrl(pStyle.background_url)
+        : pStyle.background_mode === "ambient_track"
+          ? resolveArtworkUrl(u.current_track?.artwork_url) || customBannerImg || ambientFallbackImg
+          : customBannerImg || ambientFallbackImg;
+
+  const heroClasses = [
+    "user-prof-hero",
+    "user-prof-anim",
+    customBannerImg ? "has-banner" : "",
+    pStyle.layout !== "classic" ? `layout-${pStyle.layout}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const nameClasses = [
+    "user-prof-name",
+    profileNameClassNames(pStyle.name_font, pStyle.name_effect, hasAccent),
+  ].join(" ");
+
+  const showcaseKindLabel = (k: string) => {
+    if (k === "track") return lang === "ru" ? "Трек" : "Track";
+    if (k === "playlist") return lang === "ru" ? "Плейлист" : "Playlist";
+    return lang === "ru" ? "Артист" : "Artist";
+  };
+
   return (
-    <div className="view user-prof-page">
+    <div className="view user-prof-page" style={accentCss}>
+      {pageBgUrl && (
+        <>
+          <div
+            className={`user-prof-page-bg${pStyle.background_mode === "custom" ? " is-custom" : ""}`}
+            style={{ backgroundImage: safeCssUrl(pageBgUrl) }}
+          />
+          <div className="user-prof-page-scrim" />
+        </>
+      )}
+
       <div className="user-prof-topbar">
         <button type="button" className="btn-back-pill" onClick={goBack}>
           {lang === "ru" ? "← Назад" : "← Back"}
         </button>
       </div>
 
-      {/* Герой профиля */}
-      <section className={`user-prof-hero${customBannerImg ? " has-banner" : ""}`}>
+      {/* Герой профиля (4 раскладки + кадрирование баннера + шрифт/эффект + ссылки) */}
+      <section className={heroClasses}>
         {customBannerImg ? (
           <div className="user-prof-banner-media">
-            <img key={customBannerImg} src={customBannerImg} alt="" />
+            <img
+              key={customBannerImg}
+              src={customBannerImg}
+              alt=""
+              style={profileBannerImgStyle(pStyle)}
+            />
             <div className="user-prof-banner-fade" />
           </div>
         ) : (
@@ -222,18 +368,43 @@ export function UserProfile({ userId }: { userId: string }) {
 
         <div className="user-prof-hero-content">
           <div className="user-prof-avatar-wrap">
-            <UserAvatar user={u} size={92} showOnline />
+            <UserAvatar
+              user={u}
+              size={pStyle.layout === "editorial" ? 72 : 92}
+              showOnline
+            />
           </div>
 
           <div className="user-prof-identity">
             <div className="user-prof-name-row">
-              <h1 className="user-prof-name">{displayName}</h1>
+              <h1 className={nameClasses}>{displayName}</h1>
               <span className="user-prof-handle">@{u.username}</span>
               <TierBadge badge={u.plan_badge} />
               {u.status && <span className="user-prof-status-pill">{u.status}</span>}
             </div>
 
             {profile.bio && <p className="user-prof-bio">{profile.bio}</p>}
+
+            {pLinks.length > 0 && (
+              <div className="user-prof-links-row">
+                {pLinks.map((lnk, idx) => (
+                  <button
+                    key={`${lnk.kind}-${idx}`}
+                    type="button"
+                    className="user-prof-link-pill"
+                    onClick={() => {
+                      if (/^https:\/\//i.test(lnk.url)) {
+                        void api.openUrl(lnk.url);
+                      }
+                    }}
+                    title={lnk.url}
+                  >
+                    <ProfileLinkIcon kind={lnk.kind} size={13} />
+                    <span>{lnk.label || lnk.kind}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="user-prof-meta-line">
               <span>{reg.tenureStr}</span>
@@ -327,7 +498,7 @@ export function UserProfile({ userId }: { userId: string }) {
       </section>
 
       {/* Сводная статистика */}
-      <section className="user-prof-summary-grid">
+      <section className="user-prof-summary-grid user-prof-anim user-prof-anim-d1">
         <div className="user-prof-stat-tile">
           <div className="user-prof-stat-label">
             {lang === "ru" ? "За всё время" : "All time"}
@@ -368,8 +539,42 @@ export function UserProfile({ userId }: { userId: string }) {
         </div>
       </section>
 
+      {/* Музыкальная Витрина */}
+      {pShowcase.length > 0 && (
+        <section className="user-prof-section user-prof-anim user-prof-anim-d2">
+          <h2 className="user-prof-sec-title">
+            {lang === "ru" ? "Витрина" : "Showcase"}
+          </h2>
+          <div className="user-prof-showcase-grid">
+            {pShowcase.map((item, idx) => {
+              const art = resolveArtworkUrl(item.artwork_url);
+              return (
+                <button
+                  key={`${item.kind}-${item.id}-${idx}`}
+                  type="button"
+                  className="user-prof-showcase-card"
+                  onClick={() => void handleShowcaseClick(item)}
+                >
+                  {art && <img src={art} alt="" className="user-prof-showcase-art" />}
+                  <div className="user-prof-showcase-scrim" />
+                  <span className="user-prof-showcase-kind">
+                    {showcaseKindLabel(item.kind)}
+                  </span>
+                  <div className="user-prof-showcase-meta">
+                    <div className="user-prof-showcase-title">{item.title}</div>
+                    {item.subtitle && (
+                      <div className="user-prof-showcase-sub">{item.subtitle}</div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Переключатель периода статистики */}
-      <div className="user-prof-period-row">
+      <div className="user-prof-period-row user-prof-anim user-prof-anim-d2">
         <button
           type="button"
           className={`user-prof-period-btn${period === "week" ? " active" : ""}`}
@@ -394,7 +599,7 @@ export function UserProfile({ userId }: { userId: string }) {
       </div>
 
       {/* Двухколоночная сетка: Топ треков + Топ исполнителей */}
-      <div className="user-prof-cols">
+      <div className="user-prof-cols user-prof-anim user-prof-anim-d3">
         <section className="user-prof-section">
           <h2 className="user-prof-sec-title">
             {lang === "ru" ? "Топ треков" : "Top tracks"}
@@ -418,7 +623,12 @@ export function UserProfile({ userId }: { userId: string }) {
                   }
                 >
                   <span className="comm-listener-rank">{idx + 1}</span>
-                  <Artwork url={item.track.artwork_url} alt={item.track.title} size={40} className="room-sugg-art" />
+                  <Artwork
+                    url={item.track.artwork_url}
+                    alt={item.track.title}
+                    size={40}
+                    className="room-sugg-art"
+                  />
                   <div className="comm-listener-info">
                     <div className="comm-listener-name">{item.track.title}</div>
                     <div className="comm-listener-sub">
@@ -482,7 +692,7 @@ export function UserProfile({ userId }: { userId: string }) {
 
       {/* Недавно прослушанные */}
       {profile.stats.recent_tracks.length > 0 && (
-        <section className="user-prof-section">
+        <section className="user-prof-section user-prof-anim user-prof-anim-d3">
           <h2 className="user-prof-sec-title">
             {lang === "ru" ? "Недавно слушал" : "Recently played"}
           </h2>
@@ -494,7 +704,12 @@ export function UserProfile({ userId }: { userId: string }) {
                 className="user-prof-track-row"
                 onClick={() => void playTracks([item.track], 0)}
               >
-                <Artwork url={item.track.artwork_url} alt={item.track.title} size={40} className="room-sugg-art" />
+                <Artwork
+                  url={item.track.artwork_url}
+                  alt={item.track.title}
+                  size={40}
+                  className="room-sugg-art"
+                />
                 <div className="comm-listener-info">
                   <div className="comm-listener-name">{item.track.title}</div>
                   <div className="comm-listener-sub">{artistLabel(item.track.artists)}</div>

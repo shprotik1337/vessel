@@ -18,7 +18,7 @@ pub fn is_streaming_network_allowed() -> bool {
 }
 
 const MAX_IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
-const MAX_IMAGE_ENTRY_BYTES: usize = 5 * 1024 * 1024;
+const MAX_IMAGE_ENTRY_BYTES: usize = 9 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct ImageCache {
@@ -499,7 +499,101 @@ pub(crate) fn handle_vessel_img_protocol<R: tauri::Runtime>(
 
     let uri = request.uri();
     let query = uri.query().unwrap_or_default();
-    let (file_param, workshop_media_param, mut target_url) = parse_vessel_img_query(query);
+    let (file_param, workshop_media_param, profile_media_param, mut target_url) =
+        parse_vessel_img_query(query);
+
+    if let Some(media_id) = profile_media_param {
+        let core_clone = Arc::clone(core_for_img);
+        tauri::async_runtime::spawn(async move {
+            let valid = media_id
+                .split_once('.')
+                .is_some_and(|(h, ext)| {
+                    h.len() == 64
+                        && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                        && matches!(ext, "webp" | "jpg" | "png" | "gif")
+                });
+            if !valid {
+                responder.respond(empty_vessel_img_response(400, cors_origin));
+                return;
+            }
+            let cache_key = format!("profile:{media_id}");
+            if let Some((mime, bytes)) = cache.lock().unwrap_or_else(|p| p.into_inner()).get(&cache_key) {
+                let body = bytes.to_vec();
+                let response = tauri::http::Response::builder()
+                    .status(200)
+                    .header("Content-Type", mime)
+                    .header("Content-Length", body.len().to_string())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                    .header("Cache-Control", "public, max-age=2592000, immutable")
+                    .body(body)
+                    .unwrap();
+                responder.respond(attach_vessel_img_cors(response, cors_origin));
+                return;
+            }
+            let sf_guard = match acquire_image_singleflight(&cache_key) {
+                SingleflightRole::Follower(rx) => {
+                    if let Some((mime, bytes)) = wait_image_singleflight(rx).await {
+                        let body = bytes.to_vec();
+                        let response = tauri::http::Response::builder()
+                            .status(200)
+                            .header("Content-Type", mime)
+                            .header("Content-Length", body.len().to_string())
+                            .header("X-Content-Type-Options", "nosniff")
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .header("Cache-Control", "public, max-age=2592000, immutable")
+                            .body(body)
+                            .unwrap();
+                        responder.respond(attach_vessel_img_cors(response, cors_origin));
+                    } else {
+                        responder.respond(empty_vessel_img_response(404, cors_origin));
+                    }
+                    return;
+                }
+                SingleflightRole::Leader(g) => g,
+            };
+            let start_acct_gen = vessel_core::vault_sync::current_account_generation();
+            let Ok(_permit) = image_fetch_semaphore().acquire().await else {
+                sf_guard.complete(None);
+                responder.respond(empty_vessel_img_response(503, cors_origin));
+                return;
+            };
+            let Ok((client, _)) = crate::community::client_with_secrets_from_core(&core_clone).await else {
+                sf_guard.complete(None);
+                responder.respond(empty_vessel_img_response(503, cors_origin));
+                return;
+            };
+            let Ok(bytes) = client.profile_download_media(&media_id).await else {
+                sf_guard.complete(None);
+                responder.respond(empty_vessel_img_response(404, cors_origin));
+                return;
+            };
+            let Some(verified_mime) = commands::common::detect_safe_raster_mime(&bytes) else {
+                sf_guard.complete(None);
+                responder.respond(empty_vessel_img_response(415, cors_origin));
+                return;
+            };
+            let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
+            if vessel_core::vault_sync::current_account_generation() == start_acct_gen {
+                cache
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(cache_key, verified_mime.to_string(), Arc::clone(&shared));
+            }
+            sf_guard.complete(Some((verified_mime.to_string(), shared)));
+            let response = tauri::http::Response::builder()
+                .status(200)
+                .header("Content-Type", verified_mime)
+                .header("Content-Length", bytes.len().to_string())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .header("Cache-Control", "public, max-age=2592000, immutable")
+                .body(bytes)
+                .unwrap();
+            responder.respond(attach_vessel_img_cors(response, cors_origin));
+        });
+        return;
+    }
 
     if let Some(media_id) = workshop_media_param {
         let core_clone = Arc::clone(core_for_img);
@@ -758,11 +852,14 @@ pub(crate) fn handle_vessel_img_protocol<R: tauri::Runtime>(
     });
 }
 
-fn parse_vessel_img_query(query: &str) -> (Option<String>, Option<String>, Option<String>) {
+fn parse_vessel_img_query(
+    query: &str,
+) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
     // Сохраняем литеральный '+' в URL CDN (form_urlencoded иначе превращает '+' в пробел).
     let safe_query = query.replace('+', "%2B");
     let mut file_param = None;
     let mut workshop_media_param = None;
+    let mut profile_media_param = None;
     let mut target_url = None;
     for (k, v) in url::form_urlencoded::parse(safe_query.as_bytes()) {
         match k.as_ref() {
@@ -770,11 +867,14 @@ fn parse_vessel_img_query(query: &str) -> (Option<String>, Option<String>, Optio
             "workshop_media" if workshop_media_param.is_none() => {
                 workshop_media_param = Some(v.into_owned());
             }
+            "profile_media" if profile_media_param.is_none() => {
+                profile_media_param = Some(v.into_owned());
+            }
             "url" if target_url.is_none() => target_url = Some(v.into_owned()),
             _ => {}
         }
     }
-    (file_param, workshop_media_param, target_url)
+    (file_param, workshop_media_param, profile_media_param, target_url)
 }
 
 fn decode_vessel_img_fallback_path(path: &str) -> Option<String> {
@@ -849,7 +949,7 @@ mod tests {
 
     #[test]
     fn vessel_img_query_preserves_literal_plus_in_urls() {
-        let (_, _, url) = parse_vessel_img_query("url=https://cdn.example/a+b/c%2Bd.jpg");
+        let (_, _, _, url) = parse_vessel_img_query("url=https://cdn.example/a+b/c%2Bd.jpg");
         assert_eq!(url.as_deref(), Some("https://cdn.example/a+b/c+d.jpg"));
         let decoded = decode_vessel_img_fallback_path("/https%3A%2F%2Fcdn.example%2Fa+b.png");
         assert_eq!(decoded.as_deref(), Some("https://cdn.example/a+b.png"));

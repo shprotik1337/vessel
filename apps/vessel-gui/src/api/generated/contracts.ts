@@ -208,9 +208,17 @@ export type GeniusSocialLink = { name: string, url: string, };
 
 export type GeniusArtistResponse = { name: string, header_image_url?: string | null, avatar_url?: string | null, biography?: string | null, biography_dom?: Record<string, unknown> | unknown[] | null, social_links: Array<GeniusSocialLink>, };
 
-export type UserInfo = { id: string, username: string, created_at_ms: number, display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, };
+export type ProfileStyle = { accent_color?: string | null, banner_pos_x: number, banner_pos_y: number, banner_zoom: number, background_mode: string, background_url?: string | null, layout: string, name_font: string, name_effect: string, };
 
-export type UpdateProfileRequest = { display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, };
+export type ProfileLink = { kind: string, label: string, url: string, };
+
+export type ProfileShowcaseItem = { kind: string, id: string, provider?: string | null, title: string, subtitle?: string | null, artwork_url?: string | null, web_url?: string | null, };
+
+export type ProfileMediaUploadResponse = { url: string, media_id: string, mime: string, animated: boolean, };
+
+export type UserInfo = { id: string, username: string, created_at_ms: number, display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, };
+
+export type UpdateProfileRequest = { display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, };
 
 export type ActiveSessionInfo = { id: string, device_id?: string | null, device_label?: string | null, created_at_ms: number, last_active_at_ms: number, expires_at_ms: number, current: boolean, legacy: boolean, };
 
@@ -290,7 +298,7 @@ export type ListenerEntry = { rank: number, user: CommunityUser, play_count: num
 
 export type ListenersLeaderboard = { all_time: Array<ListenerEntry>, monthly: Array<ListenerEntry>, my_all_time?: ListenerEntry | null, my_monthly?: ListenerEntry | null, };
 
-export type CommunityUserProfileResponse = { user: CommunityUser, created_at_ms: number, bio?: string | null, banner_url?: string | null, 
+export type CommunityUserProfileResponse = { user: CommunityUser, created_at_ms: number, bio?: string | null, banner_url?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, 
 /**
  * "self" | "friends" | "incoming" | "outgoing" | "none"
  */

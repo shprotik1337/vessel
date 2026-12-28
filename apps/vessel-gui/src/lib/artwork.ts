@@ -71,6 +71,14 @@ export function resolveArtworkUrl(url: string | null | undefined): string | unde
     return SAFE_RASTER_DATA_RE.test(trimmed) ? trimmed : undefined;
   }
 
+  if (trimmed.startsWith("/api/v1/media/profile/")) {
+    const mediaId = trimmed.slice("/api/v1/media/profile/".length).split(/[?#]/)[0];
+    if (mediaId && /^[0-9a-f]{64}\.(png|jpg|webp|gif)$/i.test(mediaId)) {
+      return imageProxyUrl("profile_media", mediaId.toLowerCase());
+    }
+    return undefined;
+  }
+
   if (
     lower.startsWith("blob:") ||
     (trimmed.startsWith("/") && !trimmed.startsWith("//")) ||

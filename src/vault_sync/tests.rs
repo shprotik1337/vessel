@@ -819,6 +819,9 @@ async fn d1_vault_sync_blocking_clear_locked_does_not_deadlock_and_clears_stale_
             banner_url: None,
             bio: None,
             status: None,
+            profile_style: None,
+            profile_links: None,
+            profile_showcase: None,
             created_at_ms: 1,
         },
     };

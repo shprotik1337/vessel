@@ -130,6 +130,108 @@ impl std::fmt::Debug for LoginRequest {
     }
 }
 
+fn default_profile_banner_pos() -> f32 {
+    50.0
+}
+
+fn default_profile_banner_zoom() -> f32 {
+    1.0
+}
+
+fn default_profile_background_mode() -> String {
+    "banner".to_string()
+}
+
+fn default_profile_layout() -> String {
+    "classic".to_string()
+}
+
+fn default_profile_name_font() -> String {
+    "default".to_string()
+}
+
+fn default_profile_name_effect() -> String {
+    "none".to_string()
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct ProfileStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub accent_color: Option<String>,
+    #[serde(default = "default_profile_banner_pos")]
+    pub banner_pos_x: f32,
+    #[serde(default = "default_profile_banner_pos")]
+    pub banner_pos_y: f32,
+    #[serde(default = "default_profile_banner_zoom")]
+    pub banner_zoom: f32,
+    #[serde(default = "default_profile_background_mode")]
+    pub background_mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub background_url: Option<String>,
+    #[serde(default = "default_profile_layout")]
+    pub layout: String,
+    #[serde(default = "default_profile_name_font")]
+    pub name_font: String,
+    #[serde(default = "default_profile_name_effect")]
+    pub name_effect: String,
+}
+
+impl Default for ProfileStyle {
+    fn default() -> Self {
+        Self {
+            accent_color: None,
+            banner_pos_x: default_profile_banner_pos(),
+            banner_pos_y: default_profile_banner_pos(),
+            banner_zoom: default_profile_banner_zoom(),
+            background_mode: default_profile_background_mode(),
+            background_url: None,
+            layout: default_profile_layout(),
+            name_font: default_profile_name_font(),
+            name_effect: default_profile_name_effect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct ProfileLink {
+    pub kind: String,
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct ProfileShowcaseItem {
+    pub kind: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub provider: Option<String>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub subtitle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub artwork_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub web_url: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct ProfileMediaUploadResponse {
+    pub url: String,
+    pub media_id: String,
+    pub mime: String,
+    pub animated: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 pub struct UserInfo {
@@ -152,6 +254,15 @@ pub struct UserInfo {
     #[serde(default)]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub bio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_style: Option<ProfileStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_links: Option<Vec<ProfileLink>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_showcase: Option<Vec<ProfileShowcaseItem>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -172,6 +283,15 @@ pub struct UpdateProfileRequest {
     #[serde(default)]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub bio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_style: Option<ProfileStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_links: Option<Vec<ProfileLink>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub profile_showcase: Option<Vec<ProfileShowcaseItem>>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]

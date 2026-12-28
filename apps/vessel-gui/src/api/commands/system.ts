@@ -13,6 +13,7 @@ import type {
   GlobalHotkey,
   LoginRequest,
   PlansListResponse,
+  ProfileMediaUploadResponse,
   RegisterRequest,
   StorageStats,
   SyncedUserSettings,
@@ -265,6 +266,16 @@ export async function getAccountPlans(): Promise<PlansListResponse> {
 
 export async function authUpdateProfile(req: UpdateProfileRequest): Promise<UserInfo> {
   return invokeCommand<UserInfo>("auth_update_profile", { req });
+}
+
+export async function authUploadProfileMedia(
+  slot: "avatar" | "banner" | "background",
+  dataBase64: string,
+): Promise<ProfileMediaUploadResponse> {
+  return invokeCommand<ProfileMediaUploadResponse>("auth_upload_profile_media", {
+    slot,
+    dataBase64,
+  });
 }
 
 export async function getAutoCache(): Promise<boolean> {

@@ -1,0 +1,857 @@
+@layer modules {
+/* =========================================================
+   Profiles 2.0 Editor — Borderless Frosted Glass (Theme-First)
+   ========================================================= */
+
+.editorRoot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 72px;
+}
+
+/* Live Preview Hero Card */
+.previewCard {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+  transition: background-color 0.2s ease;
+}
+
+.previewCardBg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.24;
+  filter: blur(26px) saturate(135%);
+  transform: scale(1.14);
+  pointer-events: none;
+}
+
+.previewBanner {
+  position: relative;
+  width: 100%;
+  height: 156px;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--prof-accent, var(--accent)) 28%, var(--sett-surface)),
+    var(--sett-surface)
+  );
+  user-select: none;
+}
+
+.previewBannerCropping {
+  cursor: grab;
+  touch-action: none;
+}
+
+.previewBannerCropping:active {
+  cursor: grabbing;
+}
+
+.previewBannerImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.previewBannerFade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent 38%,
+    color-mix(in srgb, var(--card-bg) 88%, transparent) 100%
+  );
+  pointer-events: none;
+}
+
+.previewCropToolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.previewCropBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease;
+}
+
+.previewCropBtn:hover {
+  background: var(--sett-surface-hover);
+}
+
+.previewCropBtnActive {
+  background: var(--prof-accent, var(--accent));
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.previewCropSlider {
+  width: 84px;
+  accent-color: var(--prof-accent, var(--accent));
+  cursor: pointer;
+}
+
+.previewCropHint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Preview Body Layouts */
+.previewBody {
+  position: relative;
+  z-index: 2;
+  padding: 14px 20px 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.previewBodyCentered {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 12px 20px 20px;
+}
+
+.previewBodyEditorial {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 16px 22px 20px;
+}
+
+.previewCardImmersive .previewBanner {
+  height: 210px;
+}
+
+.previewCardImmersive .previewBody {
+  margin-top: -92px;
+  padding: 16px 20px 18px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--card-bg) 82%, transparent) 38%,
+    color-mix(in srgb, var(--card-bg) 96%, transparent) 100%
+  );
+  backdrop-filter: blur(12px);
+}
+
+.previewAvatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  margin-top: -46px;
+  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 22%, var(--elev));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--text);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 3.5%, var(--card-bg));
+}
+
+.previewBodyCentered .previewAvatar {
+  margin-top: -50px;
+}
+
+.previewBodyEditorial .previewAvatar {
+  width: 56px;
+  height: 56px;
+  margin-top: 0;
+  border-radius: 16px;
+}
+
+.previewCardImmersive .previewAvatar {
+  margin-top: 0;
+  width: 68px;
+  height: 68px;
+}
+
+.previewAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.previewIdentity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.previewBodyCentered .previewIdentity {
+  align-items: center;
+}
+
+.previewNameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.previewBodyCentered .previewNameRow {
+  justify-content: center;
+}
+
+.previewDisplayName {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.previewBodyEditorial .previewDisplayName {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+
+.previewHandle {
+  font-size: 12.5px;
+  color: var(--text3);
+}
+
+.previewStatus {
+  font-size: 12.5px;
+  color: var(--text2);
+  font-weight: 500;
+}
+
+.previewBio {
+  font-size: 12.5px;
+  color: var(--text2);
+  line-height: 1.45;
+  max-width: 520px;
+}
+
+.previewLinksRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.previewLinkPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--prof-accent, var(--text)) 12%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Media Controls */
+.mediaRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.mediaThumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--sett-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+}
+
+.mediaThumbRound {
+  border-radius: 50%;
+}
+
+.mediaThumbWide {
+  width: 72px;
+  height: 40px;
+}
+
+.mediaThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mediaLabel {
+  width: 96px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mediaInputWrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bgModeRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.chipBtn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.chipBtn:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.chipBtnActive {
+  background: var(--prof-accent, var(--accent));
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+/* Accent Color Swatches */
+.swatchRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.swatchBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  background: var(--swatch-color, var(--sett-surface));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--prof-check-icon);
+  position: relative;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.swatchBtn:hover {
+  transform: scale(1.1);
+}
+
+.swatchBtnActive {
+  box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--swatch-color, var(--accent));
+}
+
+.swatchResetBtn {
+  background: var(--sett-surface);
+  color: var(--text2);
+}
+
+.swatchCustomInput {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+/* Layout Selector */
+.layoutGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .layoutGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.layoutTile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: none;
+  background: var(--sett-surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.layoutTile:hover {
+  background: var(--sett-surface-hover);
+}
+
+.layoutTileActive {
+  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 16%, var(--sett-surface));
+  box-shadow: inset 0 0 0 1.5px var(--prof-accent, var(--accent));
+}
+
+.layoutMini {
+  height: 46px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 6%, var(--card-bg));
+  padding: 7px 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+}
+
+.layoutMiniCentered {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.layoutMiniEditorial {
+  justify-content: space-between;
+}
+
+.layoutMiniImmersive {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--prof-accent, var(--accent)) 32%, var(--card-bg)),
+    color-mix(in srgb, var(--text) 8%, var(--card-bg))
+  );
+  align-items: flex-end;
+}
+
+.layoutMiniDot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--prof-accent, var(--accent));
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.layoutMiniName {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layoutMiniNameBig {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.layoutTileLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.layoutTileActive .layoutTileLabel {
+  color: var(--text);
+}
+
+/* Font & Effect Grids */
+.styleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .styleGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.styleTile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: none;
+  background: var(--sett-surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  font-family: inherit;
+  transition: background-color 0.14s ease;
+}
+
+.styleTile:hover {
+  background: var(--sett-surface-hover);
+}
+
+.styleTileActive {
+  background: color-mix(in srgb, var(--prof-accent, var(--accent)) 14%, var(--sett-surface));
+  box-shadow: inset 0 0 0 1.5px var(--prof-accent, var(--accent));
+}
+
+.styleTileSample {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--prof-accent, var(--text));
+}
+
+.styleTileCaption {
+  font-size: 11.5px;
+  color: var(--text3);
+  font-weight: 500;
+}
+
+/* Links Editor */
+.linkPresetsRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.linkList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.linkItemRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.linkKindBadge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  flex-shrink: 0;
+  min-width: 78px;
+  text-align: center;
+}
+
+/* Showcase Grid */
+.showcaseGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .showcaseGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.showcaseCard {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  background: var(--sett-surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 10px;
+}
+
+.showcaseCardImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.showcaseCardScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--app-bg) 88%, transparent) 0%,
+    transparent 65%
+  );
+}
+
+.showcaseCardMeta {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.showcaseCardTitle {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.showcaseCardSub {
+  font-size: 11px;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.showcaseRemoveBtn {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: color-mix(in srgb, var(--card-bg) 80%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.showcaseRemoveBtn:hover {
+  background: var(--red);
+  color: var(--prof-check-icon);
+}
+
+.showcaseAddTile {
+  border-radius: 14px;
+  aspect-ratio: 1 / 1;
+  border: none;
+  background: var(--sett-surface);
+  color: var(--text2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.showcaseAddTile:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+/* Avatar Crop Modal Body */
+.cropStage {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  margin: 4px auto;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--sett-surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.cropStage:active {
+  cursor: grabbing;
+}
+
+.cropCircleMask {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.52);
+}
+
+.cropZoomRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+/* Showcase Picker Modal */
+.pickerTabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pickerList {
+  max-height: 290px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pickerItemBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.12s ease;
+}
+
+.pickerItemBtn:hover {
+  background: var(--sett-surface-hover);
+}
+
+.pickerItemArt {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--sett-surface);
+}
+
+.pickerItemArt img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Sticky Unsaved Changes Bar */
+.unsavedBar {
+  position: sticky;
+  bottom: 10px;
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card-bg) 86%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  animation: unsavedSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.unsavedText {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.unsavedActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@keyframes unsavedSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unsavedBar {
+    animation: none;
+  }
+}
+}
