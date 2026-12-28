@@ -25,6 +25,10 @@ pub struct CommunityUser {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub current_room_id: Option<String>,
+    /// Активный косметический бейдж подписки (`"plus"`, `"elisey_pro"`, `"pro"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub plan_badge: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

@@ -4,6 +4,7 @@ import {
   formatPlays,
   userDisplayName,
 } from "../../components/UserAvatar";
+import { TierBadge } from "../../components/AccountPlanBadge";
 import type { Lang } from "../../i18n";
 import type { ListenerEntry } from "../../api/types";
 import { CommunityListenersSkeleton } from "./CommunitySkeletons";
@@ -51,6 +52,7 @@ export function CommunityListenersSection({
       <div className="comm-listener-info">
         <div className="comm-listener-name">
           <span>{userDisplayName(entry.user)}</span>
+          <TierBadge badge={entry.user.plan_badge} compact />
           {entry.user.id === myUserId && (
             <span className="comm-you-badge">{lang === "ru" ? "Вы" : "You"}</span>
           )}

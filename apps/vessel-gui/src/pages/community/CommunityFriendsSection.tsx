@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import { useRoomSwitchConfirm } from "../../components/useRoomSwitchConfirm";
 import { createPortal } from "react-dom";
 import { UserAvatar, userDisplayName } from "../../components/UserAvatar";
+import { TierBadge } from "../../components/AccountPlanBadge";
 import * as api from "../../api/commands";
 import type { Lang } from "../../i18n";
 import type { CommunityOverviewResponse, CommunityUser, RoomDetail } from "../../api/types";
@@ -186,7 +187,11 @@ export function CommunityFriendsSection({
               >
                 <UserAvatar user={f.user} size={42} showOnline />
                 <div className="comm-friend-meta">
-                  <div className="comm-friend-name">{userDisplayName(f.user)}</div>
+                  <div className="comm-friend-name">
+                    <span>{userDisplayName(f.user)}</span>
+                    {" "}
+                    <TierBadge badge={f.user.plan_badge} compact />
+                  </div>
                   <div className="comm-friend-track">
                     {f.user.current_track
                       ? `${f.user.current_track.title}${

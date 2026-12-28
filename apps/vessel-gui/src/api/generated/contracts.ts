@@ -272,7 +272,11 @@ export type PlatformChartsResponse = { tracks: Array<PlatformChartTrack>, playli
 
 export type PublicPlaylistResponse = { playlist: Playlist, author_name?: string | null, author_username?: string | null, author_id?: string | null, };
 
-export type CommunityUser = { id: string, username: string, display_name?: string | null, avatar_url?: string | null, status?: string | null, online: boolean, current_track?: TrackRef | null, current_room_id?: string | null, };
+export type CommunityUser = { id: string, username: string, display_name?: string | null, avatar_url?: string | null, status?: string | null, online: boolean, current_track?: TrackRef | null, current_room_id?: string | null, 
+/**
+ * Активный косметический бейдж подписки (`"plus"`, `"elisey_pro"`, `"pro"`).
+ */
+plan_badge?: string | null, };
 
 export type FriendItem = { user: CommunityUser, since_ms: number, };
 

@@ -1,35 +1,76 @@
 @layer modules {
-.planPill {
+@keyframes tierShimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  50% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+.badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  background: var(--sett-surface);
-  color: var(--text2);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(16px);
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   vertical-align: middle;
+  flex-shrink: 0;
 }
 
-.planPillPaid {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--text);
-  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+.badgeCompact {
+  font-size: 11px;
+  gap: 3px;
 }
 
-.planDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--text3);
+.iconPlus {
+  color: var(--sub-plus-a);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sub-plus-a) 55%, transparent));
+  flex-shrink: 0;
 }
 
-.planDotPaid {
-  background: var(--accent);
+.iconElisey {
+  color: var(--sub-elisey-a);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sub-elisey-a) 60%, transparent));
+  flex-shrink: 0;
+}
+
+.textPlus {
+  background: linear-gradient(
+    110deg,
+    var(--sub-plus-a) 0%,
+    var(--sub-plus-b) 35%,
+    var(--sub-plus-shine) 50%,
+    var(--sub-plus-b) 65%,
+    var(--sub-plus-a) 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tierShimmer 3.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--sub-plus-a) 45%, transparent));
+}
+
+.textElisey {
+  background: linear-gradient(
+    110deg,
+    var(--sub-elisey-a) 0%,
+    var(--sub-elisey-b) 35%,
+    var(--sub-elisey-shine) 50%,
+    var(--sub-elisey-b) 65%,
+    var(--sub-elisey-a) 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tierShimmer 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--sub-elisey-a) 48%, transparent));
 }
 }

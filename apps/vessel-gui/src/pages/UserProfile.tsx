@@ -4,6 +4,7 @@ import { useNavigation, usePlaybackState, useRoom, useSession, useToastActions }
 import { useRoomSwitchConfirm } from "../components/useRoomSwitchConfirm";
 import { Artwork } from "../components/Artwork";
 import { UserAvatar, formatDurationBadge, formatPlays } from "../components/UserAvatar";
+import { TierBadge } from "../components/AccountPlanBadge";
 import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
 import * as api from "../api/commands";
 import type { CommunityUserProfileResponse } from "../api/types";
@@ -227,6 +228,7 @@ export function UserProfile({ userId }: { userId: string }) {
           <div className="user-prof-identity">
             <div className="user-prof-name-row">
               <h1 className="user-prof-name">{displayName}</h1>
+              <TierBadge badge={u.plan_badge} />
               <span className="user-prof-handle">@{u.username}</span>
               {u.status && <span className="user-prof-status-pill">{u.status}</span>}
             </div>

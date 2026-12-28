@@ -2,6 +2,7 @@ import { useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { UserAvatar } from "../../components/UserAvatar";
+import { TierBadge } from "../../components/AccountPlanBadge";
 import type { Lang } from "../../i18n";
 import type { RoomDetail, RoomMemberInfo } from "../../api/types";
 import { ConfirmModal } from "../../components/Modal";
@@ -96,6 +97,7 @@ export function RoomMembersPanel({
                 <div className="room-member-meta">
                   <div className="room-member-name">
                     <span>{m.user.display_name || m.user.username}</span>
+                    <TierBadge badge={m.user.plan_badge} compact />
                     {isMe && (
                       <span className="comm-you-badge">{lang === "ru" ? "Вы" : "You"}</span>
                     )}
