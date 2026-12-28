@@ -214,24 +214,19 @@ export async function renderWrappedPosterBlob(
   ctx.font = "900 52px Inter, system-ui, sans-serif";
   ctx.fillText(truncateText(ctx, topGenre, colMaxW), rightX, statsY + 74);
 
-  // 6. Нижний брендинг VESSEL · ИТОГИ 2026
-  const footerY = cardY + cardH - 68;
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.arc(leftX + 26, footerY - 12, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#060608";
-  ctx.font = "900 32px Inter, system-ui, sans-serif";
-  ctx.fillText("V", leftX + 15, footerY - 1);
-
-  ctx.fillStyle = "rgba(255,255,255,0.78)";
-  ctx.font = "800 30px Inter, system-ui, sans-serif";
+  // 6. Нижний брендинг без сторонних иконок (как в UI-карточке)
+  const footerY = cardY + cardH - 64;
+  ctx.fillStyle = "rgba(255,255,255,0.58)";
+  ctx.font = "800 26px Inter, system-ui, sans-serif";
   const badge =
     lang === "ru"
       ? `VESSEL · ИТОГИ ${data.year}`
       : `VESSEL · WRAPPED ${data.year}`;
-  const badgeW = ctx.measureText(badge).width;
-  ctx.fillText(badge, cardX + cardW - 64 - badgeW, footerY - 2);
+  ctx.fillText(badge, leftX, footerY);
+
+  const domain = "VESSELMUSIC.FUN";
+  const domainW = ctx.measureText(domain).width;
+  ctx.fillText(domain, cardX + cardW - 64 - domainW, footerY);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
