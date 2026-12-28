@@ -983,6 +983,7 @@ mod tests {
             origin: TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         }
     }
 

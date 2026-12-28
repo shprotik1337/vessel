@@ -133,6 +133,7 @@ fn history_track() -> crate::model::TrackRef {
         origin: crate::model::TrackOrigin::Original,
         album_url: None,
         album_title: None,
+        artist_ids: Vec::new(),
     }
 }
 

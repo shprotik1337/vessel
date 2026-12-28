@@ -123,7 +123,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
         onBack={() => setPreview(null)}
         onAddToLibrary={() => void addPreviewed()}
         onPlayTracks={playTracks}
-        onArtistClick={(name, prov) => navigateTo("artist", { artist: name, provider: prov })}
+        onArtistClick={(name, prov, aid) => navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })}
       />
     );
   }
@@ -190,8 +190,8 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                           index={i}
                           nowKey={nowKey}
                           onPlay={playPopular}
-                          onArtistClick={(name, prov) =>
-                            navigateTo("artist", { artist: name, provider: prov })
+                          onArtistClick={(name, prov, aid) =>
+                            navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })
                           }
                         />
                       ))}
@@ -309,8 +309,8 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                               );
                               void playTracks(displayedAllTracks, idx < 0 ? 0 : idx);
                             }}
-                            onArtistClick={(name, prov) =>
-                              navigateTo("artist", { artist: name, provider: prov })
+                            onArtistClick={(name, prov, aid) =>
+                              navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })
                             }
                           />
                         ))}
@@ -357,7 +357,7 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
           lang={lang}
           goBack={goBack}
           onPlayTracks={playTracks}
-          onArtistClick={(name, prov) => navigateTo("artist", { artist: name, provider: prov })}
+          onArtistClick={(name, prov, aid) => navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })}
         />
       )}
 

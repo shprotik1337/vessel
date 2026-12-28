@@ -775,7 +775,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
                       index={i}
                       nowKey={nowKey}
                       onPlay={playOne}
-                      onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
+                      onArtistClick={(name, provider, artistId) => navigateTo("artist", { artist: name, provider, artistId: artistId ?? undefined })}
                       onRemove={isSaved && !isAlbum && origIdx >= 0 ? () => removeAt(origIdx) : undefined}
                     />
                   </div>

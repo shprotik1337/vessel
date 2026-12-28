@@ -957,6 +957,7 @@ pub async fn get_downloaded_tracks(core: CoreState<'_>) -> Result<Vec<TrackRef>,
                     origin: vessel_core::model::TrackOrigin::Original,
                     album_url: None,
                     album_title: meta.album,
+                    artist_ids: Vec::new(),
                 }
             };
             let canon = track.canonical_key();

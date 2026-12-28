@@ -389,7 +389,7 @@ export function Room() {
             onPlayNext={playNextTrack}
             onMute={handleMute}
             onVolPointerDown={onVolPointerDown}
-            onNavigateArtist={(artist, provider) => navigateTo("artist", { artist, provider })}
+            onNavigateArtist={(artist, provider, artistId) => navigateTo("artist", { artist, provider, artistId: artistId ?? undefined })}
             refresh={refresh}
             showToast={showToast}
           />

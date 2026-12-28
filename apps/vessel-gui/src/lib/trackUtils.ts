@@ -131,6 +131,40 @@ export function parseActiveProviders(
   return parts.length > 0 ? parts : defaultProviders.map(normalizeProvider);
 }
 
+export interface ArtistEntry {
+  name: string;
+  id: string | null;
+}
+
+export function filterValidArtistsWithIds(
+  track: Pick<TrackRef, "artists" | "artist_ids"> | null | undefined,
+): ArtistEntry[] {
+  if (!track || !Array.isArray(track.artists)) return [];
+  const seen = new Map<string, number>();
+  const out: ArtistEntry[] = [];
+  const ids = Array.isArray(track.artist_ids) ? track.artist_ids : [];
+  for (let i = 0; i < track.artists.length; i++) {
+    const raw = track.artists[i];
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || isJunkArtistString(trimmed)) continue;
+    const rawId = ids[i];
+    const cleanId =
+      typeof rawId === "string" && rawId.trim().length > 0 ? rawId.trim() : null;
+    const key = trimmed.toLowerCase();
+    const existingIdx = seen.get(key);
+    if (existingIdx !== undefined) {
+      if (!out[existingIdx].id && cleanId) {
+        out[existingIdx] = { name: out[existingIdx].name, id: cleanId };
+      }
+    } else {
+      seen.set(key, out.length);
+      out.push({ name: trimmed, id: cleanId });
+    }
+  }
+  return out;
+}
+
 export function filterValidArtists(artists: string[] | null | undefined): string[] {
   if (!artists || !Array.isArray(artists)) return [];
   const seen = new Set<string>();

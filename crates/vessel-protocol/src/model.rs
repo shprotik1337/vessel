@@ -381,9 +381,38 @@ pub struct TrackRef {
     #[serde(default)]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub album_title: Option<String>,
+    /// Платформенные идентификаторы артистов (выровнены по индексам `artists`).
+    /// `None` на позиции `i` означает отсутствие ID для `artists[i]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts-bindings", ts(type = "Array<string | null> | undefined"))]
+    pub artist_ids: Vec<Option<String>>,
+}
+
+/// Строгая валидация платформенного `artist_id` (защита от path/query-инъекций и мусора).
+pub fn sanitize_artist_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 128
+        || trimmed.contains("..")
+        || trimmed.chars().any(|c| {
+            c.is_control()
+                || c.is_whitespace()
+                || matches!(c, '/' | '\\' | '?' | '#' | '%')
+        })
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
 }
 
 impl TrackRef {
+    pub fn artist_id_at(&self, index: usize) -> Option<&str> {
+        self.artist_ids
+            .get(index)
+            .and_then(Option::as_deref)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
     pub fn provider_key(&self) -> String {
         format!("{}:{}", self.provider.label(), self.id.trim())
     }
@@ -558,6 +587,7 @@ mod tests {
             origin: TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         }
     }
 
@@ -691,6 +721,7 @@ mod tests {
             origin: TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
         let added1 = pl.extend_unique([mk("1"), mk("2"), mk("1"), mk("3")]);
         assert_eq!(added1, 3);

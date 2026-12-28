@@ -18,7 +18,7 @@ interface SearchCollectionPreviewProps {
   onPlayTracks: (tracks: TrackRef[], startIndex: number) => void;
   onPlayTrack: (track: TrackRef, tracks: TrackRef[]) => void;
   onAddToLibrary: (url: string) => void;
-  onArtistClick: (name: string, provider?: string) => void;
+  onArtistClick: (name: string, provider?: string, artistId?: string | null) => void;
 }
 
 export function SearchCollectionPreview({

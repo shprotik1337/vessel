@@ -6,7 +6,7 @@ import { Artwork } from "../../components/Artwork";
 import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
 import {
   trackKey,
-  filterValidArtists,
+  filterValidArtistsWithIds,
   formatDuration,
   canPlay,
 } from "../../lib/utils";
@@ -139,7 +139,7 @@ export function CurrentlyListeningSection({
     const isCurrent = nowKey != null && nowKey === k;
     const playing = isCurrent && isLive;
     const playable = canPlay(t.capability);
-    const validArtists = filterValidArtists(t.artists);
+    const artistEntries = filterValidArtistsWithIds(t);
 
     const onRowClick = () => {
       if (!playable) return;
@@ -203,21 +203,22 @@ export function CurrentlyListeningSection({
             {t.title}
           </span>
           <span className="cur-listen-artist-name">
-            {validArtists.length > 0
-              ? validArtists.map((artist, idx) => (
+            {artistEntries.length > 0
+              ? artistEntries.map((entry, idx) => (
                   <span
-                    key={`${artist}-${idx}`}
+                    key={`${entry.name}-${idx}`}
                     className="cur-listen-artist-link"
                     onClick={(e) => {
                       e.stopPropagation();
                       navigateTo("artist", {
-                        artist,
+                        artist: entry.name,
                         provider: t.provider,
+                        artistId: entry.id ?? undefined,
                       });
                     }}
                   >
-                    {artist}
-                    {idx < validArtists.length - 1 ? ", " : ""}
+                    {entry.name}
+                    {idx < artistEntries.length - 1 ? ", " : ""}
                   </span>
                 ))
               : "—"}

@@ -214,16 +214,20 @@ pub async fn resolve_artist_profile(
     let norm_query = normalize_artist_name(artist);
 
     // 1. Явные (provider, artist_id) для не-Spotify: прямой запрос профиля.
-    if let (Some(prov), Some(aid)) = (provider, artist_id.map(str::trim).filter(|s| !s.is_empty()))
+    // Проверяем непустоту профиля — если ID устарел или дал пустую заглушку, откатываемся на шаг 2a.
+    if let (Some(prov), Some(aid)) = (provider, artist_id.and_then(crate::model::sanitize_artist_id))
         && !is_spotify_origin
         && let Some(p_impl) = registry.get(prov)
-        && let Ok(profile) = p_impl.artist_profile(aid).await
+        && let Ok(profile) = p_impl.artist_profile(&aid).await
+        && (!profile.name.is_empty()
+            || !profile.popular_tracks.is_empty()
+            || !profile.releases.is_empty())
     {
         return ResolvedArtistProfile {
             profile,
             target: Some(ResolvedArtistTarget {
                 provider: prov,
-                id: aid.to_string(),
+                id: aid,
             }),
             fallback_tracks: None,
         };
@@ -426,6 +430,7 @@ mod tests {
             origin: crate::model::TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
         let resolved = resolve_artist_profile(
             &registry,

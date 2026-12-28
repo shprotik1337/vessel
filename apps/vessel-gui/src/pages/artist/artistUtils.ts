@@ -1,4 +1,4 @@
-import { filterValidArtists } from "../../lib/utils";
+import { filterValidArtistsWithIds } from "../../lib/utils";
 import { type Lang } from "../../i18n";
 import type { CollectionItem, TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
@@ -56,11 +56,15 @@ export function sanitizeArtistTracks(
       .trim();
 
   for (const t of tracks) {
-    const valid = filterValidArtists(t.artists);
+    const valid = filterValidArtistsWithIds(t);
     if (valid.length > 0) {
-      t.artists = valid;
+      t.artists = valid.map((entry) => entry.name);
+      t.artist_ids = valid.some((entry) => entry.id !== null)
+        ? valid.map((entry) => entry.id)
+        : undefined;
     } else if (fallback) {
       t.artists = [fallback];
+      t.artist_ids = undefined;
     }
 
     const isAvatar = Boolean(avatarUrl && t.artwork_url === avatarUrl);

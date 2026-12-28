@@ -8,6 +8,7 @@ import { ThemeSlot } from "../../themes/ThemeSlot";
 import {
   canPlay,
   filterValidArtists,
+  filterValidArtistsWithIds,
   resolveArtworkUrl,
   trackKey,
 } from "../../lib/utils";
@@ -624,25 +625,29 @@ export function ChartsSection({
             {tr.title}
           </div>
           <div className="vessel-chart-secondary" title={validArtists.join(", ")}>
-            {validArtists.length > 0
-              ? validArtists.map((artist, aIdx) => (
-                  <span key={`${artist}-${aIdx}`}>
-                    <span
-                      className="vessel-chart-artist-link"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigateTo("artist", {
-                          artist,
-                          provider: tr.provider,
-                        });
-                      }}
-                    >
-                      {artist}
+            {(() => {
+              const artistEntries = filterValidArtistsWithIds(tr);
+              return artistEntries.length > 0
+                ? artistEntries.map((artEntry, aIdx) => (
+                    <span key={`${artEntry.name}-${aIdx}`}>
+                      <span
+                        className="vessel-chart-artist-link"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigateTo("artist", {
+                            artist: artEntry.name,
+                            provider: tr.provider,
+                            artistId: artEntry.id ?? undefined,
+                          });
+                        }}
+                      >
+                        {artEntry.name}
+                      </span>
+                      {aIdx < artistEntries.length - 1 ? ", " : ""}
                     </span>
-                    {aIdx < validArtists.length - 1 ? ", " : ""}
-                  </span>
-                ))
-              : "—"}
+                  ))
+                : "—";
+            })()}
           </div>
           <ThemeSlot
             name="charts.entry"

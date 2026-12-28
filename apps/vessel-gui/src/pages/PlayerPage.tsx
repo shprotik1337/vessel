@@ -155,7 +155,7 @@ export function PlayerPage() {
         onMute={handleMute}
         onCycleShuffle={handleCycleShuffle}
         onToggleFullscreen={() => setFullscreenOpen(!fullscreenOpen)}
-        onNavigateArtist={(artist, provider) => navigateTo("artist", { artist, provider })}
+        onNavigateArtist={(artist, provider, artistId) => navigateTo("artist", { artist, provider, artistId: artistId ?? undefined })}
       />
 
       {/* Bottom Card: Playback Queue */}

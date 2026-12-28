@@ -151,7 +151,7 @@ export function ArtistAllTracksView({
     forceNewQueue?: boolean,
     opts?: PlayTracksOptions,
   ) => Promise<void>;
-  onArtistClick: (name: string, provider?: string) => void;
+  onArtistClick: (name: string, provider?: string, artistId?: string | null) => void;
 }) {
   return (
     <div key="tracks" style={{ animation: "fade .18s ease", width: "100%", padding: "24px 32px var(--safe-area-bottom)" }}>

@@ -267,7 +267,7 @@ export function Downloads() {
                     index={i}
                     nowKey={nowKey}
                     onPlay={playOne}
-                    onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
+                    onArtistClick={(name, provider, artistId) => navigateTo("artist", { artist: name, provider, artistId: artistId ?? undefined })}
                     onRemove={(track: TrackRef) => setPendingRemove(track)}
                     removeLabel={lang === "ru" ? "Удалить из загрузок" : "Remove download"}
                   />

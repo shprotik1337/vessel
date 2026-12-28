@@ -87,6 +87,7 @@ pub(crate) fn build_local_track_from_path(path: &Path, id_prefix: &str) -> Resul
         origin: TrackOrigin::Original,
         album_url: None,
         album_title: meta.album,
+        artist_ids: Vec::new(),
     };
     Ok((path_str, track))
 }

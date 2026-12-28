@@ -1,6 +1,6 @@
 import type { TrackRef, PlayerState } from "../../api/types";
 import { usePlaybackProgress } from "../../store";
-import { formatTime, filterValidArtists } from "../../lib/utils";
+import { formatTime, filterValidArtistsWithIds } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
 import { Artwork } from "../Artwork";
 import { PlatformSwitchMenu } from "../PlatformSwitchMenu";
@@ -49,7 +49,7 @@ export interface FullscreenControlsProps {
   onRepeat: () => void;
   onFav: () => void;
   onCycleShuffle: () => void;
-  onNavigateArtist: (artist: string, provider?: string) => void;
+  onNavigateArtist: (artist: string, provider?: string, artistId?: string | null) => void;
   refresh: () => Promise<void>;
   showToast: (msg: string, isError?: boolean) => void;
 }
@@ -133,13 +133,13 @@ export function FullscreenControls({
                 {track.title}
               </div>
               <div className="fs-compact-artists">
-                {filterValidArtists(track.artists).map((artist, idx, arr) => (
-                  <span key={`${artist}-${idx}`}>
+                {filterValidArtistsWithIds(track).map((entry, idx, arr) => (
+                  <span key={`${entry.name}-${idx}`}>
                     <span
                       className="fs-artist-link"
-                      onClick={() => onNavigateArtist(artist, track.provider)}
+                      onClick={() => onNavigateArtist(entry.name, track.provider, entry.id)}
                     >
-                      {artist}
+                      {entry.name}
                     </span>
                     {idx < arr.length - 1 ? ", " : ""}
                   </span>
@@ -298,13 +298,13 @@ export function FullscreenControls({
           </div>
         </div>
         <div className="fs-track-artists">
-          {filterValidArtists(track.artists).map((artist, idx, arr) => (
-            <span key={`${artist}-${idx}`}>
+          {filterValidArtistsWithIds(track).map((entry, idx, arr) => (
+            <span key={`${entry.name}-${idx}`}>
               <span
                 className="fs-artist-link"
-                onClick={() => onNavigateArtist(artist, track.provider)}
+                onClick={() => onNavigateArtist(entry.name, track.provider, entry.id)}
               >
-                {artist}
+                {entry.name}
               </span>
               {idx < arr.length - 1 ? ", " : ""}
             </span>

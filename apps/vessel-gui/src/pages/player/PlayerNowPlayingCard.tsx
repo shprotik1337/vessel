@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { TrackRef, PlayerState } from "../../api/types";
 import { usePlaybackProgress } from "../../store";
-import { formatTime, filterValidArtists } from "../../lib/utils";
+import { formatTime, filterValidArtistsWithIds } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
 import { Artwork } from "../../components/Artwork";
 import { PlatformSwitchMenu } from "../../components/PlatformSwitchMenu";
@@ -107,7 +107,7 @@ interface PlayerNowPlayingCardProps {
   onMute: () => void;
   onCycleShuffle: () => void;
   onToggleFullscreen: () => void;
-  onNavigateArtist: (artist: string, provider?: string) => void;
+  onNavigateArtist: (artist: string, provider?: string, artistId?: string | null) => void;
 }
 
 export function PlayerNowPlayingCard({
@@ -172,13 +172,13 @@ export function PlayerNowPlayingCard({
 
             {/* Artists */}
             <div className="np-artists">
-              {filterValidArtists(track.artists).map((artist, idx, arr) => (
-                <span key={`${artist}-${idx}`}>
+              {filterValidArtistsWithIds(track).map((entry, idx, arr) => (
+                <span key={`${entry.name}-${idx}`}>
                   <span
                     className="np-artist-link"
-                    onClick={() => onNavigateArtist(artist, track.provider)}
+                    onClick={() => onNavigateArtist(entry.name, track.provider, entry.id)}
                   >
-                    {artist}
+                    {entry.name}
                   </span>
                   {idx < arr.length - 1 ? ", " : ""}
                 </span>

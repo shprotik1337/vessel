@@ -26,7 +26,7 @@ interface ArtistReleasePreviewProps {
     forceNewQueue?: boolean,
     opts?: PlayTracksOptions,
   ) => Promise<void>;
-  onArtistClick: (name: string, provider?: string) => void;
+  onArtistClick: (name: string, provider?: string, artistId?: string | null) => void;
 }
 
 export function ArtistReleasePreview({

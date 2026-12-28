@@ -18,6 +18,7 @@ const track1: TrackRef = {
   id: "t-1",
   title: "First Track",
   artists: ["Artist One"],
+  artist_ids: [],
   duration_ms: 210_000,
   artwork_url: null,
   web_url: "https://www.deezer.com/track/1",

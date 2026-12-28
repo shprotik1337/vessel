@@ -966,6 +966,7 @@ mod cleanup_tests {
             origin: crate::model::TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
 
         let file_path = temp.path().join("sp_corrupttesttrack.mp3");
@@ -1000,6 +1001,7 @@ mod cleanup_tests {
             origin: crate::model::TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
         let s1 = cache_stem(&make("привет"));
         let s2 = cache_stem(&make("мир"));
@@ -1110,6 +1112,7 @@ mod cleanup_tests {
             origin: crate::model::TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
         assert_eq!(min_valid_cache_bytes_for(&short_track), 1024);
     }

@@ -131,7 +131,7 @@ export function Recent() {
                   index={i}
                   nowKey={nowKey}
                   onPlay={playOne}
-                  onArtistClick={(name, provider) => navigateTo("artist", { artist: name, provider })}
+                  onArtistClick={(name, provider, artistId) => navigateTo("artist", { artist: name, provider, artistId: artistId ?? undefined })}
                   showAdded
                   addedLabel={relativeTime(entry.played_at_ms, lang)}
                 />

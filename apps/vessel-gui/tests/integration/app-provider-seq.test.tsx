@@ -54,6 +54,7 @@ function makeTrack(id: string, title = `Track ${id}`): TrackRef {
     id,
     title,
     artists: ["Artist"],
+    artist_ids: [],
     duration_ms: 180_000,
     artwork_url: null,
     web_url: `https://www.deezer.com/track/${id}`,

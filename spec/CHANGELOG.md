@@ -3,6 +3,11 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-28 (`v1.9.5` — `TrackRef.artist_ids` для точного перехода к артисту по ID)
+- **C1 / C10 (`TrackRef`):** обратно-совместимо добавлено поле `artist_ids: Vec<Option<String>>` (`#[serde(default, skip_serializing_if = "Vec::is_empty")]`, `artist_ids?: Array<string | null>` в `contracts.ts`), выровненное по индексам `artists`.
+  - Серверные провайдеры заполняют `artist_ids` из ответа трека без дополнительных HTTP-запросов: SoundCloud (`uid:<user_id>` с прямым `GET /users/{id}` и обратной совместимостью с legacy-слагами через `/resolve`), VK Музыка (`main_artists`/`featured_artists[].id`), YouTube Music (`browseEndpoint.browseId`), Яндекс Музыка (`artist.id`), Deezer (`artist.id`/`contributors[].id`/`ART_ID`), Spotify (`artist.uri`).
+  - Санитайзер `sanitize_client_track_ref` фильтрует `artists` и `artist_ids` синхронно и отклоняет небезопасные символы (`/ \ ? # % ..`, whitespace, control chars, > 128 символов).
+
 ## 2026-12-22 (`v1.9.3` — Чанкованная синхронизация избранного/плейлистов и курсорный `/liked`)
 - **C3 / C4 (`user/library/import`, `user/playlists/append`, `providers/{provider}/liked`):**
   - Добавлен идемпотентный чанкованный импорт избранного `POST /api/v1/user/library/import` (`ImportLibraryRequest` / `ImportLibraryResponse`, максимум `USER_LIBRARY_IMPORT_CHUNK_MAX = 300` треков за запрос, лимит тела `512 KiB`, порядок сохраняется через `base_liked_at_ms`).

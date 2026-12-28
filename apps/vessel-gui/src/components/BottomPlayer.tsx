@@ -9,7 +9,7 @@ import {
   useToastActions,
 } from "../store";
 import { useCustomization, useQueueDrawer, resolveEffectiveTrackArt } from "../customization";
-import { filterValidArtists, trackKey } from "../lib/utils";
+import { filterValidArtists, filterValidArtistsWithIds, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import { Artwork } from "./Artwork";
 import { IconSparkle } from "./Icons";
@@ -340,17 +340,21 @@ export function BottomPlayer() {
             {/* Ошибка встаёт на место исполнителя: название и обложка остаются видны */}
             <div className={`pl-sub ${errText ? "is-error" : ""}`} title={errText ?? filterValidArtists(track?.artists).join(", ")} role={errText ? "alert" : undefined}>
               {errText ?? (track &&
-                filterValidArtists(track.artists).map((artist, i, valid) => (
-                  <span key={`${artist}-${i}`}>
+                filterValidArtistsWithIds(track).map((entry, i, valid) => (
+                  <span key={`${entry.name}-${i}`}>
                     <span
                       className={track.provider !== "local" ? "pl-artist-link" : undefined}
                       onClick={(e) => {
                         if (track.provider === "local") return;
                         e.stopPropagation();
-                        navigateTo("artist", { artist, provider: track.provider });
+                        navigateTo("artist", {
+                          artist: entry.name,
+                          provider: track.provider,
+                          artistId: entry.id ?? undefined,
+                        });
                       }}
                     >
-                      {artist}
+                      {entry.name}
                     </span>
                     {i < valid.length - 1 ? ", " : ""}
                   </span>

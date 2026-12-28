@@ -1382,6 +1382,7 @@ mod tests {
             origin: TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
 
         let outside_track = make_local(&outside_file);

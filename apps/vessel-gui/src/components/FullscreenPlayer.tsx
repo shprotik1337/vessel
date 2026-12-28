@@ -255,11 +255,15 @@ function FullscreenPlayerInner({
     cycleShuffleMode,
   });
 
-  const handleNavigateArtist = (artist: string, provider?: string) => {
+  const handleNavigateArtist = (artist: string, provider?: string, artistId?: string | null) => {
     const resolvedProvider = provider || track?.provider;
     if (resolvedProvider === "local") return;
     setFullscreenOpen(false);
-    navigateTo("artist", { artist, provider: resolvedProvider });
+    navigateTo("artist", {
+      artist,
+      provider: resolvedProvider,
+      artistId: artistId ?? undefined,
+    });
   };
 
   if (!track || !player) return null;

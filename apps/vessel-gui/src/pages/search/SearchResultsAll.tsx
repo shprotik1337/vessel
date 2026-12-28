@@ -16,7 +16,7 @@ interface SearchResultsAllProps {
   lang: Lang;
   setCategory: (cat: SearchCategory) => void;
   onPlayTrack: (track: TrackRef, list: TrackRef[]) => void;
-  onArtistClick: (name: string, provider?: string) => void;
+  onArtistClick: (name: string, provider?: string, artistId?: string | null) => void;
   onArtistSelect: (item: CollectionItem) => void;
   onOpenPreview: (item: CollectionItem) => void;
   onPlayCollection: (item: CollectionItem) => void;
@@ -67,7 +67,7 @@ export function SearchResultsAll({
                 index={i}
                 nowKey={nowKey}
                 onPlay={(t) => onPlayTrack(t, allTracks)}
-                onArtistClick={(name, provider) => onArtistClick(name, provider)}
+                onArtistClick={(name, provider, artistId) => onArtistClick(name, provider, artistId)}
               />
             ))}
           </div>

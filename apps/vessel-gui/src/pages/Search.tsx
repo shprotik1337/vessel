@@ -166,7 +166,7 @@ export function Search() {
           void playTracks(tracks, idx < 0 ? 0 : idx, false, previewPlaybackOpts);
         }}
         onAddToLibrary={(url: string) => void addToLibrary(url)}
-        onArtistClick={(name: string, prov?: string) => navigateTo("artist", { artist: name, provider: prov })}
+        onArtistClick={(name: string, prov?: string, aid?: string | null) => navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })}
       />
     );
   }
@@ -320,7 +320,7 @@ export function Search() {
                 lang={lang}
                 setCategory={setCategory}
                 onPlayTrack={playOne}
-                onArtistClick={(name: string, prov?: string) => navigateTo("artist", { artist: name, provider: prov })}
+                onArtistClick={(name: string, prov?: string, aid?: string | null) => navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })}
                 onArtistSelect={(item: CollectionItem) =>
                   navigateTo("artist", {
                     artist: item.title,
@@ -360,8 +360,8 @@ export function Search() {
                         index={i}
                         nowKey={nowKey}
                         onPlay={(t: TrackRef) => playOne(t, results)}
-                        onArtistClick={(name: string, prov?: string) =>
-                          navigateTo("artist", { artist: name, provider: prov })
+                        onArtistClick={(name: string, prov?: string, aid?: string | null) =>
+                          navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })
                         }
                       />
                     )}

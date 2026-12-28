@@ -7,6 +7,7 @@ import { ThemeSlot } from "../../themes/ThemeSlot";
 import {
   trackKey,
   filterValidArtists,
+  filterValidArtistsWithIds,
   parseActiveProviders,
   normalizeProvider,
   resolveArtworkUrl,
@@ -357,16 +358,20 @@ export function RecommendationsBlockContent({
                     <ThemeSlot name="home.recommendation" track={track} index={i} tracks={recTracks} />
                     <div className="home-rec-title">{track.title}</div>
                     <div className="home-rec-artist">
-                      {filterValidArtists(track.artists).map((artist, aIdx, arr) => (
-                        <span key={`${artist}-${aIdx}`}>
+                      {filterValidArtistsWithIds(track).map((entry, aIdx, arr) => (
+                        <span key={`${entry.name}-${aIdx}`}>
                           <span
                             className="pl-artist-link"
                             onClick={(e) => {
                               e.stopPropagation();
-                              navigateTo("artist", { artist, provider: track.provider });
+                              navigateTo("artist", {
+                                artist: entry.name,
+                                provider: track.provider,
+                                artistId: entry.id ?? undefined,
+                              });
                             }}
                           >
-                            {artist}
+                            {entry.name}
                           </span>
                           {aIdx < arr.length - 1 ? ", " : ""}
                         </span>

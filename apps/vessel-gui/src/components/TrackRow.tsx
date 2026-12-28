@@ -4,7 +4,7 @@ import { useFavoriteKeys, usePlayingTrackKey, useSession, useToastActions } from
 import {
   formatDuration,
   artistLabel,
-  filterValidArtists,
+  filterValidArtistsWithIds,
   trackKey,
   canPlay,
 } from "../lib/utils";
@@ -19,7 +19,7 @@ interface TrackRowProps {
   index: number;
   nowKey?: string | null;
   onPlay: (track: TrackRef) => void;
-  onArtistClick?: (name: string, provider: string) => void;
+  onArtistClick?: (name: string, provider: string, artistId?: string | null) => void;
   onRemove?: (track: TrackRef) => void;
   removeLabel?: string;
   showAlbum?: boolean;
@@ -118,10 +118,10 @@ function TrackRowComponent({
           onClick={(e) => e.stopPropagation()}
         >
           {(() => {
-            const validArtists = filterValidArtists(track.artists);
+            const validArtists = filterValidArtistsWithIds(track);
             return validArtists.length > 0
-              ? validArtists.map((artist, i) => (
-                  <span key={`${artist}-${i}`}>
+              ? validArtists.map((entry, i) => (
+                  <span key={`${entry.name}-${i}`}>
                     <span
                       style={{
                         cursor: onArtistClick && track.provider !== "local" ? "pointer" : undefined,
@@ -129,11 +129,11 @@ function TrackRowComponent({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (onArtistClick && track.provider !== "local") {
-                          onArtistClick(artist, track.provider);
+                          onArtistClick(entry.name, track.provider, entry.id);
                         }
                       }}
                     >
-                      {artist}
+                      {entry.name}
                     </span>
                     {/* nbsp: во flex-подписи обычный хвостовой пробел схлопывается («Кино,Перемотка») */}
                     {i < validArtists.length - 1 ? ",\u00a0" : ""}

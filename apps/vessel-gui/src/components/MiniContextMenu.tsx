@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { TrackRef } from "../api/types";
 import { t, type Lang } from "../i18n";
 import { useLibrary, useNavigation, useRoom, useSession, useToastActions, useWave } from "../store";
-import { filterValidArtists, resolveArtworkUrl, trackKey } from "../lib/utils";
+import { filterValidArtists, filterValidArtistsWithIds, resolveArtworkUrl, trackKey } from "../lib/utils";
 import { onAppEvent } from "../lib/appEvents";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
@@ -291,7 +291,12 @@ export function MiniContextMenu({
   const handleGoToArtist = () => {
     if (!track || !primaryArtist) return;
     onClose();
-    navigateTo("artist", { artist: primaryArtist, provider: track.provider });
+    const firstEntry = filterValidArtistsWithIds(track)[0];
+    navigateTo("artist", {
+      artist: firstEntry?.name ?? primaryArtist,
+      provider: track.provider,
+      artistId: firstEntry?.id ?? undefined,
+    });
   };
 
   const handleGoToAlbum = async () => {

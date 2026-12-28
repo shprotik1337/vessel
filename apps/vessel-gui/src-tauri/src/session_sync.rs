@@ -812,6 +812,7 @@ mod tests {
             origin: TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         };
 
         // Устаревшее поколение отклоняется без изменения состояния (изолированно от OS keyring).

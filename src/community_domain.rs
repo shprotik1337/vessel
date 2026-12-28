@@ -459,6 +459,7 @@ mod tests {
             origin: crate::model::TrackOrigin::Original,
             album_url: None,
             album_title: None,
+            artist_ids: Vec::new(),
         }
     }
 
@@ -718,6 +719,7 @@ mod tests {
             origin: crate::model::TrackOrigin::Original,
             album_url: Some(url::Url::parse("https://open.spotify.com/album/alb1").unwrap()),
             album_title: None,
+            artist_ids: Vec::new(),
         };
         assert!(!is_local_or_file_track(&track));
 

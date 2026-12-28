@@ -30,7 +30,12 @@ album_url?: string | null,
 /**
  * Название альбома/релиза
  */
-album_title?: string | null, };
+album_title?: string | null, 
+/**
+ * Платформенные идентификаторы артистов (выровнены по индексам `artists`).
+ * `None` на позиции `i` означает отсутствие ID для `artists[i]`.
+ */
+artist_ids: Array<string | null> | undefined, };
 
 export type FollowedArtist = { id: string, provider: ProviderKind, name: string, avatar_url: string | null, header_image_url?: string | null, monthly_listeners?: number | null, verified: boolean, added_at_ms: number, };
 

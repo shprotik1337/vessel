@@ -75,6 +75,7 @@ async fn failover_retries_playback_resolve_and_rewrites_relay_to_fallback_base()
         origin: crate::model::TrackOrigin::Original,
         album_url: None,
         album_title: None,
+        artist_ids: Vec::new(),
     };
 
     let resolved = client.playback_source(&track, true).await.unwrap();

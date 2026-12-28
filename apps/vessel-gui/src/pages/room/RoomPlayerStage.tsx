@@ -15,7 +15,7 @@ import {
   EXPAND_SVG,
   EQUALIZER_SVG,
 } from "../../components/player/playerIcons";
-import { artistLabel } from "../../lib/utils";
+import { artistLabel, filterValidArtistsWithIds } from "../../lib/utils";
 import * as api from "../../api/commands";
 import type { PlayerState, RoomPlaybackState, TrackRef } from "../../api/types";
 import { RoomPlaybackProgress, RoomPlatformSwitchButton } from "./RoomPlaybackProgress";
@@ -46,7 +46,7 @@ export interface RoomPlayerStageProps {
   onPlayNext: () => Promise<void>;
   onMute: () => Promise<void>;
   onVolPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
-  onNavigateArtist: (artist: string, provider?: string) => void;
+  onNavigateArtist: (artist: string, provider?: string, artistId?: string | null) => void;
   refresh: () => Promise<void>;
   showToast: (msg: string, isError?: boolean) => void;
 }
@@ -99,9 +99,10 @@ export function RoomPlayerStage({
               className="room-fs-track-artist"
               style={{ marginBottom: 24 }}
               onClick={() => {
-                const mainArtist = roomTrack.artists?.[0];
+                const firstEntry = filterValidArtistsWithIds(roomTrack)[0];
+                const mainArtist = firstEntry?.name ?? roomTrack.artists?.[0];
                 if (mainArtist) {
-                  onNavigateArtist(mainArtist, roomTrack.provider);
+                  onNavigateArtist(mainArtist, roomTrack.provider, firstEntry?.id);
                 }
               }}
             >

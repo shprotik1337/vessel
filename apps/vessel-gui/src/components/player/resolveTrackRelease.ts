@@ -8,7 +8,7 @@ import * as api from "../../api/commands";
 export async function navigateToTrackRelease(
   track: TrackRef,
   setExternalPlaylist: (pl: Playlist | null) => void,
-  navigateTo: (view: string, opts?: { playlistId?: string; artist?: string; provider?: string }) => void,
+  navigateTo: (view: string, opts?: { playlistId?: string; artist?: string; provider?: string; artistId?: string }) => void,
 ): Promise<void> {
   // 1. Прямой переход к альбому/релизу, если ссылка уже известна у трека
   if (track.album_url) {
@@ -71,6 +71,13 @@ export async function navigateToTrackRelease(
 
   // 4. Fallback на профиль артиста
   if (primaryArtist && track.provider !== "local") {
-    navigateTo("artist", { artist: primaryArtist, provider: track.provider });
+    const primaryIdx = track.artists.findIndex((a) => a.trim() === primaryArtist.trim());
+    const primaryArtistId =
+      primaryIdx >= 0 ? (track.artist_ids?.[primaryIdx] ?? undefined) : (track.artist_ids?.[0] ?? undefined);
+    navigateTo("artist", {
+      artist: primaryArtist,
+      provider: track.provider,
+      artistId: primaryArtistId ?? undefined,
+    });
   }
 }
