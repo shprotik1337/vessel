@@ -32,7 +32,19 @@
   color: var(--text2);
 }
 
+@keyframes subTierReveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .tierTabs {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
@@ -40,9 +52,30 @@
   border-radius: 14px;
   background: var(--sett-card-bg);
   width: 100%;
+  box-sizing: border-box;
+}
+
+.tierThumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc(50% - 8px);
+  border-radius: 10px;
+  background: var(--sett-active-pill);
+  pointer-events: none;
+  z-index: 1;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.tierThumbRight {
+  transform: translateX(calc(100% + 6px));
 }
 
 .tierTab {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -56,17 +89,28 @@
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
+  transition: color 0.16s ease;
 }
 
 .tierTab:hover:not(.tierTabActive) {
   color: var(--text);
-  background: var(--sett-surface);
 }
 
 .tierTabActive,
 .tierTabActive:hover {
-  background: var(--sett-active-pill);
+  background: transparent;
   color: var(--text);
+}
+
+.tierFadeIn {
+  animation: subTierReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tierPerksGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: subTierReveal 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .shimmerPlus {
@@ -170,7 +214,9 @@
   gap: 9px;
 }
 
-.primaryBtnPlus {
+.primaryBtn {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   height: 46px;
   border: none;
@@ -180,36 +226,50 @@
   font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.16s ease, transform 0.12s ease;
+  transition: background-color 0.24s ease, filter 0.16s ease, transform 0.12s ease;
 }
 
-.primaryBtnPlus:hover {
-  background: var(--sub-plus-btn-hover);
-}
-
-.primaryBtnPlus:active {
-  transform: scale(0.99);
+.primaryBtn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--sub-elisey-btn);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .primaryBtnElisey {
-  width: 100%;
-  height: 46px;
-  border: none;
-  border-radius: 12px;
-  background: var(--sub-elisey-btn);
   color: var(--sub-elisey-btn-text);
-  font-size: 14.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: opacity 0.16s ease, transform 0.12s ease;
 }
 
-.primaryBtnElisey:hover {
-  opacity: 0.92;
+.primaryBtnElisey::before {
+  opacity: 1;
 }
 
-.primaryBtnElisey:active {
+.primaryBtnLabel {
+  position: relative;
+  z-index: 1;
+}
+
+.primaryBtn:hover {
+  filter: brightness(1.06);
+}
+
+.primaryBtn:active {
   transform: scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tierThumb,
+  .primaryBtn::before {
+    transition: none;
+  }
+  .tierFadeIn,
+  .tierPerksGroup {
+    animation: none;
+  }
 }
 
 .secondaryBtn {

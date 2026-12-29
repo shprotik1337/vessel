@@ -205,9 +205,9 @@
 }
 
 .artist-hero-btn {
-  background: var(--card-bg);
+  background: var(--sett-surface, rgba(255, 255, 255, 0.08));
   color: var(--text);
-  border: 1px solid var(--border);
+  border: none;
   border-radius: 10px;
   width: 40px;
   height: 40px;
@@ -215,13 +215,17 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: all 0.16s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .artist-hero-btn:hover {
-  background: var(--hover);
+  background: var(--sett-surface-hover, rgba(255, 255, 255, 0.14));
+}
+
+.artist-hero-btn:active {
+  transform: scale(0.96);
 }
 
 .artist-hero-btn.is-active {

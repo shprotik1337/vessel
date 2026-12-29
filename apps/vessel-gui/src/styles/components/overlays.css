@@ -745,4 +745,54 @@
   object-fit: cover;
   display: block;
 }
+
+/* Global Native-Style Vessel Tooltip (replaces browser title tooltips) */
+@keyframes vesselTooltipIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vessel-tooltip {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  max-width: 280px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: var(--card-bg, rgba(24, 24, 28, 0.94));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  white-space: pre-line;
+  word-break: break-word;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+}
+
+.vessel-tooltip.is-ready {
+  opacity: 1;
+  animation: vesselTooltipIn 0.13s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme-mode="light"]:not([data-theme]) .vessel-tooltip {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vessel-tooltip.is-ready {
+    animation: none;
+  }
+}
 }

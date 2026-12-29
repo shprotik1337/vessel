@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import * as api from "../../../api/commands";
-import type { AccountEntitlements, PlanInfo } from "../../../api/types";
+import type { PlanInfo } from "../../../api/types";
 import { useSession, useToastActions } from "../../../store";
+import { useAccountSubscription } from "../../../store/AccountContext";
 import styles from "./SubscriptionSection.module.css";
 
 type SelectedTier = "plus" | "elisey_pro";
@@ -179,12 +181,11 @@ function fmtNum(n: number, ru: boolean): string {
 }
 
 export function SubscriptionSection() {
-  const { accountState, lang } = useSession();
+  const { accountState, serverOffline, lang } = useSession();
+  const { entitlements, loading: entitlementsLoading } = useAccountSubscription();
   const { showToast } = useToastActions();
   const ru = lang === "ru";
 
-  const [entitlements, setEntitlements] = useState<AccountEntitlements | null>(null);
-  const [plans, setPlans] = useState<PlanInfo[]>([]);
   const [selectedTier, setSelectedTier] = useState<SelectedTier>("plus");
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(null);
   const [lastCheckoutMode, setLastCheckoutMode] = useState<"buy" | "gift">("buy");
@@ -199,29 +200,17 @@ export function SubscriptionSection() {
   const [showPromo, setShowPromo] = useState(false);
   const [promoCode, setPromoCode] = useState("");
 
-  useEffect(() => {
-    if (accountState?.kind !== "authenticated") {
-      setEntitlements(null);
-      return;
-    }
-    let mounted = true;
-    void Promise.all([
-      api.getAccountEntitlements().catch(() => null),
-      api.getAccountPlans().catch(() => null),
-    ]).then(([ent, plansResp]) => {
-      if (!mounted) return;
-      if (ent) {
-        setEntitlements(ent);
-        if (ent.plan_code === "elisey_pro") setSelectedTier("elisey_pro");
-      }
-      if (plansResp?.plans?.length) {
-        setPlans(plansResp.plans);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [accountState]);
+  const plansQuery = useQuery<PlanInfo[]>({
+    queryKey: ["account-plans"],
+    enabled: accountState?.kind === "authenticated" && !serverOffline,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+    queryFn: async () => {
+      const resp = await api.getAccountPlans().catch(() => null);
+      return resp?.plans?.length ? resp.plans : [];
+    },
+  });
+  const plans = plansQuery.data ?? [];
 
   const freePlan = useMemo(
     () => plans.find((p) => p.code === "free") ?? FALLBACK_PLANS.free,
@@ -391,15 +380,23 @@ export function SubscriptionSection() {
               {entitlements.plan_name}
             </span>
           </div>
-        ) : (
+        ) : !entitlementsLoading ? (
           <div className={styles.statusText}>
             {ru ? "У вас нет активной подписки" : "No active subscription"}
+          </div>
+        ) : (
+          <div className={styles.statusText} aria-hidden="true">
+            &nbsp;
           </div>
         )}
       </div>
 
-      {/* Переключатель тарифов Vessel+ (алмаз) / Елисей Pro (корона) */}
+      {/* Переключатель тарифов Vessel+ (алмаз) / Елисей Pro (корона) со скользящим индикатором */}
       <div className={styles.tierTabs} role="tablist" aria-label={ru ? "Выбор тарифа" : "Choose plan"}>
+        <span
+          className={`${styles.tierThumb} ${isElisey ? styles.tierThumbRight : ""}`}
+          aria-hidden="true"
+        />
         <button
           type="button"
           role="tab"
@@ -428,7 +425,7 @@ export function SubscriptionSection() {
 
       {/* Верхняя карточка с переливающимся названием тарифа */}
       <div className={styles.heroCard}>
-        <p className={styles.tierSubtitle}>
+        <p key={selectedTier} className={`${styles.tierSubtitle} ${styles.tierFadeIn}`}>
           {isElisey ? (
             ru ? (
               <>
@@ -465,11 +462,11 @@ export function SubscriptionSection() {
             <div className={styles.actionsStack}>
               <button
                 type="button"
-                className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
+                className={`${styles.primaryBtn} ${isElisey ? styles.primaryBtnElisey : ""}`}
                 onClick={() => openCheckout("buy")}
                 tabIndex={checkoutMode === null ? 0 : -1}
               >
-                {ru ? "Купить" : "Buy"}
+                <span className={styles.primaryBtnLabel}>{ru ? "Купить" : "Buy"}</span>
               </button>
               <button
                 type="button"
@@ -622,11 +619,13 @@ export function SubscriptionSection() {
             <div className={styles.actionsStack}>
               <button
                 type="button"
-                className={isElisey ? styles.primaryBtnElisey : styles.primaryBtnPlus}
+                className={`${styles.primaryBtn} ${isElisey ? styles.primaryBtnElisey : ""}`}
                 onClick={handleCheckoutSubmit}
                 tabIndex={checkoutMode !== null ? 0 : -1}
               >
-                {lastCheckoutMode === "gift" ? (ru ? "Подарить" : "Send gift") : (ru ? "Купить" : "Buy")}
+                <span className={styles.primaryBtnLabel}>
+                  {lastCheckoutMode === "gift" ? (ru ? "Подарить" : "Send gift") : (ru ? "Купить" : "Buy")}
+                </span>
               </button>
               <button
                 type="button"
@@ -641,30 +640,32 @@ export function SubscriptionSection() {
         </div>
       </div>
 
-      {/* Список преимуществ — без разделительных полосок */}
-      <div className={styles.sectionHeading}>
-        {ru ? `Преимущества ${activePlan.name}` : `${activePlan.name} benefits`}
-      </div>
+      {/* Список преимуществ — без разделительных полосок, плавная смена тарифа */}
+      <div key={`perks-${selectedTier}`} className={styles.tierPerksGroup}>
+        <div className={styles.sectionHeading}>
+          {ru ? `Преимущества ${activePlan.name}` : `${activePlan.name} benefits`}
+        </div>
 
-      <div className={styles.perksCard}>
-        {perks.map((perk) => (
-          <div key={perk.id} className={styles.perkRow}>
-            <div className={styles.perkLeft}>
-              <span className={styles.perkCheck}>
-                <IconCheck />
-              </span>
-              <div className={styles.perkTextWrap}>
-                <span className={styles.perkTitle}>{perk.title}</span>
-                {perk.desc && <span className={styles.perkDesc}>{perk.desc}</span>}
+        <div className={styles.perksCard}>
+          {perks.map((perk) => (
+            <div key={perk.id} className={styles.perkRow}>
+              <div className={styles.perkLeft}>
+                <span className={styles.perkCheck}>
+                  <IconCheck />
+                </span>
+                <div className={styles.perkTextWrap}>
+                  <span className={styles.perkTitle}>{perk.title}</span>
+                  {perk.desc && <span className={styles.perkDesc}>{perk.desc}</span>}
+                </div>
               </div>
+              {perk.soon ? (
+                <span className={styles.soonPill}>{ru ? "Скоро" : "Soon"}</span>
+              ) : perk.freeLabel ? (
+                <span className={styles.freePill}>{perk.freeLabel}</span>
+              ) : null}
             </div>
-            {perk.soon ? (
-              <span className={styles.soonPill}>{ru ? "Скоро" : "Soon"}</span>
-            ) : perk.freeLabel ? (
-              <span className={styles.freePill}>{perk.freeLabel}</span>
-            ) : null}
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       <div className={styles.freeForeverCard}>

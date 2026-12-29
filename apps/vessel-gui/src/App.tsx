@@ -24,6 +24,7 @@ import { Titlebar } from "./components/Titlebar";
 import { QueueDrawer } from "./components/QueueDrawer";
 import { EntitlementGuard } from "./components/EntitlementGuard";
 import { TrackContextMenuHost } from "./components/TrackContextMenuHost";
+import { VesselTooltipHost } from "./components/VesselTooltipHost";
 import {
   CustomizationProvider,
   useCustomization,
@@ -1075,6 +1076,7 @@ function AppContent() {
       <FullscreenPlayerHost />
       <Hotkeys />
       <TrackContextMenuHost />
+      <VesselTooltipHost />
       {isSettingsOpen && (
         <ErrorBoundary>
           <Suspense fallback={<PageOpening />}>
