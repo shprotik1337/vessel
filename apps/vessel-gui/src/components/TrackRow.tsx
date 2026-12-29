@@ -128,21 +128,20 @@ function TrackRowComponent({
             const normPrimary = primaryArtistName?.trim().toLowerCase() ?? "";
             let displayArtists = validArtists;
             let hadPrimaryStripped = false;
-            if (playLabel && normPrimary && validArtists.length > 0) {
+            if (showPlayCount && normPrimary && validArtists.length > 0) {
               const others = validArtists.filter(
                 (entry) => entry.name.trim().toLowerCase() !== normPrimary,
               );
               if (others.length < validArtists.length) {
-                displayArtists = others;
-                hadPrimaryStripped = true;
+                if (others.length > 0 || playLabel) {
+                  displayArtists = others;
+                  hadPrimaryStripped = true;
+                }
               }
             }
             const hasArtists = displayArtists.length > 0;
             return (
               <>
-                {track.explicit && showPlayCount && (
-                  <span className="t-explicit-badge" title="Explicit">E</span>
-                )}
                 {hasArtists && (
                   <span className="t-sub-artists">
                     {hadPrimaryStripped && (
