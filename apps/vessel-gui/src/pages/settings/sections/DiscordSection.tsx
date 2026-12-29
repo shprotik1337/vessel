@@ -383,7 +383,7 @@ export function DiscordSection() {
                 </div>
               </div>
 
-              {settings.show_download_button && (
+              {(rpcLocked || settings.show_download_button) && (
                 <div className="sett-discord-preview-btn">
                   {isRu ? "Скачать Vessel" : "Download Vessel"}
                 </div>
@@ -647,25 +647,59 @@ export function DiscordSection() {
       </div>
 
       {/* Profile button */}
-      <div className="sett-section-title">
-        {isRu ? "Кнопка в профиле" : "Profile Button"}
+      <div
+        className="sett-section-title"
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}
+      >
+        <span>{isRu ? "Кнопка в профиле" : "Profile Button"}</span>
+        {rpcLocked && (
+          <button
+            type="button"
+            className="pw-inline-pill"
+            onClick={() =>
+              paywall.openPaywall(
+                "Отключение кнопки «Скачать Vessel» в Discord",
+                "Hide «Download Vessel» button in Discord",
+              )
+            }
+          >
+            <PaywallDiamond size={12} />
+            <span>Vessel+</span>
+          </button>
+        )}
       </div>
-      <div className="sett-group-card">
+      <div
+        className={`sett-group-card${rpcLocked ? " pw-locked-section" : ""}`}
+        onClickCapture={(e) => {
+          if (rpcLocked) {
+            e.preventDefault();
+            e.stopPropagation();
+            paywall.openPaywall(
+              "Отключение кнопки «Скачать Vessel» в Discord",
+              "Hide «Download Vessel» button in Discord",
+            );
+          }
+        }}
+      >
         <div className="sett-row">
           <div className="sett-row-info">
             <div className="sett-row-title">
               {isRu ? "Кнопка «Скачать Vessel»" : "«Download Vessel» button"}
             </div>
             <div className="sett-row-desc">
-              {isRu
-                ? "Добавляет в карточку Discord кнопку со ссылкой на последний релиз Vessel на GitHub."
-                : "Adds a button to your Discord card linking to the latest Vessel release on GitHub."}
+              {rpcLocked
+                ? isRu
+                  ? "На бесплатном тарифе кнопка «Скачать Vessel» всегда включена — убрать её можно с Vessel+."
+                  : "Always enabled on the Free plan — hide it anytime with Vessel+."
+                : isRu
+                  ? "Добавляет в карточку Discord кнопку со ссылкой на последний релиз Vessel на GitHub."
+                  : "Adds a button to your Discord card linking to the latest Vessel release on GitHub."}
             </div>
           </div>
           <label className="sett-switch">
             <input
               type="checkbox"
-              checked={settings.show_download_button}
+              checked={rpcLocked ? true : settings.show_download_button}
               onChange={(e) =>
                 void persistSettings({
                   ...settings,
