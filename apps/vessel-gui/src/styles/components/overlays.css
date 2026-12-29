@@ -764,8 +764,8 @@
   max-width: 280px;
   padding: 6px 11px;
   border-radius: 10px;
-  background: var(--card-bg, rgba(24, 24, 28, 0.94));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: color-mix(in srgb, var(--text) 9%, var(--card-bg));
+  border: none;
   color: var(--text);
   font-size: 12px;
   font-weight: 500;
