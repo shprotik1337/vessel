@@ -100,50 +100,58 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
-      {/* Баннер «Vessel Итоги 2026» */}
-      <div
-        className="sett-group-card"
-        style={{
-          marginBottom: 14,
-          background:
-            "linear-gradient(125deg, color-mix(in srgb, var(--accent) 16%, var(--sett-card-bg)), var(--sett-card-bg) 62%)",
-        }}
-      >
-        <div className="sett-row">
-          <div className="sett-row-info">
-            <div className="sett-row-title">
-              {lang === "ru" ? "Vessel · Итоги 2026" : "Vessel · 2026 Wrapped"}
-            </div>
-            <div className="sett-row-desc">
-              {lang === "ru"
-                ? "Главные треки, исполнители, жанры и постер года с музыкой"
-                : "Your top tracks, artists, genres, and shareable poster with music"}
+      {/* Баннер «Vessel Итоги 2026» — кнопка открывается 30 декабря */}
+      {(() => {
+        const isWrappedUnlocked = Date.now() >= new Date(2026, 11, 30, 0, 0, 0).getTime();
+        return (
+          <div
+            className="sett-group-card"
+            style={{
+              marginBottom: 14,
+              background:
+                "linear-gradient(125deg, color-mix(in srgb, var(--accent) 16%, var(--sett-card-bg)), var(--sett-card-bg) 62%)",
+            }}
+          >
+            <div className="sett-row">
+              <div className="sett-row-info">
+                <div className="sett-row-title">
+                  {lang === "ru" ? "Vessel · Итоги 2026" : "Vessel · 2026 Wrapped"}
+                </div>
+                <div className="sett-row-desc">
+                  {lang === "ru"
+                    ? "Главные треки, исполнители, жанры и постер года с музыкой"
+                    : "Your top tracks, artists, genres, and shareable poster with music"}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                {isWrappedUnlocked ? (
+                  <button
+                    type="button"
+                    className="sett-btn-primary"
+                    onClick={() => {
+                      onClose?.();
+                      window.dispatchEvent(
+                        new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }),
+                      );
+                    }}
+                  >
+                    {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="sett-btn-secondary"
+                    disabled
+                    style={{ opacity: 0.72, cursor: "default" }}
+                  >
+                    {lang === "ru" ? "Откроется 30 декабря" : "Unlocks Dec 30"}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            <button
-              type="button"
-              className="sett-btn-secondary"
-              onClick={() => {
-                onClose?.();
-                window.dispatchEvent(new CustomEvent("vessel:open-wrapped-invite", { detail: { year: 2026 } }));
-              }}
-            >
-              {lang === "ru" ? "Окно 30 дек" : "Dec 30 popup"}
-            </button>
-            <button
-              type="button"
-              className="sett-btn-primary"
-              onClick={() => {
-                onClose?.();
-                window.dispatchEvent(new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }));
-              }}
-            >
-              {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
-            </button>
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {loading && !stats ? (
         <div className="sett-group-card taste-loading-state">

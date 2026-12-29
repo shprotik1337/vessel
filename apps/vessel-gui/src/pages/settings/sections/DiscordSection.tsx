@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePlaybackState, useRoom, useSession, useToastActions } from "../../../store";
+import { usePaywall } from "../../../lib/usePaywall";
+import { PaywallDiamond } from "../../../components/PaywallLock";
 import { PlatformIcon } from "../../../components/PlatformIcon";
 import { resolveArtworkUrl } from "../../../lib/utils";
 import { isRoomGuestLocked } from "../../../lib/roomPermissions";
@@ -42,6 +44,8 @@ export function DiscordSection() {
   const { lang, accountState } = useSession();
   const { activeRoom } = useRoom();
   const { showToast } = useToastActions();
+  const paywall = usePaywall();
+  const rpcLocked = !paywall.canCustomDiscordRpc;
   const [discordRpc, setDiscordRpc] = useState(false);
   const [settings, setSettings] = useState<DiscordRpcSettings>(DEFAULT_SETTINGS);
   const [customArtInput, setCustomArtInput] = useState("");
@@ -106,6 +110,10 @@ export function DiscordSection() {
     toastMsg?: string,
     syncArtInput = false,
   ): Promise<boolean> => {
+    if (rpcLocked) {
+      paywall.openPaywall("Кастомный Discord RPC", "Custom Discord RPC");
+      return false;
+    }
     const prev = settings;
     const trimmedDraft = customArtInput.trim();
     let payload = next;
@@ -386,10 +394,29 @@ export function DiscordSection() {
       </div>
 
       {/* Display parameters */}
-      <div className="sett-section-title">
-        {isRu ? "Настройки карточки" : "Activity Appearance"}
+      <div className="sett-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <span>{isRu ? "Настройки карточки" : "Activity Appearance"}</span>
+        {rpcLocked && (
+          <button
+            type="button"
+            className="pw-inline-pill"
+            onClick={() => paywall.openPaywall("Кастомный Discord RPC", "Custom Discord RPC")}
+          >
+            <PaywallDiamond size={12} />
+            <span>Vessel+</span>
+          </button>
+        )}
       </div>
-      <div className="sett-group-card">
+      <div
+        className={`sett-group-card${rpcLocked ? " pw-locked-section" : ""}`}
+        onClickCapture={(e) => {
+          if (rpcLocked) {
+            e.preventDefault();
+            e.stopPropagation();
+            paywall.openPaywall("Кастомный Discord RPC", "Custom Discord RPC");
+          }
+        }}
+      >
         {/* Status format dropdown */}
         <div className="sett-row">
           <div className="sett-row-info">

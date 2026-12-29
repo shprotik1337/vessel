@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession, useToastActions } from "../../../store";
+import { usePaywall } from "../../../lib/usePaywall";
+import { PaywallDiamond } from "../../../components/PaywallLock";
 import { IconUser } from "../../../components/Icons";
 import * as api from "../../../api/commands";
 import type {
@@ -57,6 +59,7 @@ const EMPTY_SNAPSHOT: ProfileSnapshot = {
 export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionProps) {
   const { accountState, lang, logoutAccount } = useSession();
   const { showToast } = useToastActions();
+  const paywall = usePaywall();
 
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -279,6 +282,42 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
     }
   };
 
+  const hasFrozenPaidProfile = useMemo(() => {
+    if (!paywall.enforced) return false;
+    const hasPaidStyle =
+      !paywall.canCustomProfile &&
+      (Boolean(profileStyle.accent_color) ||
+        profileStyle.layout !== "classic" ||
+        profileStyle.name_font !== "default" ||
+        profileStyle.name_effect !== "none" ||
+        profileStyle.background_mode === "color" ||
+        profileStyle.background_mode === "custom" ||
+        profileStyle.background_mode === "ambient_track");
+    const hasFrozenLinks = profileLinks.length > paywall.maxProfileLinks;
+    const hasFrozenShowcase = profileShowcase.length > paywall.maxShowcaseItems;
+    return hasPaidStyle || hasFrozenLinks || hasFrozenShowcase;
+  }, [paywall, profileStyle, profileLinks.length, profileShowcase.length]);
+
+  const effectivePreviewStyle = useMemo<ProfileStyle>(() => {
+    if (paywall.canCustomProfile) return profileStyle;
+    return {
+      ...DEFAULT_PROFILE_STYLE,
+      banner_pos_x: profileStyle.banner_pos_x,
+      banner_pos_y: profileStyle.banner_pos_y,
+      banner_zoom: profileStyle.banner_zoom,
+    };
+  }, [paywall.canCustomProfile, profileStyle]);
+
+  const effectivePreviewLinks = useMemo(
+    () => profileLinks.slice(0, paywall.maxProfileLinks),
+    [profileLinks, paywall.maxProfileLinks],
+  );
+
+  const effectivePreviewShowcase = useMemo(
+    () => profileShowcase.slice(0, paywall.maxShowcaseItems),
+    [profileShowcase, paywall.maxShowcaseItems],
+  );
+
   return (
     <div className={css.editorRoot}>
       <div className="sett-page-header">
@@ -312,6 +351,26 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
 
       {accountState?.kind === "authenticated" && (
         <>
+          {hasFrozenPaidProfile && (
+            <div className="pw-frozen-banner">
+              <div className="pw-frozen-banner-text">
+                <PaywallDiamond size={15} />
+                <span>
+                  {lang === "ru"
+                    ? "Твоё оформление профиля, ссылки и слоты витрины сохранены — продли Vessel+, чтобы вернуть их."
+                    : "Your saved profile styling, links and extra showcase slots are preserved — renew Vessel+ to restore them."}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="pw-inline-pill"
+                onClick={() => paywall.openPaywall("Оформление профиля", "Profile styling")}
+              >
+                {lang === "ru" ? "Открыть Vessel+" : "Get Vessel+"}
+              </button>
+            </div>
+          )}
+
           {/* 1. Живая карточка-превью с интерактивным кадрированием баннера (бесплатно для всех) */}
           <ProfilePreviewCard
             lang={lang}
@@ -322,9 +381,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             bannerUrl={profileBannerUrl}
             status={profileStatus}
             bio={profileBio}
-            style={profileStyle}
-            links={profileLinks}
-            showcase={profileShowcase}
+            style={effectivePreviewStyle}
+            links={effectivePreviewLinks}
+            showcase={effectivePreviewShowcase}
             croppingBanner={croppingBanner}
             saving={profileSaving}
             onToggleCropBanner={setCroppingBanner}
@@ -341,7 +400,11 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             lang={lang}
             avatarUrl={profileAvatarUrl}
             bannerUrl={profileBannerUrl}
-            style={profileStyle}
+            style={effectivePreviewStyle}
+            canCustomProfile={paywall.canCustomProfile}
+            canAnimatedAvatar={paywall.canAnimatedAvatar}
+            canAnimatedBanner={paywall.canAnimatedBanner}
+            onLockedClick={paywall.openPaywall}
             onChangeAvatar={setProfileAvatarUrl}
             onChangeBanner={setProfileBannerUrl}
             onChangeStyle={patchStyle}
@@ -353,7 +416,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
           <ProfileStylePicker
             lang={lang}
             sampleName={profileDisplayName || accountState.username}
-            style={profileStyle}
+            style={effectivePreviewStyle}
+            locked={!paywall.canCustomProfile}
+            onLockedClick={paywall.openPaywall}
             onChangeStyle={patchStyle}
           />
 
@@ -434,8 +499,10 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
 
             <ProfileLinksEditor
               lang={lang}
-              links={profileLinks}
-              maxLinks={5}
+              links={effectivePreviewLinks}
+              maxLinks={paywall.maxProfileLinks}
+              locked={paywall.maxProfileLinks === 0}
+              onLockedClick={paywall.openPaywall}
               onChangeLinks={setProfileLinks}
             />
           </div>
@@ -443,8 +510,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
           {/* 5. Музыкальная витрина (3 на Free, до 10 с подпиской) */}
           <ProfileShowcaseEditor
             lang={lang}
-            items={profileShowcase}
-            maxItems={10}
+            items={effectivePreviewShowcase}
+            maxItems={paywall.maxShowcaseItems}
+            onLockedClick={paywall.openPaywall}
             onChangeItems={setProfileShowcase}
           />
 

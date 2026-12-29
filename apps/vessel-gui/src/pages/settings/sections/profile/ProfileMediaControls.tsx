@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import type { Lang } from "../../../../i18n";
 import type { ProfileStyle } from "../../../../api/types";
 import { IconBackground } from "../../../../components/Icons";
+import { PaywallDiamond } from "../../../../components/PaywallLock";
 import { resolveArtworkUrl } from "../../../../lib/utils";
 import {
   fileToDataUrl,
@@ -20,6 +21,10 @@ interface Props {
   avatarUrl: string;
   bannerUrl: string;
   style: ProfileStyle;
+  canCustomProfile?: boolean;
+  canAnimatedAvatar?: boolean;
+  canAnimatedBanner?: boolean;
+  onLockedClick?: (featureRu: string, featureEn: string) => void;
   onChangeAvatar: (url: string) => void;
   onChangeBanner: (url: string) => void;
   onChangeStyle: (patch: Partial<ProfileStyle>) => void;
@@ -40,6 +45,10 @@ export function ProfileMediaControls({
   avatarUrl,
   bannerUrl,
   style,
+  canCustomProfile = true,
+  canAnimatedAvatar = true,
+  canAnimatedBanner = true,
+  onLockedClick,
   onChangeAvatar,
   onChangeBanner,
   onChangeStyle,
@@ -90,6 +99,20 @@ export function ProfileMediaControls({
     try {
       const buf = await file.arrayBuffer();
       const animated = isAnimatedImageFile(file) || (await isAnimatedWebpBytes(buf));
+      if (animated) {
+        if (slot === "avatar" && !canAnimatedAvatar) {
+          onLockedClick?.("Анимированный аватар", "Animated avatar");
+          return;
+        }
+        if (slot !== "avatar" && !canAnimatedBanner) {
+          onLockedClick?.("Анимированный баннер и фон", "Animated banner & background");
+          return;
+        }
+      }
+      if (slot === "background" && !canCustomProfile) {
+        onLockedClick?.("Свой фон страницы профиля", "Custom profile background");
+        return;
+      }
       const dataUrl = await fileToDataUrl(file);
 
       if (slot === "avatar" && !animated) {
@@ -255,7 +278,7 @@ export function ProfileMediaControls({
             </div>
           </div>
 
-          {safeBanner && (
+          {safeBanner && canCustomProfile && (
             <div className={css.sliderGrid}>
               <label className={css.sliderControl}>
                 <span className={css.sliderHead}>
@@ -315,19 +338,30 @@ export function ProfileMediaControls({
             </div>
           </div>
           <div className={css.bgModeRow}>
-            {BG_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`${css.chipBtn}${style.background_mode === m.id ? ` ${css.chipBtnActive}` : ""}`}
-                onClick={() => onChangeStyle({ background_mode: m.id })}
-              >
-                {lang === "ru" ? m.ru : m.en}
-              </button>
-            ))}
+            {BG_MODES.map((m) => {
+              const modeLocked = !canCustomProfile && m.id !== "banner" && m.id !== "none";
+              const active = !modeLocked && style.background_mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`${css.chipBtn}${active ? ` ${css.chipBtnActive}` : ""}${modeLocked ? ` ${css.chipBtnLocked}` : ""}`}
+                  onClick={() => {
+                    if (modeLocked) {
+                      onLockedClick?.(`Фон профиля «${m.ru}»`, `${m.en} profile background`);
+                      return;
+                    }
+                    onChangeStyle({ background_mode: m.id });
+                  }}
+                >
+                  {modeLocked && <PaywallDiamond size={11} className={css.chipLockDiamond} />}
+                  <span>{lang === "ru" ? m.ru : m.en}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {style.background_mode === "color" && (
+          {canCustomProfile && style.background_mode === "color" && (
             <div style={{ marginTop: 12 }}>
               <div className={css.swatchRow}>
                 <button
@@ -383,7 +417,7 @@ export function ProfileMediaControls({
             </div>
           )}
 
-          {style.background_mode === "custom" && (
+          {canCustomProfile && style.background_mode === "custom" && (
             <div className={css.mediaRow} style={{ marginTop: 10 }}>
               <div className={`${css.mediaThumb} ${css.mediaThumbWide}`}>
                 {safeBg ? <img src={safeBg} alt="" /> : <IconBackground size={16} />}
@@ -426,9 +460,10 @@ export function ProfileMediaControls({
             </div>
           )}
 
-          {(style.background_mode === "custom" ||
-            style.background_mode === "banner" ||
-            style.background_mode === "ambient_track") && (
+          {canCustomProfile &&
+            (style.background_mode === "custom" ||
+              style.background_mode === "banner" ||
+              style.background_mode === "ambient_track") && (
             <div className={css.sliderGrid}>
               <label className={css.sliderControl}>
                 <span className={css.sliderHead}>

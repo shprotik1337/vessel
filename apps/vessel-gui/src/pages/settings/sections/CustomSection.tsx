@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigation, useSession, useToastActions } from "../../../store";
+import { usePaywall } from "../../../lib/usePaywall";
+import { PaywallDiamond } from "../../../components/PaywallLock";
 import {
   useCustomization,
   buildCursorDataUrl,
@@ -41,6 +43,7 @@ export function CustomSection({
 }: CustomSectionProps) {
   const { lang } = useSession();
   const { showToast } = useToastActions();
+  const paywall = usePaywall();
   const { navigateTo, closeSettings } = useNavigation();
   const ru = lang === "ru";
   const {
@@ -397,10 +400,30 @@ export function CustomSection({
       {/* Пресеты */}
       <section>
         <div className={styles.sectionHead}>
-          <span className={styles.sectionTitle}>{ru ? "Пресеты" : "Presets"}</span>
+          <span className={styles.sectionTitle}>
+            {ru ? "Пресеты" : "Presets"}
+            {paywall.enforced ? ` (${savedPresets.length}/${paywall.maxSavedPresets})` : ""}
+          </span>
           <div className={styles.headActions}>
-            <button type="button" className={styles.headBtn} onClick={() => setSavePresetModalOpen(true)}>
-              <span>+</span>
+            <button
+              type="button"
+              className={styles.headBtn}
+              onClick={() => {
+                if (savedPresets.length >= paywall.maxSavedPresets) {
+                  paywall.openPaywall(
+                    `Больше ${paywall.maxSavedPresets} сохранённых пресетов`,
+                    `More than ${paywall.maxSavedPresets} saved presets`,
+                  );
+                  return;
+                }
+                setSavePresetModalOpen(true);
+              }}
+            >
+              {savedPresets.length >= paywall.maxSavedPresets ? (
+                <PaywallDiamond size={12} />
+              ) : (
+                <span>+</span>
+              )}
               <span>{ru ? "Сохранить" : "Save"}</span>
             </button>
             <button type="button" className={styles.headBtn} onClick={() => importInputRef.current?.click()}>

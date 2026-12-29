@@ -196,6 +196,20 @@
   color: var(--accent-contrast-text);
 }
 
+.cardStatusLocked {
+  background: color-mix(in srgb, var(--sub-plus-a) 14%, var(--sett-surface));
+  color: var(--sub-plus-b);
+}
+
+.card:hover .cardStatusLocked {
+  background: color-mix(in srgb, var(--sub-plus-a) 22%, var(--sett-surface));
+}
+
+.lockDiamond {
+  color: var(--sub-plus-a);
+  flex-shrink: 0;
+}
+
 .emptyOssCard {
   padding: 24px 20px;
   border-radius: var(--radius-panel);

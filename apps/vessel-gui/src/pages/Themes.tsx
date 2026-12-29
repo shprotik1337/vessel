@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useNavigation, useSession } from "../store";
+import { usePaywall } from "../lib/usePaywall";
 import { BUILTIN_THEMES, useCustomization } from "../customization";
 import { isThemeSkinId, type ThemeId } from "../themes/ids";
 import { loadSkin } from "../themes/loader";
@@ -15,6 +16,7 @@ const SAMPLE_PALETTE: PreviewPalette = BUILTIN_THEMES.find((theme) => theme.id =
 export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
   const { lang } = useSession();
   const { closeSettings } = useNavigation();
+  const paywall = usePaywall();
   const {
     savedTheme,
     activeThemeId,
@@ -41,6 +43,10 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
       withThemeTransition(() => setThemeSkin(null));
       return;
     }
+    if (!paywall.canPremiumThemes) {
+      paywall.openPaywall("Авторские премиум-темы", "Designer premium themes");
+      return;
+    }
     await loadSkin(id);
     if (skinSwitchTokenRef.current !== token) return;
     withThemeTransition(() => setThemeSkin(id));
@@ -65,7 +71,11 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{ru ? "Авторские темы" : "Designer themes"}</h1>
             <span className={styles.betaPill}>
-              {ru ? "Бесплатно в бете · Примерка 3 мин" : "Free in beta · 3-min try-on"}
+              {paywall.enforced
+                ? paywall.canPremiumThemes
+                  ? ru ? "Vessel+ · Все темы открыты" : "Vessel+ · All themes unlocked"
+                  : ru ? "Vessel+ · Примерка 3 мин бесплатно" : "Vessel+ · Free 3-min try-on"
+                : ru ? "Бесплатно в бете · Примерка 3 мин" : "Free in beta · 3-min try-on"}
             </span>
           </div>
           <p className={styles.subtitle}>
@@ -110,6 +120,7 @@ export function Themes({ embedded = false }: { embedded?: boolean } = {}) {
               lang={lang}
               active={theme.id === activeThemeId}
               trialActive={skinTrial?.skinId === theme.id}
+              locked={!paywall.canPremiumThemes && theme.id !== activeThemeId}
               followsSystem={false}
               customPalette={customPalette}
               onApply={() => { void togglePremiumTheme(theme.id); }}

@@ -1,5 +1,6 @@
 import type { Lang } from "../../i18n";
 import type { PreviewPalette, ThemeDefinition } from "../../themes/types";
+import { PaywallDiamond } from "../../components/PaywallLock";
 import styles from "./Themes.module.css";
 
 interface ThemeCardProps {
@@ -11,6 +12,7 @@ interface ThemeCardProps {
   onApply: () => void;
   onTryOn?: () => void;
   trialActive?: boolean;
+  locked?: boolean;
 }
 
 export function ThemeCard({
@@ -22,13 +24,16 @@ export function ThemeCard({
   onApply,
   onTryOn,
   trialActive = false,
+  locked = false,
 }: ThemeCardProps) {
   const { Preview } = theme;
   const status = active && !trialActive
     ? followsSystem
       ? lang === "ru" ? "Активна, как в Windows" : "Active, follows Windows"
       : lang === "ru" ? "Активна" : "Active"
-    : lang === "ru" ? "Применить" : "Apply";
+    : locked
+      ? "Vessel+"
+      : lang === "ru" ? "Применить" : "Apply";
 
   return (
     <div
@@ -70,7 +75,7 @@ export function ThemeCard({
           )}
           <button
             type="button"
-            className={styles.cardStatus}
+            className={`${styles.cardStatus} ${locked ? styles.cardStatusLocked : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               onApply();
@@ -80,6 +85,9 @@ export function ThemeCard({
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <polyline points="5 12.5 10 17.5 19 7" />
               </svg>
+            )}
+            {locked && (!active || trialActive) && (
+              <PaywallDiamond size={13} className={styles.lockDiamond} />
             )}
             {status}
           </button>

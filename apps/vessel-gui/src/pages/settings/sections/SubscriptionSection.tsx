@@ -303,6 +303,13 @@ export function SubscriptionSection() {
         freeLabel: ru ? "Бесплатно: Нет" : "Free: None",
       },
       {
+        id: "profile_showcase",
+        title: ru
+          ? `Музыкальная витрина в профиле (до ${f.max_showcase_items} слотов)`
+          : `Profile music showcase (up to ${f.max_showcase_items} slots)`,
+        freeLabel: ru ? `Бесплатно: ${fr.max_showcase_items}` : `Free: ${fr.max_showcase_items}`,
+      },
+      {
         id: "rooms",
         title: ru
           ? `Совместные комнаты до ${f.max_room_members} участников`

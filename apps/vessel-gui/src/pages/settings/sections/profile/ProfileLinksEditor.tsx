@@ -6,20 +6,33 @@ import {
   type ProfileLinkKind,
 } from "../../../../lib/profileStyle";
 import { ProfileLinkIcon } from "./ProfileLinkIcon";
+import { PaywallDiamond } from "../../../../components/PaywallLock";
 import css from "./ProfileEditor.module.css";
 
 interface Props {
   lang: Lang;
   links: ProfileLink[];
   maxLinks?: number;
+  locked?: boolean;
+  onLockedClick?: (featureRu: string, featureEn: string) => void;
   onChangeLinks: (links: ProfileLink[]) => void;
 }
 
-export function ProfileLinksEditor({ lang, links, maxLinks = 5, onChangeLinks }: Props) {
-  const canAdd = links.length < maxLinks;
+export function ProfileLinksEditor({
+  lang,
+  links,
+  maxLinks = 5,
+  locked = false,
+  onLockedClick,
+  onChangeLinks,
+}: Props) {
+  const canAdd = !locked && links.length < maxLinks;
 
   const addPreset = (kind: ProfileLinkKind) => {
-    if (!canAdd) return;
+    if (locked || links.length >= maxLinks) {
+      onLockedClick?.("Ссылки на соцсети в профиле", "Social links in profile");
+      return;
+    }
     const preset = PROFILE_LINK_PRESETS.find((p) => p.kind === kind);
     onChangeLinks([
       ...links,
@@ -55,12 +68,15 @@ export function ProfileLinksEditor({ lang, links, maxLinks = 5, onChangeLinks }:
           <button
             key={preset.kind}
             type="button"
-            className={css.chipBtn}
-            disabled={!canAdd}
+            className={`${css.chipBtn}${!canAdd ? ` ${css.chipBtnLocked}` : ""}`}
             onClick={() => addPreset(preset.kind)}
             style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <ProfileLinkIcon kind={preset.kind} size={13} />
+            {!canAdd ? (
+              <PaywallDiamond size={11} className={css.chipLockDiamond} />
+            ) : (
+              <ProfileLinkIcon kind={preset.kind} size={13} />
+            )}
             <span>
               + {preset.kind === "custom" ? (lang === "ru" ? "Своя ссылка" : "Custom") : preset.label}
             </span>

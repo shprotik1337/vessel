@@ -4,17 +4,25 @@ import type { Lang } from "../../../../i18n";
 import type { FollowedArtist, ProfileShowcaseItem } from "../../../../api/types";
 import { useLibrary } from "../../../../store";
 import * as api from "../../../../api/commands";
-import { artistLabel, resolveArtworkUrl } from "../../../../lib/utils";
+import { artistLabel, isPrivateExternalPlaylistUrl, resolveArtworkUrl } from "../../../../lib/utils";
+import { PaywallDiamond } from "../../../../components/PaywallLock";
 import css from "./ProfileEditor.module.css";
 
 interface Props {
   lang: Lang;
   items: ProfileShowcaseItem[];
   maxItems?: number;
+  onLockedClick?: (featureRu: string, featureEn: string) => void;
   onChangeItems: (items: ProfileShowcaseItem[]) => void;
 }
 
-export function ProfileShowcaseEditor({ lang, items, maxItems = 10, onChangeItems }: Props) {
+export function ProfileShowcaseEditor({
+  lang,
+  items,
+  maxItems = 10,
+  onLockedClick,
+  onChangeItems,
+}: Props) {
   const { library, playlists } = useLibrary();
   const [followedArtists, setFollowedArtists] = useState<FollowedArtist[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -72,6 +80,7 @@ export function ProfileShowcaseEditor({ lang, items, maxItems = 10, onChangeItem
     }
     if (tab === "playlist") {
       return playlists
+        .filter((pl) => pl.is_public !== false && !isPrivateExternalPlaylistUrl(pl.source_url))
         .filter((pl) => !q || pl.title.toLowerCase().includes(q))
         .slice(0, 50)
         .map((pl) => ({
@@ -84,7 +93,10 @@ export function ProfileShowcaseEditor({ lang, items, maxItems = 10, onChangeItem
               ? `${pl.is_album ? "Альбом" : "Плейлист"} · ${pl.tracks.length} треков`
               : `${pl.is_album ? "Album" : "Playlist"} · ${pl.tracks.length} tracks`,
           artwork_url: pl.cover_url ?? pl.tracks[0]?.artwork_url ?? null,
-          web_url: pl.source_url ?? null,
+          web_url:
+            pl.source_url && !isPrivateExternalPlaylistUrl(pl.source_url)
+              ? pl.source_url
+              : null,
         }));
     }
     return followedArtists
@@ -137,7 +149,7 @@ export function ProfileShowcaseEditor({ lang, items, maxItems = 10, onChangeItem
           </div>
 
           <div className={css.showcaseGrid}>
-            {items.map((item, idx) => {
+            {items.slice(0, maxItems).map((item, idx) => {
               const art = resolveArtworkUrl(item.artwork_url);
               return (
                 <div key={`${item.kind}-${item.id}-${idx}`} className={css.showcaseCard}>
@@ -172,6 +184,19 @@ export function ProfileShowcaseEditor({ lang, items, maxItems = 10, onChangeItem
               >
                 <span style={{ fontSize: 22, lineHeight: 1 }}>+</span>
                 <span>{lang === "ru" ? "Добавить" : "Add item"}</span>
+              </button>
+            )}
+
+            {maxItems < 10 && (
+              <button
+                type="button"
+                className={`${css.showcaseAddTile} ${css.showcaseLockedTile}`}
+                onClick={() =>
+                  onLockedClick?.("Витрина до 10 слотов", "Up to 10 showcase slots")
+                }
+              >
+                <PaywallDiamond size={18} className={css.chipLockDiamond} />
+                <span>{lang === "ru" ? "До 10 · Vessel+" : "Up to 10 · Vessel+"}</span>
               </button>
             )}
           </div>

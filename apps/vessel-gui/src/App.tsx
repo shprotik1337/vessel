@@ -22,6 +22,7 @@ import { BottomPlayer } from "./components/BottomPlayer";
 import { Home } from "./pages/Home";
 import { Titlebar } from "./components/Titlebar";
 import { QueueDrawer } from "./components/QueueDrawer";
+import { EntitlementGuard } from "./components/EntitlementGuard";
 import { TrackContextMenuHost } from "./components/TrackContextMenuHost";
 import {
   CustomizationProvider,
@@ -975,6 +976,7 @@ function AppContent() {
         onOpenUpdate={() => setIsUpdateModalOpen(true)}
       />
       <PreviewFloatingBar />
+      <EntitlementGuard />
       {view === "auth" ? (
         <Suspense fallback={null}>
           <AuthPage
