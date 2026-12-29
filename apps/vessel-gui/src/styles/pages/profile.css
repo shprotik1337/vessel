@@ -879,7 +879,6 @@
 
 .pw-locked-section:hover {
   opacity: 0.88;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sub-plus-a) 34%, transparent);
 }
 
 .pw-frozen-banner {
@@ -890,8 +889,7 @@
   flex-wrap: wrap;
   padding: 12px 16px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--sub-plus-a) 10%, var(--sett-card-bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sub-plus-a) 26%, transparent);
+  background: color-mix(in srgb, var(--sub-plus-a) 9%, var(--sett-card-bg));
 }
 
 .pw-frozen-banner-text {

@@ -1089,8 +1089,8 @@
 
 .tileLocked:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--sub-plus-a) 10%, var(--sett-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sub-plus-a) 38%, transparent);
+  background: var(--sett-surface-hover);
+  box-shadow: none;
 }
 
 .tileVisualWrap {
@@ -1140,8 +1140,8 @@
 }
 
 .tileLocked:hover .styleTileSample {
-  opacity: 0.12;
-  transition: opacity 0.16s ease;
+  opacity: 0;
+  transition: opacity 0.14s ease;
 }
 
 .tileLocked:hover .tileSwapDiamond {
