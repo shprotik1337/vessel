@@ -147,18 +147,20 @@
   letter-spacing: -0.025em;
 }
 
+.cur-listen-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text3);
+  margin-left: 4px;
+}
+
 .cur-listen-card {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--sett-card-bg, var(--card-bg));
   backdrop-filter: blur(var(--glass-blur-val, 20px));
   -webkit-backdrop-filter: blur(var(--glass-blur-val, 20px));
   border: none;
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 12px 16px;
-  box-shadow: none;
-}
-
-:root[data-theme-mode="light"]:not([data-theme]) .cur-listen-card {
-  background: rgba(0, 0, 0, 0.04);
   box-shadow: none;
 }
 
@@ -168,6 +170,12 @@
   gap: 8px 32px;
   width: 100%;
   box-sizing: border-box;
+  opacity: 1;
+  transition: opacity 0.24s ease;
+}
+
+.cur-listen-cols.is-fading {
+  opacity: 0;
 }
 
 @media (max-width: 900px) {

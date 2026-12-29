@@ -60,10 +60,10 @@ pub async fn generate_home_recommendations(
     let (library, pool_cache_key, mut candidate_pool, profile) =
         tokio::task::spawn_blocking(move || {
             let library = storage_c.library_tracks().unwrap_or_default();
-            let pool_cache_key = format!("home_candidate_pool_v5_{}_{}", prov_joined, library.len());
+            let pool_cache_key = format!("home_candidate_pool_v6_{}", prov_joined);
             let candidate_pool: Vec<TrackRef> = if !force_refresh {
                 if let Ok(Some(cached_json)) =
-                    storage_c.get_cached_recommendation(&pool_cache_key, 7200)
+                    storage_c.get_cached_recommendation(&pool_cache_key, 4 * 3600)
                 {
                     serde_json::from_str(&cached_json).unwrap_or_default()
                 } else {

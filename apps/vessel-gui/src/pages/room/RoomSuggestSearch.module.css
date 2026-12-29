@@ -249,26 +249,14 @@
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition:
-    background-color 0.16s ease,
-    color 0.16s ease,
-    transform 0.14s ease;
 }
 
-.catPill:hover {
+.catPill:hover:not(.catPillActive) {
   background: var(--sett-surface-hover);
   color: var(--text);
 }
 
-.catPill:active {
-  transform: scale(0.97);
-}
-
-.catPillActive {
-  background: var(--accent);
-  color: var(--accent-contrast-text);
-}
-
+.catPillActive,
 .catPillActive:hover {
   background: var(--accent);
   color: var(--accent-contrast-text);

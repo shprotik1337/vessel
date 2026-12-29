@@ -541,21 +541,19 @@ function QueueDrawerBody({
                             <div className="queue-track-meta">
                               <div className="queue-track-title" title={track.title}>
                                 <span className="queue-track-title-text">{track.title}</span>
-                                {(track.origin === "smart_shuffle" || smartTrackKeys.has(trackKey(track))) && (
+                                {track.origin === "smart_shuffle" || smartTrackKeys.has(trackKey(track)) ? (
                                   <span className="queue-origin-icon queue-origin-smart" title={lang === "ru" ? "Умное перемешивание" : "Smart Shuffle"}>
                                     <IconSparkle size={12} />
                                   </span>
-                                )}
-                                {track.origin === "autoplay" && (
+                                ) : track.origin === "autoplay" ? (
                                   <span className="queue-origin-icon queue-origin-autoplay" title={lang === "ru" ? "Автопохожие треки" : "Autoplay"}>
                                     <IconInfinity size={13} />
                                   </span>
-                                )}
-                                {track.origin === "my_wave" && (
+                                ) : track.origin === "my_wave" ? (
                                   <span className="queue-origin-icon queue-origin-wave" title={lang === "ru" ? "Моя волна" : "My Wave"}>
                                     <IconWaveStream size={12} />
                                   </span>
-                                )}
+                                ) : null}
                               </div>
                               <div className="queue-track-artist">
                                 {filterValidArtists(track.artists).join(", ") || "—"}

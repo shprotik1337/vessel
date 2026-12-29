@@ -1282,18 +1282,13 @@
   color: var(--text);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
   white-space: nowrap;
 }
 
-.wave-tune-chip:hover {
+.wave-tune-chip:hover:not(.active) {
   background: var(--sett-surface-hover, var(--elev));
-}
-
-.wave-tune-chip:active {
-  transform: scale(0.97);
 }
 
 .wave-tune-chip.active {
@@ -1336,10 +1331,9 @@
   color: var(--text);
   font-family: inherit;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.wave-tune-novelty-btn:hover {
+.wave-tune-novelty-btn:hover:not(.active) {
   background: var(--sett-surface-hover, var(--elev));
 }
 

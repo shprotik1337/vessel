@@ -179,27 +179,17 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
-.pill:hover {
+.pill:hover:not(.pillActive) {
   background: var(--sett-surface-hover);
   color: var(--text);
 }
 
-.pill:active {
-  transform: scale(0.97);
-}
-
-.pillActive {
-  background: var(--accent);
-  color: var(--accent-contrast-text);
-}
-
+.pillActive,
 .pillActive:hover {
   background: var(--accent);
   color: var(--accent-contrast-text);
-  filter: brightness(1.04);
 }
 
 /* Preview Banner */

@@ -253,12 +253,11 @@
   color: var(--text2);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.taste-pref-btn:hover:not(:disabled) {
+.taste-pref-btn:hover:not(:disabled):not(.active) {
   color: var(--text);
   background: var(--sett-surface-hover, var(--elev));
 }
@@ -295,10 +294,9 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.taste-tab-btn:hover {
+.taste-tab-btn:hover:not(.active) {
   color: var(--text);
 }
 
@@ -474,7 +472,7 @@
   background: var(--card-bg, var(--bg));
 }
 
-.taste-pref-seg-compact .taste-pref-btn:hover:not(:disabled) {
+.taste-pref-seg-compact .taste-pref-btn:hover:not(:disabled):not(.active) {
   background: var(--sett-surface-hover, var(--elev));
 }
 
@@ -514,10 +512,9 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.stats-period-btn:hover {
+.stats-period-btn:hover:not(.active) {
   color: var(--text);
 }
 

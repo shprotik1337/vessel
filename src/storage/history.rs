@@ -1,7 +1,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
-use super::codec::{decode_track_opt, encode_track};
+use super::codec::{decode_persisted_track_opt, encode_persisted_track};
 pub use vessel_protocol::ipc::HistoryEntry;
 
 pub struct HistoryRepository;
@@ -19,7 +19,7 @@ impl HistoryRepository {
             ",
             params![
                 entry.track.provider_key(),
-                encode_track(&entry.track)?,
+                encode_persisted_track(&entry.track)?,
                 entry.played_at_ms,
                 entry.completed,
                 entry.skipped,
@@ -97,7 +97,7 @@ impl HistoryRepository {
         let mut history = Vec::new();
         for row in rows {
             let (track, played_at_ms, completed, skipped) = row?;
-            let Some(track) = decode_track_opt(&track) else {
+            let Some(track) = decode_persisted_track_opt(&track) else {
                 continue;
             };
             history.push(HistoryEntry {
@@ -139,7 +139,7 @@ impl HistoryRepository {
         let mut history = Vec::new();
         for row in rows {
             let (track, played_at_ms, completed, skipped) = row?;
-            let Some(track) = decode_track_opt(&track) else {
+            let Some(track) = decode_persisted_track_opt(&track) else {
                 continue;
             };
             history.push(HistoryEntry {

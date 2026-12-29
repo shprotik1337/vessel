@@ -94,18 +94,20 @@ impl App {
     }
 
     pub fn gui_toggle_like_track(&mut self, track: &TrackRef) -> bool {
-        let key = track.provider_key();
+        let mut clean = track.clone();
+        clean.origin = crate::model::TrackOrigin::Original;
+        let key = clean.provider_key();
         let liked = !self
             .library
             .iter()
             .any(|current| current.provider_key() == key);
         if liked {
-            self.library.insert(0, track.clone());
+            self.library.insert(0, clean.clone());
         } else {
             self.library.retain(|current| current.provider_key() != key);
         }
         self.effects.push(AppEffect::SetLiked {
-            track: Box::new(track.clone()),
+            track: Box::new(clean),
             liked,
         });
         liked
@@ -349,7 +351,16 @@ impl App {
         let Some(playlist) = self.playlists.iter().find(|item| item.id == id) else {
             return false;
         };
-        self.gui_play_tracks(playlist.tracks.clone(), 0)
+        let tracks: Vec<TrackRef> = playlist
+            .tracks
+            .iter()
+            .cloned()
+            .map(|mut t| {
+                t.origin = crate::model::TrackOrigin::Original;
+                t
+            })
+            .collect();
+        self.gui_play_tracks(tracks, 0)
     }
 
     pub fn gui_create_playlist(&mut self, title: String) -> uuid::Uuid {
@@ -398,7 +409,8 @@ impl App {
         }
     }
 
-    pub fn gui_add_to_playlist(&mut self, id: uuid::Uuid, track: TrackRef) -> bool {
+    pub fn gui_add_to_playlist(&mut self, id: uuid::Uuid, mut track: TrackRef) -> bool {
+        track.origin = crate::model::TrackOrigin::Original;
         if let Some(playlist) = self.playlists.iter_mut().find(|item| item.id == id) {
             if playlist.push_unique(track) {
                 playlist.updated_at_ms = now_ms();

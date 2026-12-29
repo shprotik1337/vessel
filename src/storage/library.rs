@@ -3,8 +3,10 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::{Connection, TransactionBehavior, params};
 
-use super::codec::{decode_track_opt, encode_track, load_track_column};
-use crate::model::{ProviderKind, TrackRef};
+use super::codec::{
+    decode_persisted_track_opt, encode_persisted_track, load_persisted_track_column,
+};
+use crate::model::{ProviderKind, TrackOrigin, TrackRef};
 
 pub struct LibraryRepository;
 
@@ -22,7 +24,7 @@ impl LibraryRepository {
             params![
                 track.provider_key(),
                 track.canonical_key(),
-                encode_track(track)?,
+                encode_persisted_track(track)?,
                 liked_at_ms,
             ],
         )?;
@@ -57,7 +59,7 @@ impl LibraryRepository {
         };
         let mut updates: Vec<(String, String)> = Vec::new();
         for (pkey, raw_json) in rows {
-            let Some(mut track) = decode_track_opt(&raw_json) else {
+            let Some(mut track) = decode_persisted_track_opt(&raw_json) else {
                 continue;
             };
             if track.provider != provider {
@@ -76,7 +78,7 @@ impl LibraryRepository {
                 }
             }
             if changed {
-                if let Ok(encoded) = encode_track(&track) {
+                if let Ok(encoded) = encode_persisted_track(&track) {
                     updates.push((pkey, encoded));
                 }
             }
@@ -117,7 +119,7 @@ impl LibraryRepository {
                 continue;
             }
             let ckey = track.canonical_key();
-            let json = encode_track(track)?;
+            let json = encode_persisted_track(track)?;
             let liked_at = base_liked_at_ms.saturating_sub(idx as i64);
             let is_local = track.provider == ProviderKind::Local || track.web_url.scheme() == "file";
             prepared.push((pkey, ckey, json, liked_at, is_local));
@@ -174,7 +176,7 @@ impl LibraryRepository {
         let mut out = Vec::new();
         for row in rows {
             let (pkey, json, liked_at_ms) = row?;
-            if let Some(track) = decode_track_opt(&json) {
+            if let Some(track) = decode_persisted_track_opt(&json) {
                 out.push((pkey, track, liked_at_ms));
             }
         }
@@ -218,9 +220,11 @@ impl LibraryRepository {
                 continue;
             }
             let ckey = track.canonical_key();
-            let json = encode_track(track)?;
+            let mut clean_track = track.clone();
+            clean_track.origin = TrackOrigin::Original;
+            let json = encode_persisted_track(&clean_track)?;
             let liked_at = base_now_ms.saturating_sub(idx as i64);
-            prepared_cloud.push((pkey, ckey, json, liked_at, track.clone()));
+            prepared_cloud.push((pkey, ckey, json, liked_at, clean_track));
         }
 
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -240,7 +244,7 @@ impl LibraryRepository {
                 if cloud_keys.contains(&pkey) {
                     continue;
                 }
-                if let Some(track) = decode_track_opt(&json)
+                if let Some(track) = decode_persisted_track_opt(&json)
                     && (track.provider == ProviderKind::Local || track.web_url.scheme() == "file")
                 {
                     local_preserved.push(track);
@@ -305,7 +309,7 @@ impl LibraryRepository {
     }
 
     pub fn list(connection: &Connection) -> Result<Vec<TrackRef>> {
-        load_track_column(
+        load_persisted_track_column(
             connection,
             "SELECT track_json FROM library_tracks
              ORDER BY sort_position IS NOT NULL ASC, sort_position ASC, liked_at_ms DESC",
@@ -324,7 +328,7 @@ impl LibraryRepository {
         let mut tracks = Vec::new();
         for row in rows {
             let (track, liked_at_ms) = row?;
-            if let Some(decoded) = decode_track_opt(&track) {
+            if let Some(decoded) = decode_persisted_track_opt(&track) {
                 tracks.push((decoded, liked_at_ms));
             }
         }

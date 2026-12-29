@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "../../store";
 import { KawarpBackground } from "../fullscreen/KawarpBackground";
@@ -17,6 +18,17 @@ export function WrappedInviteModal({
   onDismiss,
 }: WrappedInviteModalProps) {
   const { lang } = useSession();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onDismiss();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onDismiss]);
 
   return createPortal(
     <div

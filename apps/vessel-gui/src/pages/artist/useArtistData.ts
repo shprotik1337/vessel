@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { resolveArtworkUrl } from "../../lib/utils";
 import { queryKeys } from "../../lib/queryClient";
@@ -13,6 +13,7 @@ import {
 import { useArtistActions } from "./useArtistActions";
 
 const ARTIST_STALE_MS = 10 * 60_000;
+const BIO_SOFT_WAIT_MS = 650;
 
 function normalizeGenius(gData: GeniusArtistInfo): GeniusArtistInfo {
   const dom = gData.biography_dom || gData.biographyDom || null;
@@ -70,7 +71,17 @@ export function useArtistData({
   const activeTargetState = profileQuery.data?.activeTarget ?? null;
   const fallbackTracks = profileQuery.data?.fallbackTracks ?? null;
 
-  const extrasName = baseProfile?.name?.trim() || artist.trim();
+  // Стабильное имя для Genius: если входное `artist` совпадает по нормализованному виду с `baseProfile.name`,
+  // не меняем ключ запроса после ответа профиля (избегаем повторного запроса уже после рендера карточки).
+  const initialArtistTrim = artist.trim();
+  const profileNameTrim = baseProfile?.name?.trim() ?? "";
+  const extrasName =
+    initialArtistTrim &&
+    (!profileNameTrim ||
+      profileNameTrim.toLowerCase() === initialArtistTrim.toLowerCase())
+      ? initialArtistTrim
+      : profileNameTrim || initialArtistTrim;
+
   const extrasQuery = useQuery({
     queryKey: queryKeys.artistExtras(extrasName),
     enabled: Boolean(extrasName),
@@ -81,9 +92,16 @@ export function useArtistData({
     },
   });
 
+  // Wikipedia-фолбэк запускается ТОЛЬКО если нет нативной биографии И Genius уже ответил без биографии,
+  // чтобы медленная Wikipedia никогда не перезаписывала био от Genius на глазах у пользователя.
+  const hasNativeBio = Boolean(baseProfile?.biography?.trim());
+  const hasGeniusBio = Boolean(extrasQuery.data?.biography?.trim());
+  const geniusSettled = !extrasName || !extrasQuery.isPending;
   const needsBioFallback = Boolean(
     baseProfile &&
-      !baseProfile.biography &&
+      !hasNativeBio &&
+      geniusSettled &&
+      !hasGeniusBio &&
       ((baseProfile.popular_tracks?.length ?? 0) > 0 || (baseProfile.releases?.length ?? 0) > 0),
   );
   const bioQuery = useQuery({
@@ -92,6 +110,26 @@ export function useArtistData({
     staleTime: 30 * 60_000,
     queryFn: () => fetchArtistBioFallback(baseProfile!.name, lang),
   });
+
+  // Короткий мягкий бюджет ожидания биографии (~650ms) только для профилей без нативного био:
+  // карточка появляется сразу вместе с описанием (без прыжка кнопок вниз после загрузки),
+  // но при медленной сети не задерживает открытие дольше 650ms.
+  const artistRouteKey = `${provider ?? ""}:${artistId ?? ""}:${artist}`;
+  const [bioBudgetElapsed, setBioBudgetElapsed] = useState(false);
+  useEffect(() => {
+    setBioBudgetElapsed(false);
+    const timer = window.setTimeout(() => setBioBudgetElapsed(true), BIO_SOFT_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [artistRouteKey]);
+
+  const waitingForInitialBio = Boolean(
+    baseProfile &&
+      !hasNativeBio &&
+      !hasGeniusBio &&
+      !bioQuery.data &&
+      !bioBudgetElapsed &&
+      (extrasQuery.isPending || (needsBioFallback && bioQuery.isPending)),
+  );
 
   // Ленивая подгрузка полного каталога треков: НЕ запускаем тяжёлый artistAllTracks
   // на экране профиля (`mode === "profile"`), грузим только когда пользователь открыл «Показать все».
@@ -167,9 +205,9 @@ export function useArtistData({
     : null;
 
   return {
-    profile,
+    profile: waitingForInitialBio ? null : profile,
     geniusData: extrasQuery.data ?? null,
-    loading: profileQuery.isLoading,
+    loading: profileQuery.isLoading || waitingForInitialBio,
     error: profileQuery.isError ? String(profileQuery.error) : null,
     retry: () => void profileQuery.refetch(),
     activeTargetState,

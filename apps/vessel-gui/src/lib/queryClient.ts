@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from "./storageKeys.ts";
 
 export const HOME_RECS_STORAGE_KEY = STORAGE_KEYS.HOME_RECS;
 export const HOME_EXPLORE_STORAGE_KEY = STORAGE_KEYS.HOME_EXPLORE;
+export const HOME_MIXES_STORAGE_KEY = STORAGE_KEYS.HOME_MIXES;
 export const WAVE_CACHE_STORAGE_KEY = STORAGE_KEYS.WAVE_CACHE;
 
 export const queryKeys = {
@@ -26,8 +27,8 @@ export const queryKeys = {
   searchAll: () => ["search"] as const,
   searchQuery: (category: string, provider: string, q: string) =>
     ["search", "query", category, provider, q] as const,
-  searchRecs: (accountKey: string, libraryLen: number, playlistsCount: number) =>
-    ["search", "recs", accountKey, libraryLen, playlistsCount] as const,
+  searchRecs: (accountKey: string, providers: string) =>
+    ["search", "recs", accountKey, providers] as const,
   charts: (limit: number) => ["home", "charts", limit] as const,
   currentlyListening: () => ["home", "currently-listening"] as const,
   exploreAll: () => ["home", "explore"] as const,
@@ -63,6 +64,7 @@ function clearPersistedHomeCaches(): void {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(HOME_RECS_STORAGE_KEY);
       localStorage.removeItem(HOME_EXPLORE_STORAGE_KEY);
+      localStorage.removeItem(HOME_MIXES_STORAGE_KEY);
     }
   } catch {}
 }
@@ -92,8 +94,22 @@ export function attachVesselQueryLifecycle(client: QueryClient): () => void {
   });
 
   const offReconnected = onAppEvent("vessel:server-reconnected", () => {
-    clearPersistedHomeCaches();
-    void client.invalidateQueries();
+    void client.invalidateQueries({
+      predicate: (query) => {
+        const root = query.queryKey[0];
+        const sub = query.queryKey[1];
+        const isLongLivedRec =
+          (root === "home" && (sub === "recs" || sub === "explore" || sub === "personal-mixes")) ||
+          (root === "search" && sub === "recs") ||
+          root === "rec-providers";
+        if (!isLongLivedRec) return true;
+        if (query.state.status === "error") return true;
+        const data = query.state.data;
+        if (!data) return true;
+        if (Array.isArray(data) && data.length === 0) return true;
+        return false;
+      },
+    });
   });
 
   const offProviders = onAppEvent("vessel:providers-changed", (detail) => {

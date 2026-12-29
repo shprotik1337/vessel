@@ -197,11 +197,17 @@ export function useAutoplayAndQueue({
       const resolvedContext =
         opts?.preserveWave || opts?.preserveStation ? "wave" : (opts?.context ?? "other");
       qr.playbackContext = resolvedContext;
+      const preserveOrigin = Boolean(opts?.preserveWave || opts?.preserveStation);
+      const normalizedTracks: TrackRef[] = preserveOrigin
+        ? tracks
+        : tracks.map((t) =>
+            t.origin && t.origin !== "original" ? { ...t, origin: "original" } : t,
+          );
 
-      if (curSmartShuffle && tracks.length > 0) {
+      if (curSmartShuffle && normalizedTracks.length > 0) {
         // Умное перемешивание остаётся включённым!
         try {
-          const pool = [...tracks];
+          const pool = [...normalizedTracks];
           const safeStart = Math.max(0, Math.min(start, pool.length - 1));
           const selected = pool.splice(safeStart, 1)[0];
           if (!selected) return;
@@ -244,6 +250,7 @@ export function useAutoplayAndQueue({
       }
 
       // Обычный запуск (без Smart Shuffle)
+      setSmartTrackKeys((prev) => (prev.size > 0 ? new Set() : prev));
       try {
         if (!opts?.preserveShuffle) {
           await api.setShuffle(false).catch(() => {});
@@ -255,7 +262,7 @@ export function useAutoplayAndQueue({
           : opts?.preserveStation
             ? (wr.stationSessionId ?? undefined)
             : undefined;
-        await api.playTracks(tracks, start, playContext, waveSid, opts?.collection);
+        await api.playTracks(normalizedTracks, start, playContext, waveSid, opts?.collection);
       } catch (error) {
         showToast(String(error), true);
       }
@@ -335,6 +342,7 @@ export function useAutoplayAndQueue({
       setWaveLoading(false);
       setWaveTracks([]);
       setIsWaveActiveState(false);
+      setSmartTrackKeys((prev) => (prev.size > 0 ? new Set() : prev));
     });
   }, [waveRefsNonNull, queueRefsNonNull]);
 

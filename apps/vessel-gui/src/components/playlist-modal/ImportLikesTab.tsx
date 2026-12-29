@@ -51,23 +51,6 @@ export function ImportLikesTab({
   onImport,
   onClose,
 }: ImportLikesTabProps) {
-  const inputBoxStyle = {
-    display: "flex",
-    background: "var(--elev)",
-    border: "1px solid var(--border)",
-    borderRadius: "10px",
-    padding: "8px 12px",
-  } as const;
-
-  const inputStyle = {
-    flex: 1,
-    background: "transparent",
-    border: "none",
-    outline: "none",
-    color: "var(--text)",
-    fontSize: "12px",
-  } as const;
-
   const providerDisplay =
     likesProvider === "deezer"
       ? "Deezer"
@@ -100,18 +83,7 @@ export function ImportLikesTab({
       />
 
       {likesProvider === "spotify" && !spotifyConnected && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "10px",
-            background: "var(--elev)",
-            border: "1px solid var(--border)",
-            borderRadius: "10px",
-            padding: "10px 12px",
-          }}
-        >
+        <div className="plm-info-card">
           <span style={{ fontSize: "12.5px", color: "var(--text2)" }}>
             {lang === "ru"
               ? "Войдите в аккаунт Spotify, чтобы перенести лайки"
@@ -119,20 +91,9 @@ export function ImportLikesTab({
           </span>
           <button
             type="button"
+            className="plm-spotify-btn"
             onClick={onSpotifyLogin}
             disabled={spotifyAuthOpen}
-            style={{
-              padding: "6px 12px",
-              borderRadius: "8px",
-              border: "none",
-              background: "#1DB954",
-              color: "#000000",
-              fontSize: "12px",
-              fontWeight: 700,
-              cursor: spotifyAuthOpen ? "default" : "pointer",
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
           >
             {spotifyAuthOpen
               ? lang === "ru"
@@ -146,22 +107,23 @@ export function ImportLikesTab({
       )}
 
       {likesProvider === "soundcloud" && (
-        <div style={inputBoxStyle}>
+        <div className="plm-field-box plm-field-compact">
           <input
             type="text"
+            className="plm-input"
             value={likesProfileUrl}
             onChange={(e) => onLikesProfileUrlChange(e.target.value)}
             placeholder="https://soundcloud.com/username (если не авторизован)"
-            style={inputStyle}
           />
         </div>
       )}
 
       {likesProvider === "vk_music" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <div style={inputBoxStyle}>
+          <div className="plm-field-box plm-field-compact">
             <input
               type="text"
+              className="plm-input"
               value={likesProfileUrl}
               onChange={(e) => onLikesProfileUrlChange(e.target.value)}
               placeholder={
@@ -174,7 +136,6 @@ export function ImportLikesTab({
                   onImport();
                 }
               }}
-              style={{ ...inputStyle, fontSize: "12.5px" }}
             />
           </div>
           <span style={{ fontSize: "11.5px", color: "var(--text3)", lineHeight: 1.45 }}>
@@ -201,51 +162,27 @@ export function ImportLikesTab({
       />
 
       {likesTarget === "playlist" && (
-        <div style={inputBoxStyle}>
+        <div className="plm-field-box plm-field-compact">
           <input
             type="text"
+            className="plm-input"
             maxLength={30}
             value={likesPlaylistTitle}
             onChange={(e) => onLikesPlaylistTitleChange(e.target.value)}
             placeholder={`Лайки ${providerDisplay}`}
-            style={{ ...inputStyle, fontSize: "12.5px" }}
           />
         </div>
       )}
 
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: "var(--text2)",
-            padding: "9px 18px",
-            borderRadius: "8px",
-            fontSize: "13.5px",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
+      <div className="plm-footer">
+        <button type="button" className="btn btn-outline" onClick={onClose}>
           {lang === "ru" ? "Отмена" : "Cancel"}
         </button>
         <button
           type="button"
+          className="btn btn-primary"
           disabled={importing}
           onClick={onImport}
-          style={{
-            background: "var(--accent)",
-            color: "var(--accent-contrast-text, #000000)",
-            border: "none",
-            padding: "9px 22px",
-            borderRadius: "8px",
-            fontSize: "13.5px",
-            fontWeight: 700,
-            cursor: !importing ? "pointer" : "not-allowed",
-            opacity: !importing ? 1 : 0.45,
-            transition: "opacity 0.15s ease",
-          }}
         >
           {importing
             ? importProgress && importProgress.loaded > 0

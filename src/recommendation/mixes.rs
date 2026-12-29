@@ -92,11 +92,10 @@ pub async fn get_or_generate_personal_mixes(
         .map(|p| p.as_str().to_string())
         .collect();
     prov_sorted.sort();
-    let lib_count = library.len();
     let time_slot = if force_refresh {
         now_ms
     } else {
-        now_ms / (1000 * 3600) // 1-часовой слот для ротации
+        now_ms / (1000 * 4 * 3600) // 4-часовой слот для стабильной ротации
     };
 
     // 1. Строим профиль вкуса и проверяем SQLite-кэш в одном spawn_blocking
@@ -133,11 +132,8 @@ pub async fn get_or_generate_personal_mixes(
             (0, Vec::new())
         };
         let pl_suffix = playlist_selection_fingerprint(include_playlists, &excluded_c, &included_ids);
-        let _ = time_slot;
-        let cache_key = format!(
-            "personal_mixes_v19_{}_{}_{}_{}",
-            prov_joined, lib_count, pl_tracks_count, pl_suffix
-        );
+        let _ = (time_slot, pl_tracks_count);
+        let cache_key = format!("personal_mixes_v20_{}_{}", prov_joined, pl_suffix);
         let cached_mixes = if !force_refresh {
             storage_c
                 .get_cached_recommendation(&cache_key, 4 * 3600)

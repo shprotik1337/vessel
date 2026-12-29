@@ -117,7 +117,8 @@ export function ExploreBlockContent({
 
   const providersQuery = useQuery<string>({
     queryKey: queryKeys.recProviders(),
-    staleTime: 10 * 60_000,
+    staleTime: Infinity,
+    gcTime: EXPLORE_TTL_MS,
     queryFn: () => api.getRecommendationProviders().then((p) => p || "all").catch(() => "all"),
   });
   const providers = providersQuery.data ?? null;
@@ -128,6 +129,7 @@ export function ExploreBlockContent({
     queryKey: queryKeys.explore(accountKey, providers ?? "all"),
     enabled: providers !== null && hasTasteProfile && !isOffline,
     staleTime: EXPLORE_TTL_MS,
+    gcTime: EXPLORE_TTL_MS,
     initialData: persisted?.data,
     initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {

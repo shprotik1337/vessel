@@ -70,11 +70,12 @@ fn parse_telemetry_context(raw: Option<&str>) -> vessel_core::protocol::Telemetr
 pub async fn play(
     core: CoreState<'_>,
     community: CommunityState<'_>,
-    track: TrackRef,
+    mut track: TrackRef,
     context: Option<String>,
     wave_session_id: Option<String>,
     collection: Option<vessel_core::protocol::PlaybackCollectionContext>,
 ) -> Result<(), String> {
+    track.origin = vessel_core::model::TrackOrigin::Original;
     ensure_not_room_guest(&community)?;
     super::common::validate_playable_track_async(&core, &track).await?;
     let mut core = lock(&core);
@@ -245,8 +246,9 @@ pub async fn set_repeat(
 pub async fn add_to_queue(
     core: CoreState<'_>,
     community: CommunityState<'_>,
-    track: TrackRef,
+    mut track: TrackRef,
 ) -> Result<(), String> {
+    track.origin = vessel_core::model::TrackOrigin::Original;
     ensure_not_room_guest(&community)?;
     super::common::validate_playable_track_async(&core, &track).await?;
     let mut core = lock(&core);
@@ -276,8 +278,9 @@ pub async fn add_to_queue_batch(
 pub async fn play_next(
     core: CoreState<'_>,
     community: CommunityState<'_>,
-    track: TrackRef,
+    mut track: TrackRef,
 ) -> Result<(), String> {
+    track.origin = vessel_core::model::TrackOrigin::Original;
     ensure_not_room_guest(&community)?;
     super::common::validate_playable_track_async(&core, &track).await?;
     let mut core = lock(&core);

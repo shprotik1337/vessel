@@ -90,10 +90,13 @@ export function CreateOrImportPlaylistModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -199,42 +202,17 @@ export function CreateOrImportPlaylistModal({
 
   return createPortal(
     <div
-      className="ov show create-import-playlist-backdrop"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: "var(--z-dialog)",
-        background: "rgba(0, 0, 0, 0.72)",
-        backdropFilter: "blur(12px)",
-        WebkitBackdropFilter: "blur(12px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "20px",
-        boxSizing: "border-box",
+      className="ov vessel-dialog-ov show create-import-playlist-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
-      onMouseDown={onClose}
     >
       <div
-        className="create-import-playlist-card"
-        style={{
-          width: "440px",
-          maxWidth: "92vw",
-          background: "var(--card-bg)",
-          border: "1px solid var(--border)",
-          borderRadius: "16px",
-          boxShadow: "0 24px 64px rgba(0, 0, 0, 0.75)",
-          padding: "24px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "18px",
-          color: "var(--text)",
-          boxSizing: "border-box",
-        }}
+        className="ov-card vessel-dialog-card create-import-playlist-card"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-          <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 700, letterSpacing: "-0.01em" }}>
+        <div className="create-import-playlist-head">
+          <h2 className="create-import-playlist-title">
             {activeTab === "scratch"
               ? lang === "ru"
                 ? "Новый плейлист"
@@ -243,7 +221,7 @@ export function CreateOrImportPlaylistModal({
                 ? "Импорт"
                 : "Import"}
           </h2>
-          <span style={{ fontSize: "13px", color: "var(--text2)" }}>
+          <span className="create-import-playlist-sub">
             {activeTab === "scratch"
               ? lang === "ru"
                 ? "Создать новый пустой плейлист"

@@ -135,7 +135,6 @@ export function EqualizerSpeedSection({
                 gap: 4,
                 background: active ? "var(--accent)" : "var(--elev)",
                 color: active ? "var(--accent-contrast-text, #ffffff)" : "var(--text2)",
-                transition: "all 0.15s ease",
                 whiteSpace: "nowrap",
               }}
             >

@@ -56,15 +56,15 @@
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease;
 }
 
-.tierTab:hover {
+.tierTab:hover:not(.tierTabActive) {
   color: var(--text);
   background: var(--sett-surface);
 }
 
-.tierTabActive {
+.tierTabActive,
+.tierTabActive:hover {
   background: var(--sett-active-pill);
   color: var(--text);
 }
@@ -278,19 +278,14 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.choicePill:hover {
+.choicePill:hover:not(.choicePillActive) {
   background: var(--sett-surface-hover);
   color: var(--text);
 }
 
-.choicePillActive {
-  background: var(--sub-pill-active-bg);
-  color: var(--sub-pill-active-text);
-}
-
+.choicePillActive,
 .choicePillActive:hover {
   background: var(--sub-pill-active-bg);
   color: var(--sub-pill-active-text);

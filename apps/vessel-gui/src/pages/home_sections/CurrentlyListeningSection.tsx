@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation, usePlaybackState, useSession } from "../../store";
 import { queryKeys } from "../../lib/queryClient";
@@ -16,7 +16,13 @@ import { STORAGE_KEYS } from "../../lib/storageKeys";
 
 const CUR_LISTEN_CACHE_KEY = STORAGE_KEYS.CUR_LISTEN_CACHE;
 const CUR_LISTEN_TIMESTAMP_KEY = STORAGE_KEYS.CUR_LISTEN_TS;
-const CACHE_TTL_MS = 10 * 60 * 1000; // 10 минут
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const WEEKLY_CHECK_MS = 6 * 60 * 60 * 1000; // сверка недельного среза раз в 6 часов (сам срез меняется раз в неделю)
+
+function currentWeekKey(nowMs = Date.now()): number {
+  // Смещение на 3 дня (UTC четверг -> понедельник 00:00 UTC)
+  return Math.floor((nowMs + 3 * 24 * 60 * 60 * 1000) / WEEK_MS);
+}
 
 function getCachedListeningTracks(): TrackRef[] {
   try {
@@ -36,6 +42,11 @@ function getLastFetchTime(): number {
   } catch {
     return 0;
   }
+}
+
+function isCacheFromCurrentWeek(): boolean {
+  const ts = getLastFetchTime();
+  return ts > 0 && currentWeekKey(ts) === currentWeekKey();
 }
 
 function saveCachedListeningTracks(list: TrackRef[]) {
@@ -81,13 +92,14 @@ export function CurrentlyListeningSection({
   const listeningQuery = useQuery<TrackRef[]>({
     queryKey: queryKeys.currentlyListening(),
     enabled: !isOffline,
-    staleTime: CACHE_TTL_MS,
-    refetchInterval: isOffline ? false : CACHE_TTL_MS,
+    staleTime: isCacheFromCurrentWeek() ? WEEKLY_CHECK_MS : 0,
+    gcTime: WEEK_MS,
+    refetchInterval: isOffline ? false : WEEKLY_CHECK_MS,
     initialData: () => {
       const cached = getCachedListeningTracks();
       return cached.length > 0 ? cached : undefined;
     },
-    initialDataUpdatedAt: () => getLastFetchTime() || undefined,
+    initialDataUpdatedAt: () => (isCacheFromCurrentWeek() ? getLastFetchTime() || undefined : 0),
     queryFn: async () => {
       const live = await api.getPlatformNowPlaying();
       if (live && live.length > 0) {
@@ -99,7 +111,38 @@ export function CurrentlyListeningSection({
     },
   });
 
-  const tracks = listeningQuery.data ?? getCachedListeningTracks();
+  const liveTracks = listeningQuery.data ?? getCachedListeningTracks();
+  const [displayedTracks, setDisplayedTracks] = useState<TrackRef[]>(liveTracks);
+  const [fading, setFading] = useState(false);
+  const liveSignature = useMemo(() => liveTracks.map((tr) => trackKey(tr)).join("|"), [liveTracks]);
+  const displayedSigRef = useRef(displayedTracks.map((tr) => trackKey(tr)).join("|"));
+
+  // Плавное затухание и проявление при еженедельной смене списка треков
+  useEffect(() => {
+    if (!liveSignature || liveSignature === displayedSigRef.current) return;
+    if (!displayedSigRef.current) {
+      displayedSigRef.current = liveSignature;
+      setDisplayedTracks(liveTracks);
+      return;
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      displayedSigRef.current = liveSignature;
+      setDisplayedTracks(liveTracks);
+      return;
+    }
+    setFading(true);
+    const swapTimer = window.setTimeout(() => {
+      displayedSigRef.current = liveSignature;
+      setDisplayedTracks(liveTracks);
+      setFading(false);
+    }, 240);
+    return () => window.clearTimeout(swapTimer);
+  }, [liveSignature, liveTracks]);
+
+  const tracks = displayedTracks;
   const loading = listeningQuery.isLoading && tracks.length === 0;
 
   if (loading && tracks.length === 0) {
@@ -108,8 +151,11 @@ export function CurrentlyListeningSection({
         <div className="cur-listen-head">
           <IconFire />
           <h2 className="cur-listen-title">
-            {lang === "ru" ? "Сейчас популярно в Vessel" : "Popular in Vessel"}
+            {lang === "ru" ? "Сейчас слушают в Vessel" : "Listening now in Vessel"}
           </h2>
+          <span className="cur-listen-badge">
+            {lang === "ru" ? "За неделю" : "This week"}
+          </span>
         </div>
         <div className="cur-listen-card">
           <div className="cur-listen-cols">
@@ -250,12 +296,15 @@ export function CurrentlyListeningSection({
       <div className="cur-listen-head">
         <IconFire />
         <h2 className="cur-listen-title">
-          {lang === "ru" ? "Сейчас популярно в Vessel" : "Popular in Vessel"}
+          {lang === "ru" ? "Сейчас слушают в Vessel" : "Listening now in Vessel"}
         </h2>
+        <span className="cur-listen-badge">
+          {lang === "ru" ? "За неделю" : "This week"}
+        </span>
       </div>
 
       <div className="cur-listen-card">
-        <div className="cur-listen-cols">
+        <div className={`cur-listen-cols${fading ? " is-fading" : ""}`}>
           <div className="cur-listen-col">
             {leftCol.map((t, i) => renderTrackItem(t, i))}
           </div>

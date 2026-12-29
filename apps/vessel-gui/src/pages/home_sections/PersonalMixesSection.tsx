@@ -1,14 +1,62 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLibrary, usePlaybackState, useSession, useToastActions } from "../../store";
 import { Artwork } from "../../components/Artwork";
 import { LoadError } from "../../components/LoadError";
 import type { MixItem } from "../../api/types";
 import { isCacheablePersonalMixes } from "../../lib/homeCacheGuard";
-import { queryKeys, vesselQueryClient } from "../../lib/queryClient";
+import {
+  HOME_MIXES_STORAGE_KEY,
+  queryKeys,
+  vesselQueryClient,
+} from "../../lib/queryClient";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
+const MIXES_TTL_MS = 4 * 60 * 60 * 1000;
+
+function readPersistedPersonalMixes(
+  accountKey: string,
+  providersKey: string,
+): { mixes: MixItem[]; ts: number } | null {
+  try {
+    const raw = localStorage.getItem(HOME_MIXES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      parsed.accountKey !== accountKey ||
+      parsed.providersKey !== providersKey ||
+      !Array.isArray(parsed.mixes) ||
+      !isCacheablePersonalMixes(parsed.mixes, false) ||
+      typeof parsed.ts !== "number" ||
+      Date.now() - parsed.ts > MIXES_TTL_MS
+    ) {
+      return null;
+    }
+    return { mixes: parsed.mixes, ts: parsed.ts };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedPersonalMixes(
+  accountKey: string,
+  providersKey: string,
+  mixes: MixItem[],
+) {
+  try {
+    localStorage.setItem(
+      HOME_MIXES_STORAGE_KEY,
+      JSON.stringify({ accountKey, providersKey, mixes, ts: Date.now() }),
+    );
+  } catch {}
+}
+
 export function clearPersonalMixesCache() {
+  try {
+    localStorage.removeItem(HOME_MIXES_STORAGE_KEY);
+  } catch {}
   void vesselQueryClient.invalidateQueries({ queryKey: queryKeys.personalMixesAll() });
 }
 
@@ -33,25 +81,34 @@ export function MixesBlockContent({
 
   const providersQuery = useQuery<string>({
     queryKey: queryKeys.recProviders(),
-    staleTime: 10 * 60_000,
+    staleTime: Infinity,
+    gcTime: MIXES_TTL_MS,
     queryFn: () => api.getRecommendationProviders().then((p) => p || "all").catch(() => "all"),
   });
   const recProviders = providersQuery.data ?? null;
 
+  const persisted = useMemo(() => {
+    if (!recProviders) return null;
+    return readPersistedPersonalMixes(accountKey, recProviders);
+  }, [accountKey, recProviders]);
+
   const mixesQuery = useQuery<MixItem[]>({
     queryKey: queryKeys.personalMixes(accountKey, recProviders ?? "all", hasTasteProfile),
     enabled: recProviders !== null && hasTasteProfile && !isOffline,
-    staleTime: 15 * 60_000,
+    staleTime: MIXES_TTL_MS,
+    gcTime: MIXES_TTL_MS,
+    initialData: persisted?.mixes,
+    initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {
       const res = await api.getPersonalMixes(false, recProviders || undefined);
-      if (!isCacheablePersonalMixes(res, isOffline)) {
-        return res;
+      if (isCacheablePersonalMixes(res, isOffline)) {
+        writePersistedPersonalMixes(accountKey, recProviders ?? "all", res);
       }
       return res;
     },
   });
 
-  const mixes = mixesQuery.data ?? [];
+  const mixes = mixesQuery.data ?? persisted?.mixes ?? [];
   const loadingMixes =
     (providersQuery.isLoading || mixesQuery.isLoading) && mixes.length === 0 && !isOffline;
 

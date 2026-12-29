@@ -139,10 +139,9 @@
   flex-shrink: 0;
   transform: none;
   -webkit-tap-highlight-color: transparent;
-  transition: color 0.14s ease, background-color 0.14s ease;
 }
 
-.library-tab-btn:hover {
+.library-tab-btn:hover:not(.active) {
   background: var(--hover);
   color: var(--text);
 }

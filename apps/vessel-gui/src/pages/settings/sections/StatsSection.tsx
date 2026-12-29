@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CoverImage } from "../../../components/CoverImage";
 import { useNavigation, usePlaybackState, useSession, useToastActions } from "../../../store";
 import * as api from "../../../api/commands";
@@ -52,17 +52,23 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
   const [period, setPeriod] = useState<StatsPeriod>("month");
   const [stats, setStats] = useState<UserStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const reqIdRef = useRef(0);
 
   const loadStats = useCallback(
     async (targetPeriod: StatsPeriod) => {
+      const reqId = ++reqIdRef.current;
       setLoading(true);
       try {
         const resp = await api.getUserStats(targetPeriod);
+        if (reqId !== reqIdRef.current) return;
         setStats(resp);
       } catch (err) {
+        if (reqId !== reqIdRef.current) return;
         showToast(String(err), true);
       } finally {
-        setLoading(false);
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [showToast],
@@ -101,9 +107,15 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
-      {/* Баннер «Vessel Итоги 2026» — кнопка открывается 30 декабря */}
+      {/* Баннер «Vessel Итоги 2026» появляется 30 декабря (или при preview-флаге) */}
       {(() => {
-        const isWrappedUnlocked = Date.now() >= new Date(2026, 11, 30, 0, 0, 0).getTime();
+        let previewForced = false;
+        try {
+          previewForced = localStorage.getItem("vessel:wrapped-preview") === "1";
+        } catch {}
+        const isWrappedUnlocked =
+          previewForced || Date.now() >= new Date(2026, 11, 30, 0, 0, 0).getTime();
+        if (!isWrappedUnlocked) return null;
         return (
           <div
             className="sett-group-card"
@@ -125,29 +137,18 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
                 </div>
               </div>
               <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                {isWrappedUnlocked ? (
-                  <button
-                    type="button"
-                    className="sett-btn-primary"
-                    onClick={() => {
-                      onClose?.();
-                      window.dispatchEvent(
-                        new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }),
-                      );
-                    }}
-                  >
-                    {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="sett-btn-secondary"
-                    disabled
-                    style={{ opacity: 0.72, cursor: "default" }}
-                  >
-                    {lang === "ru" ? "Откроется 30 декабря" : "Unlocks Dec 30"}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="sett-btn-primary"
+                  onClick={() => {
+                    onClose?.();
+                    window.dispatchEvent(
+                      new CustomEvent("vessel:open-wrapped", { detail: { year: 2026 } }),
+                    );
+                  }}
+                >
+                  {lang === "ru" ? "Смотреть итоги" : "Open Wrapped"}
+                </button>
               </div>
             </div>
           </div>

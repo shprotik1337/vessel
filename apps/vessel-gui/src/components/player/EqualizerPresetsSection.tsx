@@ -84,7 +84,6 @@ export function EqualizerPresetsSection({
               background: tab === t.id ? "var(--card-bg)" : "transparent",
               color: tab === t.id ? "var(--text)" : "var(--text3)",
               boxShadow: tab === t.id ? "0 1px 3px rgba(0,0,0,0.2)" : "none",
-              transition: "all 0.15s ease",
             }}
           >
             {t.label}
@@ -116,7 +115,6 @@ export function EqualizerPresetsSection({
                   whiteSpace: "nowrap",
                   background: active ? "var(--accent)" : "var(--elev)",
                   color: active ? "var(--accent-contrast-text, #ffffff)" : "var(--text2)",
-                  transition: "all 0.15s ease",
                 }}
               >
                 {p.name}
@@ -150,7 +148,6 @@ export function EqualizerPresetsSection({
                         whiteSpace: "nowrap",
                         background: active ? "var(--accent)" : "var(--elev)",
                         color: active ? "var(--accent-contrast-text, #ffffff)" : "var(--text2)",
-                        transition: "all 0.15s ease",
                       }}
                     >
                       {p.name}

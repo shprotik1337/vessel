@@ -8,6 +8,7 @@ import type { MixItem } from "../api/types";
 import {
   RecommendationsBlockContent,
   ChartsSection,
+  CurrentlyListeningSection,
   MixesBlockContent,
   ExploreBlockContent,
   HomeMixPageView,
@@ -104,7 +105,18 @@ export function Home() {
           </div>
         </div>
 
-        {/* 5. Explore Section ("You might like") */}
+        {/* 5. Weekly Popular in Vessel ("Сейчас слушают в Vessel") */}
+        <div className="home-row-line">
+          <div className="home-block-wrapper" data-block-id="currently-listening" data-width="full">
+            <CurrentlyListeningSection
+              nowKey={nowKey}
+              isLive={isLive}
+              lang={lang}
+            />
+          </div>
+        </div>
+
+        {/* 6. Explore Section ("You might like") */}
         {(library.length > 0 || playlists.length > 0) && (
           <div className="home-row-line">
             <div className="home-block-wrapper" data-block-id="explore" data-width="full">

@@ -542,15 +542,15 @@
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
-  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.chipBtn:hover {
+.chipBtn:hover:not(.chipBtnActive) {
   background: var(--sett-surface-hover);
   color: var(--text);
 }
 
-.chipBtnActive {
+.chipBtnActive,
+.chipBtnActive:hover {
   background: var(--prof-accent, var(--accent));
   color: var(--prof-accent-contrast, var(--accent-contrast-text, var(--app-bg)));
 }

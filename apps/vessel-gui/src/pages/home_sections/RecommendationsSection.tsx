@@ -105,7 +105,8 @@ export function RecommendationsBlockContent({
 
   const providersQuery = useQuery<string>({
     queryKey: queryKeys.recProviders(),
-    staleTime: 10 * 60_000,
+    staleTime: Infinity,
+    gcTime: HOME_RECS_TTL_MS,
     queryFn: () => api.getRecommendationProviders().then((p) => p || "all").catch(() => "all"),
   });
   const providers = providersQuery.data ?? null;
@@ -164,6 +165,7 @@ export function RecommendationsBlockContent({
     queryKey: homeRecsQueryKey,
     enabled: providers !== null && hasTaste && !isOffline,
     staleTime: HOME_RECS_TTL_MS,
+    gcTime: HOME_RECS_TTL_MS,
     initialData: persisted?.tracks,
     initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {

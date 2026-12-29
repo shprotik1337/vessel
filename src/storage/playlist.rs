@@ -3,7 +3,9 @@ use rusqlite::{Connection, params};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use super::codec::{decode_track_opt, encode_track, load_track_column};
+use super::codec::{
+    decode_persisted_track_opt, encode_persisted_track, load_persisted_track_column,
+};
 use crate::model::{Playlist, TrackRef};
 
 fn is_safe_http_url(url: &url::Url) -> bool {
@@ -117,7 +119,7 @@ impl PlaylistRepository {
                     playlist.id.to_string(),
                     pos_idx,
                     pkey,
-                    encode_track(track)?,
+                    encode_persisted_track(track)?,
                     added_at_ms,
                 ],
             )?;
@@ -155,7 +157,7 @@ impl PlaylistRepository {
         let mut times = Vec::new();
         for row in rows {
             let (track_json, added_at_ms) = row?;
-            if let Some(track) = decode_track_opt(&track_json) {
+            if let Some(track) = decode_persisted_track_opt(&track_json) {
                 times.push((track, added_at_ms));
             }
         }
@@ -181,7 +183,7 @@ impl PlaylistRepository {
             })?;
             for row in track_rows {
                 let (playlist_id, track_json) = row?;
-                if let Some(track) = decode_track_opt(&track_json) {
+                if let Some(track) = decode_persisted_track_opt(&track_json) {
                     tracks_by_playlist
                         .entry(playlist_id)
                         .or_default()
@@ -252,7 +254,7 @@ impl PlaylistRepository {
 }
 
 pub fn load_playlist_tracks(connection: &Connection, id: Uuid) -> Result<Vec<TrackRef>> {
-    load_track_column(
+    load_persisted_track_column(
         connection,
         "SELECT track_json FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position",
         &[&id.to_string()],

@@ -168,7 +168,8 @@ async fn upload_library_chunks_to_cloud(
 }
 
 #[tauri::command]
-pub async fn toggle_favorite(core: CoreState<'_>, track: TrackRef) -> Result<bool, String> {
+pub async fn toggle_favorite(core: CoreState<'_>, mut track: TrackRef) -> Result<bool, String> {
+    track.origin = vessel_core::model::TrackOrigin::Original;
     let is_local = super::common::is_local_or_file_track(&track);
     let already_liked = {
         let core = lock(&core);
@@ -379,6 +380,9 @@ fn validate_playlist_cover_url(raw: &str) -> Result<url::Url, String> {
 #[tauri::command]
 pub async fn save_imported_playlist(core: CoreState<'_>, playlist: Playlist) -> Result<(), String> {
     let mut playlist = playlist;
+    for t in &mut playlist.tracks {
+        t.origin = vessel_core::model::TrackOrigin::Original;
+    }
     if let Some(ref src) = playlist.source_url {
         validate_http_url(src, "source_url")?;
     }
@@ -830,8 +834,9 @@ pub async fn delete_playlist(core: CoreState<'_>, id: String) -> Result<(), Stri
 pub async fn add_to_playlist(
     core: CoreState<'_>,
     id: String,
-    track: TrackRef,
+    mut track: TrackRef,
 ) -> Result<bool, String> {
+    track.origin = vessel_core::model::TrackOrigin::Original;
     super::common::validate_playable_track_async(&core, &track).await?;
     let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     let (res, telemetry_job, sync_ctx) = {
@@ -1334,6 +1339,10 @@ pub async fn import_tracks_batch(
         tracks
             .into_iter()
             .filter(|t| seen.insert(t.provider_key()))
+            .map(|mut t| {
+                t.origin = vessel_core::model::TrackOrigin::Original;
+                t
+            })
             .collect()
     };
     if to_add.is_empty() {

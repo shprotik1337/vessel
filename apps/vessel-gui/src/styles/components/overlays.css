@@ -314,6 +314,217 @@
 }
 
 /* ========================================================
+   Create / Import Playlist Modal (Unified Frosted Glass)
+   ======================================================== */
+.ov-card.vessel-dialog-card.create-import-playlist-card {
+  width: 440px;
+  max-width: 92vw;
+  padding: 22px;
+  gap: 16px;
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+
+.create-import-playlist-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.create-import-playlist-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.create-import-playlist-sub {
+  font-size: 12.5px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+
+.plm-seg-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  border: none;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.plm-seg-track.plm-seg-sm {
+  border-radius: 9px;
+}
+
+.plm-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  background: var(--sett-active-pill, color-mix(in srgb, var(--text) 12%, transparent));
+  border: none;
+  border-radius: 8px;
+  box-shadow: none;
+  transition: left 0.22s cubic-bezier(0.16, 1, 0.3, 1), width 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.12s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.plm-seg-track.plm-seg-sm .plm-seg-thumb {
+  border-radius: 7px;
+}
+
+.plm-seg-btn {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.plm-seg-track.plm-seg-sm .plm-seg-btn {
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+
+.plm-seg-track.plm-seg-provider .plm-seg-btn {
+  flex: 1 1 auto;
+  gap: 6px;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.plm-seg-btn:hover:not(.is-active) {
+  color: var(--text);
+}
+
+.plm-seg-btn.is-active {
+  color: var(--text);
+}
+
+.plm-field-box {
+  display: flex;
+  align-items: center;
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  border: none;
+  border-radius: 10px;
+  padding: 10px 13px;
+  transition: background-color 0.12s ease;
+}
+
+.plm-field-box.plm-field-compact {
+  padding: 8px 12px;
+}
+
+.plm-field-box:focus-within {
+  background: var(--sett-surface-hover, color-mix(in srgb, var(--text) 12%, transparent));
+}
+
+.plm-input,
+.plm-textarea {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  font-family: inherit;
+}
+
+.plm-field-compact .plm-input {
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.plm-textarea {
+  font-size: 13px;
+  font-weight: 400;
+  resize: none;
+}
+
+.plm-input::placeholder,
+.plm-textarea::placeholder {
+  color: var(--text3);
+}
+
+.plm-link-btn {
+  background: none;
+  border: none;
+  color: var(--text2);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  padding: 2px 4px;
+  font-weight: 500;
+  align-self: flex-start;
+  transition: color 0.12s ease;
+}
+
+.plm-link-btn:hover {
+  color: var(--text);
+}
+
+.plm-info-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--sett-surface, color-mix(in srgb, var(--text) 7%, transparent));
+  border: none;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.plm-spotify-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: #1DB954;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.12s ease;
+}
+
+.plm-spotify-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.plm-spotify-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.plm-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ========================================================
    Update Modal (Release Notification & Changelog)
    ======================================================== */
 .update-modal-backdrop {

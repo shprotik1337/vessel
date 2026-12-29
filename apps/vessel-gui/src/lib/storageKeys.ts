@@ -40,6 +40,7 @@ export const STORAGE_KEYS = {
   // Кэш рекомендаций, чартов и волны
   HOME_RECS: "vessel_home_recs_v1",
   HOME_EXPLORE: "vessel_home_explore_v1",
+  HOME_MIXES: "vessel_home_mixes_v1",
   WAVE_CACHE: "vessel_wave_cache_v1",
   WAVE_MOOD: "vessel_wave_mood",
   WAVE_LANGUAGE: "vessel_wave_language",

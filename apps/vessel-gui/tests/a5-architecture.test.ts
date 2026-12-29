@@ -162,10 +162,14 @@ test("TEST-1 QueryClient lifecycle: account-changed clears cache, server-reconne
     assert.equal(client.getQueryState(queryKeys.explore("u1", "all"))?.isInvalidated, true);
     assert.equal(client.getQueryState(queryKeys.charts(10))?.isInvalidated, false);
 
-    // 2. server-reconnected invalidates all queries (including charts & workshop)
-    storageMap.set(HOME_RECS_STORAGE_KEY, '{"tracks":[]}');
+    // 2. server-reconnected invalidates charts/workshop & empty recs without wiping fresh 4h persisted recs
+    storageMap.set(HOME_RECS_STORAGE_KEY, '{"tracks":[{"id":"t1"}]}');
+    client.setQueryData(queryKeys.personalMixes("u1", "all", true), [{ id: "m1" }]);
+    client.setQueryData(queryKeys.searchRecs("u1", "all"), []);
     emitAppEvent("vessel:server-reconnected");
-    assert.equal(storageMap.has(HOME_RECS_STORAGE_KEY), false);
+    assert.equal(storageMap.has(HOME_RECS_STORAGE_KEY), true);
+    assert.equal(client.getQueryState(queryKeys.personalMixes("u1", "all", true))?.isInvalidated, false);
+    assert.equal(client.getQueryState(queryKeys.searchRecs("u1", "all"))?.isInvalidated, true);
     assert.equal(client.getQueryState(queryKeys.charts(10))?.isInvalidated, true);
     assert.equal(
       client.getQueryState(queryKeys.workshopList({ kind: "all", sort: "popular", q: "", isAuth: true }))

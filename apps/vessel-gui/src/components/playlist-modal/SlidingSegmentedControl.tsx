@@ -40,43 +40,21 @@ export function SlidingSegmentedControl<T extends string>({
     return () => ro.disconnect();
   }, [visible, value, options.length]);
 
-  const radius = size === "sm" ? "6px" : "8px";
-  const outerRadius = size === "sm" ? "8px" : "10px";
-  const padding = size === "provider" ? "8px 8px" : size === "sm" ? "6px 12px" : "7px 12px";
-  const fontSize = size === "md" ? "13px" : size === "provider" ? "12px" : "12.5px";
+  const trackClass =
+    size === "sm"
+      ? "plm-seg-track plm-seg-sm"
+      : size === "provider"
+        ? "plm-seg-track plm-seg-provider"
+        : "plm-seg-track";
 
   return (
-    <div
-      ref={containerRef}
-      style={{
-        position: "relative",
-        display: "flex",
-        width: "100%",
-        minWidth: 0,
-        boxSizing: "border-box",
-        background: "transparent",
-        border: "none",
-        borderRadius: outerRadius,
-        padding: "0",
-        gap: "4px",
-      }}
-    >
+    <div ref={containerRef} className={trackClass}>
       <div
+        className="plm-seg-thumb"
         style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
           left: slider.left,
           width: slider.width,
           opacity: slider.opacity,
-          background: "var(--card-bg)",
-          border: "1px solid var(--border)",
-          borderRadius: radius,
-          boxShadow: size === "sm" ? "0 2px 6px rgba(0, 0, 0, 0.35)" : "0 2px 8px rgba(0, 0, 0, 0.4)",
-          transition:
-            "left 0.25s cubic-bezier(0.16, 1, 0.3, 1), width 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s ease",
-          pointerEvents: "none",
-          zIndex: 1,
         }}
       />
       {options.map((opt) => {
@@ -89,26 +67,7 @@ export function SlidingSegmentedControl<T extends string>({
               btnRefs.current[opt.key] = el;
             }}
             onClick={() => onChange(opt.key)}
-            style={{
-              position: "relative",
-              zIndex: 2,
-              flex: size === "provider" ? "1 1 auto" : 1,
-              minWidth: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: size === "provider" ? "6px" : undefined,
-              padding,
-              border: "none",
-              borderRadius: radius,
-              background: "transparent",
-              color: active ? "var(--text)" : size === "provider" ? "var(--text2)" : "var(--text3)",
-              fontWeight: 600,
-              fontSize,
-              whiteSpace: "nowrap",
-              cursor: "pointer",
-              transition: "color 0.15s ease",
-            }}
+            className={`plm-seg-btn${active ? " is-active" : ""}`}
           >
             {opt.label}
           </button>

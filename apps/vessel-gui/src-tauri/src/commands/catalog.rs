@@ -768,6 +768,30 @@ pub async fn get_explore_content(
         .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
     let force = force_refresh.unwrap_or(false);
 
+    let mut prov_sorted: Vec<&'static str> =
+        allowed_providers.iter().map(|p| p.as_str()).collect();
+    prov_sorted.sort_unstable();
+    let srv_cache_key = format!("explore_srv_v1_{}", prov_sorted.join("_"));
+
+    if !force {
+        let storage_c = storage.clone();
+        let key_c = srv_cache_key.clone();
+        if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
+            storage_c
+                .get_cached_recommendation(&key_c, 4 * 3600)
+                .ok()
+                .flatten()
+                .and_then(|json| {
+                    serde_json::from_str::<vessel_core::recommendation::ExploreContent>(&json).ok()
+                })
+                .filter(|c| !c.artists.is_empty() || !c.albums.is_empty())
+        })
+        .await
+        {
+            return Ok(cached);
+        }
+    }
+
     // 1) Основной путь: серверный Explore с графом co_listens и 4ч/24ч кэшем
     let db_library = storage.library_tracks().unwrap_or_default();
     let effective_library = if db_library.is_empty() {
@@ -801,10 +825,19 @@ pub async fn get_explore_content(
     if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
         if let Ok(resp) = client.explore_recommendations(&req).await {
             if !resp.artists.is_empty() || !resp.albums.is_empty() {
-                return Ok(vessel_core::recommendation::ExploreContent {
+                let content = vessel_core::recommendation::ExploreContent {
                     albums: resp.albums,
                     artists: resp.artists,
-                });
+                };
+                if let Ok(json) = serde_json::to_string(&content) {
+                    let storage_c = storage.clone();
+                    let key_c = srv_cache_key.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                    })
+                    .await;
+                }
+                return Ok(content);
             }
         }
     }
@@ -849,6 +882,28 @@ pub async fn get_home_recommendations(
     let allowed_providers = vessel_core::recommendation::parse_provider_filter(filter)
         .unwrap_or_else(|| vessel_core::catalog_domain::DEFAULT_CATALOG_PROVIDERS.to_vec());
 
+    let mut prov_sorted: Vec<&'static str> =
+        allowed_providers.iter().map(|p| p.as_str()).collect();
+    prov_sorted.sort_unstable();
+    let srv_cache_key = format!("home_recs_srv_v1_{}_{}", prov_sorted.join("_"), limit);
+
+    if !force {
+        let storage_c = storage.clone();
+        let key_c = srv_cache_key.clone();
+        if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
+            storage_c
+                .get_cached_recommendation(&key_c, 4 * 3600)
+                .ok()
+                .flatten()
+                .and_then(|json| serde_json::from_str::<Vec<TrackRef>>(&json).ok())
+                .filter(|tracks| !tracks.is_empty())
+        })
+        .await
+        {
+            return Ok(cached);
+        }
+    }
+
     let db_library = storage.library_tracks().unwrap_or_default();
     let effective_library = if db_library.is_empty() {
         &app_library[..]
@@ -882,6 +937,14 @@ pub async fn get_home_recommendations(
     if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
         if let Ok(resp) = client.home_recommendations(&req).await {
             if !resp.tracks.is_empty() {
+                if let Ok(json) = serde_json::to_string(&resp.tracks) {
+                    let storage_c = storage.clone();
+                    let key_c = srv_cache_key.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                    })
+                    .await;
+                }
                 return Ok(resp.tracks);
             }
         }
