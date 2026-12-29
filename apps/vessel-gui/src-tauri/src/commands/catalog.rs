@@ -567,14 +567,21 @@ pub async fn set_recommendation_providers(
     core: CoreState<'_>,
     providers: String,
 ) -> Result<(), String> {
-    let mut core = lock(&core);
-    let normalized = if providers.trim().is_empty() {
-        "all".to_string()
-    } else {
-        providers.trim().to_string()
+    let storage = {
+        let mut core = lock(&core);
+        let normalized = if providers.trim().is_empty() {
+            "all".to_string()
+        } else {
+            providers.trim().to_string()
+        };
+        core.config.recommendation_providers = Some(normalized);
+        core.app.config_dirty = true;
+        core.storage.clone()
     };
-    core.config.recommendation_providers = Some(normalized);
-    core.app.config_dirty = true;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
     Ok(())
 }
 
@@ -589,9 +596,16 @@ pub async fn set_include_playlists_in_recommendations(
     core: CoreState<'_>,
     enabled: bool,
 ) -> Result<(), String> {
-    let mut core = lock(&core);
-    core.config.include_playlists_in_recommendations = enabled;
-    core.app.config_dirty = true;
+    let storage = {
+        let mut core = lock(&core);
+        core.config.include_playlists_in_recommendations = enabled;
+        core.app.config_dirty = true;
+        core.storage.clone()
+    };
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
     Ok(())
 }
 
@@ -608,23 +622,30 @@ pub async fn toggle_playlist_taste_exclusion(
     core: CoreState<'_>,
     playlist_id: String,
 ) -> Result<bool, String> {
-    let mut core = lock(&core);
-    let target = playlist_id.trim();
-    let is_now_excluded = if let Some(pos) = core
-        .config
-        .excluded_recommendation_playlist_ids
-        .iter()
-        .position(|id| id == target)
-    {
-        core.config.excluded_recommendation_playlist_ids.remove(pos);
-        false
-    } else {
-        core.config
+    let (storage, is_now_excluded) = {
+        let mut core = lock(&core);
+        let target = playlist_id.trim();
+        let is_now_excluded = if let Some(pos) = core
+            .config
             .excluded_recommendation_playlist_ids
-            .push(target.to_string());
-        true
+            .iter()
+            .position(|id| id == target)
+        {
+            core.config.excluded_recommendation_playlist_ids.remove(pos);
+            false
+        } else {
+            core.config
+                .excluded_recommendation_playlist_ids
+                .push(target.to_string());
+            true
+        };
+        core.app.config_dirty = true;
+        (core.storage.clone(), is_now_excluded)
     };
-    core.app.config_dirty = true;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
     Ok(is_now_excluded)
 }
 
@@ -634,8 +655,13 @@ pub async fn get_personal_mixes(
     force_refresh: Option<bool>,
     providers: Option<String>,
 ) -> Result<Vec<vessel_core::recommendation::MixItem>, String> {
-    let (registry, storage, rec_config, secrets_file, library, include_pl, excl_pl) = {
+    let start_gen = vessel_core::vault_sync::current_account_generation();
+    let (registry, storage, rec_config, secrets_file, library, include_pl, excl_pl, account_scope) = {
         let core = lock(&core);
+        let scope = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => user_id.clone(),
+            _ => "guest".to_string(),
+        };
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
@@ -644,6 +670,7 @@ pub async fn get_personal_mixes(
             core.app.library.clone(),
             core.config.include_playlists_in_recommendations,
             core.config.excluded_recommendation_playlist_ids.clone(),
+            scope,
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
@@ -662,12 +689,19 @@ pub async fn get_personal_mixes(
     let mut prov_sorted: Vec<&'static str> =
         allowed_providers.iter().map(|p| p.as_str()).collect();
     prov_sorted.sort_unstable();
-    let srv_cache_key = format!("personal_mixes_srv_v1_{}", prov_sorted.join("_"));
+    let srv_cache_key = format!(
+        "personal_mixes_srv_v2_{}_{}",
+        account_scope,
+        prov_sorted.join("_")
+    );
 
     if !force {
         let storage_c = storage.clone();
         let key_c = srv_cache_key.clone();
         if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
+            if vessel_core::vault_sync::current_account_generation() != start_gen {
+                return None;
+            }
             storage_c
                 .get_cached_recommendation(&key_c, 4 * 3600)
                 .ok()
@@ -685,19 +719,25 @@ pub async fn get_personal_mixes(
 
     // 1) Основной путь: серверная генерация Персональных миксов (`POST /api/v1/recommendations/mixes`)
     // за 1 HTTP-запрос из серверного каталога/телеметрии вместо шторма локальных `/providers/*/search`.
-    let db_library = storage.library_tracks().unwrap_or_default();
+    let storage_seeds = storage.clone();
+    let (db_library, history_tracks) = tokio::task::spawn_blocking(move || {
+        let lib = storage_seeds.library_tracks().unwrap_or_default();
+        let hist: Vec<TrackRef> = storage_seeds
+            .recent_history(40)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|entry| !entry.skipped)
+            .map(|entry| entry.track)
+            .collect();
+        (lib, hist)
+    })
+    .await
+    .unwrap_or_default();
     let effective_library = if db_library.is_empty() {
         &library[..]
     } else {
         &db_library[..]
     };
-    let history_tracks: Vec<TrackRef> = storage
-        .recent_history(40)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|entry| !entry.skipped)
-        .map(|entry| entry.track)
-        .collect();
     let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
         effective_library,
         &history_tracks,
@@ -717,11 +757,15 @@ pub async fn get_personal_mixes(
     if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
         if let Ok(resp) = client.personal_mixes(&req).await {
             if !resp.mixes.is_empty() {
-                if let Ok(json) = serde_json::to_string(&resp.mixes) {
+                if vessel_core::vault_sync::current_account_generation() == start_gen
+                    && let Ok(json) = serde_json::to_string(&resp.mixes)
+                {
                     let storage_c = storage.clone();
                     let key_c = srv_cache_key.clone();
                     let _ = tokio::task::spawn_blocking(move || {
-                        let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                        if vessel_core::vault_sync::current_account_generation() == start_gen {
+                            let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                        }
                     })
                     .await;
                 }
@@ -750,8 +794,13 @@ pub async fn get_explore_content(
     force_refresh: Option<bool>,
     providers: Option<String>,
 ) -> Result<vessel_core::recommendation::ExploreContent, String> {
-    let (registry, storage, rec_config, secrets_file, library, include_pl, excl_pl) = {
+    let start_gen = vessel_core::vault_sync::current_account_generation();
+    let (registry, storage, rec_config, secrets_file, library, include_pl, excl_pl, account_scope) = {
         let core = lock(&core);
+        let scope = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => user_id.clone(),
+            _ => "guest".to_string(),
+        };
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
@@ -760,6 +809,7 @@ pub async fn get_explore_content(
             core.app.library.clone(),
             core.config.include_playlists_in_recommendations,
             core.config.excluded_recommendation_playlist_ids.clone(),
+            scope,
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
@@ -771,12 +821,19 @@ pub async fn get_explore_content(
     let mut prov_sorted: Vec<&'static str> =
         allowed_providers.iter().map(|p| p.as_str()).collect();
     prov_sorted.sort_unstable();
-    let srv_cache_key = format!("explore_srv_v1_{}", prov_sorted.join("_"));
+    let srv_cache_key = format!(
+        "explore_srv_v2_{}_{}",
+        account_scope,
+        prov_sorted.join("_")
+    );
 
     if !force {
         let storage_c = storage.clone();
         let key_c = srv_cache_key.clone();
         if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
+            if vessel_core::vault_sync::current_account_generation() != start_gen {
+                return None;
+            }
             storage_c
                 .get_cached_recommendation(&key_c, 4 * 3600)
                 .ok()
@@ -793,19 +850,25 @@ pub async fn get_explore_content(
     }
 
     // 1) Основной путь: серверный Explore с графом co_listens и 4ч/24ч кэшем
-    let db_library = storage.library_tracks().unwrap_or_default();
+    let storage_seeds = storage.clone();
+    let (db_library, history_tracks) = tokio::task::spawn_blocking(move || {
+        let lib = storage_seeds.library_tracks().unwrap_or_default();
+        let hist: Vec<TrackRef> = storage_seeds
+            .recent_history(40)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|entry| !entry.skipped)
+            .map(|entry| entry.track)
+            .collect();
+        (lib, hist)
+    })
+    .await
+    .unwrap_or_default();
     let effective_library = if db_library.is_empty() {
         &library[..]
     } else {
         &db_library[..]
     };
-    let history_tracks: Vec<TrackRef> = storage
-        .recent_history(40)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|entry| !entry.skipped)
-        .map(|entry| entry.track)
-        .collect();
     let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
         effective_library,
         &history_tracks,
@@ -829,11 +892,15 @@ pub async fn get_explore_content(
                     albums: resp.albums,
                     artists: resp.artists,
                 };
-                if let Ok(json) = serde_json::to_string(&content) {
+                if vessel_core::vault_sync::current_account_generation() == start_gen
+                    && let Ok(json) = serde_json::to_string(&content)
+                {
                     let storage_c = storage.clone();
                     let key_c = srv_cache_key.clone();
                     let _ = tokio::task::spawn_blocking(move || {
-                        let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                        if vessel_core::vault_sync::current_account_generation() == start_gen {
+                            let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                        }
                     })
                     .await;
                 }
@@ -863,14 +930,20 @@ pub async fn get_home_recommendations(
     force_refresh: Option<bool>,
     providers: Option<String>,
 ) -> Result<Vec<TrackRef>, String> {
-    let (registry, storage, rec_config, secrets_file, app_library) = {
+    let start_gen = vessel_core::vault_sync::current_account_generation();
+    let (registry, storage, rec_config, secrets_file, app_library, account_scope) = {
         let core = lock(&core);
+        let scope = match &core.account_state {
+            vessel_core::user::AccountState::Authenticated { user_id, .. } => user_id.clone(),
+            _ => "guest".to_string(),
+        };
         (
             core.runtime.provider_registry(),
             core.storage.clone(),
             core.config.recommendation_providers.clone(),
             core.paths.secrets_file.clone(),
             core.app.library.clone(),
+            scope,
         )
     };
     let explicit_filter = providers.as_deref().filter(|s| !s.trim().is_empty());
@@ -885,12 +958,20 @@ pub async fn get_home_recommendations(
     let mut prov_sorted: Vec<&'static str> =
         allowed_providers.iter().map(|p| p.as_str()).collect();
     prov_sorted.sort_unstable();
-    let srv_cache_key = format!("home_recs_srv_v1_{}_{}", prov_sorted.join("_"), limit);
+    let srv_cache_key = format!(
+        "home_recs_srv_v2_{}_{}_{}",
+        account_scope,
+        prov_sorted.join("_"),
+        limit
+    );
 
     if !force {
         let storage_c = storage.clone();
         let key_c = srv_cache_key.clone();
         if let Ok(Some(cached)) = tokio::task::spawn_blocking(move || {
+            if vessel_core::vault_sync::current_account_generation() != start_gen {
+                return None;
+            }
             storage_c
                 .get_cached_recommendation(&key_c, 4 * 3600)
                 .ok()
@@ -904,19 +985,25 @@ pub async fn get_home_recommendations(
         }
     }
 
-    let db_library = storage.library_tracks().unwrap_or_default();
+    let storage_seeds = storage.clone();
+    let (db_library, history_tracks) = tokio::task::spawn_blocking(move || {
+        let lib = storage_seeds.library_tracks().unwrap_or_default();
+        let hist: Vec<TrackRef> = storage_seeds
+            .recent_history(40)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|entry| !entry.skipped)
+            .map(|entry| entry.track)
+            .collect();
+        (lib, hist)
+    })
+    .await
+    .unwrap_or_default();
     let effective_library = if db_library.is_empty() {
         &app_library[..]
     } else {
         &db_library[..]
     };
-    let history_tracks: Vec<TrackRef> = storage
-        .recent_history(40)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|entry| !entry.skipped)
-        .map(|entry| entry.track)
-        .collect();
     let (liked_tracks, seed_tracks) = vessel_core::catalog_domain::collect_wave_seeds(
         effective_library,
         &history_tracks,
@@ -937,11 +1024,15 @@ pub async fn get_home_recommendations(
     if let Ok(client) = super::auth::official_client_with_secrets(secrets).await {
         if let Ok(resp) = client.home_recommendations(&req).await {
             if !resp.tracks.is_empty() {
-                if let Ok(json) = serde_json::to_string(&resp.tracks) {
+                if vessel_core::vault_sync::current_account_generation() == start_gen
+                    && let Ok(json) = serde_json::to_string(&resp.tracks)
+                {
                     let storage_c = storage.clone();
                     let key_c = srv_cache_key.clone();
                     let _ = tokio::task::spawn_blocking(move || {
-                        let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                        if vessel_core::vault_sync::current_account_generation() == start_gen {
+                            let _ = storage_c.set_cached_recommendation(&key_c, &json);
+                        }
                     })
                     .await;
                 }
@@ -1355,9 +1446,9 @@ pub async fn set_taste_preference(
     preference: String,
     artist_norms: Option<Vec<String>>,
 ) -> Result<vessel_core::protocol::UserTasteResponse, String> {
-    let secrets_file = {
+    let (secrets_file, storage) = {
         let core = lock(&core);
-        core.paths.secrets_file.clone()
+        (core.paths.secrets_file.clone(), core.storage.clone())
     };
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
     let client = super::auth::official_client_with_secrets(secrets).await?;
@@ -1366,10 +1457,15 @@ pub async fn set_taste_preference(
         preference: vessel_core::protocol::TastePreference::from_str(&preference),
         artist_norms: artist_norms.unwrap_or_default(),
     };
-    client
+    let resp = client
         .set_taste_preference(&req)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
+    Ok(resp)
 }
 
 #[tauri::command]
@@ -1378,9 +1474,9 @@ pub async fn set_genre_preference(
     genre_id: String,
     preference: String,
 ) -> Result<vessel_core::protocol::UserTasteResponse, String> {
-    let secrets_file = {
+    let (secrets_file, storage) = {
         let core = lock(&core);
-        core.paths.secrets_file.clone()
+        (core.paths.secrets_file.clone(), core.storage.clone())
     };
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
     let client = super::auth::official_client_with_secrets(secrets).await?;
@@ -1388,10 +1484,15 @@ pub async fn set_genre_preference(
         genre_id,
         preference: vessel_core::protocol::TastePreference::from_str(&preference),
     };
-    client
+    let resp = client
         .set_genre_preference(&req)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
+    Ok(resp)
 }
 
 #[tauri::command]
@@ -1592,14 +1693,19 @@ pub async fn exclude_track_from_taste(
     if super::common::is_local_or_file_track(&track) {
         return Err("Локальные треки не отправляются на сервер рекомендаций".to_string());
     }
-    let secrets_file = {
+    let (secrets_file, storage) = {
         let core = lock(&core);
-        core.paths.secrets_file.clone()
+        (core.paths.secrets_file.clone(), core.storage.clone())
     };
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
     let client = super::auth::official_client_with_secrets(secrets).await?;
     let req = vessel_core::protocol::ExcludeTrackRequest { track };
-    client.exclude_track(&req).await.map_err(|e| e.to_string())
+    let resp = client.exclude_track(&req).await.map_err(|e| e.to_string())?;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
+    Ok(resp)
 }
 
 #[tauri::command]
@@ -1610,14 +1716,19 @@ pub async fn unexclude_track_from_taste(
     if super::common::is_local_or_file_track(&track) {
         return Ok(());
     }
-    let secrets_file = {
+    let (secrets_file, storage) = {
         let core = lock(&core);
-        core.paths.secrets_file.clone()
+        (core.paths.secrets_file.clone(), core.storage.clone())
     };
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
     let client = super::auth::official_client_with_secrets(secrets).await?;
     let req = vessel_core::protocol::ExcludeTrackRequest { track };
-    client.unexclude_track(&req).await.map_err(|e| e.to_string())
+    client.unexclude_track(&req).await.map_err(|e| e.to_string())?;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1626,9 +1737,9 @@ pub async fn exclude_artist_from_taste(
     artist_name: String,
     excluded: bool,
 ) -> Result<vessel_core::protocol::ExcludeArtistResponse, String> {
-    let secrets_file = {
+    let (secrets_file, storage) = {
         let core = lock(&core);
-        core.paths.secrets_file.clone()
+        (core.paths.secrets_file.clone(), core.storage.clone())
     };
     let secrets = vessel_core::secrets::SecretStore::new(secrets_file);
     let client = super::auth::official_client_with_secrets(secrets).await?;
@@ -1636,7 +1747,12 @@ pub async fn exclude_artist_from_taste(
         artist_name,
         excluded,
     };
-    client.exclude_artist(&req).await.map_err(|e| e.to_string())
+    let resp = client.exclude_artist(&req).await.map_err(|e| e.to_string())?;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = storage.clear_recommendation_cache();
+    })
+    .await;
+    Ok(resp)
 }
 
 #[tauri::command]

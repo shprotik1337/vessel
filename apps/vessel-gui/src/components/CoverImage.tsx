@@ -8,6 +8,34 @@ interface CoverImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>
   onError?: () => void;
 }
 
+const resizeSubscribers = new Set<() => void>();
+let resizeRafId: number | null = null;
+
+function handleGlobalCoverResize() {
+  if (resizeRafId !== null) return;
+  resizeRafId = window.requestAnimationFrame(() => {
+    resizeRafId = null;
+    for (const cb of resizeSubscribers) cb();
+  });
+}
+
+function subscribeCoverResize(cb: () => void): () => void {
+  if (resizeSubscribers.size === 0) {
+    window.addEventListener("resize", handleGlobalCoverResize, { passive: true });
+  }
+  resizeSubscribers.add(cb);
+  return () => {
+    resizeSubscribers.delete(cb);
+    if (resizeSubscribers.size === 0) {
+      window.removeEventListener("resize", handleGlobalCoverResize);
+      if (resizeRafId !== null) {
+        window.cancelAnimationFrame(resizeRafId);
+        resizeRafId = null;
+      }
+    }
+  };
+}
+
 /** Обложка, которая сама просит у площадки размер под своё место на экране. */
 export function CoverImage({ url, onError, ...rest }: CoverImageProps) {
   const ref = useRef<HTMLImageElement>(null);
@@ -29,8 +57,7 @@ export function CoverImage({ url, onError, ...rest }: CoverImageProps) {
       if (src && img.src !== src) img.src = src;
     };
     load();
-    window.addEventListener("resize", load);
-    return () => window.removeEventListener("resize", load);
+    return subscribeCoverResize(load);
   }, [url]);
 
   return (

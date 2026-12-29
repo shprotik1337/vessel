@@ -92,10 +92,15 @@ function writePersistedExplore(
   providersKey: string,
   albums: ExploreAlbumItem[],
   artists: ExploreArtistItem[],
+  expectedEpoch?: number,
 ) {
+  const epoch = getHomeCacheEpoch();
+  if (expectedEpoch !== undefined && epoch !== expectedEpoch) {
+    return;
+  }
   const entry: PersistedExploreEntry = { accountKey, providersKey, albums, artists, ts: Date.now() };
   memExplore = entry;
-  memExploreEpoch = getHomeCacheEpoch();
+  memExploreEpoch = epoch;
   try {
     localStorage.setItem(EXPLORE_STORAGE_KEY, JSON.stringify(entry));
   } catch {}
@@ -141,9 +146,10 @@ export function ExploreBlockContent({
   });
   const providers = providersQuery.data ?? null;
 
+  const cacheEpoch = getHomeCacheEpoch();
   const persisted = useMemo(
     () => (providers ? readPersistedExplore(accountKey, providers) : null),
-    [accountKey, providers],
+    [accountKey, providers, cacheEpoch],
   );
 
   const exploreQuery = useQuery<ExploreData>({
@@ -154,6 +160,7 @@ export function ExploreBlockContent({
     initialData: persisted?.data,
     initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {
+      const startEpoch = getHomeCacheEpoch();
       const content = await api.getExploreContent(false, providers || undefined);
       const nextAlbums = content.albums && content.albums.length > 0 ? content.albums : [];
       const nextArtists =
@@ -166,7 +173,7 @@ export function ExploreBlockContent({
             }))
           : [];
       if (isCacheableExploreResult(nextAlbums, nextArtists, isOffline)) {
-        writePersistedExplore(accountKey, providers ?? "all", nextAlbums, nextArtists);
+        writePersistedExplore(accountKey, providers ?? "all", nextAlbums, nextArtists, startEpoch);
       }
       return { albums: nextAlbums, artists: nextArtists };
     },

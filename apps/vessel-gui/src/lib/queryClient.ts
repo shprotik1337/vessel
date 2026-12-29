@@ -64,8 +64,76 @@ export function getHomeCacheEpoch(): number {
   return homeCacheEpoch;
 }
 
+export interface PersistedHomeRecsEntry<T = unknown> {
+  accountKey: string;
+  providersKey: string;
+  tracks: T[];
+  ts: number;
+}
+
+let sharedMemHomeRecs: PersistedHomeRecsEntry | null | undefined = undefined;
+let sharedMemHomeRecsEpoch = -1;
+
+export function readSharedPersistedHomeRecs<T>(
+  accountKey: string,
+  providersKey: string,
+  ttlMs: number,
+  isValid: (tracks: T[]) => boolean,
+): { tracks: T[]; ts: number } | null {
+  try {
+    const epoch = homeCacheEpoch;
+    if (sharedMemHomeRecs === undefined || sharedMemHomeRecsEpoch !== epoch) {
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(HOME_RECS_STORAGE_KEY) : null;
+      sharedMemHomeRecs = raw ? (JSON.parse(raw) as PersistedHomeRecsEntry) : null;
+      sharedMemHomeRecsEpoch = epoch;
+    }
+    const parsed = sharedMemHomeRecs;
+    if (
+      !parsed ||
+      parsed.accountKey !== accountKey ||
+      parsed.providersKey !== providersKey ||
+      !Array.isArray(parsed.tracks) ||
+      typeof parsed.ts !== "number" ||
+      Date.now() - parsed.ts > ttlMs ||
+      !isValid(parsed.tracks as T[])
+    ) {
+      return null;
+    }
+    return { tracks: parsed.tracks as T[], ts: parsed.ts };
+  } catch {
+    sharedMemHomeRecs = null;
+    return null;
+  }
+}
+
+export function writeSharedPersistedHomeRecs<T>(
+  accountKey: string,
+  providersKey: string,
+  tracks: T[],
+  expectedEpoch?: number,
+): void {
+  if (expectedEpoch !== undefined && homeCacheEpoch !== expectedEpoch) {
+    return;
+  }
+  const entry: PersistedHomeRecsEntry<T> = { accountKey, providersKey, tracks, ts: Date.now() };
+  sharedMemHomeRecs = entry;
+  sharedMemHomeRecsEpoch = homeCacheEpoch;
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(HOME_RECS_STORAGE_KEY, JSON.stringify(entry));
+    }
+  } catch {}
+}
+
+export function clearSharedHomeRecsMemCache(): void {
+  sharedMemHomeRecs = null;
+  sharedMemHomeRecsEpoch = homeCacheEpoch;
+}
+
 function clearPersistedHomeCaches(): void {
   homeCacheEpoch += 1;
+  sharedMemHomeRecs = null;
+  sharedMemHomeRecsEpoch = homeCacheEpoch;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(HOME_RECS_STORAGE_KEY);

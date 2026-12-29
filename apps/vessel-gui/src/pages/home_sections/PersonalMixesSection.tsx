@@ -60,10 +60,15 @@ function writePersistedPersonalMixes(
   accountKey: string,
   providersKey: string,
   mixes: MixItem[],
+  expectedEpoch?: number,
 ) {
+  const epoch = getHomeCacheEpoch();
+  if (expectedEpoch !== undefined && epoch !== expectedEpoch) {
+    return;
+  }
   const entry: PersistedPersonalMixesEntry = { accountKey, providersKey, mixes, ts: Date.now() };
   memPersonalMixes = entry;
-  memPersonalMixesEpoch = getHomeCacheEpoch();
+  memPersonalMixesEpoch = epoch;
   try {
     localStorage.setItem(HOME_MIXES_STORAGE_KEY, JSON.stringify(entry));
   } catch {}
@@ -104,10 +109,11 @@ export function MixesBlockContent({
   });
   const recProviders = providersQuery.data ?? null;
 
+  const cacheEpoch = getHomeCacheEpoch();
   const persisted = useMemo(() => {
     if (!recProviders) return null;
     return readPersistedPersonalMixes(accountKey, recProviders);
-  }, [accountKey, recProviders]);
+  }, [accountKey, recProviders, cacheEpoch]);
 
   const mixesQuery = useQuery<MixItem[]>({
     queryKey: queryKeys.personalMixes(accountKey, recProviders ?? "all", hasTasteProfile),
@@ -117,9 +123,10 @@ export function MixesBlockContent({
     initialData: persisted?.mixes,
     initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {
+      const startEpoch = getHomeCacheEpoch();
       const res = await api.getPersonalMixes(false, recProviders || undefined);
       if (isCacheablePersonalMixes(res, isOffline)) {
-        writePersistedPersonalMixes(accountKey, recProviders ?? "all", res);
+        writePersistedPersonalMixes(accountKey, recProviders ?? "all", res, startEpoch);
       }
       return res;
     },

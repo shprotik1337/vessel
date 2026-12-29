@@ -612,6 +612,11 @@ impl Storage {
         RecommendationCacheRepository::set(&conn, key, payload_json)
     }
 
+    pub fn clear_recommendation_cache(&self) -> Result<()> {
+        let conn = self.connection()?;
+        RecommendationCacheRepository::clear(&conn)
+    }
+
     // --- Telemetry Outbox Operations ---
 
     pub fn enqueue_telemetry(

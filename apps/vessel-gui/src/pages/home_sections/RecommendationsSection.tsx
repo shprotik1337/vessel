@@ -17,66 +17,41 @@ import { isCacheableHomeRecs } from "../../lib/homeCacheGuard";
 import { onAppEvent } from "../../lib/appEvents";
 import {
   HOME_RECS_STORAGE_KEY,
+  clearSharedHomeRecsMemCache,
   getHomeCacheEpoch,
   queryKeys,
+  readSharedPersistedHomeRecs,
   vesselQueryClient,
+  writeSharedPersistedHomeRecs,
 } from "../../lib/queryClient";
 import * as api from "../../api/commands";
 import { ScrollableCardRow } from "./HomeHelpers";
 
 const HOME_RECS_TTL_MS = 4 * 60 * 60 * 1000;
 
-interface PersistedHomeRecsEntry {
-  accountKey: string;
-  providersKey: string;
-  tracks: TrackRef[];
-  ts: number;
-}
-
-let memHomeRecs: PersistedHomeRecsEntry | null | undefined = undefined;
-let memHomeRecsEpoch = -1;
-
 function readPersistedHomeRecs(
   accountKey: string,
   providersKey: string,
 ): { tracks: TrackRef[]; ts: number } | null {
-  try {
-    const epoch = getHomeCacheEpoch();
-    if (memHomeRecs === undefined || memHomeRecsEpoch !== epoch) {
-      const raw = localStorage.getItem(HOME_RECS_STORAGE_KEY);
-      memHomeRecs = raw ? (JSON.parse(raw) as PersistedHomeRecsEntry) : null;
-      memHomeRecsEpoch = epoch;
-    }
-    const parsed = memHomeRecs;
-    if (
-      !parsed ||
-      parsed.accountKey !== accountKey ||
-      parsed.providersKey !== providersKey ||
-      !Array.isArray(parsed.tracks) ||
-      !isCacheableHomeRecs(parsed.tracks, false) ||
-      typeof parsed.ts !== "number" ||
-      Date.now() - parsed.ts > HOME_RECS_TTL_MS
-    ) {
-      return null;
-    }
-    return { tracks: parsed.tracks, ts: parsed.ts };
-  } catch {
-    memHomeRecs = null;
-    return null;
-  }
+  return readSharedPersistedHomeRecs<TrackRef>(
+    accountKey,
+    providersKey,
+    HOME_RECS_TTL_MS,
+    (tracks) => isCacheableHomeRecs(tracks, false),
+  );
 }
 
-function writePersistedHomeRecs(accountKey: string, providersKey: string, tracks: TrackRef[]) {
-  const entry: PersistedHomeRecsEntry = { accountKey, providersKey, tracks, ts: Date.now() };
-  memHomeRecs = entry;
-  memHomeRecsEpoch = getHomeCacheEpoch();
-  try {
-    localStorage.setItem(HOME_RECS_STORAGE_KEY, JSON.stringify(entry));
-  } catch {}
+function writePersistedHomeRecs(
+  accountKey: string,
+  providersKey: string,
+  tracks: TrackRef[],
+  expectedEpoch?: number,
+) {
+  writeSharedPersistedHomeRecs(accountKey, providersKey, tracks, expectedEpoch);
 }
 
 export function clearHomeRecsCache() {
-  memHomeRecs = null;
+  clearSharedHomeRecsMemCache();
   try {
     localStorage.removeItem(HOME_RECS_STORAGE_KEY);
   } catch {}
@@ -182,6 +157,7 @@ export function RecommendationsBlockContent({
     [favorites, playlists, excludedPlaylists, activeProviders],
   );
 
+  const cacheEpoch = getHomeCacheEpoch();
   const persisted = useMemo(() => {
     if (!providers) return null;
     const entry = readPersistedHomeRecs(accountKey, providers);
@@ -190,7 +166,7 @@ export function RecommendationsBlockContent({
       return null;
     }
     return entry;
-  }, [accountKey, providers, activeProviders]);
+  }, [accountKey, providers, activeProviders, cacheEpoch]);
 
   const homeRecsQueryKey = queryKeys.homeRecs(accountKey, providers ?? "all", hasTaste);
 
@@ -202,11 +178,12 @@ export function RecommendationsBlockContent({
     initialData: persisted?.tracks,
     initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {
+      const startEpoch = getHomeCacheEpoch();
       try {
         const tracks = await api.getHomeRecommendations(24, false, providers ?? "all");
         if (tracks.length > 0) {
           if (isCacheableHomeRecs(tracks, isOffline)) {
-            writePersistedHomeRecs(accountKey, providers ?? "all", tracks);
+            writePersistedHomeRecs(accountKey, providers ?? "all", tracks, startEpoch);
           }
           const firstWithArt = tracks.find((t) => Boolean(t?.artwork_url));
           if (firstWithArt?.artwork_url) {

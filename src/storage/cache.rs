@@ -43,4 +43,9 @@ impl RecommendationCacheRepository {
         );
         Ok(())
     }
+
+    pub fn clear(connection: &Connection) -> Result<()> {
+        connection.execute("DELETE FROM recommendation_cache", [])?;
+        Ok(())
+    }
 }

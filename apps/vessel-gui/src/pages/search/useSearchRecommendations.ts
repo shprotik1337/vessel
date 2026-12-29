@@ -4,7 +4,12 @@ import type { AccountState, TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 import { trackKey, parseActiveProviders, normalizeProvider } from "../../lib/utils";
 import { isCacheableHomeRecs } from "../../lib/homeCacheGuard";
-import { HOME_RECS_STORAGE_KEY, queryKeys } from "../../lib/queryClient";
+import {
+  getHomeCacheEpoch,
+  queryKeys,
+  readSharedPersistedHomeRecs,
+  writeSharedPersistedHomeRecs,
+} from "../../lib/queryClient";
 
 const SEARCH_RECS_TTL_MS = 4 * 60 * 60 * 1000;
 
@@ -13,40 +18,24 @@ function readPersistedSearchRecs(
   providersKey: string,
   activeProviders: string[],
 ): { tracks: TrackRef[]; ts: number } | null {
-  try {
-    const raw = localStorage.getItem(HOME_RECS_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (
-      !parsed ||
-      parsed.accountKey !== accountKey ||
-      parsed.providersKey !== providersKey ||
-      !Array.isArray(parsed.tracks) ||
-      !isCacheableHomeRecs(parsed.tracks, false) ||
-      typeof parsed.ts !== "number" ||
-      Date.now() - parsed.ts > SEARCH_RECS_TTL_MS
-    ) {
-      return null;
-    }
-    if (
-      activeProviders.length > 0 &&
-      !parsed.tracks.every((t: TrackRef) => activeProviders.includes(normalizeProvider(t.provider)))
-    ) {
-      return null;
-    }
-    return { tracks: parsed.tracks, ts: parsed.ts };
-  } catch {
-    return null;
-  }
+  return readSharedPersistedHomeRecs<TrackRef>(
+    accountKey,
+    providersKey,
+    SEARCH_RECS_TTL_MS,
+    (tracks) =>
+      isCacheableHomeRecs(tracks, false) &&
+      (activeProviders.length === 0 ||
+        tracks.every((t) => activeProviders.includes(normalizeProvider(t.provider)))),
+  );
 }
 
-function writePersistedSearchRecs(accountKey: string, providersKey: string, tracks: TrackRef[]) {
-  try {
-    localStorage.setItem(
-      HOME_RECS_STORAGE_KEY,
-      JSON.stringify({ accountKey, providersKey, tracks, ts: Date.now() }),
-    );
-  } catch {}
+function writePersistedSearchRecs(
+  accountKey: string,
+  providersKey: string,
+  tracks: TrackRef[],
+  expectedEpoch?: number,
+) {
+  writeSharedPersistedHomeRecs(accountKey, providersKey, tracks, expectedEpoch);
 }
 
 export function useSearchRecommendations(
@@ -76,10 +65,11 @@ export function useSearchRecommendations(
     [providersStr],
   );
 
+  const cacheEpoch = getHomeCacheEpoch();
   const persisted = useMemo(() => {
     if (!providersStr) return null;
     return readPersistedSearchRecs(accountKey, providersStr, activeProviders);
-  }, [accountKey, providersStr, activeProviders]);
+  }, [accountKey, providersStr, activeProviders, cacheEpoch]);
 
   const recsQuery = useQuery<TrackRef[]>({
     queryKey: queryKeys.searchRecs(accountKey, providersStr ?? "all"),
@@ -89,6 +79,7 @@ export function useSearchRecommendations(
     initialData: persisted?.tracks,
     initialDataUpdatedAt: persisted?.ts,
     queryFn: async () => {
+      const startEpoch = getHomeCacheEpoch();
       const effectiveProviders = providersStr || "all";
       const parsedProviders = parseActiveProviders(effectiveProviders);
       let result: TrackRef[] = [];
@@ -154,7 +145,7 @@ export function useSearchRecommendations(
       }
 
       if (isCacheableHomeRecs(result, serverOffline)) {
-        writePersistedSearchRecs(accountKey, effectiveProviders, result);
+        writePersistedSearchRecs(accountKey, effectiveProviders, result, startEpoch);
       }
 
       return result;
