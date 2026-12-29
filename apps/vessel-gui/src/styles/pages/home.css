@@ -441,12 +441,15 @@
   align-items: center;
   justify-content: center;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s;
+  transition: opacity 0.25s, visibility 0s 0.25s;
 }
 
 .wave-cover-item.loading .wave-cover-loader {
   opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .wave-cover-spinner {
@@ -455,7 +458,11 @@
   border: 2.5px solid rgba(255, 255, 255, 0.2);
   border-top-color: #ffffff;
   border-radius: 50%;
-  animation: waveStreamSpin 0.7s linear infinite;
+  animation: waveStreamSpin 0.7s linear infinite paused;
+}
+
+.wave-cover-item.loading .wave-cover-spinner {
+  animation-play-state: running;
 }
 
 @media (max-width: 860px) {

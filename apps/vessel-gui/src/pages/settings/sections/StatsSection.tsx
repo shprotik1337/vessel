@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { CoverImage } from "../../../components/CoverImage";
 import { useNavigation, usePlaybackState, useSession, useToastActions } from "../../../store";
 import * as api from "../../../api/commands";
 import type { UserStatsResponse } from "../../../api/types";
@@ -207,7 +208,7 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
                       >
                         <span className="stats-rank">{idx + 1}</span>
                         <div className="stats-cover">
-                          {art ? <img src={art} alt={item.track.title} loading="lazy" /> : <span>♪</span>}
+                          {item.track.artwork_url && art ? <CoverImage url={item.track.artwork_url} alt={item.track.title} loading="lazy" /> : <span>♪</span>}
                         </div>
                         <div className="stats-track-meta">
                           <div className="stats-track-title">{item.track.title}</div>
@@ -256,7 +257,7 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
                         }
                       >
                         <div className="stats-cover">
-                          {art ? <img src={art} alt={item.track.title} loading="lazy" /> : <span>♪</span>}
+                          {item.track.artwork_url && art ? <CoverImage url={item.track.artwork_url} alt={item.track.title} loading="lazy" /> : <span>♪</span>}
                         </div>
                         <div className="stats-track-meta">
                           <div className="stats-track-title">{item.track.title}</div>
@@ -307,8 +308,8 @@ export function StatsSection({ onClose }: { onClose?: () => void }) {
                       >
                         <span className="stats-artist-rank">{idx + 1}</span>
                         <div className="stats-artist-avatar">
-                          {art ? (
-                            <img src={art} alt={artist.display_name} loading="lazy" />
+                          {artist.artwork_url && art ? (
+                            <CoverImage url={artist.artwork_url} alt={artist.display_name} loading="lazy" />
                           ) : (
                             <span>{artist.display_name.slice(0, 1).toUpperCase()}</span>
                           )}

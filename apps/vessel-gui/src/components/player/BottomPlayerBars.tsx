@@ -22,7 +22,6 @@ export function useBottomPlayerProgress({
     positionMs: currentPosMs,
     durationMs,
     isPlaying: playerStatus === "playing",
-    intervalMs: 60,
   });
 
   const activePosMs = playerStatus === "playing" ? interpolatedPos : currentPosMs;

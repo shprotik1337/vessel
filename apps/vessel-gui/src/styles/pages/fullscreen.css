@@ -21,6 +21,13 @@
   opacity: 1;
 }
 
+/* Оверлей закрывает приложение целиком: после входного перехода страница под ним не рисуется.
+   На закрытии правило перестаёт действовать, и страница видна сразу. */
+.app-shell:has(> .fs-overlay.is-entered:not(.is-closing)) > .app {
+  visibility: hidden;
+  transition: visibility 0s linear 0.45s;
+}
+
 .fs-cover-fallback {
   position: absolute;
   top: 50%;
@@ -535,6 +542,12 @@
   transform: translate3d(-44px, 0, 0) scale(0.94);
   opacity: 0;
   pointer-events: none;
+  /* Невидимая колонка не анимируется; прячется после ухода, возвращается сразу */
+  visibility: hidden;
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.56s;
 }
 
 .fs-artwork-wrap {

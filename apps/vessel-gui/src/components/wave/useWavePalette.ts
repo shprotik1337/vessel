@@ -12,6 +12,18 @@ import {
   type RGB,
 } from "./waveColors";
 
+/**
+ * Палитры живут дольше страницы: иначе каждый возврат на Главную заново распаковывал бы пять
+ * обложек целиком ради тех же двух цветов.
+ */
+const paletteCache = new Map<string, Palette>();
+const MAX_PALETTES = 300;
+
+function rememberPalette(key: string, palette: Palette) {
+  if (paletteCache.size >= MAX_PALETTES) paletteCache.delete(paletteCache.keys().next().value!);
+  paletteCache.set(key, palette);
+}
+
 interface UseWavePaletteArgs {
   activeTrack: TrackRef | null;
   activeTrackKey: string | null;
@@ -39,7 +51,6 @@ export function useWavePalette({
   targetColor2Ref,
   onAmbientChange,
 }: UseWavePaletteArgs) {
-  const paletteCacheRef = useRef<Map<string, Palette>>(new Map());
   const colorCanvasRef = useRef<CanvasRenderingContext2D | null>(null);
   const onAmbientChangeRef = useRef(onAmbientChange);
   onAmbientChangeRef.current = onAmbientChange;
@@ -74,7 +85,7 @@ export function useWavePalette({
 
     const resolvedArt = resolveArtworkUrl(activeTrack.artwork_url) ?? null;
 
-    const cached = paletteCacheRef.current.get(activeTrackKey);
+    const cached = paletteCache.get(activeTrackKey);
     if (cached) {
       targetColor1Ref.current = [...cached[0]];
       targetColor2Ref.current = [...cached[1]];
@@ -100,7 +111,7 @@ export function useWavePalette({
       if (cancelled) return;
       const extracted = extractPaletteFromImage(img, colorCtx);
       if (extracted) {
-        paletteCacheRef.current.set(activeTrackKey, extracted);
+        rememberPalette(activeTrackKey, extracted);
         targetColor1Ref.current = [...extracted[0]];
         targetColor2Ref.current = [...extracted[1]];
         emitAmbient(resolvedArt, extracted);
@@ -127,7 +138,7 @@ export function useWavePalette({
       const tr = waveTracks[idx];
       if (!tr) continue;
       const key = trackKey(tr);
-      if (paletteCacheRef.current.has(key)) continue;
+      if (paletteCache.has(key)) continue;
       const corsUrl = corsSafeArtworkUrl(tr.artwork_url);
       if (!corsUrl) continue;
 
@@ -137,7 +148,7 @@ export function useWavePalette({
         if (cancelled) return;
         const extracted = extractPaletteFromImage(img, colorCtx);
         if (extracted) {
-          paletteCacheRef.current.set(key, extracted);
+          rememberPalette(key, extracted);
         }
       };
       img.src = corsUrl;

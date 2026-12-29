@@ -8,6 +8,7 @@ import type { PreviewState } from "./searchTypes";
 import { PlaylistCover } from "../../components/PlaylistCover";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import { PageAmbientBackdrop } from "../../components/PageAmbientBackdrop";
+import { PageBackButton } from "../../components/PageBackButton";
 
 interface SearchCollectionPreviewProps {
   preview: PreviewState;
@@ -68,11 +69,7 @@ export function SearchCollectionPreview({
 
   return (
     <div className="view">
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={onClose}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
+      <PageBackButton onClick={onClose} />
       {preview.loading || !pl ? (
         <div className="tracklist">
           <div className="skel" />

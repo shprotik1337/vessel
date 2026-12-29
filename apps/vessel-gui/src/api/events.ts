@@ -42,6 +42,8 @@ export interface TauriEventPayloadMap {
   "vessel:deep-link": string;
   "vessel://update-progress": UpdateProgressEvent;
   "global-hotkey": string;
+  "tauri://focus": unknown;
+  "tauri://resize": { width: number; height: number };
 }
 
 export type TauriEventName = keyof TauriEventPayloadMap;

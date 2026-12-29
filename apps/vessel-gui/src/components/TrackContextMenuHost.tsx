@@ -4,8 +4,8 @@ import { createPortal } from "react-dom";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 import { t } from "../i18n";
-import { resolveArtworkUrl } from "../lib/utils";
 import { useLibrary, useSession, useToastActions } from "../store";
+import { CoverImage } from "./CoverImage";
 import { MiniContextMenu } from "./MiniContextMenu";
 
 export interface TrackContextMenuRequest {
@@ -212,8 +212,8 @@ function TrackContextMenuHostInner({
                     >
                       {p.cover_url || p.tracks[0]?.artwork_url ? (
                         <div className="pl-mark playlist-picker-art">
-                          <img
-                            src={resolveArtworkUrl(p.cover_url ?? p.tracks[0]?.artwork_url) ?? ""}
+                          <CoverImage
+                            url={(p.cover_url || p.tracks[0]?.artwork_url)!}
                             alt=""
                             loading="lazy"
                             decoding="async"

@@ -154,8 +154,8 @@ export function RoomPlatformSwitchButton({
   isHost: boolean;
 }) {
   return (
-    <div style={!isHost ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
-      <PlatformSwitchMenu track={track} size={42} />
+    <div className="room-platform-switch" style={!isHost ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
+      <PlatformSwitchMenu track={track} size={26} iconSize={14} variant="pill" direction="down" />
     </div>
   );
 }

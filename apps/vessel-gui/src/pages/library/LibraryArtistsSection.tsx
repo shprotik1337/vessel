@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { CoverImage } from "../../components/CoverImage";
 import { resolveArtworkUrl } from "../../lib/utils";
 import type { FollowedArtist } from "../../api/types";
 
@@ -69,8 +70,8 @@ export function LibraryArtistsSection({
                 </svg>
               </button>
               <div className="library-artist-avatar">
-                {avatar ? (
-                  <img src={avatar} alt="" loading="lazy" />
+                {artist.avatar_url && avatar ? (
+                  <CoverImage url={artist.avatar_url} alt="" loading="lazy" />
                 ) : (
                   <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" strokeWidth="1.8">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -104,8 +105,8 @@ export function LibraryArtistsSection({
             }
           >
             <div className="library-list-avatar">
-              {avatar ? (
-                <img src={avatar} alt="" loading="lazy" />
+              {artist.avatar_url && avatar ? (
+                <CoverImage url={artist.avatar_url} alt="" loading="lazy" />
               ) : (
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" strokeWidth="1.8">
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />

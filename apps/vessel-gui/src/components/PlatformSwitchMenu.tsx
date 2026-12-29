@@ -115,7 +115,7 @@ export function PlatformSwitchMenu({
       const el = containerRef.current;
       const rect = el?.getBoundingClientRect();
       if (!rect || !el) return;
-      const inFullscreen = Boolean(el.closest(".fs-overlay"));
+      const inFullscreen = Boolean(el.closest(".fs-overlay, .room-platform-switch"));
       const pop = popoverRef.current;
       // Используем нетрансформированные offsetWidth/offsetHeight (не зависят от scale(0.96) в анимации)
       const menuWidth = isPill

@@ -9,6 +9,7 @@ import { trackKey, formatDuration, artistLabel } from "../../lib/utils";
 import { t } from "../../i18n";
 import type { MixItem, TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
+import { PageBackButton } from "../../components/PageBackButton";
 
 type SortMode = "custom" | "title" | "artist";
 type SortDir = "asc" | "desc";
@@ -161,11 +162,7 @@ export function HomeMixPageView({
 
   return (
     <div className="view">
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={onBack} title={t(lang, "common.back")}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
+      <PageBackButton onClick={onBack} />
       <div className="page-panel">
         <PageAmbientBackdrop
           url={mix.coverUrl || mix.tracks[0]?.artwork_url}

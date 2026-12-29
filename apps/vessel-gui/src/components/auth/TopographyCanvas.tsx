@@ -1,3 +1,4 @@
+import { ambientLoop } from "../../lib/ambientMotion";
 import { useEffect, useRef, useImperativeHandle, forwardRef } from "react";
 
 export interface TopographyCanvasHandle {
@@ -344,30 +345,25 @@ export const TopographyCanvas = forwardRef<TopographyCanvasHandle, {}>((_, ref) 
       ctx.fillRect(0, 0, w, h);
     }
 
-    let lastTimestamp = performance.now();
-    let animId: number;
-
-    function animate(now: number) {
+    function animate(deltaMs: number) {
       const s = stateRef.current;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTimestamp) / 1000));
-      lastTimestamp = now;
+      const dt = Math.min(0.1, Math.max(0.001, deltaMs / 1000));
 
       s.impulse *= Math.pow(0.045, dt);
       if (s.impulse < 0.001) s.impulse = 0;
 
       renderTopography(dt);
-      animId = requestAnimationFrame(animate);
     }
 
     resizeCanvas();
-    animId = requestAnimationFrame(animate);
+    const stopLoop = ambientLoop(canvas, animate);
 
     window.addEventListener("resize", resizeCanvas);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resizeCanvas) : null;
     if (ro) ro.observe(container);
 
     return () => {
-      cancelAnimationFrame(animId);
+      stopLoop();
       window.removeEventListener("resize", resizeCanvas);
       if (ro) ro.disconnect();
     };

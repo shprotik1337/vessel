@@ -7,6 +7,7 @@ import { trackKey, formatDuration, artistLabel, buildCollectionPlaybackOptions }
 import { t, type Lang } from "../../i18n";
 import type { PlayTracksOptions } from "../../store";
 import type { Playlist, TrackRef } from "../../api/types";
+import { PageBackButton } from "../../components/PageBackButton";
 
 interface ArtistReleasePreviewProps {
   preview: {
@@ -71,11 +72,7 @@ export function ArtistReleasePreview({
 
   return (
     <div className="view artist-view">
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={onBack}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
+      <PageBackButton onClick={onBack} />
       {preview.loading || !pl ? (
         <div className="tracklist">
           <div className="skel" />

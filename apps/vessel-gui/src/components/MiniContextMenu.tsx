@@ -4,6 +4,7 @@ import type { TrackRef } from "../api/types";
 import { t, type Lang } from "../i18n";
 import { useLibrary, useNavigation, useRoom, useSession, useToastActions, useWave } from "../store";
 import { filterValidArtists, filterValidArtistsWithIds, resolveArtworkUrl, trackKey } from "../lib/utils";
+import { CoverImage } from "./CoverImage";
 import { onAppEvent } from "../lib/appEvents";
 import { isRoomGuestLocked } from "../lib/roomPermissions";
 import * as api from "../api/commands";
@@ -631,17 +632,17 @@ export function MiniContextMenu({
               <div className="playlist-picker-list">
                 {userPlaylists.length > 0 ? (
                   userPlaylists.map((pl) => {
-                    const thumbUrl = resolveArtworkUrl(pl.cover_url ?? pl.tracks[0]?.artwork_url);
+                    const thumbUrl = pl.cover_url ?? pl.tracks[0]?.artwork_url;
                     return (
                       <div
                         key={pl.id}
                         className="playlist-picker-item"
                         onClick={() => void handleAddToPlaylist(pl.id)}
                       >
-                        {thumbUrl ? (
+                        {thumbUrl && resolveArtworkUrl(thumbUrl) ? (
                           <div className="pl-mark" style={{ background: "var(--track)", overflow: "hidden", width: 22, height: 22, borderRadius: 3, flexShrink: 0 }}>
-                            <img
-                              src={thumbUrl}
+                            <CoverImage
+                              url={thumbUrl}
                               alt=""
                               loading="lazy"
                               decoding="async"

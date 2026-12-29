@@ -159,6 +159,13 @@
 
 /* Страница растворяется под кнопками окна (только когда прокручена) и под плавающим плеером.
    У комнаты фон position: fixed: маска срезала бы его по границе .content */
+/* Шаг медленного украшения в мс, читает lib/ambientMotion.ts */
+@property --motion-step {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 @property --content-top-alpha {
   syntax: "<number>";
   inherits: false;
@@ -168,14 +175,14 @@
 .content:not(:has(.room-fs-backdrop)) {
   --content-bottom-cut: 0px;
   -webkit-mask-image: linear-gradient(
-    rgb(0 0 0 / var(--content-top-alpha)) 24px,
-    #000 50px,
+    rgb(0 0 0 / var(--content-top-alpha)) var(--content-top-from, 24px),
+    #000 var(--content-top-to, 50px),
     #000 calc(100% - 2 * var(--content-bottom-cut)),
     transparent calc(100% - var(--content-bottom-cut))
   );
   mask-image: linear-gradient(
-    rgb(0 0 0 / var(--content-top-alpha)) 24px,
-    #000 50px,
+    rgb(0 0 0 / var(--content-top-alpha)) var(--content-top-from, 24px),
+    #000 var(--content-top-to, 50px),
     #000 calc(100% - 2 * var(--content-bottom-cut)),
     transparent calc(100% - var(--content-bottom-cut))
   );

@@ -1,6 +1,10 @@
 import { useEffect, useRef, type CSSProperties, type MutableRefObject } from "react";
 import type { LyricsData } from "../../lib/lyrics";
 import type { LyricsClockRef } from "./useSyncedLyrics";
+import { isMotionAsleep } from "../../lib/ambientMotion";
+
+/** Заливка слова идёт 30 раз в секунду: глазу этого хватает, а окно рисуется вдвое реже. */
+const PAINT_MS = 1000 / 30 - 4;
 
 interface ActiveWordLineProps {
   words: NonNullable<LyricsData["lines"][number]["words"]>;
@@ -22,6 +26,7 @@ export function ActiveWordLine({
   wrapClassName = "fs-lyric-words-wrap",
 }: ActiveWordLineProps) {
   const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const shownRef = useRef(new WeakMap<HTMLSpanElement, string>());
 
   useEffect(() => {
     const paint = () => {
@@ -39,6 +44,9 @@ export function ActiveWordLine({
         const isDone = curSeconds >= wEnd;
         const isFuture = curSeconds < w.time;
         const ratio = isDone ? 1 : isFuture ? 0 : Math.min(1, Math.max(0, (curSeconds - w.time) / wDur));
+        const shown = `${(ratio * 100).toFixed(1)}%|${isDone}|${isFuture}`;
+        if (shownRef.current.get(el) === shown) continue;
+        shownRef.current.set(el, shown);
         el.style.setProperty("--word-progress", `${(ratio * 100).toFixed(1)}%`);
         el.classList.toggle("done", isDone);
         el.classList.toggle("future", isFuture);
@@ -49,8 +57,12 @@ export function ActiveWordLine({
     paint();
     if (!isPlaying) return;
     let animId = 0;
-    const tick = () => {
-      paint();
+    let painted = 0;
+    const tick = (now: number) => {
+      if (now - painted >= PAINT_MS && !isMotionAsleep()) {
+        painted = now;
+        paint();
+      }
       animId = requestAnimationFrame(tick);
     };
     animId = requestAnimationFrame(tick);
@@ -114,8 +126,12 @@ export function ActiveLineFill({
     paint();
     if (!isPlaying) return;
     let animId = 0;
-    const tick = () => {
-      paint();
+    let painted = 0;
+    const tick = (now: number) => {
+      if (now - painted >= PAINT_MS && !isMotionAsleep()) {
+        painted = now;
+        paint();
+      }
       animId = requestAnimationFrame(tick);
     };
     animId = requestAnimationFrame(tick);

@@ -18,6 +18,7 @@ import {
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
+import { PageBackButton } from "../components/PageBackButton";
 
 interface PlaylistDetailProps {
   playlistId: string;
@@ -448,11 +449,7 @@ export function PlaylistDetail({ playlistId }: PlaylistDetailProps) {
 
   return (
     <div className="view">
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={goBack} title={t(lang, "common.back")}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
+      <PageBackButton onClick={goBack} />
       <div className="page-panel">
         <PageAmbientBackdrop
           url={playlist.cover_url || playlist.tracks[0]?.artwork_url}

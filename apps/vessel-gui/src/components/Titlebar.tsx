@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useSession } from "../store";
 import { t } from "../i18n";
 import * as api from "../api/commands";
+import { trayMotion } from "../lib/ambientMotion";
 
 interface TitlebarProps {
   hasUpdate?: boolean;
@@ -56,7 +57,7 @@ export function Titlebar({ hasUpdate, onOpenUpdate }: TitlebarProps = {}) {
   const handleClose = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (Date.now() - lastMaximizeAtRef.current < MAXIMIZE_GUARD_MS) return;
-    void api.windowClose();
+    void api.windowClose().then(trayMotion).catch(() => {});
   };
 
   const handleDragSpaceDoubleClick = (e: React.MouseEvent) => {

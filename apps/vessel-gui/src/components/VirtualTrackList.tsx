@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 
 interface VirtualTrackListProps<T> {
   items: T[];
   renderItem: (item: T, index: number) => React.ReactNode;
+  /** Шаг строк до первого замера; дальше список меряет его сам, темы задают разный. */
   itemHeight?: number;
   overscan?: number;
   className?: string;
@@ -26,6 +27,21 @@ function findScrollParent(element: HTMLElement | null): HTMLElement | Window {
   return window;
 }
 
+interface RowMetrics {
+  /** От верха строки до верха следующей. */
+  step: number;
+  /** Промежуток flex-контейнера: он добавляется и после распорки. null — ещё не мерили. */
+  gap: number | null;
+}
+
+function measureRows(container: HTMLElement, known: RowMetrics): RowMetrics {
+  const rows = container.querySelectorAll(":scope > :not([data-virtual-spacer])");
+  if (rows.length < 2) return known;
+  const step = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top;
+  if (step <= 0 || (known.gap !== null && Math.abs(step - known.step) < 0.05)) return known;
+  return { step, gap: parseFloat(getComputedStyle(container).rowGap) || 0 };
+}
+
 export function VirtualTrackList<T>({
   items,
   renderItem,
@@ -44,6 +60,9 @@ export function VirtualTrackList<T>({
     end: Math.min(items.length, 30),
   });
 
+  const [metrics, setMetrics] = useState<RowMetrics>({ step: itemHeight, gap: null });
+  const metricsRef = useRef(metrics);
+
   const totalCount = items.length;
 
   const updateRange = useCallback(() => {
@@ -61,6 +80,13 @@ export function VirtualTrackList<T>({
     const container = containerRef.current;
     // Используем закэшированный scrollParent (ноль `getComputedStyle` на rAF скролла).
     const scrollParent = scrollParentRef.current ?? (scrollParentRef.current = findScrollParent(container));
+
+    const measured = measureRows(container, metricsRef.current);
+    if (measured !== metricsRef.current) {
+      metricsRef.current = measured;
+      setMetrics(measured);
+    }
+    const { step } = measured;
 
     let scrollTop = 0;
     let viewportHeight = window.innerHeight;
@@ -81,19 +107,21 @@ export function VirtualTrackList<T>({
 
     const relativeScroll = Math.max(0, scrollTop - containerOffsetTop);
 
-    const start = Math.max(0, Math.floor(relativeScroll / itemHeight) - overscan);
+    // Начало среза нечётное: вместе с распоркой чётность строк не меняется, и полосы не мигают
+    const first = Math.max(0, Math.floor(relativeScroll / step) - overscan);
+    const start = first > 0 && first % 2 === 0 ? first - 1 : first;
     const end = Math.min(
       totalCount,
-      Math.ceil((relativeScroll + viewportHeight) / itemHeight) + overscan
+      Math.ceil((relativeScroll + viewportHeight) / step) + overscan
     );
 
     setRange((prev) => {
       if (prev.start === start && prev.end === end) return prev;
       return { start, end };
     });
-  }, [totalCount, itemHeight, overscan]);
+  }, [totalCount, overscan]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const scrollParent = findScrollParent(container);
@@ -133,8 +161,9 @@ export function VirtualTrackList<T>({
   const safeStart = Math.min(start, totalCount);
   const safeEnd = Math.min(Math.max(end, safeStart), totalCount);
 
-  const paddingTop = safeStart * itemHeight;
-  const paddingBottom = Math.max(0, (totalCount - safeEnd) * itemHeight);
+  const spacer = (count: number) => (count > 0 ? count * metrics.step - (metrics.gap ?? 0) : 0);
+  const paddingTop = spacer(safeStart);
+  const paddingBottom = spacer(totalCount - safeEnd);
 
   const visibleSlice = useMemo(() => {
     return items.slice(safeStart, safeEnd);
@@ -156,6 +185,7 @@ export function VirtualTrackList<T>({
       {paddingTop > 0 && (
         <div
           aria-hidden="true"
+          data-virtual-spacer=""
           style={{ height: `${paddingTop}px`, flexShrink: 0, pointerEvents: "none" }}
         />
       )}
@@ -166,6 +196,7 @@ export function VirtualTrackList<T>({
       {paddingBottom > 0 && (
         <div
           aria-hidden="true"
+          data-virtual-spacer=""
           style={{ height: `${paddingBottom}px`, flexShrink: 0, pointerEvents: "none" }}
         />
       )}

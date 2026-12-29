@@ -11,6 +11,9 @@ import { applyUserFont } from "./lib/utils";
 import { STORAGE_KEYS } from "./lib/storageKeys";
 import { readInitialCustomization } from "./customization/useCustomizationSync";
 import { loadSkin } from "./themes/loader";
+import { installAmbientMotion } from "./lib/ambientMotion";
+
+installAmbientMotion();
 
 // Restore font and UI scale on application startup
 try {
