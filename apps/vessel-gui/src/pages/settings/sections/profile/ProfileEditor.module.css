@@ -1089,7 +1089,7 @@
 
 .tileLocked:hover {
   opacity: 1;
-  background: var(--sett-surface-hover);
+  background: color-mix(in srgb, var(--sub-plus-a) 13%, var(--sett-surface));
   box-shadow: none;
 }
 
