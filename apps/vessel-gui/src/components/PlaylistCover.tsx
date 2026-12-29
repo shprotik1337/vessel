@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TrackRef } from "../api/types";
 import { tone } from "./Artwork";
+import { CoverImage } from "./CoverImage";
 import { resolveArtworkUrl } from "../lib/utils";
 
 interface PlaylistCoverProps {
@@ -48,9 +49,9 @@ export function PlaylistCover({
 
   const resolvedCover = resolveArtworkUrl(coverUrl);
 
-  const content = resolvedCover ? (
-    <img
-      src={resolvedCover}
+  const content = coverUrl && resolvedCover ? (
+    <CoverImage
+      url={coverUrl}
       alt=""
       loading="lazy"
       decoding="async"
@@ -83,9 +84,9 @@ export function PlaylistCover({
             background: tone(i + 1),
           }}
         >
-          {trackArt ? (
-            <img
-              src={trackArt}
+          {track.artwork_url && trackArt ? (
+            <CoverImage
+              url={track.artwork_url}
               alt=""
               loading="lazy"
               decoding="async"

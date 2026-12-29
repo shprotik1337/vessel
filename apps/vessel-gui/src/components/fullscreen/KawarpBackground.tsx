@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { ambientLoop } from "../../lib/ambientMotion";
 import { resolveArtworkUrl, SAFE_RASTER_DATA_RE } from "../../lib/utils";
 
 function isAllowedProxiedOrLocalUrl(url: string): boolean {
@@ -183,8 +184,7 @@ interface FBO {
 class KawarpEngine {
   private canvas: HTMLCanvasElement;
   private gl: WebGLRenderingContext;
-  private animationId: number | null = null;
-  private lastFrameTime = 0;
+  private stopLoop: (() => void) | null = null;
   private accumulatedTime = 0;
   private isPlaying = false;
   private isTransitioning = false;
@@ -484,27 +484,20 @@ class KawarpEngine {
   public start() {
     if (!this.isPlaying) {
       this.isPlaying = true;
-      this.lastFrameTime = performance.now();
-      this.animationId = requestAnimationFrame(this.renderLoop);
+      this.stopLoop = ambientLoop(this.canvas, this.renderLoop, () => this.hasImage && !this.isTransitioning);
     }
   }
 
   public stop() {
     this.isPlaying = false;
-    if (this.animationId !== null) {
-      cancelAnimationFrame(this.animationId);
-      this.animationId = null;
-    }
+    this.stopLoop?.();
+    this.stopLoop = null;
   }
 
-  private renderLoop = (time: number) => {
+  private renderLoop = (deltaMs: number, time: number) => {
     if (!this.isPlaying || this.contextLost) return;
-    const rawDelta = (time - this.lastFrameTime) / 1000;
-    const delta = Math.max(0, Math.min(rawDelta, 0.1));
-    this.lastFrameTime = time;
-    this.accumulatedTime += delta * this.animationSpeed;
+    this.accumulatedTime += (deltaMs / 1000) * this.animationSpeed;
     this.render(this.accumulatedTime, time);
-    this.animationId = requestAnimationFrame(this.renderLoop);
   };
 
   private render(accTime: number, now = performance.now()) {
@@ -745,6 +738,8 @@ export const KawarpBackground = memo(function KawarpBackground({
 
     const initEngine = () => {
       if (disposed || pausedRef.current || !canvas.isConnected) return;
+      // Тема закрыла фон своим кадром (display: none) — не держим WebGL-контекст и цикл рендера
+      if (getComputedStyle(canvas).display === "none") return;
       try {
         engine = new KawarpEngine(canvas);
         engineRef.current = engine;

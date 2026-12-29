@@ -3,6 +3,7 @@ import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
 import { ThemeSlot } from "../themes/ThemeSlot";
 import { useLibrary, useNavigation, usePlaybackState, useSession, useToastActions } from "../store";
 import { TrackRow } from "../components/TrackRow";
+import { VirtualTrackList } from "../components/VirtualTrackList";
 import { PlaylistCover } from "../components/PlaylistCover";
 import { trackKey, relativeTime, formatDuration } from "../lib/utils";
 import { t } from "../i18n";
@@ -123,8 +124,9 @@ export function Recent() {
               <div className="t2">{t(lang, "recent.empty2")}</div>
             </div>
           ) : (
-            <div className="tracklist">
-              {uniqueHistory.map((entry, i) => (
+            <VirtualTrackList
+              items={uniqueHistory}
+              renderItem={(entry, i) => (
                 <TrackRow
                   key={trackKey(entry.track) + i}
                   track={entry.track}
@@ -135,8 +137,8 @@ export function Recent() {
                   showAdded
                   addedLabel={relativeTime(entry.played_at_ms, lang)}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </div>
       </div>

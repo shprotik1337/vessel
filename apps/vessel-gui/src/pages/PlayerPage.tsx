@@ -6,6 +6,7 @@ import { isRoomGuestLocked } from "../lib/roomPermissions";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
 import { MiniContextMenu, type MiniContextMenuState } from "../components/MiniContextMenu";
+import { PageBackButton } from "../components/PageBackButton";
 import { usePlaybackControls } from "../components/player/usePlaybackControls";
 import {
   usePlayerVolume,
@@ -28,7 +29,7 @@ export function PlayerPage() {
   const { favoriteKeysSet } = useLibrary();
   const { accountState, lang, refresh } = useSession();
   const { activeRoom } = useRoom();
-  const { navigateTo, fullscreenOpen, setFullscreenOpen } = useNavigation();
+  const { navigateTo, goBack, fullscreenOpen, setFullscreenOpen } = useNavigation();
   const { showToast } = useToastActions();
   const { config } = useCustomization();
   const myUserId = accountState?.kind === "authenticated" ? accountState.user_id : null;
@@ -127,6 +128,7 @@ export function PlayerPage() {
 
   return (
     <div className="view page-player-view" style={{ width: "100%", paddingBottom: 40, boxSizing: "border-box" }}>
+      <PageBackButton onClick={goBack} />
       {/* Top Card: Now Playing Player */}
       <PlayerNowPlayingCard
         track={track}

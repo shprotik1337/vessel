@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { resolveArtworkUrl } from "../lib/utils";
+import { CoverImage } from "./CoverImage";
 
 // Доля цвета текста на фоне: заглушка светлая в светлых темах и тёмная в тёмных
 const TONES = [15, 19, 13, 17, 12, 21].map(
@@ -193,8 +194,8 @@ export function Artwork({
       onMouseLeave={() => setHover(false)}
     >
       {resolvedUrl && !loadError ? (
-        <div style={{ width: "100%", height: "100%", overflow: "hidden", position: "relative" }}>
-          {showSkeleton && (
+        <div style={{ width: "100%", height: "100%", overflow: "hidden" }}>
+          {showSkeleton && inViewport && (
             <div
               className="skel"
               aria-hidden="true"
@@ -208,9 +209,9 @@ export function Artwork({
               }}
             />
           )}
-          {shouldRenderImg && (
-            <img
-              src={resolvedUrl}
+          {url && shouldRenderImg && (
+            <CoverImage
+              url={url}
               alt={alt}
               loading="lazy"
               decoding="async"

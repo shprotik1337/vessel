@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { subscribeTauriEvent } from "../api/events";
+import { mayPaintProgress, onMotionWake } from "../lib/ambientMotion";
+import { isPageOpening, onPageOpened } from "../lib/pageOpening";
 
 import type { PlaybackProgress } from "./storeTypes";
 
@@ -38,7 +40,8 @@ export function PlaybackProgressProvider({ children }: { children: ReactNode }) 
   useEffect(() => {
     const unsubProgress = subscribeTauriEvent("progress", (payload) => {
       latestPlaybackProgress = payload;
-      setProgress(payload);
+      // Окно свёрнуто: полосу никто не видит, при возвращении она сразу встанет на место
+      if (!isPageOpening() && mayPaintProgress()) setProgress(payload);
     });
     const unsubPlayback = subscribeTauriEvent("state:playback", (slice) => {
       if (slice.player?.status === "stopped" && !slice.now_playing) {
@@ -46,7 +49,12 @@ export function PlaybackProgressProvider({ children }: { children: ReactNode }) 
         setProgress(INITIAL_PROGRESS);
       }
     });
+    const catchUp = () => setProgress(latestPlaybackProgress);
+    const offWake = onMotionWake(catchUp);
+    const offOpened = onPageOpened(catchUp);
     return () => {
+      offWake();
+      offOpened();
       unsubProgress();
       unsubPlayback();
     };

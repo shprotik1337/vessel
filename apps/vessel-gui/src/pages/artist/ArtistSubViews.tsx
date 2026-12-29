@@ -1,10 +1,11 @@
 import { TrackRow } from "../../components/TrackRow";
 import { VirtualTrackList } from "../../components/VirtualTrackList";
 import { trackKey } from "../../lib/utils";
-import { t, type Lang } from "../../i18n";
+import { type Lang } from "../../i18n";
 import type { ArtistProfile, CollectionItem, TrackRef } from "../../api/types";
 import type { PlayTracksOptions } from "../../store";
 import { ArtistReleaseCard } from "./ArtistReleaseCard";
+import { PageBackButton } from "../../components/PageBackButton";
 
 export function ArtistSubHeader({
   title,
@@ -20,15 +21,9 @@ export function ArtistSubHeader({
   goBack: () => void;
 }) {
   return (
-    <div style={{ marginBottom: 22 }}>
-      {back && (
-        <div style={{ marginBottom: 16 }}>
-          <button className="btn-back-pill" onClick={goBack} title={t(lang, "common.back")}>
-            {t(lang, "common.back")}
-          </button>
-        </div>
-      )}
-      <div className="big-title" style={{ fontSize: 26, display: "flex", alignItems: "baseline", gap: 10 }}>
+    <>
+      {back && <PageBackButton onClick={goBack} />}
+      <div className="big-title" style={{ fontSize: 26, display: "flex", alignItems: "baseline", gap: 10, marginBottom: 22 }}>
         <span>{title}</span>
         {(mode === "releases" || mode === "singles") && (
           <>
@@ -53,7 +48,7 @@ export function ArtistSubHeader({
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }
 

@@ -716,6 +716,9 @@ export function RoomSuggestionRow({
 }) {
   const ru = lang === "ru";
   const [expanded, setExpanded] = useState(false);
+  // Свёрнутый альбом треки не рисует; после первого раскрытия они остаются ради плавного сворачивания
+  const wasExpandedRef = useRef(false);
+  if (expanded) wasExpandedRef.current = true;
   const collectionTracks = suggestion.tracks ?? [];
   const isCollection = Boolean(suggestion.collection_title || collectionTracks.length > 1);
   const displayTitle = suggestion.collection_title || suggestion.track.title;
@@ -768,7 +771,7 @@ export function RoomSuggestionRow({
         <div className={`${styles.collapseWrap} ${expanded ? styles.collapseOpen : ""}`}>
           <div className={styles.collapseInner}>
             <div className={styles.suggTrackList}>
-              {collectionTracks.map((tr, idx) => (
+              {wasExpandedRef.current && collectionTracks.map((tr, idx) => (
                 <div key={`${tr.provider}:${tr.id}:${idx}`} className={styles.suggTrackMini}>
                   <span className={styles.suggTrackNum}>{idx + 1}.</span>
                   <span className={styles.suggTrackName}>

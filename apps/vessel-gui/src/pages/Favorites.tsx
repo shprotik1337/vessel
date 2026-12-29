@@ -9,6 +9,7 @@ import { trackKey, artistLabel, formatDuration } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
+import { PageBackButton } from "../components/PageBackButton";
 
 type SortMode = "custom" | "title" | "artist" | "added";
 type SortDir = "asc" | "desc";
@@ -177,11 +178,7 @@ export function Favorites() {
 
   return (
     <div className="view">
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={goBack} title={t(lang, "common.back")}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
+      <PageBackButton onClick={goBack} />
 
       <div className="page-panel">
         <PageAmbientBackdrop fallbackClass="page-ambient-glow-fav" />

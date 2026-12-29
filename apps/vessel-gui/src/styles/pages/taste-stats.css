@@ -545,10 +545,12 @@
   gap: 14px;
 }
 
-.stats-card {
+.sett-group-card.stats-card {
   margin-bottom: 0;
   padding: 16px 18px;
   border: none;
+  /* Свой слой: иначе Windows рисует крупные заголовки с цветной каймой */
+  will-change: transform;
 }
 
 .stats-card-head {

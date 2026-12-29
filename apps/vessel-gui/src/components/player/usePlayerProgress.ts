@@ -20,7 +20,6 @@ export function usePlayerProgress({
     positionMs,
     durationMs,
     isPlaying: playerStatus === "playing",
-    intervalMs: 100,
   });
   const [dragPercent, setDragPercent] = useState<number | null>(null);
   const seekBarRef = useRef<HTMLDivElement>(null);

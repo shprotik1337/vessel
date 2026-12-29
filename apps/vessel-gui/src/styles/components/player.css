@@ -759,7 +759,6 @@
   border-radius: inherit;
   transform-origin: left center;
   will-change: transform;
-  transition: transform 0.08s linear;
 }
 
 .ctrl-btn.smart-shuffle {
@@ -901,11 +900,6 @@
   height: 100%;
   background: var(--text);
   border-radius: 3px;
-  transition: width 0.1s linear;
-}
-
-.np-seek-fill.is-dragging {
-  transition: none;
 }
 
 .np-times {
@@ -1155,7 +1149,8 @@
   height: 14px;
 }
 
-/* Fullscreen keeps its fixed dark palette (.fs-overlay exception in the design system). */
+/* Fullscreen keeps its fixed dark palette (.fs-overlay exception in the design system).
+   Пилюля комнаты — та же самая, что в полноэкранном плеере, в любой теме. */
 .fs-track-source {
   display: flex;
   flex-shrink: 0;
@@ -1166,10 +1161,19 @@
   .fs-track-source .platform-switch-pill-label { display: none; }
 }
 
-.fs-overlay .platform-switch-btn.platform-switch-pill {
+:is(.fs-overlay, .room-platform-switch) .platform-switch-btn.platform-switch-pill {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.78);
   font-size: 12px;
+}
+
+/* Обычная светлая тема: белой надписи нужна тёмная подложка, та же, что у списка */
+[data-theme-mode="light"]:not([data-theme]) .room-platform-switch .platform-switch-btn.platform-switch-pill:not(:hover, .active) {
+  background: rgba(28, 28, 31, 0.55);
+}
+
+[data-theme-mode="light"]:not([data-theme]) .room-platform-switch .platform-switch-btn.platform-switch-pill:is(:hover, .active) {
+  background: rgba(28, 28, 31, 0.7);
 }
 
 .fs-overlay .platform-switch-list,
@@ -1193,8 +1197,7 @@
   background: rgba(255, 255, 255, 0.16);
 }
 
-.fs-overlay .platform-switch-btn.platform-switch-pill:hover,
-.fs-overlay .platform-switch-btn.platform-switch-pill.active {
+:is(.fs-overlay, .room-platform-switch) .platform-switch-btn.platform-switch-pill:is(:hover, .active) {
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
 }

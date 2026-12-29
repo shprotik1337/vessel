@@ -60,12 +60,30 @@ function isLocalAssetOrProxyHttpUrl(url: string): boolean {
   }
 }
 
+/** Готовые ответы: один и тот же адрес спрашивают при каждой перерисовке карточки. */
+const resolvedLinks = new Map<string, string | undefined>();
+/** Встроенные картинки весят сотни килобайт, поэтому их помним совсем немного. */
+const resolvedInline = new Map<string, string | undefined>();
+const MAX_LINKS = 600;
+const MAX_INLINE = 24;
+
 export function resolveArtworkUrl(url: string | null | undefined): string | undefined {
   if (!url || typeof url !== "string") return undefined;
+  const inline = url.length > 2048;
+  const cache = inline ? resolvedInline : resolvedLinks;
+  if (cache.has(url)) return cache.get(url);
+  const resolved = resolveFresh(url);
+  if (cache.size >= (inline ? MAX_INLINE : MAX_LINKS)) cache.delete(cache.keys().next().value!);
+  cache.set(url, resolved);
+  return resolved;
+}
+
+function resolveFresh(url: string): string | undefined {
   const trimmed = url.trim();
   if (!trimmed) return undefined;
 
-  const lower = trimmed.toLowerCase();
+  // Схема видна по началу строки, целиком встроенную картинку не копируем
+  const lower = trimmed.slice(0, 16).toLowerCase();
 
   if (lower.startsWith("data:")) {
     return SAFE_RASTER_DATA_RE.test(trimmed) ? trimmed : undefined;

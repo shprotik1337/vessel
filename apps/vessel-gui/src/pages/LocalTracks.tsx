@@ -9,6 +9,7 @@ import { artistLabel, formatDuration, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import type { TrackRef } from "../api/types";
 import * as api from "../api/commands";
+import { PageBackButton } from "../components/PageBackButton";
 
 type SortMode = "default" | "title" | "artist";
 type SortDir = "asc" | "desc";
@@ -170,11 +171,7 @@ export function LocalTracks() {
 
   return (
     <div className={`view ${dragHover ? "local-drop-active" : ""}`}>
-      <div style={{ marginBottom: 18 }}>
-        <button className="btn-back-pill" onClick={goBack} title={t(lang, "common.back")}>
-          {t(lang, "common.back")}
-        </button>
-      </div>
+      <PageBackButton onClick={goBack} />
 
       <div className="page-panel">
         <PageAmbientBackdrop fallbackClass="page-ambient-glow-fav" />

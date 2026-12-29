@@ -1,4 +1,5 @@
 import { useEffect, type MutableRefObject, type RefObject } from "react";
+import { ambientLoop } from "../../lib/ambientMotion";
 import { lerp, RIBBONS, WAVE_ENERGY, type RGB } from "./waveColors";
 
 interface UseWaveCanvasArgs {
@@ -39,38 +40,30 @@ export function useWaveCanvas({
     const resizeObserver = new ResizeObserver(resizeCanvas);
     resizeObserver.observe(widget);
 
-    let inView = true;
-    const intersectionObserver = new IntersectionObserver(
-      (entries) => {
-        inView = entries[0]?.isIntersecting ?? true;
-      },
-      { threshold: 0.02 },
-    );
-    intersectionObserver.observe(widget);
-
     const currentColor1: RGB = [...targetColor1Ref.current];
     const currentColor2: RGB = [...targetColor2Ref.current];
     let time = 0;
     let currentAmp = 0.65 * WAVE_ENERGY;
-    let animId = 0;
 
-    const renderWaves = () => {
-      animId = requestAnimationFrame(renderWaves);
-      if (document.hidden || !inView) return;
+    const renderWaves = (deltaMs: number) => {
+      // Скорости заданы на кадр 60 Гц, поэтому пересчитываются на прошедшее время
+      const frames = deltaMs / (1000 / 60);
+      const ease = (perFrame: number) => 1 - Math.pow(1 - perFrame, frames);
+      const colorEase = ease(0.035);
 
       const target1 = targetColor1Ref.current;
       const target2 = targetColor2Ref.current;
       for (let i = 0; i < 3; i++) {
-        currentColor1[i] = lerp(currentColor1[i], target1[i], 0.035);
-        currentColor2[i] = lerp(currentColor2[i], target2[i], 0.035);
+        currentColor1[i] = lerp(currentColor1[i], target1[i], colorEase);
+        currentColor2[i] = lerp(currentColor2[i], target2[i], colorEase);
       }
 
       const playing = isPlayingRef.current;
       const targetAmp = (playing ? 1.0 : 0.45) * WAVE_ENERGY;
-      currentAmp = lerp(currentAmp, targetAmp, 0.04);
+      currentAmp = lerp(currentAmp, targetAmp, ease(0.04));
 
       const speed = (playing ? 0.028 : 0.009) * WAVE_ENERGY;
-      time += speed;
+      time += speed * frames;
 
       const w = canvas.width;
       const h = canvas.height;
@@ -158,12 +151,22 @@ export function useWaveCanvas({
       }
     };
 
-    animId = requestAnimationFrame(renderWaves);
+    // На паузе волна за десятую долю секунды сдвигается меньше чем на точку, а размыта на 28
+    const isCalm = () => {
+      const reached = (now: RGB, target: RGB) => now.every((value, i) => Math.abs(value - target[i]) < 1);
+      return (
+        !isPlayingRef.current &&
+        Math.abs(currentAmp - 0.45 * WAVE_ENERGY) < 0.01 &&
+        reached(currentColor1, targetColor1Ref.current) &&
+        reached(currentColor2, targetColor2Ref.current)
+      );
+    };
+
+    const stopLoop = ambientLoop(canvas, renderWaves, isCalm);
 
     return () => {
-      cancelAnimationFrame(animId);
+      stopLoop();
       resizeObserver.disconnect();
-      intersectionObserver.disconnect();
     };
   }, [canvasRef, widgetRef, isPlayingRef, isLightThemeRef, targetColor1Ref, targetColor2Ref]);
 }

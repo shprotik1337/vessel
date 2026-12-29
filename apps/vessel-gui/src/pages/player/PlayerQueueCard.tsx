@@ -2,7 +2,12 @@ import React, { memo } from "react";
 import type { TrackRef } from "../../api/types";
 import { formatTime, filterValidArtists } from "../../lib/utils";
 import { Artwork } from "../../components/Artwork";
+import { VirtualTrackList } from "../../components/VirtualTrackList";
 import { TRASH_SVG } from "../../components/player/playerIcons";
+
+/** Строка 56 px и 8 px до следующей. */
+const ROW_HEIGHT = 56;
+const ROW_GAP = 8;
 
 interface PlayerQueueCardProps {
   queue: TrackRef[];
@@ -90,7 +95,6 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
 
       {/* Queue List */}
       <div
-        style={{ display: "flex", flexDirection: "column", gap: 2 }}
         onPointerMove={readOnly ? undefined : onPointerMoveContainer}
         onPointerUp={readOnly ? undefined : onPointerUpContainer}
       >
@@ -99,7 +103,13 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
             {lang === "ru" ? "Очередь воспроизведения пуста" : "Queue is empty"}
           </div>
         ) : (
-          queue.map((qTrack, idx) => {
+          <VirtualTrackList
+            items={queue}
+            itemHeight={ROW_HEIGHT + ROW_GAP}
+            className="player-queue-rows"
+            // Под последней строкой 6 px, а не 8: так список был свёрстан с самого начала
+            style={{ display: "flex", flexDirection: "column", marginBottom: -2 }}
+            renderItem={(qTrack, idx) => {
             const isCur = idx === currentIndex;
             const isDragging = !readOnly && dragIndex === idx;
             const isOver = !readOnly && dropOverIndex === idx && !isDragging;
@@ -115,7 +125,8 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                   display: "flex",
                   alignItems: "center",
                   gap: 14,
-                  height: 56,
+                  height: ROW_HEIGHT,
+                  flexShrink: 0,
                   padding: "0 12px",
                   borderRadius: 8,
                   cursor: readOnly ? "default" : dragIndex !== null ? "grabbing" : "grab",
@@ -124,7 +135,7 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                   background: isCur ? "color-mix(in srgb, var(--text) 12%, transparent)" : "transparent",
                   border: "1px solid transparent",
                   boxShadow: isOver ? "inset 0 2px 0 0 var(--accent, #6366f1)" : "none",
-                  marginBottom: 6,
+                  marginBottom: ROW_GAP,
                   transition: isDragging ? "none" : "background 0.12s ease, opacity 0.12s ease",
                 }}
                 onMouseEnter={(e) => {
@@ -213,7 +224,8 @@ export const PlayerQueueCard = memo(function PlayerQueueCard({
                 </span>
               </div>
             );
-          })
+            }}
+          />
         )}
       </div>
     </div>

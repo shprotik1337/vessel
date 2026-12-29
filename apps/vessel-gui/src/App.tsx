@@ -37,6 +37,7 @@ import { closeTopLayer, hasOpenLayer } from "./lib/escapeStack";
 import { STORAGE_KEYS } from "./lib/storageKeys";
 import { ThemeSlot } from "./themes/ThemeSlot";
 import { openSettingsTab } from "./pages/customize/customizeNav";
+import { markPageOpening } from "./lib/pageOpening";
 import { applyLyricsTypography, loadLyricsTypography } from "./components/fullscreen/lyricsTypography";
 
 const loadSearch = () => import("./pages/Search").then((m) => ({ default: m.Search }));
@@ -443,6 +444,12 @@ function PreviewFloatingBar() {
   );
 }
 
+/** Стоит на месте страницы, пока та рисуется впервые. */
+function PageOpening() {
+  useLayoutEffect(() => markPageOpening(), []);
+  return null;
+}
+
 /**
  * Double-rAF stage для переходов страниц: фиксирует стартовую позицию на кадре 0
  * после React-коммита и запускает плавный 60/120fps GPU-переход без выпадения кадров.
@@ -508,7 +515,7 @@ function FullscreenPlayerHost() {
 
   return (
     <ErrorBoundary>
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageOpening />}>
         <FullscreenPlayer onExited={handleExited} />
       </Suspense>
     </ErrorBoundary>
@@ -1046,7 +1053,7 @@ function AppContent() {
             </div>
           )}
           <ErrorBoundary key={view}>
-            <Suspense fallback={null}>
+            <Suspense fallback={<PageOpening />}>
               <PageTransitionStage
                 key={routeKey}
                 direction={navDirection}
@@ -1070,7 +1077,7 @@ function AppContent() {
       <TrackContextMenuHost />
       {isSettingsOpen && (
         <ErrorBoundary>
-          <Suspense fallback={null}>
+          <Suspense fallback={<PageOpening />}>
             <Settings onClose={closeSettings} />
           </Suspense>
         </ErrorBoundary>
