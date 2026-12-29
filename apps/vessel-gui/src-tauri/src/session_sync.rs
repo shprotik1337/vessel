@@ -813,6 +813,7 @@ mod tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
 
         // Устаревшее поколение отклоняется без изменения состояния (изолированно от OS keyring).

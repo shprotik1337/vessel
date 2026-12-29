@@ -4,6 +4,7 @@ import type { CollectionItem, TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 import { t, type Lang } from "../../i18n";
 import { queryKeys } from "../../lib/queryClient";
+import { formatAudienceLabel, parseArtistShareUrl } from "../../lib/utils";
 import type { SearchCategory } from "./searchTypes";
 import { mixSearchTracks, filterCollectionsByProvider } from "./searchUtils";
 
@@ -97,6 +98,45 @@ export function useSearchExecution(
     staleTime: 60_000,
     placeholderData: keepPreviousData,
     queryFn: async () => {
+      // Прямой резолв ссылки на артиста (https://vesselmusic.fun/a/{provider}/{id} или vessel://artist/{provider}/{id})
+      if (category === "all" || category === "artists") {
+        const parsedArtist = parseArtistShareUrl(debouncedQuery);
+        if (parsedArtist) {
+          try {
+            const resolved = await api.resolveArtistProfile(
+              parsedArtist.name || "",
+              parsedArtist.provider,
+              parsedArtist.id,
+            );
+            const targetProvider = (resolved.target?.provider || parsedArtist.provider) as CollectionItem["provider"];
+            const targetId = resolved.target?.id || parsedArtist.id;
+            const artistCard: CollectionItem = {
+              provider: targetProvider,
+              id: targetId,
+              kind: "artist",
+              title: resolved.profile.name || parsedArtist.name || targetId,
+              subtitle:
+                formatAudienceLabel(
+                  resolved.profile.monthly_listeners,
+                  resolved.profile.followers,
+                  lang,
+                ) ?? "",
+              artwork_url: resolved.profile.avatar_url ?? null,
+              web_url: `https://vesselmusic.fun/a/${encodeURIComponent(targetProvider)}/${encodeURIComponent(targetId)}`,
+              track_count: resolved.profile.popular_tracks?.length ?? 0,
+            };
+            return {
+              ...EMPTY_SEARCH,
+              collections: category === "artists" ? [artistCard] : [],
+              allArtists: category === "all" ? [artistCard] : [],
+              message: null,
+            };
+          } catch {
+            // Падаем в обычный поиск, если артист недоступен.
+          }
+        }
+      }
+
       // Прямой резолв ссылки на трек с любой из 6 платформ (вкл. Spotify, SoundCloud, Deezer, YT, Яндекс, VK и vessel://)
       if ((category === "all" || category === "tracks") && looksLikeDirectTrackUrl(debouncedQuery)) {
         try {

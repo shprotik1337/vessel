@@ -317,6 +317,7 @@ mod tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
 
         let mut p1 = Playlist::new("First", 10);

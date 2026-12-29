@@ -29,6 +29,7 @@ fn make_test_track(provider: ProviderKind, id: &str, title: &str, artist: &str) 
         album_url: None,
         album_title: None,
         artist_ids: Vec::new(),
+        play_count: None,
     }
 }
 

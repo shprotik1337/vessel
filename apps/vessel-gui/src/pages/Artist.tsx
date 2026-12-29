@@ -4,7 +4,7 @@ import { useLibrary, useNavigation, usePlaybackState, useSession, useToastAction
 import { TrackRow } from "../components/TrackRow";
 import { LoadError } from "../components/LoadError";
 import { ArtistBioModal } from "../components/ArtistBioModal";
-import { trackKey } from "../lib/utils";
+import { buildArtistShareUrl, trackKey } from "../lib/utils";
 import { t } from "../i18n";
 import type { CollectionItem, Playlist, TrackRef } from "../api/types";
 import * as api from "../api/commands";
@@ -69,6 +69,29 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
 
   const nowKey = nowPlaying ? trackKey(nowPlaying) : null;
   const isOwned = (url: string) => playlists.some((p) => p.source_url === url);
+  const shareUrl = buildArtistShareUrl(
+    activeTargetState?.provider ?? provider,
+    activeTargetState?.id ?? artistId,
+  );
+
+  const handleShareArtist = () => {
+    if (!shareUrl) return;
+    navigator.clipboard
+      .writeText(shareUrl)
+      .then(() => {
+        showToast(
+          lang === "ru"
+            ? "Ссылка на исполнителя скопирована"
+            : "Artist link copied",
+        );
+      })
+      .catch(() => {
+        showToast(
+          lang === "ru" ? "Не удалось скопировать ссылку" : "Failed to copy link",
+          true,
+        );
+      });
+  };
 
   const playPopular = (track: TrackRef) => {
     const idx = popular.findIndex((tr) => trackKey(tr) === trackKey(track));
@@ -152,12 +175,14 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                 followLoading={followLoading}
                 isTasteExcluded={isTasteExcluded}
                 tasteExcludeLoading={tasteExcludeLoading}
+                shareUrl={shareUrl}
                 lang={lang}
                 goBack={goBack}
                 onPlayPopular={playPopular}
                 onPlayTracks={playTracks}
                 onToggleFollow={handleToggleFollow}
                 onToggleTasteExclude={handleToggleTasteExclude}
+                onShareArtist={handleShareArtist}
                 onOpenBioModal={() => setBioModalOpen(true)}
               />
 
@@ -189,6 +214,8 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
                           track={track}
                           index={i}
                           nowKey={nowKey}
+                          showPlayCount={true}
+                          primaryArtistName={profile.name || artist}
                           onPlay={playPopular}
                           onArtistClick={(name, prov, aid) =>
                             navigateTo("artist", { artist: name, provider: prov, artistId: aid ?? undefined })
@@ -367,13 +394,16 @@ export function Artist({ artist, provider, artistId, mode }: ArtistProps) {
         name={profile?.name || artist}
         avatarUrl={profile?.avatar_url}
         headerImageUrl={profile?.header_image_url || profile?.avatar_url}
-        biography={geniusData?.biography || profile?.biography}
-        biographyDom={geniusData?.biography_dom || geniusData?.biographyDom}
+        biography={profile?.biography || geniusData?.biography}
+        biographyDom={!profile?.biography ? (geniusData?.biography_dom || geniusData?.biographyDom) : undefined}
         monthlyListeners={profile?.monthly_listeners}
+        followers={profile?.followers}
         socialLinks={
-          geniusData?.social_links?.length
-            ? geniusData.social_links
-            : (geniusData?.socialLinks?.length ? geniusData.socialLinks : profile?.external_links)
+          profile?.external_links?.length
+            ? profile.external_links
+            : geniusData?.social_links?.length
+              ? geniusData.social_links
+              : geniusData?.socialLinks
         }
         onArtistClick={(artistName) => {
           setBioModalOpen(false);

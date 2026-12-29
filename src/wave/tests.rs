@@ -341,6 +341,7 @@ fn track(id: &str, artist: &str) -> TrackRef {
         album_url: None,
         album_title: None,
         artist_ids: Vec::new(),
+        play_count: None,
     }
 }
 

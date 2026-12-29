@@ -31,7 +31,7 @@ import {
   applyLayoutMetrics,
 } from "./customization";
 import { IconSparkles } from "./components/Icons";
-import { resolveArtworkUrl, safeCssUrl } from "./lib/utils";
+import { parseArtistShareUrl, resolveArtworkUrl, safeCssUrl } from "./lib/utils";
 import { onAppEvent } from "./lib/appEvents";
 import { closeTopLayer, hasOpenLayer } from "./lib/escapeStack";
 import { STORAGE_KEYS } from "./lib/storageKeys";
@@ -253,10 +253,10 @@ const MainPageView = memo(function MainPageView({
     case "playlist":
       return playlistId ? <PlaylistDetail playlistId={playlistId} /> : <Library />;
     case "artist":
-      return artist ? (
+      return artist || (artistProvider && artistId) ? (
         <Artist
-          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-          artist={artist}
+          key={`${artistProvider || ""}:${artistId || ""}:${artist || ""}`}
+          artist={artist || ""}
           provider={artistProvider}
           artistId={artistId}
           mode="profile"
@@ -265,10 +265,10 @@ const MainPageView = memo(function MainPageView({
         <Home />
       );
     case "artist-releases":
-      return artist ? (
+      return artist || (artistProvider && artistId) ? (
         <Artist
-          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-          artist={artist}
+          key={`${artistProvider || ""}:${artistId || ""}:${artist || ""}`}
+          artist={artist || ""}
           provider={artistProvider}
           artistId={artistId}
           mode="releases"
@@ -277,10 +277,10 @@ const MainPageView = memo(function MainPageView({
         <Home />
       );
     case "artist-singles":
-      return artist ? (
+      return artist || (artistProvider && artistId) ? (
         <Artist
-          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-          artist={artist}
+          key={`${artistProvider || ""}:${artistId || ""}:${artist || ""}`}
+          artist={artist || ""}
           provider={artistProvider}
           artistId={artistId}
           mode="singles"
@@ -289,10 +289,10 @@ const MainPageView = memo(function MainPageView({
         <Home />
       );
     case "artist-tracks":
-      return artist ? (
+      return artist || (artistProvider && artistId) ? (
         <Artist
-          key={`${artistProvider || ""}:${artistId || ""}:${artist}`}
-          artist={artist}
+          key={`${artistProvider || ""}:${artistId || ""}:${artist || ""}`}
+          artist={artist || ""}
           provider={artistProvider}
           artistId={artistId}
           mode="tracks"
@@ -821,6 +821,17 @@ function AppContent() {
               true,
             );
           }
+        }
+        return;
+      }
+      if (trimmed.startsWith("vessel://artist/")) {
+        const parsed = parseArtistShareUrl(trimmed);
+        if (parsed) {
+          navigateTo("artist", {
+            artist: parsed.name || "",
+            provider: parsed.provider,
+            artistId: parsed.id,
+          });
         }
         return;
       }

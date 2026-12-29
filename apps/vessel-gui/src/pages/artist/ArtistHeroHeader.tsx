@@ -1,4 +1,4 @@
-import { resolveArtworkUrl } from "../../lib/utils";
+import { formatAudienceLabel, resolveArtworkUrl } from "../../lib/utils";
 import { t, type Lang } from "../../i18n";
 import { ThemeSlot } from "../../themes/ThemeSlot";
 import type { ArtistProfile, GeniusArtistInfo, TrackRef } from "../../api/types";
@@ -13,6 +13,7 @@ interface ArtistHeroHeaderProps {
   followLoading: boolean;
   isTasteExcluded: boolean;
   tasteExcludeLoading: boolean;
+  shareUrl: string | null;
   lang: Lang;
   goBack: () => void;
   onPlayPopular: (track: TrackRef) => void;
@@ -24,6 +25,7 @@ interface ArtistHeroHeaderProps {
   ) => Promise<void>;
   onToggleFollow: () => Promise<void>;
   onToggleTasteExclude: () => Promise<void>;
+  onShareArtist: () => void;
   onOpenBioModal: () => void;
 }
 
@@ -36,16 +38,20 @@ export function ArtistHeroHeader({
   followLoading,
   isTasteExcluded,
   tasteExcludeLoading,
+  shareUrl,
   lang,
   goBack,
   onPlayPopular,
   onPlayTracks,
   onToggleFollow,
   onToggleTasteExclude,
+  onShareArtist,
   onOpenBioModal,
 }: ArtistHeroHeaderProps) {
   const heroBannerUrl = artistAmbientUrl;
   const avatarUrl = resolveArtworkUrl(profile.avatar_url || heroBannerUrl);
+  const audienceLabel = formatAudienceLabel(profile.monthly_listeners, profile.followers, lang);
+  const bioSnippet = (profile.biography || geniusData?.biography || "").trim();
 
   return (
     <>
@@ -60,7 +66,7 @@ export function ArtistHeroHeader({
         </button>
       </div>
 
-      {/* Artist Header Info: Circular Avatar + Name/Stats/Actions */}
+      {/* Artist Header Info: Circular Avatar + Name/Stats/Inline Bio/Actions */}
       <div className="artist-header-row">
         <div className="artist-hero-main">
           {/* Round Avatar in a Circle (Large, No Border) */}
@@ -89,14 +95,22 @@ export function ArtistHeroHeader({
               )}
             </div>
 
-            {profile.monthly_listeners != null && (
-              <div className="artist-hero-listeners">
-                {profile.monthly_listeners >= 1_000_000
-                  ? `${(profile.monthly_listeners / 1_000_000).toFixed(2)}M`
-                  : profile.monthly_listeners >= 1_000
-                    ? `${(profile.monthly_listeners / 1_000).toFixed(profile.monthly_listeners >= 100_000 ? 0 : 1)}K`
-                    : profile.monthly_listeners.toLocaleString()}{" "}
-                {lang === "ru" ? "слушателей за месяц" : "monthly listeners"}
+            {audienceLabel && (
+              <div className="artist-hero-listeners">{audienceLabel}</div>
+            )}
+
+            {bioSnippet && (
+              <div className="artist-bio-card">
+                <div className="artist-bio-text">{bioSnippet}</div>
+                <div className="artist-bio-head">
+                  <button
+                    type="button"
+                    className="artist-bio-more"
+                    onClick={onOpenBioModal}
+                  >
+                    {lang === "ru" ? "Показать все" : "Show all"}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -150,6 +164,21 @@ export function ArtistHeroHeader({
                 )}
               </button>
 
+              {shareUrl && (
+                <button
+                  type="button"
+                  className="artist-hero-btn"
+                  onClick={onShareArtist}
+                  title={lang === "ru" ? "Поделиться исполнителем" : "Share artist"}
+                  aria-label={lang === "ru" ? "Поделиться исполнителем" : "Share artist"}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 5l5 5-5 5" />
+                    <path d="M4 19v-2a7 7 0 0 1 7-7h9" />
+                  </svg>
+                </button>
+              )}
+
               <button
                 type="button"
                 className={`artist-hero-btn ${isTasteExcluded ? "is-excluded" : ""}`}
@@ -173,23 +202,6 @@ export function ArtistHeroHeader({
             </div>
           </div>
         </div>
-
-        {/* Bio Card (Floating Glass on Right) */}
-        {(geniusData?.biography || profile.biography) && (
-          <div className="artist-bio-card">
-            <div className="artist-bio-head">
-              <span className="artist-bio-label">
-                {lang === "ru" ? "Об исполнителе" : "About the artist"}
-              </span>
-              <button className="artist-bio-more" onClick={onOpenBioModal}>
-                {lang === "ru" ? "Показать всё" : "Show all"} →
-              </button>
-            </div>
-            <div className="artist-bio-text">
-              {geniusData?.biography || profile.biography}
-            </div>
-          </div>
-        )}
       </div>
     </>
   );

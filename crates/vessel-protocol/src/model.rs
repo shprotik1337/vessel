@@ -386,6 +386,10 @@ pub struct TrackRef {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts-bindings", ts(type = "Array<string | null> | undefined"))]
     pub artist_ids: Vec<Option<String>>,
+    /// Количество прослушиваний трека на исходной платформе (если платформа отдаёт точное число).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub play_count: Option<u64>,
 }
 
 /// Строгая валидация платформенного `artist_id` (защита от path/query-инъекций и мусора).
@@ -588,6 +592,7 @@ mod tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         }
     }
 
@@ -722,6 +727,7 @@ mod tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
         let added1 = pl.extend_unique([mk("1"), mk("2"), mk("1"), mk("3")]);
         assert_eq!(added1, 3);

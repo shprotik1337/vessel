@@ -70,6 +70,9 @@ pub struct ArtistProfile {
     #[serde(default)]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
     pub monthly_listeners: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub followers: Option<u64>,
     #[serde(default)]
     pub verified: bool,
     #[serde(default)]
@@ -461,5 +464,24 @@ pub struct PublicShareTrackResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
     pub duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct PublicShareArtistResponse {
+    pub provider: ProviderKind,
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub avatar_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub monthly_listeners: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub followers: Option<u64>,
+    #[serde(default)]
+    pub verified: bool,
 }
 

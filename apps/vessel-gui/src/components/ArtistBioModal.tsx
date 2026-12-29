@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { resolveArtworkUrl, safeCssUrl } from "../lib/utils";
+import { formatAudienceLabel, resolveArtworkUrl, safeCssUrl } from "../lib/utils";
 import { openExternal } from "../services/updater";
 import type { ExternalLink } from "../api/types";
 
@@ -22,6 +22,7 @@ interface ArtistBioModalProps {
   biography?: string | null;
   biographyDom?: unknown;
   monthlyListeners?: number | null;
+  followers?: number | null;
   socialLinks?: ExternalLink[];
   onArtistClick?: (artistName: string) => void;
   lang: string;
@@ -162,6 +163,7 @@ export function ArtistBioModal({
   biography,
   biographyDom,
   monthlyListeners,
+  followers,
   socialLinks,
   onArtistClick,
   lang,
@@ -181,16 +183,7 @@ export function ArtistBioModal({
   if (!isOpen) return null;
 
   const bgImg = resolveArtworkUrl(headerImageUrl || avatarUrl);
-
-  const formatListeners = (num: number) => {
-    if (num >= 1_000_000) {
-      return `${(num / 1_000_000).toFixed(2)}M`;
-    }
-    if (num >= 1_000) {
-      return `${(num / 1_000).toFixed(1)}K`;
-    }
-    return num.toLocaleString();
-  };
+  const audienceLabel = formatAudienceLabel(monthlyListeners, followers, lang);
 
   return createPortal(
     <div
@@ -275,9 +268,9 @@ export function ArtistBioModal({
             }}
           >
             <h2 style={{ fontSize: "24px", fontWeight: 700, margin: 0, color: "#ffffff" }}>{name}</h2>
-            {monthlyListeners != null && (
+            {audienceLabel && (
               <span style={{ fontSize: "13px", color: "rgba(255, 255, 255, 0.8)", fontWeight: 500 }}>
-                {formatListeners(monthlyListeners)} {lang === "ru" ? "слушателей в месяц" : "monthly listeners"}
+                {audienceLabel}
               </span>
             )}
           </div>

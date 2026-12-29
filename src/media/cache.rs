@@ -967,6 +967,7 @@ mod cleanup_tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
 
         let file_path = temp.path().join("sp_corrupttesttrack.mp3");
@@ -1002,6 +1003,7 @@ mod cleanup_tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
         let s1 = cache_stem(&make("привет"));
         let s2 = cache_stem(&make("мир"));
@@ -1113,6 +1115,7 @@ mod cleanup_tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
         assert_eq!(min_valid_cache_bytes_for(&short_track), 1024);
     }

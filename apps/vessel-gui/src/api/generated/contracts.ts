@@ -35,7 +35,11 @@ album_title?: string | null,
  * Платформенные идентификаторы артистов (выровнены по индексам `artists`).
  * `None` на позиции `i` означает отсутствие ID для `artists[i]`.
  */
-artist_ids: Array<string | null> | undefined, };
+artist_ids: Array<string | null> | undefined, 
+/**
+ * Количество прослушиваний трека на исходной платформе (если платформа отдаёт точное число).
+ */
+play_count?: number | null, };
 
 export type FollowedArtist = { id: string, provider: ProviderKind, name: string, avatar_url: string | null, header_image_url?: string | null, monthly_listeners?: number | null, verified: boolean, added_at_ms: number, };
 
@@ -159,7 +163,7 @@ export type CollectionItem = { kind: CollectionKind, provider: ProviderKind, id:
 
 export type ExternalLink = { name: string, url: string, };
 
-export type ArtistProfile = { name: string, avatar_url: string | null, popular_tracks: Array<TrackRef>, releases: Array<CollectionItem>, header_image_url?: string | null, monthly_listeners?: number | null, verified: boolean, biography?: string | null, external_links: Array<ExternalLink>, };
+export type ArtistProfile = { name: string, avatar_url: string | null, popular_tracks: Array<TrackRef>, releases: Array<CollectionItem>, header_image_url?: string | null, monthly_listeners?: number | null, followers?: number | null, verified: boolean, biography?: string | null, external_links: Array<ExternalLink>, };
 
 export type ServerCapabilities = { 
 /**
@@ -393,6 +397,8 @@ export type ResolveTrackUrlRequest = { url: string, };
 export type ResolveTrackResponse = { track: TrackRef, };
 
 export type PublicShareTrackResponse = { provider: ProviderKind, id: string, title: string, artists: Array<string>, artwork_url?: string | null, album_title?: string | null, duration_ms?: number | null, };
+
+export type PublicShareArtistResponse = { provider: ProviderKind, id: string, name: string, avatar_url?: string | null, monthly_listeners?: number | null, followers?: number | null, verified: boolean, };
 
 export type BugReportRequest = { platform: string, app_version: string, summary: string, details: string, log_tail: string, };
 

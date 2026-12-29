@@ -29,6 +29,7 @@ fn make_track(provider: ProviderKind, id: &str, title: &str, artists: Vec<String
         album_url: None,
         album_title: None,
         artist_ids: Vec::new(),
+        play_count: None,
     }
 }
 

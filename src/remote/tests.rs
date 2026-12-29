@@ -76,6 +76,7 @@ async fn failover_retries_playback_resolve_and_rewrites_relay_to_fallback_base()
         album_url: None,
         album_title: None,
         artist_ids: Vec::new(),
+        play_count: None,
     };
 
     let resolved = client.playback_source(&track, true).await.unwrap();

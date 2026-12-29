@@ -3,6 +3,7 @@ import { memo } from "react";
 import { useFavoriteKeys, usePlayingTrackKey, useSession, useToastActions } from "../store";
 import {
   formatDuration,
+  formatPlayCount,
   artistLabel,
   filterValidArtistsWithIds,
   trackKey,
@@ -25,6 +26,8 @@ interface TrackRowProps {
   showAlbum?: boolean;
   showAdded?: boolean;
   addedLabel?: string;
+  showPlayCount?: boolean;
+  primaryArtistName?: string | null;
 }
 
 function TrackRowComponent({
@@ -38,6 +41,8 @@ function TrackRowComponent({
   showAlbum,
   showAdded,
   addedLabel,
+  showPlayCount,
+  primaryArtistName,
 }: TrackRowProps) {
   const playingTrackKey = usePlayingTrackKey();
   const favoriteKeysSet = useFavoriteKeys();
@@ -114,32 +119,65 @@ function TrackRowComponent({
         <span className="ttl">{track.title}</span>
         <span
           className="sub"
-          style={{ display: "flex" }}
+          style={{ display: "flex", alignItems: "center" }}
           onClick={(e) => e.stopPropagation()}
         >
           {(() => {
+            const playLabel = showPlayCount ? formatPlayCount(track.play_count, lang) : null;
             const validArtists = filterValidArtistsWithIds(track);
-            return validArtists.length > 0
-              ? validArtists.map((entry, i) => (
-                  <span key={`${entry.name}-${i}`}>
-                    <span
-                      style={{
-                        cursor: onArtistClick && track.provider !== "local" ? "pointer" : undefined,
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (onArtistClick && track.provider !== "local") {
-                          onArtistClick(entry.name, track.provider, entry.id);
-                        }
-                      }}
-                    >
-                      {entry.name}
-                    </span>
-                    {/* nbsp: во flex-подписи обычный хвостовой пробел схлопывается («Кино,Перемотка») */}
-                    {i < validArtists.length - 1 ? ",\u00a0" : ""}
+            const normPrimary = primaryArtistName?.trim().toLowerCase() ?? "";
+            let displayArtists = validArtists;
+            let hadPrimaryStripped = false;
+            if (playLabel && normPrimary && validArtists.length > 0) {
+              const others = validArtists.filter(
+                (entry) => entry.name.trim().toLowerCase() !== normPrimary,
+              );
+              if (others.length < validArtists.length) {
+                displayArtists = others;
+                hadPrimaryStripped = true;
+              }
+            }
+            const hasArtists = displayArtists.length > 0;
+            return (
+              <>
+                {track.explicit && showPlayCount && (
+                  <span className="t-explicit-badge" title="Explicit">E</span>
+                )}
+                {hasArtists && (
+                  <span className="t-sub-artists">
+                    {hadPrimaryStripped && (
+                      <span>{lang === "ru" ? "с\u00a0" : "feat.\u00a0"}</span>
+                    )}
+                    {displayArtists.map((entry, i) => (
+                      <span key={`${entry.name}-${i}`}>
+                        <span
+                          style={{
+                            cursor: onArtistClick && track.provider !== "local" ? "pointer" : undefined,
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onArtistClick && track.provider !== "local") {
+                              onArtistClick(entry.name, track.provider, entry.id);
+                            }
+                          }}
+                        >
+                          {entry.name}
+                        </span>
+                        {/* nbsp: во flex-подписи обычный хвостовой пробел схлопывается («Кино,Перемотка») */}
+                        {i < displayArtists.length - 1 ? ",\u00a0" : ""}
+                      </span>
+                    ))}
                   </span>
-                ))
-              : artistLabel([]);
+                )}
+                {!hasArtists && !playLabel && artistLabel([])}
+                {playLabel && (
+                  <span className="t-play-count">
+                    {hasArtists ? ",\u00a0" : ""}
+                    {playLabel}
+                  </span>
+                )}
+              </>
+            );
           })()}
         </span>
       </div>

@@ -122,6 +122,7 @@
                 album_url: None,
                 album_title: None,
                 artist_ids: Vec::new(),
+                play_count: None,
             },
             limit: 20,
             target_provider: Some(ProviderKind::Spotify),

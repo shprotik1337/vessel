@@ -87,41 +87,24 @@ export function ArtistHeroSkeleton({
             <div
               className="skel"
               style={{
-                width: "140px",
-                height: "16px",
+                width: "160px",
+                height: "15px",
                 borderRadius: "4px",
                 marginBottom: 0,
               }}
             />
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "6px" }}>
-              <div className="skel" style={{ width: "90px", height: "32px", borderRadius: "20px", marginBottom: 0 }} />
-              <div className="skel" style={{ width: "34px", height: "34px", borderRadius: "50%", marginBottom: 0 }} />
-              <div className="skel" style={{ width: "34px", height: "34px", borderRadius: "50%", marginBottom: 0 }} />
-              <div className="skel" style={{ width: "34px", height: "34px", borderRadius: "50%", marginBottom: 0 }} />
+            <div style={{ display: "flex", flexDirection: "column", gap: "5px", width: "420px", maxWidth: "100%" }}>
+              <div className="skel" style={{ width: "100%", height: "12px", borderRadius: "4px", marginBottom: 0 }} />
+              <div className="skel" style={{ width: "74%", height: "12px", borderRadius: "4px", marginBottom: 0 }} />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "6px" }}>
+              <div className="skel" style={{ width: "96px", height: "40px", borderRadius: "20px", marginBottom: 0 }} />
+              <div className="skel" style={{ width: "40px", height: "40px", borderRadius: "10px", marginBottom: 0 }} />
+              <div className="skel" style={{ width: "40px", height: "40px", borderRadius: "10px", marginBottom: 0 }} />
+              <div className="skel" style={{ width: "40px", height: "40px", borderRadius: "10px", marginBottom: 0 }} />
+              <div className="skel" style={{ width: "40px", height: "40px", borderRadius: "10px", marginBottom: 0 }} />
             </div>
           </div>
-        </div>
-
-        {/* Glass bio card placeholder */}
-        <div
-          style={{
-            width: "300px",
-            maxWidth: "100%",
-            background: "var(--card-bg, rgba(255, 255, 255, 0.05))",
-            backdropFilter: "blur(20px)",
-            WebkitBackdropFilter: "blur(20px)",
-            border: "1px solid var(--border, transparent)",
-            borderRadius: "14px",
-            padding: "14px 16px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "8px",
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
-          }}
-        >
-          <div className="skel" style={{ width: "90px", height: "12px", borderRadius: "3px", marginBottom: 0 }} />
-          <div className="skel" style={{ width: "100%", height: "13px", borderRadius: "3px", marginBottom: 0 }} />
-          <div className="skel" style={{ width: "70%", height: "13px", borderRadius: "3px", marginBottom: 0 }} />
         </div>
       </div>
 

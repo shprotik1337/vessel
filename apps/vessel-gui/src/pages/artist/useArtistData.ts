@@ -70,9 +70,10 @@ export function useArtistData({
   const activeTargetState = profileQuery.data?.activeTarget ?? null;
   const fallbackTracks = profileQuery.data?.fallbackTracks ?? null;
 
-  const extrasName = baseProfile?.name?.trim() || artist;
+  const extrasName = baseProfile?.name?.trim() || artist.trim();
   const extrasQuery = useQuery({
     queryKey: queryKeys.artistExtras(extrasName),
+    enabled: Boolean(extrasName),
     staleTime: 10 * 60_000,
     queryFn: async () => {
       const gData = await api.getArtistExtras(extrasName);

@@ -1383,6 +1383,7 @@ mod tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
 
         let outside_track = make_local(&outside_file);

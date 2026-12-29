@@ -3,6 +3,12 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-29 (`v1.9.8` — Счётчики прослушиваний/подписчиков артиста, `TrackRef.play_count` и шэринг артиста `/a/{provider}/{id}`)
+- **C1 / C3 / C10 (`TrackRef`, `ArtistProfile`, `PublicShareArtistResponse`):**
+  - В `TrackRef` обратно-совместимо добавлено `play_count: Option<u64>` (`#[serde(default, skip_serializing_if = "Option::is_none")]`, `play_count?: number | null` в `contracts.ts`).
+  - В `ArtistProfile` обратно-совместимо добавлено `followers: Option<u64>` (`#[serde(default, skip_serializing_if = "Option::is_none")]`, `followers?: number | null` в `contracts.ts`) для честного разделения слушателей за месяц (`monthly_listeners`) и подписчиков (`followers`).
+  - Добавлен `PublicShareArtistResponse` для `GET /api/v1/public/share/artist/{provider}/{id}` и публичных ссылок `https://vesselmusic.fun/a/{provider}/{id}` (`vessel://artist/{provider}/{id}?name=...`).
+
 ## 2026-12-28 (`v1.9.8` — Серверная генерация Персональных миксов `POST /api/v1/recommendations/mixes`)
 - **C3 / C10 (`ServerPersonalMixesRequest`, `ServerPersonalMixesResponse`, `MixItem`):**
   - `MixItem` перенесён из `vessel_protocol::ipc` в общий `vessel_protocol::protocol` (с обратным реэкспортом `pub use crate::protocol::MixItem;` в `ipc.rs`, без изменения JSON-схемы `camelCase` и TypeScript-контракта `contracts.ts`).

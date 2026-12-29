@@ -10,6 +10,146 @@ export function formatDuration(ms: number | null | undefined): string {
   return formatTime(ms);
 }
 
+/**
+ * Компактное форматирование счётчиков прослушиваний/подписчиков (57M, 135.3M, 1.9M, 140K, 850).
+ */
+export function formatCompactCount(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return "0";
+  const trimZero = (val: string) => val.replace(/\.0$/, "");
+  if (count >= 1_000_000_000) {
+    return `${trimZero((count / 1_000_000_000).toFixed(1))}B`;
+  }
+  if (count >= 1_000_000) {
+    return `${trimZero((count / 1_000_000).toFixed(1))}M`;
+  }
+  if (count >= 100_000) {
+    return `${Math.round(count / 1_000)}K`;
+  }
+  if (count >= 1_000) {
+    return `${trimZero((count / 1_000).toFixed(1))}K`;
+  }
+  return Math.round(count).toLocaleString();
+}
+
+/**
+ * Честная подпись аудитории артиста: слушатели за месяц (если платформа их отдаёт) или подписчики.
+ */
+export function formatAudienceLabel(
+  monthlyListeners: number | null | undefined,
+  followers: number | null | undefined,
+  lang: string = "ru",
+): string | null {
+  if (monthlyListeners != null && monthlyListeners > 0) {
+    const num = formatCompactCount(monthlyListeners);
+    return lang === "ru" ? `${num} слушателей за месяц` : `${num} monthly listeners`;
+  }
+  if (followers != null && followers > 0) {
+    const num = formatCompactCount(followers);
+    return lang === "ru" ? `${num} подписчиков` : `${num} followers`;
+  }
+  return null;
+}
+
+/**
+ * Форматирование счётчика прослушиваний трека («713M прослушиваний» / «713M plays»).
+ */
+export function formatPlayCount(
+  playCount: number | null | undefined,
+  lang: string = "ru",
+): string | null {
+  if (playCount == null || playCount <= 0) return null;
+  const num = formatCompactCount(playCount);
+  return lang === "ru" ? `${num} прослушиваний` : `${num} plays`;
+}
+
+const SHAREABLE_ARTIST_PROVIDERS = new Set([
+  "youtube_music",
+  "soundcloud",
+  "deezer",
+  "yandex_music",
+  "vk_music",
+]);
+
+export function normalizeShareArtistProvider(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const lower = raw.trim().toLowerCase();
+  const mapped =
+    lower === "you_tube_music" || lower === "youtube" || lower === "ytm"
+      ? "youtube_music"
+      : lower === "sound_cloud" || lower === "sc"
+        ? "soundcloud"
+        : lower === "yandex"
+          ? "yandex_music"
+          : lower === "vk"
+            ? "vk_music"
+            : lower;
+  return SHAREABLE_ARTIST_PROVIDERS.has(mapped) ? mapped : null;
+}
+
+const SAFE_ARTIST_ID_RE = /^[a-zA-Z0-9_.:-]{1,128}$/;
+
+export function buildArtistShareUrl(
+  provider: string | null | undefined,
+  artistId: string | null | undefined,
+): string | null {
+  const normProv = normalizeShareArtistProvider(provider);
+  const cleanId = artistId?.trim() ?? "";
+  if (!normProv || !cleanId || cleanId.includes("..") || !SAFE_ARTIST_ID_RE.test(cleanId)) {
+    return null;
+  }
+  return `https://vesselmusic.fun/a/${encodeURIComponent(normProv)}/${encodeURIComponent(cleanId)}`;
+}
+
+export function parseArtistShareUrl(
+  raw: string,
+): { provider: string; id: string; name?: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+
+  if (/^vessel:\/\/artist\//i.test(trimmed)) {
+    const withoutScheme = trimmed.slice("vessel://artist/".length);
+    const [pathPart, queryPart] = withoutScheme.split(/[?#]/);
+    const segs = pathPart.split("/").filter(Boolean);
+    if (segs.length < 2) return null;
+    const normProv = normalizeShareArtistProvider(decodeURIComponent(segs[0]));
+    let id = "";
+    try {
+      id = decodeURIComponent(segs[1]).trim();
+    } catch {
+      return null;
+    }
+    if (!normProv || !id || id.includes("..") || !SAFE_ARTIST_ID_RE.test(id)) return null;
+    let name: string | undefined;
+    if (queryPart) {
+      try {
+        const params = new URLSearchParams(queryPart);
+        const rawName = params.get("name")?.trim();
+        if (rawName) name = rawName.slice(0, 120);
+      } catch {}
+    }
+    return { provider: normProv, id, name };
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const u = new URL(trimmed);
+      const host = u.hostname.toLowerCase();
+      if (host !== "vesselmusic.fun" && host !== "www.vesselmusic.fun") return null;
+      const segs = u.pathname.split("/").filter(Boolean);
+      if (segs.length < 3 || segs[0].toLowerCase() !== "a") return null;
+      const normProv = normalizeShareArtistProvider(decodeURIComponent(segs[1]));
+      const id = decodeURIComponent(segs[2]).trim();
+      if (!normProv || !id || id.includes("..") || !SAFE_ARTIST_ID_RE.test(id)) return null;
+      const rawName = u.searchParams.get("name")?.trim();
+      return { provider: normProv, id, name: rawName ? rawName.slice(0, 120) : undefined };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
 function pluralRuForm(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;
   const mod100 = n % 100;

@@ -958,6 +958,7 @@ pub async fn get_downloaded_tracks(core: CoreState<'_>) -> Result<Vec<TrackRef>,
                     album_url: None,
                     album_title: meta.album,
                     artist_ids: Vec::new(),
+                    play_count: None,
                 }
             };
             let canon = track.canonical_key();

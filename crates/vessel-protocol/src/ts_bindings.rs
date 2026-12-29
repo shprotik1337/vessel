@@ -155,6 +155,7 @@ pub fn render_contracts_ts() -> String {
         export_decl::<protocol::ResolveTrackUrlRequest>(),
         export_decl::<protocol::ResolveTrackResponse>(),
         export_decl::<protocol::PublicShareTrackResponse>(),
+        export_decl::<protocol::PublicShareArtistResponse>(),
         export_decl::<protocol::BugReportRequest>(),
         export_decl::<protocol::BugReportResponse>(),
     ];

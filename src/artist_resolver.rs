@@ -391,6 +391,7 @@ pub async fn resolve_artist_profile(
             releases: Vec::new(),
             header_image_url: None,
             monthly_listeners: None,
+            followers: None,
             verified: false,
             biography: None,
             external_links: Vec::new(),
@@ -458,6 +459,7 @@ mod tests {
             album_url: None,
             album_title: None,
             artist_ids: Vec::new(),
+            play_count: None,
         };
         let resolved = resolve_artist_profile(
             &registry,
