@@ -757,6 +757,46 @@
   font-weight: 500;
 }
 
+/* Weekly Popular in Vessel — Recommendations-style horizontal row with Mix-sized covers (174x174) */
+.home-weekly-row {
+  transition: opacity 0.24s ease;
+}
+
+.home-weekly-row.is-fading {
+  opacity: 0;
+}
+
+.home-weekly-card {
+  width: 174px;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.home-weekly-card:hover {
+  transform: translateY(-4px);
+}
+
+.home-weekly-cover-wrap {
+  width: 174px;
+  height: 174px;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  background: var(--elev, rgba(255, 255, 255, 0.05));
+}
+
+.home-weekly-card:hover .home-rec-cover-img {
+  transform: scale(1.05);
+}
+
+.home-weekly-card:hover .home-rec-play-overlay,
+.home-weekly-card .home-rec-play-overlay.playing {
+  opacity: 1;
+}
+
 /* SoundCloud-style Personal Mixes Block */
 .home-mix-card {
   width: 174px;

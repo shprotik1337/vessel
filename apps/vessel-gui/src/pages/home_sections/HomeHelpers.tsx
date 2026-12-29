@@ -57,20 +57,14 @@ export function ScrollableCardRow({
   }, [hasMore, onNearEnd]);
 
   useEffect(() => {
-    updateArrowVisibility();
-    const t1 = setTimeout(updateArrowVisibility, 100);
-    const t2 = setTimeout(updateArrowVisibility, 400);
     const el = containerRef.current;
     if (!el) return;
+    const raf = window.requestAnimationFrame(updateArrowVisibility);
     const observer = new ResizeObserver(() => updateArrowVisibility());
     observer.observe(el);
-    const mutObserver = new MutationObserver(() => updateArrowVisibility());
-    mutObserver.observe(el, { childList: true, subtree: true });
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
+      window.cancelAnimationFrame(raf);
       observer.disconnect();
-      mutObserver.disconnect();
     };
   }, [children, updateArrowVisibility]);
 

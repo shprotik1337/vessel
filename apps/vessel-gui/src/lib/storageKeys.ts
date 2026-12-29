@@ -49,8 +49,8 @@ export const STORAGE_KEYS = {
   SMART_SHUFFLE: "vessel_smart_shuffle",
   PLATFORM_CHARTS: "vessel_platform_charts_v4",
   PLATFORM_CHARTS_TS: "vessel_platform_charts_ts_v4",
-  CUR_LISTEN_CACHE: "vessel_cur_listen_cache",
-  CUR_LISTEN_TS: "vessel_cur_listen_timestamp",
+  CUR_LISTEN_CACHE: "vessel_cur_listen_cache_v2",
+  CUR_LISTEN_TS: "vessel_cur_listen_timestamp_v2",
 
   // Скины
   DIGITAL_RAIN_PILL: "vessel_digital_rain_pill",

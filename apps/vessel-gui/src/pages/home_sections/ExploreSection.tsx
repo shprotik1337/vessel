@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLibrary, usePlaybackState, useSession, useToastActions, type NavigationStore } from "../../store";
 import { Artwork } from "../../components/Artwork";
@@ -6,6 +6,7 @@ import { LoadError } from "../../components/LoadError";
 import { buildCollectionPlaybackOptions, cleanAlbumTitle } from "../../lib/utils";
 import {
   HOME_EXPLORE_STORAGE_KEY,
+  getHomeCacheEpoch,
   queryKeys,
   vesselQueryClient,
 } from "../../lib/queryClient";
@@ -41,14 +42,29 @@ interface ExploreData {
   artists: ExploreArtistItem[];
 }
 
+interface PersistedExploreEntry {
+  accountKey: string;
+  providersKey: string;
+  albums: ExploreAlbumItem[];
+  artists: ExploreArtistItem[];
+  ts: number;
+}
+
+let memExplore: PersistedExploreEntry | null | undefined = undefined;
+let memExploreEpoch = -1;
+
 function readPersistedExplore(
   accountKey: string,
   providersKey: string,
 ): { data: ExploreData; ts: number } | null {
   try {
-    const raw = localStorage.getItem(EXPLORE_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const epoch = getHomeCacheEpoch();
+    if (memExplore === undefined || memExploreEpoch !== epoch) {
+      const raw = localStorage.getItem(EXPLORE_STORAGE_KEY);
+      memExplore = raw ? (JSON.parse(raw) as PersistedExploreEntry) : null;
+      memExploreEpoch = epoch;
+    }
+    const parsed = memExplore;
     if (
       !parsed ||
       parsed.accountKey !== accountKey ||
@@ -66,6 +82,7 @@ function readPersistedExplore(
       ts: parsed.ts,
     };
   } catch {
+    memExplore = null;
     return null;
   }
 }
@@ -76,15 +93,16 @@ function writePersistedExplore(
   albums: ExploreAlbumItem[],
   artists: ExploreArtistItem[],
 ) {
+  const entry: PersistedExploreEntry = { accountKey, providersKey, albums, artists, ts: Date.now() };
+  memExplore = entry;
+  memExploreEpoch = getHomeCacheEpoch();
   try {
-    localStorage.setItem(
-      EXPLORE_STORAGE_KEY,
-      JSON.stringify({ accountKey, providersKey, albums, artists, ts: Date.now() }),
-    );
+    localStorage.setItem(EXPLORE_STORAGE_KEY, JSON.stringify(entry));
   } catch {}
 }
 
 export function clearExploreCache() {
+  memExplore = null;
   try {
     localStorage.removeItem(EXPLORE_STORAGE_KEY);
   } catch {}
@@ -123,7 +141,10 @@ export function ExploreBlockContent({
   });
   const providers = providersQuery.data ?? null;
 
-  const persisted = providers ? readPersistedExplore(accountKey, providers) : null;
+  const persisted = useMemo(
+    () => (providers ? readPersistedExplore(accountKey, providers) : null),
+    [accountKey, providers],
+  );
 
   const exploreQuery = useQuery<ExploreData>({
     queryKey: queryKeys.explore(accountKey, providers ?? "all"),

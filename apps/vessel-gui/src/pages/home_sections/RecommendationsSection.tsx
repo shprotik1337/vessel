@@ -17,6 +17,7 @@ import { isCacheableHomeRecs } from "../../lib/homeCacheGuard";
 import { onAppEvent } from "../../lib/appEvents";
 import {
   HOME_RECS_STORAGE_KEY,
+  getHomeCacheEpoch,
   queryKeys,
   vesselQueryClient,
 } from "../../lib/queryClient";
@@ -25,14 +26,28 @@ import { ScrollableCardRow } from "./HomeHelpers";
 
 const HOME_RECS_TTL_MS = 4 * 60 * 60 * 1000;
 
+interface PersistedHomeRecsEntry {
+  accountKey: string;
+  providersKey: string;
+  tracks: TrackRef[];
+  ts: number;
+}
+
+let memHomeRecs: PersistedHomeRecsEntry | null | undefined = undefined;
+let memHomeRecsEpoch = -1;
+
 function readPersistedHomeRecs(
   accountKey: string,
   providersKey: string,
 ): { tracks: TrackRef[]; ts: number } | null {
   try {
-    const raw = localStorage.getItem(HOME_RECS_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const epoch = getHomeCacheEpoch();
+    if (memHomeRecs === undefined || memHomeRecsEpoch !== epoch) {
+      const raw = localStorage.getItem(HOME_RECS_STORAGE_KEY);
+      memHomeRecs = raw ? (JSON.parse(raw) as PersistedHomeRecsEntry) : null;
+      memHomeRecsEpoch = epoch;
+    }
+    const parsed = memHomeRecs;
     if (
       !parsed ||
       parsed.accountKey !== accountKey ||
@@ -46,20 +61,22 @@ function readPersistedHomeRecs(
     }
     return { tracks: parsed.tracks, ts: parsed.ts };
   } catch {
+    memHomeRecs = null;
     return null;
   }
 }
 
 function writePersistedHomeRecs(accountKey: string, providersKey: string, tracks: TrackRef[]) {
+  const entry: PersistedHomeRecsEntry = { accountKey, providersKey, tracks, ts: Date.now() };
+  memHomeRecs = entry;
+  memHomeRecsEpoch = getHomeCacheEpoch();
   try {
-    localStorage.setItem(
-      HOME_RECS_STORAGE_KEY,
-      JSON.stringify({ accountKey, providersKey, tracks, ts: Date.now() }),
-    );
+    localStorage.setItem(HOME_RECS_STORAGE_KEY, JSON.stringify(entry));
   } catch {}
 }
 
 export function clearHomeRecsCache() {
+  memHomeRecs = null;
   try {
     localStorage.removeItem(HOME_RECS_STORAGE_KEY);
   } catch {}
@@ -118,35 +135,51 @@ export function RecommendationsBlockContent({
   });
   const excludedPlaylists = excludedQuery.data ?? [];
 
-  // Собираем все треки вкуса: лайки + не исключённые плейлисты (O(N+M) через Set + useMemo)
-  const tasteTracks = useMemo<TrackRef[]>(() => {
-    const excludedSet = new Set(excludedPlaylists);
-    const seen = new Set<string>();
-    const combined: TrackRef[] = [];
-    for (const t of favorites) {
-      const k = trackKey(t);
-      if (!seen.has(k)) {
-        seen.add(k);
-        combined.push(t);
-      }
-    }
-    for (const pl of playlists) {
-      if (excludedSet.has(pl.id)) continue;
-      for (const t of pl.tracks || []) {
-        const k = trackKey(t);
-        if (!seen.has(k)) {
-          seen.add(k);
-          combined.push(t);
-        }
-      }
-    }
-    return combined;
-  }, [favorites, playlists, excludedPlaylists]);
-
-  const hasTaste = tasteTracks.length > 0;
   const activeProviders = useMemo(
     () => (providers ? parseActiveProviders(providers) : []),
     [providers],
+  );
+
+  // O(1) проверка наличия вкуса без перебора 2000+ треков при каждом переключении на Главную
+  const hasTaste = useMemo(() => {
+    if (favorites.length > 0) return true;
+    if (playlists.length === 0) return false;
+    const excludedSet = new Set(excludedPlaylists);
+    for (const pl of playlists) {
+      if (!excludedSet.has(pl.id) && (pl.tracks?.length ?? 0) > 0) return true;
+    }
+    return false;
+  }, [favorites.length, playlists, excludedPlaylists]);
+
+  const collectFallbackTasteTracks = useCallback(
+    (limit: number): TrackRef[] => {
+      const excludedSet = new Set(excludedPlaylists);
+      const seen = new Set<string>();
+      const out: TrackRef[] = [];
+      for (const t of favorites) {
+        if (!activeProviders.includes(normalizeProvider(t.provider))) continue;
+        const k = trackKey(t);
+        if (!seen.has(k)) {
+          seen.add(k);
+          out.push(t);
+          if (out.length >= limit) return out;
+        }
+      }
+      for (const pl of playlists) {
+        if (excludedSet.has(pl.id)) continue;
+        for (const t of pl.tracks || []) {
+          if (!activeProviders.includes(normalizeProvider(t.provider))) continue;
+          const k = trackKey(t);
+          if (!seen.has(k)) {
+            seen.add(k);
+            out.push(t);
+            if (out.length >= limit) return out;
+          }
+        }
+      }
+      return out;
+    },
+    [favorites, playlists, excludedPlaylists, activeProviders],
   );
 
   const persisted = useMemo(() => {
@@ -186,9 +219,7 @@ export function RecommendationsBlockContent({
           return tracks;
         }
       } catch {}
-      return tasteTracks
-        .filter((t) => activeProviders.includes(normalizeProvider(t.provider)))
-        .slice(0, 12);
+      return collectFallbackTasteTracks(12);
     },
   });
 
@@ -221,7 +252,7 @@ export function RecommendationsBlockContent({
       void api.togglePlayback();
       return;
     }
-    const list = recTracks.length > 0 ? recTracks : tasteTracks;
+    const list = recTracks.length > 0 ? recTracks : collectFallbackTasteTracks(24);
     void playTracks(list, index);
   };
 
@@ -229,7 +260,7 @@ export function RecommendationsBlockContent({
     if (
       isOffline ||
       loadingMoreRef.current ||
-      tasteTracks.length === 0 ||
+      !hasTaste ||
       recTracks.length >= 100 ||
       providers === null
     ) {
@@ -262,9 +293,9 @@ export function RecommendationsBlockContent({
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [isOffline, tasteTracks.length, recTracks, providers, accountKey, queryClient, homeRecsQueryKey]);
+  }, [isOffline, hasTaste, recTracks, providers, accountKey, queryClient, homeRecsQueryKey]);
 
-  if (tasteTracks.length === 0) {
+  if (!hasTaste) {
     return (
       <div className="section">
         <div className="home-section-head">

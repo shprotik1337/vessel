@@ -67,11 +67,11 @@
 }
 
 .create-import-playlist-backdrop {
-  animation: modalBackdropFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  /* Без animation forwards с opacity — иначе создаётся backdrop-root и ломается blur у модалки */
 }
 
 .create-import-playlist-card {
-  animation: modalCardSpringIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  /* Анимация и матовое стекло наследуются от .ov-card.vessel-dialog-card (как .mini-ctx-menu) */
 }
 
 .library-animated-view {

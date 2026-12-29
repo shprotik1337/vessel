@@ -54,36 +54,54 @@ function setCachedChartPreview(key: string, playlist: Playlist) {
   });
 }
 
+let memCharts: PlatformChartsResponse | null | undefined = undefined;
+let memChartsTs: number | undefined = undefined;
+
 function readCachedCharts(): PlatformChartsResponse | null {
+  if (memCharts !== undefined) return memCharts;
   try {
     const raw = localStorage.getItem(CHARTS_CACHE_KEY);
-    if (!raw) return null;
+    if (!raw) {
+      memCharts = null;
+      return null;
+    }
     const parsed = JSON.parse(raw) as PlatformChartsResponse;
-    if (!parsed || typeof parsed !== "object") return null;
-    return {
+    if (!parsed || typeof parsed !== "object") {
+      memCharts = null;
+      return null;
+    }
+    memCharts = {
       tracks: Array.isArray(parsed.tracks) ? parsed.tracks : [],
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       artists: Array.isArray(parsed.artists) ? parsed.artists : [],
       albums: Array.isArray(parsed.albums) ? parsed.albums : [],
       updated_at_ms: Number(parsed.updated_at_ms) || 0,
     };
+    return memCharts;
   } catch {
+    memCharts = null;
     return null;
   }
 }
 
 function readChartsTimestamp(): number {
+  if (memChartsTs !== undefined) return memChartsTs;
   try {
-    return Number(localStorage.getItem(CHARTS_TS_KEY)) || 0;
+    memChartsTs = Number(localStorage.getItem(CHARTS_TS_KEY)) || 0;
+    return memChartsTs;
   } catch {
+    memChartsTs = 0;
     return 0;
   }
 }
 
 function writeCachedCharts(data: PlatformChartsResponse) {
+  const now = Date.now();
+  memCharts = data;
+  memChartsTs = now;
   try {
     localStorage.setItem(CHARTS_CACHE_KEY, JSON.stringify(data));
-    localStorage.setItem(CHARTS_TS_KEY, String(Date.now()));
+    localStorage.setItem(CHARTS_TS_KEY, String(now));
   } catch {}
 }
 

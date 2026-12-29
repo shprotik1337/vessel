@@ -7,6 +7,7 @@ import type { MixItem } from "../../api/types";
 import { isCacheablePersonalMixes } from "../../lib/homeCacheGuard";
 import {
   HOME_MIXES_STORAGE_KEY,
+  getHomeCacheEpoch,
   queryKeys,
   vesselQueryClient,
 } from "../../lib/queryClient";
@@ -15,14 +16,28 @@ import { ScrollableCardRow } from "./HomeHelpers";
 
 const MIXES_TTL_MS = 4 * 60 * 60 * 1000;
 
+interface PersistedPersonalMixesEntry {
+  accountKey: string;
+  providersKey: string;
+  mixes: MixItem[];
+  ts: number;
+}
+
+let memPersonalMixes: PersistedPersonalMixesEntry | null | undefined = undefined;
+let memPersonalMixesEpoch = -1;
+
 function readPersistedPersonalMixes(
   accountKey: string,
   providersKey: string,
 ): { mixes: MixItem[]; ts: number } | null {
   try {
-    const raw = localStorage.getItem(HOME_MIXES_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const epoch = getHomeCacheEpoch();
+    if (memPersonalMixes === undefined || memPersonalMixesEpoch !== epoch) {
+      const raw = localStorage.getItem(HOME_MIXES_STORAGE_KEY);
+      memPersonalMixes = raw ? (JSON.parse(raw) as PersistedPersonalMixesEntry) : null;
+      memPersonalMixesEpoch = epoch;
+    }
+    const parsed = memPersonalMixes;
     if (
       !parsed ||
       parsed.accountKey !== accountKey ||
@@ -36,6 +51,7 @@ function readPersistedPersonalMixes(
     }
     return { mixes: parsed.mixes, ts: parsed.ts };
   } catch {
+    memPersonalMixes = null;
     return null;
   }
 }
@@ -45,15 +61,16 @@ function writePersistedPersonalMixes(
   providersKey: string,
   mixes: MixItem[],
 ) {
+  const entry: PersistedPersonalMixesEntry = { accountKey, providersKey, mixes, ts: Date.now() };
+  memPersonalMixes = entry;
+  memPersonalMixesEpoch = getHomeCacheEpoch();
   try {
-    localStorage.setItem(
-      HOME_MIXES_STORAGE_KEY,
-      JSON.stringify({ accountKey, providersKey, mixes, ts: Date.now() }),
-    );
+    localStorage.setItem(HOME_MIXES_STORAGE_KEY, JSON.stringify(entry));
   } catch {}
 }
 
 export function clearPersonalMixesCache() {
+  memPersonalMixes = null;
   try {
     localStorage.removeItem(HOME_MIXES_STORAGE_KEY);
   } catch {}

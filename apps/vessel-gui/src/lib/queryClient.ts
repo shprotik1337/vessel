@@ -59,7 +59,13 @@ export function createVesselQueryClient(): QueryClient {
   });
 }
 
+let homeCacheEpoch = 0;
+export function getHomeCacheEpoch(): number {
+  return homeCacheEpoch;
+}
+
 function clearPersistedHomeCaches(): void {
+  homeCacheEpoch += 1;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(HOME_RECS_STORAGE_KEY);

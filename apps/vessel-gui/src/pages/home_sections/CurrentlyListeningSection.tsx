@@ -6,40 +6,52 @@ import { Artwork } from "../../components/Artwork";
 import { MiniContextMenu, type MiniContextMenuState } from "../../components/MiniContextMenu";
 import {
   trackKey,
+  filterValidArtists,
   filterValidArtistsWithIds,
-  formatDuration,
   canPlay,
 } from "../../lib/utils";
 import type { TrackRef } from "../../api/types";
 import * as api from "../../api/commands";
 import { STORAGE_KEYS } from "../../lib/storageKeys";
+import { ScrollableCardRow } from "./HomeHelpers";
 
 const CUR_LISTEN_CACHE_KEY = STORAGE_KEYS.CUR_LISTEN_CACHE;
 const CUR_LISTEN_TIMESTAMP_KEY = STORAGE_KEYS.CUR_LISTEN_TS;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const WEEKLY_CHECK_MS = 6 * 60 * 60 * 1000; // сверка недельного среза раз в 6 часов (сам срез меняется раз в неделю)
+const WEEKLY_CHECK_MS = 6 * 60 * 60 * 1000;
+
+let memWeeklyTracks: TrackRef[] | undefined = undefined;
+let memWeeklyTs: number | undefined = undefined;
 
 function currentWeekKey(nowMs = Date.now()): number {
-  // Смещение на 3 дня (UTC четверг -> понедельник 00:00 UTC)
   return Math.floor((nowMs + 3 * 24 * 60 * 60 * 1000) / WEEK_MS);
 }
 
 function getCachedListeningTracks(): TrackRef[] {
+  if (memWeeklyTracks !== undefined) return memWeeklyTracks;
   try {
     const raw = localStorage.getItem(CUR_LISTEN_CACHE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      memWeeklyTracks = [];
+      return memWeeklyTracks;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    memWeeklyTracks = Array.isArray(parsed) ? parsed : [];
+    return memWeeklyTracks;
   } catch {
-    return [];
+    memWeeklyTracks = [];
+    return memWeeklyTracks;
   }
 }
 
 function getLastFetchTime(): number {
+  if (memWeeklyTs !== undefined) return memWeeklyTs;
   try {
     const raw = localStorage.getItem(CUR_LISTEN_TIMESTAMP_KEY);
-    return raw ? Number(raw) || 0 : 0;
+    memWeeklyTs = raw ? Number(raw) || 0 : 0;
+    return memWeeklyTs;
   } catch {
+    memWeeklyTs = 0;
     return 0;
   }
 }
@@ -50,29 +62,13 @@ function isCacheFromCurrentWeek(): boolean {
 }
 
 function saveCachedListeningTracks(list: TrackRef[]) {
+  const now = Date.now();
+  memWeeklyTracks = list;
+  memWeeklyTs = now;
   try {
     localStorage.setItem(CUR_LISTEN_CACHE_KEY, JSON.stringify(list));
-    localStorage.setItem(CUR_LISTEN_TIMESTAMP_KEY, String(Date.now()));
+    localStorage.setItem(CUR_LISTEN_TIMESTAMP_KEY, String(now));
   } catch {}
-}
-
-function IconFire() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      style={{
-        flexShrink: 0,
-        color: "var(--text, #ffffff)",
-        display: "block",
-      }}
-      aria-hidden="true"
-    >
-      <path d="M12.8324 21.8013C15.9583 21.1747 20 18.926 20 13.1112C20 7.8196 16.1267 4.29593 13.3415 2.67685C12.7235 2.31757 12 2.79006 12 3.50492V5.3334C12 6.77526 11.3938 9.40711 9.70932 10.5018C8.84932 11.0607 7.92052 10.2242 7.816 9.20388L7.73017 8.36604C7.6304 7.39203 6.63841 6.80075 5.85996 7.3946C4.46147 8.46144 3 10.3296 3 13.1112C3 20.2223 8.28889 22.0001 10.9333 22.0001C11.0871 22.0001 11.2488 21.9955 11.4171 21.9858C10.1113 21.8742 8 21.064 8 18.4442C8 16.3949 9.49507 15.0085 10.631 14.3346C10.9365 14.1533 11.2941 14.3887 11.2941 14.7439V15.3331C11.2941 15.784 11.4685 16.4889 11.8836 16.9714C12.3534 17.5174 13.0429 16.9454 13.0985 16.2273C13.1161 16.0008 13.3439 15.8564 13.5401 15.9711C14.1814 16.3459 15 17.1465 15 18.4442C15 20.4922 13.871 21.4343 12.8324 21.8013Z" />
-    </svg>
-  );
 }
 
 export function CurrentlyListeningSection({
@@ -89,17 +85,17 @@ export function CurrentlyListeningSection({
   const { serverOffline: isOffline } = useSession();
   const [menu, setMenu] = useState<MiniContextMenuState | null>(null);
 
+  const cachedInitial = useMemo(() => getCachedListeningTracks(), []);
+  const cacheFreshThisWeek = useMemo(() => isCacheFromCurrentWeek(), []);
+
   const listeningQuery = useQuery<TrackRef[]>({
     queryKey: queryKeys.currentlyListening(),
     enabled: !isOffline,
-    staleTime: isCacheFromCurrentWeek() ? WEEKLY_CHECK_MS : 0,
+    staleTime: cacheFreshThisWeek ? WEEKLY_CHECK_MS : 0,
     gcTime: WEEK_MS,
     refetchInterval: isOffline ? false : WEEKLY_CHECK_MS,
-    initialData: () => {
-      const cached = getCachedListeningTracks();
-      return cached.length > 0 ? cached : undefined;
-    },
-    initialDataUpdatedAt: () => (isCacheFromCurrentWeek() ? getLastFetchTime() || undefined : 0),
+    initialData: cachedInitial.length > 0 ? cachedInitial : undefined,
+    initialDataUpdatedAt: cacheFreshThisWeek ? getLastFetchTime() || undefined : 0,
     queryFn: async () => {
       const live = await api.getPlatformNowPlaying();
       if (live && live.length > 0) {
@@ -107,20 +103,20 @@ export function CurrentlyListeningSection({
         saveCachedListeningTracks(list);
         return list;
       }
-      return getCachedListeningTracks();
+      return [];
     },
   });
 
-  const liveTracks = listeningQuery.data ?? getCachedListeningTracks();
+  const liveTracks = listeningQuery.data ?? cachedInitial;
   const [displayedTracks, setDisplayedTracks] = useState<TrackRef[]>(liveTracks);
   const [fading, setFading] = useState(false);
   const liveSignature = useMemo(() => liveTracks.map((tr) => trackKey(tr)).join("|"), [liveTracks]);
   const displayedSigRef = useRef(displayedTracks.map((tr) => trackKey(tr)).join("|"));
 
-  // Плавное затухание и проявление при еженедельной смене списка треков
+  // Плавное затухание и проявление при еженедельной смене подборки треков
   useEffect(() => {
-    if (!liveSignature || liveSignature === displayedSigRef.current) return;
-    if (!displayedSigRef.current) {
+    if (liveSignature === displayedSigRef.current) return;
+    if (!displayedSigRef.current || !liveSignature) {
       displayedSigRef.current = liveSignature;
       setDisplayedTracks(liveTracks);
       return;
@@ -143,176 +139,113 @@ export function CurrentlyListeningSection({
   }, [liveSignature, liveTracks]);
 
   const tracks = displayedTracks;
-  const loading = listeningQuery.isLoading && tracks.length === 0;
+  const loading = listeningQuery.isLoading && tracks.length === 0 && !isOffline;
 
-  if (loading && tracks.length === 0) {
-    return (
-      <div className="cur-listen-block">
-        <div className="cur-listen-head">
-          <IconFire />
-          <h2 className="cur-listen-title">
-            {lang === "ru" ? "Сейчас слушают в Vessel" : "Listening now in Vessel"}
-          </h2>
-          <span className="cur-listen-badge">
-            {lang === "ru" ? "За неделю" : "This week"}
-          </span>
-        </div>
-        <div className="cur-listen-card">
-          <div className="cur-listen-cols">
-            <div className="cur-listen-col">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="cur-listen-skel" style={{ height: 56, borderRadius: 8 }} />
-              ))}
-            </div>
-            <div className="cur-listen-col">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="cur-listen-skel" style={{ height: 56, borderRadius: 8 }} />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!loading && tracks.length === 0) return null;
 
-  if (tracks.length === 0) return null;
-
-  const leftCol = tracks.slice(0, Math.ceil(tracks.length / 2));
-  const rightCol = tracks.slice(Math.ceil(tracks.length / 2));
-
-  const renderTrackItem = (t: TrackRef, index: number) => {
-    const k = trackKey(t);
-    const isCurrent = nowKey != null && nowKey === k;
-    const playing = isCurrent && isLive;
-    const playable = canPlay(t.capability);
-    const artistEntries = filterValidArtistsWithIds(t);
-
-    const onRowClick = () => {
-      if (!playable) return;
-      if (isCurrent) {
-        void api.togglePlayback();
-      } else {
-        void playTracks(tracks, index);
-      }
-    };
-
-    const onMoreClick = (e: React.MouseEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = Math.min(rect.right + 4, window.innerWidth - 210);
-      const y = Math.min(rect.top, window.innerHeight - 260);
-      setMenu({ track: t, x: Math.max(10, x), y: Math.max(10, y), index });
-    };
-
-    const onContextMenu = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const x = Math.min(e.clientX, window.innerWidth - 210);
-      const y = Math.min(e.clientY, window.innerHeight - 260);
-      setMenu({ track: t, x: Math.max(10, x), y: Math.max(10, y), index });
-    };
-
-    return (
-      <div
-        key={`${k}-${index}`}
-        className={`cur-listen-row ${playing ? "now" : ""}`}
-        onClick={onRowClick}
-        onContextMenu={onContextMenu}
-      >
-        <span className={`cur-listen-rank ${index < 3 ? "top" : ""}`}>
-          {index + 1}
-        </span>
-        <div
-          className="cur-listen-art-wrap"
-          title={playing ? (lang === "ru" ? "Пауза" : "Pause") : (lang === "ru" ? "Слушать" : "Play")}
-        >
-          <Artwork
-            url={t.artwork_url}
-            alt={t.title}
-            size={48}
-            seed={t.id.length}
-            className="cur-listen-art"
-            isPlaying={playing}
-            onPlayClick={async () => {
-              if (isCurrent) {
-                try { await api.togglePlayback(); } catch {}
-              } else {
-                void playTracks(tracks, index);
-              }
-            }}
-          />
-        </div>
-
-        <div className="cur-listen-info">
-          <span className="cur-listen-track-name" title={t.title}>
-            {t.title}
-          </span>
-          <span className="cur-listen-artist-name">
-            {artistEntries.length > 0
-              ? artistEntries.map((entry, idx) => (
-                  <span
-                    key={`${entry.name}-${idx}`}
-                    className="cur-listen-artist-link"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigateTo("artist", {
-                        artist: entry.name,
-                        provider: t.provider,
-                        artistId: entry.id ?? undefined,
-                      });
-                    }}
-                  >
-                    {entry.name}
-                    {idx < artistEntries.length - 1 ? ", " : ""}
-                  </span>
-                ))
-              : "—"}
-          </span>
-        </div>
-
-        <div className="cur-listen-end">
-          <span className="cur-listen-time">{formatDuration(t.duration_ms)}</span>
-          <button
-            type="button"
-            className="cur-listen-more-btn"
-            onClick={onMoreClick}
-            title={lang === "ru" ? "Опции" : "More options"}
-            aria-label="Options"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-              <circle cx="12" cy="5" r="2.2" />
-              <circle cx="12" cy="12" r="2.2" />
-              <circle cx="12" cy="19" r="2.2" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    );
+  const handlePlayTrack = (track: TrackRef, index: number) => {
+    if (!canPlay(track.capability)) return;
+    if (nowKey != null && trackKey(track) === nowKey) {
+      void api.togglePlayback();
+      return;
+    }
+    void playTracks(tracks, index);
   };
 
   return (
-    <div className="cur-listen-block">
-      <div className="cur-listen-head">
-        <IconFire />
-        <h2 className="cur-listen-title">
-          {lang === "ru" ? "Сейчас слушают в Vessel" : "Listening now in Vessel"}
-        </h2>
-        <span className="cur-listen-badge">
-          {lang === "ru" ? "За неделю" : "This week"}
-        </span>
-      </div>
-
-      <div className="cur-listen-card">
-        <div className={`cur-listen-cols${fading ? " is-fading" : ""}`}>
-          <div className="cur-listen-col">
-            {leftCol.map((t, i) => renderTrackItem(t, i))}
-          </div>
-          <div className="cur-listen-col">
-            {rightCol.map((t, i) => renderTrackItem(t, i + leftCol.length))}
-          </div>
+    <div className="section">
+      <div className="home-section-head">
+        <div className="home-section-title-wrap">
+          <span className="home-section-title">
+            {lang === "ru" ? "Сейчас слушают в Vessel" : "Listening now in Vessel"}
+          </span>
+          <span className="home-section-sub">
+            {lang === "ru" ? "Популярные треки за эту неделю" : "Top tracks this week"}
+          </span>
         </div>
       </div>
+
+      <ScrollableCardRow
+        className={`home-cards-scroll-row home-weekly-row${fading ? " is-fading" : ""}`}
+        hasMore={false}
+      >
+        {loading
+          ? Array.from({ length: 10 }).map((_, i) => (
+              <div key={`weekly-skel-${i}`} className="home-mix-skeleton-card">
+                <div className="home-mix-skeleton-cover" />
+                <div className="home-skeleton-title" />
+                <div className="home-skeleton-sub" />
+              </div>
+            ))
+          : tracks.map((track, i) => {
+              const isTrackPlaying = nowKey != null && trackKey(track) === nowKey && isLive;
+              return (
+                <div
+                  key={`${trackKey(track)}-${i}`}
+                  className="home-weekly-card"
+                  onClick={() => handlePlayTrack(track, i)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenu({ track, x: e.clientX, y: e.clientY, index: i });
+                  }}
+                  title={`${track.title} — ${filterValidArtists(track.artists).join(", ")}`}
+                >
+                  <div className="home-weekly-cover-wrap">
+                    <Artwork
+                      url={track.artwork_url}
+                      alt={track.title}
+                      size={174}
+                      seed={i + 30}
+                      className="home-rec-cover-img"
+                    />
+                    <div className={`home-rec-play-overlay ${isTrackPlaying ? "playing" : ""}`}>
+                      <button
+                        type="button"
+                        className="home-rec-play-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePlayTrack(track, i);
+                        }}
+                      >
+                        {isTrackPlaying ? (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000">
+                            <rect x="6" y="4" width="4" height="16" rx="1" />
+                            <rect x="14" y="4" width="4" height="16" rx="1" />
+                          </svg>
+                        ) : (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" style={{ marginLeft: "2px" }}>
+                            <polygon points="6,4 20,12 6,20" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="home-rec-title">{track.title}</div>
+                  <div className="home-rec-artist">
+                    {filterValidArtistsWithIds(track).map((entry, aIdx, arr) => (
+                      <span key={`${entry.name}-${aIdx}`}>
+                        <span
+                          className="pl-artist-link"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigateTo("artist", {
+                              artist: entry.name,
+                              provider: track.provider,
+                              artistId: entry.id ?? undefined,
+                            });
+                          }}
+                        >
+                          {entry.name}
+                        </span>
+                        {aIdx < arr.length - 1 ? ", " : ""}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+      </ScrollableCardRow>
 
       <MiniContextMenu
         menu={menu}

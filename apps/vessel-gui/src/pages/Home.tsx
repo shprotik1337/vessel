@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, startTransition } from "react";
 import { useLibrary, useNavigation, usePlaybackState, useSession } from "../store";
 import { WaveSection, type WaveAmbientInfo } from "../components/WaveSection";
 import { PageAmbientBackdrop } from "../components/PageAmbientBackdrop";
@@ -21,6 +21,21 @@ export function Home() {
   const { navigateTo } = useNavigation();
   const [selectedMix, setSelectedMix] = useState<MixItem | null>(null);
   const [waveAmbient, setWaveAmbient] = useState<WaveAmbientInfo | null>(null);
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+
+  useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        startTransition(() => setBelowFoldReady(true));
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, []);
 
   const handleWaveAmbientChange = useCallback((info: WaveAmbientInfo) => {
     setWaveAmbient((prev) => {
@@ -94,40 +109,45 @@ export function Home() {
           </div>
         )}
 
-        {/* 4. Persistent 4-column Platform Charts — immediately after Personal Mixes */}
-        <div className="home-row-line">
-          <div className="home-block-wrapper" data-block-id="charts" data-width="full">
-            <ChartsSection
-              nowKey={nowKey}
-              isLive={isLive}
-              lang={lang}
-            />
-          </div>
-        </div>
-
-        {/* 5. Weekly Popular in Vessel ("Сейчас слушают в Vessel") */}
-        <div className="home-row-line">
-          <div className="home-block-wrapper" data-block-id="currently-listening" data-width="full">
-            <CurrentlyListeningSection
-              nowKey={nowKey}
-              isLive={isLive}
-              lang={lang}
-            />
-          </div>
-        </div>
-
-        {/* 6. Explore Section ("You might like") */}
-        {(library.length > 0 || playlists.length > 0) && (
-          <div className="home-row-line">
-            <div className="home-block-wrapper" data-block-id="explore" data-width="full">
-              <ExploreBlockContent
-                nowKey={nowKey}
-                isLive={isLive}
-                navigateTo={navigateTo}
-                lang={lang}
-              />
+        {/* 4–6. Ниже первого экрана — монтируем после первого кадра без пролага при переключении вкладки */}
+        {belowFoldReady && (
+          <>
+            {/* 4. Persistent 4-column Platform Charts — immediately after Personal Mixes */}
+            <div className="home-row-line">
+              <div className="home-block-wrapper" data-block-id="charts" data-width="full">
+                <ChartsSection
+                  nowKey={nowKey}
+                  isLive={isLive}
+                  lang={lang}
+                />
+              </div>
             </div>
-          </div>
+
+            {/* 5. Weekly Popular in Vessel ("Сейчас слушают в Vessel") */}
+            <div className="home-row-line">
+              <div className="home-block-wrapper" data-block-id="currently-listening" data-width="full">
+                <CurrentlyListeningSection
+                  nowKey={nowKey}
+                  isLive={isLive}
+                  lang={lang}
+                />
+              </div>
+            </div>
+
+            {/* 6. Explore Section ("You might like") */}
+            {(library.length > 0 || playlists.length > 0) && (
+              <div className="home-row-line">
+                <div className="home-block-wrapper" data-block-id="explore" data-width="full">
+                  <ExploreBlockContent
+                    nowKey={nowKey}
+                    isLive={isLive}
+                    navigateTo={navigateTo}
+                    lang={lang}
+                  />
+                </div>
+              </div>
+            )}
+          </>
         )}
         <div className="content-safe-bottom-spacer" />
       </div>
