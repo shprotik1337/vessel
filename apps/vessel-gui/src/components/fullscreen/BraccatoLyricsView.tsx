@@ -53,7 +53,7 @@ export const BraccatoLyricsView: React.FC<BraccatoLyricsViewProps> = ({
   playbackRate = 1,
   syncMode = "word",
   textStyle = "default",
-  animation = "wave",
+  animation = "drift",
   onSeek,
   onUserScrollInteraction,
   onContainerScroll,

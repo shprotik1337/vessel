@@ -38,11 +38,11 @@ const TEXT_STYLE_OPTIONS: { id: LyricsTextStyle; ru: string; en: string }[] = [
 ];
 
 const ANIMATION_OPTIONS: { id: LyricsAnimation; ru: string; en: string }[] = [
+  { id: "drift", ru: "Дрифт", en: "Drift" },
   { id: "wave", ru: "Волна", en: "Wave" },
   { id: "blur", ru: "Размытие", en: "Blur" },
   { id: "flip3d", ru: "3D Переворот", en: "3D Flip" },
   { id: "bounce", ru: "Отскок", en: "Bounce" },
-  { id: "drift", ru: "Дрифт", en: "Drift" },
   { id: "off", ru: "Выкл", en: "Off" },
 ];
 

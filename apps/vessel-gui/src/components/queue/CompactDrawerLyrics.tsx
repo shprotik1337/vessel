@@ -1,10 +1,17 @@
+import { useEffect, useState } from "react";
 import type { TrackRef } from "../../api/types";
 import { usePlaybackProgress } from "../../store";
 import * as api from "../../api/commands";
 import type { Lang } from "../../i18n";
 import { usePlaybackRate } from "../player/usePlaybackRate";
-import { ActiveWordLine } from "../lyrics/ActiveWordLine";
+import { ActiveLineFill, ActiveWordLine } from "../lyrics/ActiveWordLine";
 import { useSyncedLyrics } from "../lyrics/useSyncedLyrics";
+import {
+  LYRICS_SETTINGS_EVENT,
+  applyLyricsTypography,
+  loadLyricsTypography,
+  type LyricsTypography,
+} from "../fullscreen/lyricsTypography";
 
 interface CompactLyricsProps {
   track: TrackRef | null;
@@ -20,6 +27,18 @@ interface CompactLyricsProps {
 export function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: CompactLyricsProps) {
   const progress = usePlaybackProgress();
   const playbackRate = usePlaybackRate();
+  const [typoSettings, setTypoSettings] = useState<LyricsTypography>(() => loadLyricsTypography());
+
+  useEffect(() => {
+    const sync = () => {
+      const next = loadLyricsTypography();
+      setTypoSettings(next);
+      applyLyricsTypography(next);
+    };
+    sync();
+    window.addEventListener(LYRICS_SETTINGS_EVENT, sync);
+    return () => window.removeEventListener(LYRICS_SETTINGS_EVENT, sync);
+  }, []);
 
   const synced = useSyncedLyrics({
     track,
@@ -84,10 +103,14 @@ export function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: Com
   }
 
   const lyrics = synced.lyricsData;
+  const effectiveSyncMode = lyrics.hasWordSync ? typoSettings.syncMode : "line";
 
   return (
     <div
       ref={synced.lyricsContainerRef}
+      data-lyrics-sync={effectiveSyncMode}
+      data-lyrics-style={typoSettings.textStyle}
+      data-lyrics-anim={typoSettings.animation}
       className="queue-drawer-lyrics-container"
       onWheel={synced.handleUserScrollInteraction}
       onTouchMove={synced.handleUserScrollInteraction}
@@ -101,32 +124,47 @@ export function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: Com
           {lang === "ru" ? "К текущей строке" : "To current line"}
         </button>
       )}
-      <div className="queue-drawer-lyrics-list">
-        {lyrics.lines.map((line, idx) => {
-          const isActive = lyrics.synced && idx === synced.activeIndex;
-          const isPast = lyrics.synced && synced.activeIndex >= 0 && idx < synced.activeIndex;
-          return (
-            <div
-              key={`${line.time}-${idx}`}
-              ref={isActive ? synced.activeLineRef : null}
-              className={`queue-drawer-lyric-line ${isActive ? "active" : isPast ? "past" : ""}`}
-              onClick={() => lyrics.synced && void seekToLine(line.time)}
-            >
-              {isActive && line.words && line.words.length > 0 ? (
-                <ActiveWordLine
-                  words={line.words}
-                  syncRef={synced.syncRef}
-                  offsetMs={synced.trackOffsetMs}
-                  isPlaying={isPlaying}
-                  wrapClassName="queue-lyric-words-wrap"
-                />
-              ) : (
-                <span className="queue-lyric-text">{line.text}</span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {lyrics.plain && lyrics.lines.length === 0 ? (
+        <pre className="queue-drawer-plain-lyrics">{lyrics.plain}</pre>
+      ) : (
+        <div className="queue-drawer-lyrics-list">
+          {lyrics.lines.map((line, idx) => {
+            const isActive = lyrics.synced && idx === synced.activeIndex;
+            const isPast = lyrics.synced && synced.activeIndex >= 0 && idx < synced.activeIndex;
+            const dist = synced.activeIndex >= 0 ? Math.min(4, Math.abs(idx - synced.activeIndex)) : 1;
+            return (
+              <div
+                key={`${line.time}-${idx}`}
+                ref={isActive ? synced.activeLineRef : null}
+                data-dist={dist}
+                className={`queue-drawer-lyric-line ${isActive ? "active" : isPast ? "past" : ""}`}
+                onClick={() => lyrics.synced && void seekToLine(line.time)}
+              >
+                {effectiveSyncMode === "word" && isActive && line.words && line.words.length > 0 ? (
+                  <ActiveWordLine
+                    words={line.words}
+                    syncRef={synced.syncRef}
+                    offsetMs={synced.trackOffsetMs}
+                    isPlaying={isPlaying}
+                    wrapClassName="queue-lyric-words-wrap"
+                  />
+                ) : isActive ? (
+                  <ActiveLineFill
+                    text={line.text}
+                    startTime={line.time}
+                    endTime={lyrics.lines[idx + 1]?.time ?? line.time + 3.8}
+                    syncRef={synced.syncRef}
+                    offsetMs={synced.trackOffsetMs}
+                    isPlaying={isPlaying}
+                  />
+                ) : (
+                  <span className="queue-lyric-text">{line.text}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -209,7 +209,7 @@ export function ArtistBioModal({
           maxWidth: "92vw",
           maxHeight: "85vh",
           background: "var(--card-bg, #000000)",
-          border: "1px solid var(--border)",
+          border: "none",
           borderRadius: "20px",
           overflow: "hidden",
           display: "flex",
@@ -241,7 +241,7 @@ export function ArtistBioModal({
               top: "14px",
               right: "14px",
               background: "rgba(0, 0, 0, 0.6)",
-              border: "1px solid var(--border)",
+              border: "none",
               borderRadius: "50%",
               width: "32px",
               height: "32px",
@@ -363,23 +363,21 @@ export function ArtistBioModal({
                       display: "inline-flex",
                       alignItems: "center",
                       gap: "6px",
-                      background: "var(--elev, rgba(255, 255, 255, 0.08))",
-                      border: "1px solid var(--border)",
+                      background: "var(--sett-surface)",
+                      border: "none",
                       borderRadius: "20px",
                       padding: "7px 16px",
                       color: "var(--text)",
                       textDecoration: "none",
                       fontSize: "13px",
                       fontWeight: 500,
-                      transition: "all 0.18s ease",
+                      transition: "background 0.16s ease",
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = "var(--accent)";
-                      e.currentTarget.style.background = "var(--border)";
+                      e.currentTarget.style.background = "var(--sett-surface-hover)";
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = "var(--border)";
-                      e.currentTarget.style.background = "var(--elev, rgba(255, 255, 255, 0.08))";
+                      e.currentTarget.style.background = "var(--sett-surface)";
                     }}
                   >
                     <span>↗</span>
