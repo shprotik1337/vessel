@@ -151,18 +151,7 @@ export function useWaveCanvas({
       }
     };
 
-    // На паузе волна за десятую долю секунды сдвигается меньше чем на точку, а размыта на 28
-    const isCalm = () => {
-      const reached = (now: RGB, target: RGB) => now.every((value, i) => Math.abs(value - target[i]) < 1);
-      return (
-        !isPlayingRef.current &&
-        Math.abs(currentAmp - 0.45 * WAVE_ENERGY) < 0.01 &&
-        reached(currentColor1, targetColor1Ref.current) &&
-        reached(currentColor2, targetColor2Ref.current)
-      );
-    };
-
-    const stopLoop = ambientLoop(canvas, renderWaves, isCalm);
+    const stopLoop = ambientLoop(canvas, renderWaves);
 
     return () => {
       stopLoop();

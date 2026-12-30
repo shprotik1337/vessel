@@ -484,7 +484,7 @@ class KawarpEngine {
   public start() {
     if (!this.isPlaying) {
       this.isPlaying = true;
-      this.stopLoop = ambientLoop(this.canvas, this.renderLoop, () => this.hasImage && !this.isTransitioning);
+      this.stopLoop = ambientLoop(this.canvas, this.renderLoop);
     }
   }
 
