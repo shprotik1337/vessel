@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Личный кабинет — Vessel</title>
+    <meta http-equiv="refresh" content="0; url=../#account" />
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var safe = new URLSearchParams();
+        var tier = params.get("tier");
+        var period = params.get("period");
+        if (tier === "plus" || tier === "elisey_pro") safe.set("tier", tier);
+        if (period === "1m" || period === "3m" || period === "6m" || period === "1y") safe.set("period", period);
+        var qs = safe.toString();
+        location.replace("../#account" + (qs ? "?" + qs : ""));
+      })();
+    </script>
+  </head>
+  <body style="background:#000;color:#f4f4f5;font-family:system-ui,sans-serif;padding:32px">
+    <p>Переход в <a href="../#account" style="color:#fff">Личный кабинет Vessel</a>…</p>
+  </body>
+</html>

@@ -4,7 +4,7 @@ export type Lang = "ru" | "en";
 
 const ru = {
   title: "Vessel: вся музыка в одном плеере",
-  nav: { app: "Приложение", platforms: "Площадки", themes: "Темы", download: "Скачать" },
+  nav: { app: "Приложение", platforms: "Площадки", themes: "Темы", pricing: "Тарифы", account: "Кабинет", download: "Скачать" },
   hero: {
     title: ["Хватит держать", "шесть плееров"],
     text: "Вся твоя музыка в одном окне. Даже та, за которую стыдно.",
@@ -32,7 +32,17 @@ const ru = {
   more: { title: "А ещё", items: ["Текст песни прямо в плеере", "Скачивание, чтобы слушать без интернета", "Одинаковая громкость у всех треков", "Статус в Discord", "Статистика: сколько раз ты это включал, лучше не смотреть"] },
   themes: { title: "Премиальные темы", text: "Можно и без них, но это же мать твою круть!!!", pick: "Тема", screen: "Экран", home: "Главная", player: "Плеер", alt: "Vessel в теме" },
   download: { title: "Забирай", version: "Версия", setup: "Установщик", portable: "Без установки", mb: "МБ", windows: "Windows 10 и 11", linux: "Linux, x64", appimage: "AppImage", deb: "Debian, Ubuntu", rpm: "Fedora" },
-  footer: { note: "Названия и знаки площадок принадлежат их владельцам. Vessel с ними не связан.", issues: "Сообщить о проблеме", code: "Код на GitHub", license: "Лицензия" },
+  footer: {
+    note: "Названия и знаки площадок принадлежат их владельцам. Vessel с ними не связан.",
+    pricing: "Тарифы",
+    account: "Личный кабинет",
+    privacy: "Политика конфиденциальности",
+    terms: "Пользовательское соглашение",
+    support: "Поддержка",
+    issues: "Сообщить о проблеме",
+    code: "Код на GitHub",
+    license: "Лицензия",
+  },
   switchLang: "Switch to English",
 };
 
@@ -40,7 +50,7 @@ export type Copy = typeof ru;
 
 const en: Copy = {
   title: "Vessel: all your music in one player",
-  nav: { app: "App", platforms: "Services", themes: "Themes", download: "Download" },
+  nav: { app: "App", platforms: "Services", themes: "Themes", pricing: "Plans", account: "Account", download: "Download" },
   hero: {
     title: ["Stop juggling", "six players"],
     text: "All your music in one window. Even the stuff you'd never admit to.",
@@ -68,7 +78,17 @@ const en: Copy = {
   more: { title: "Also", items: ["Lyrics right in the player", "Downloads for offline listening", "Even volume across tracks", "Discord status", "Stats: how many times you played it, better not look"] },
   themes: { title: "Premium themes", text: "You can live without them, but damn, they are cool!!!", pick: "Theme", screen: "Screen", home: "Home", player: "Player", alt: "Vessel in the theme" },
   download: { title: "Get Vessel", version: "Version", setup: "Installer", portable: "Portable", mb: "MB", windows: "Windows 10 and 11", linux: "Linux, x64", appimage: "AppImage", deb: "Debian, Ubuntu", rpm: "Fedora" },
-  footer: { note: "Service names and logos belong to their owners. Vessel is not affiliated with them.", issues: "Report a problem", code: "Code on GitHub", license: "License" },
+  footer: {
+    note: "Service names and logos belong to their owners. Vessel is not affiliated with them.",
+    pricing: "Plans",
+    account: "Account",
+    privacy: "Privacy Policy",
+    terms: "Terms of Service",
+    support: "Support",
+    issues: "Report a problem",
+    code: "Code on GitHub",
+    license: "License",
+  },
   switchLang: "Переключить на русский",
 };
 

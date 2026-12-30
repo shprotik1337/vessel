@@ -1,13 +1,49 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
+import { AccountView } from "./AccountView";
+import { fetchEntitlements, fetchUserProfile, loadStoredAuth, resolveMediaUrl, subscribeAuthChange, type AccountEntitlements, type StoredAuth } from "./api";
 import { COPY, PLATFORM_COLORS, PLATFORM_NAMES, type Copy, type Lang } from "./copy";
+import { LegalView } from "./LegalView";
 import { LOGOS, type PlatformId } from "./logos";
-import { REPO_URL, isLinux, useRelease, type BuildId, type Release } from "./releases";
 import { PageLight } from "./PageLight";
+import { IconCrown, IconDiamond } from "./PlanBrand";
+import { SlidingTabs } from "./SlidingTabs";
+import {
+  SUPPORT_TELEGRAM_HANDLE,
+  SUPPORT_TELEGRAM_URL,
+  type BillingPeriodId,
+  type PaidTierId,
+} from "./pricing";
+import { PricingSection } from "./PricingSection";
+import { REPO_URL, isLinux, useRelease, type BuildId, type Release } from "./releases";
 import { Stage, preload } from "./Stage";
 import { THEMES, themeShot, type Theme, type ThemeScreen } from "./themes";
 import { TRACKS, randomTrack, trackAt } from "./tracks";
 
 const PLATFORM_ORDER: PlatformId[] = ["youtube_music", "soundcloud", "yandex", "vk", "deezer", "spotify"];
+
+type SiteRoute =
+  | { page: "home"; anchor?: string }
+  | { page: "account"; tier: PaidTierId; period: BillingPeriodId }
+  | { page: "privacy" }
+  | { page: "terms" };
+
+function parseHashRoute(rawHash: string): SiteRoute {
+  const clean = rawHash.replace(/^#\/?/, "");
+  const [head, queryStr = ""] = clean.split("?");
+  const lower = head.toLowerCase();
+  if (lower === "privacy") return { page: "privacy" };
+  if (lower === "terms") return { page: "terms" };
+  if (lower === "account" || lower === "cabinet") {
+    const params = new URLSearchParams(queryStr);
+    const tierParam = params.get("tier");
+    const periodParam = params.get("period");
+    const tier: PaidTierId = tierParam === "elisey_pro" ? "elisey_pro" : "plus";
+    const period: BillingPeriodId =
+      periodParam === "3m" || periodParam === "6m" || periodParam === "1y" ? periodParam : "1m";
+    return { page: "account", tier, period };
+  }
+  return { page: "home", anchor: head || undefined };
+}
 
 function Logo({ id }: { id: PlatformId }) {
   return (
@@ -30,20 +66,93 @@ export function App() {
   const [index, setIndex] = useState(randomTrack);
   const [theme, setTheme] = useState(THEMES[0]);
   const [themeInView, setThemeInView] = useState(false);
+  const [route, setRoute] = useState<SiteRoute>(() => parseHashRoute(window.location.hash));
+  const [auth, setAuth] = useState<StoredAuth | null>(loadStoredAuth);
+  const [entitlements, setEntitlements] = useState<AccountEntitlements | null>(null);
   const release = useRelease();
   const t = COPY[lang];
   const track = trackAt(index);
 
   useEffect(() => {
+    const onHashChange = () => setRoute(parseHashRoute(window.location.hash));
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (route.page !== "home") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    if (route.anchor && route.anchor !== "top") {
+      const target = document.getElementById(route.anchor);
+      if (target) {
+        requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth" }));
+      }
+    }
+  }, [route]);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = t.title;
-  }, [lang, t]);
+    if (route.page === "account") {
+      document.title = lang === "ru" ? "Личный кабинет — Vessel" : "Account — Vessel";
+    } else if (route.page === "privacy") {
+      document.title = lang === "ru" ? "Политика конфиденциальности — Vessel" : "Privacy Policy — Vessel";
+    } else if (route.page === "terms") {
+      document.title = lang === "ru" ? "Пользовательское соглашение — Vessel" : "Terms of Service — Vessel";
+    } else {
+      document.title = t.title;
+    }
+  }, [lang, route.page, t]);
+
+  useEffect(() => {
+    return subscribeAuthChange((next) => {
+      setAuth((prev) => {
+        if (prev?.accessToken === next?.accessToken && prev?.user?.id === next?.user?.id) return prev;
+        return next;
+      });
+      if (!next) setEntitlements(null);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!auth) {
+      setEntitlements(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      fetchUserProfile().catch(() => null),
+      fetchEntitlements().catch(() => null),
+    ]).then(([freshProfile, freshEnt]) => {
+      if (cancelled) return;
+      if (freshProfile) {
+        setAuth((prev) => (prev ? { ...prev, user: freshProfile } : prev));
+      }
+      if (freshEnt) setEntitlements(freshEnt);
+    });
+    return () => { cancelled = true; };
+  }, [auth?.accessToken]);
 
   const switchLang = () => {
     const next = lang === "ru" ? "en" : "ru";
     setLang(next);
     try { localStorage.setItem("vessel-site-lang", next); } catch { /* хранилище закрыто */ }
   };
+
+  const navigateHome = useCallback(() => {
+    window.location.hash = "#top";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const handleSelectPlan = useCallback((tier: PaidTierId, period: BillingPeriodId) => {
+    window.location.hash = `#account?tier=${tier}&period=${period}`;
+  }, []);
+
+  const handleAuthChange = useCallback((nextAuth: StoredAuth | null, nextEnt: AccountEntitlements | null) => {
+    setAuth(nextAuth);
+    setEntitlements(nextEnt);
+  }, []);
 
   const light = { "--light": track.light[0].join(" "), "--light-deep": track.light[1].join(" "), "--veil": track.veil } as CSSProperties;
 
@@ -56,66 +165,115 @@ export function App() {
           <a href="#app">{t.nav.app}</a>
           <a href="#platforms">{t.nav.platforms}</a>
           <a href="#themes">{t.nav.themes}</a>
+          <a href="#pricing">{t.nav.pricing}</a>
         </nav>
         <button type="button" className="lang" onClick={switchLang} aria-label={t.switchLang}>{lang === "ru" ? "EN" : "RU"}</button>
+        <a
+          className={`bar-account ${auth ? "bar-account-authed" : ""} ${route.page === "account" ? "bar-account-active" : ""}`}
+          href="#account"
+        >
+          {auth ? (
+            <>
+              {resolveMediaUrl(auth.user.avatar_url) ? (
+                <img className="bar-ava" src={resolveMediaUrl(auth.user.avatar_url)} alt="" width="26" height="26" />
+              ) : (
+                <span className="bar-ava bar-ava-fallback" aria-hidden="true">
+                  {((auth.user.display_name?.trim() || auth.user.username)[0] || "V").toUpperCase()}
+                </span>
+              )}
+              <span className="bar-user-name">{auth.user.display_name?.trim() || auth.user.username}</span>
+              {entitlements?.is_paid && (
+                entitlements.plan_code === "elisey_pro" ? <IconCrown size={14} /> : <IconDiamond size={14} />
+              )}
+            </>
+          ) : t.nav.account}
+        </a>
         <a className="bar-get" href="#download">{t.nav.download}</a>
       </header>
 
       <main id="top">
-        <Hero t={t} index={index} setIndex={setIndex} release={release} />
+        {route.page === "account" ? (
+          <AccountView
+            lang={lang}
+            auth={auth}
+            entitlements={entitlements}
+            initialTier={route.tier}
+            initialPeriod={route.period}
+            onAuthChange={handleAuthChange}
+            onNavigateHome={navigateHome}
+          />
+        ) : route.page === "privacy" || route.page === "terms" ? (
+          <LegalView doc={route.page} lang={lang} onNavigateHome={navigateHome} />
+        ) : (
+          <>
+            <Hero t={t} index={index} setIndex={setIndex} release={release} />
 
-        <PlayerShot t={t} index={index} setIndex={setIndex} />
+            <PlayerShot t={t} index={index} setIndex={setIndex} />
 
-        <section className="platforms" id="platforms">
-          <div className="head">
-            <h2>{t.platforms.title}</h2>
-            <p>{t.platforms.text}</p>
-          </div>
-          <ul>
-            {PLATFORM_ORDER.map((id) => (
-              <li key={id} style={{ "--brand": PLATFORM_COLORS[id] } as CSSProperties}>
-                <Logo id={id} />
-                <h3>{PLATFORM_NAMES[lang][id]}</h3>
-                <p>{t.platforms.items[id]}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="local">{t.platforms.local}</p>
-        </section>
+            <section className="platforms" id="platforms">
+              <div className="head">
+                <h2>{t.platforms.title}</h2>
+                <p>{t.platforms.text}</p>
+              </div>
+              <ul>
+                {PLATFORM_ORDER.map((id) => (
+                  <li key={id} style={{ "--brand": PLATFORM_COLORS[id] } as CSSProperties}>
+                    <Logo id={id} />
+                    <h3>{PLATFORM_NAMES[lang][id]}</h3>
+                    <p>{t.platforms.items[id]}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="local">{t.platforms.local}</p>
+            </section>
 
-        <section className="rooms">
-          <img className="window" src="shots/room.webp" alt={t.rooms.alt} width="2530" height="1600" loading="lazy" />
-          <div className="head">
-            <h2>{t.rooms.title}</h2>
-            <p>{t.rooms.text}</p>
-          </div>
-        </section>
+            <section className="rooms">
+              <img className="window" src="shots/room.webp" alt={t.rooms.alt} width="2530" height="1600" loading="lazy" />
+              <div className="head">
+                <h2>{t.rooms.title}</h2>
+                <p>{t.rooms.text}</p>
+              </div>
+            </section>
 
-        <section className="sound">
-          <div className="head">
-            <h2>{t.sound.title}</h2>
-            <p>{t.sound.text}</p>
-          </div>
-          <div className="more">
-            <h3>{t.more.title}</h3>
-            <ul>{t.more.items.map((item) => <li key={item}>{item}</li>)}</ul>
-          </div>
-          <img src="shots/eq.webp" alt={t.sound.alt} width="876" height="1020" loading="lazy" />
-        </section>
+            <section className="sound">
+              <div className="head">
+                <h2>{t.sound.title}</h2>
+                <p>{t.sound.text}</p>
+              </div>
+              <div className="more">
+                <h3>{t.more.title}</h3>
+                <ul>{t.more.items.map((item) => <li key={item}>{item}</li>)}</ul>
+              </div>
+              <img src="shots/eq.webp" alt={t.sound.alt} width="876" height="1020" loading="lazy" />
+            </section>
 
-        <Themes t={t} theme={theme} setTheme={setTheme} onView={setThemeInView} />
+            <Themes t={t} theme={theme} setTheme={setTheme} onView={setThemeInView} />
 
-        <Download t={t} release={release} />
+            <PricingSection lang={lang} onSelectPlan={handleSelectPlan} />
+
+            <Download t={t} release={release} />
+          </>
+        )}
       </main>
 
-      <MiniPlayer away={themeInView} t={t} lang={lang} index={index} setIndex={setIndex} />
+      <MiniPlayer away={themeInView || route.page !== "home"} t={t} lang={lang} index={index} setIndex={setIndex} />
 
       <footer>
-        <p>{t.footer.note}</p>
-        <nav>
-          <a href={REPO_URL}>{t.footer.code}</a>
-          <a href={`${REPO_URL}/issues`}>{t.footer.issues}</a>
-          <a href={`${REPO_URL}/blob/release/LICENSE`}>{t.footer.license}</a>
+        <div className="foot-left">
+          <p>{t.footer.note}</p>
+          <p className="foot-support">
+            {t.footer.support}:{" "}
+            <a href={SUPPORT_TELEGRAM_URL} target="_blank" rel="noopener noreferrer">Telegram {SUPPORT_TELEGRAM_HANDLE}</a>
+          </p>
+        </div>
+        <nav className="foot-nav">
+          <a href="#pricing">{t.footer.pricing}</a>
+          <a href="#account">{t.footer.account}</a>
+          <a href="#privacy">{t.footer.privacy}</a>
+          <a href="#terms">{t.footer.terms}</a>
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">{t.footer.code}</a>
+          <a href={`${REPO_URL}/issues`} target="_blank" rel="noopener noreferrer">{t.footer.issues}</a>
+          <a href={`${REPO_URL}/blob/release/LICENSE`} target="_blank" rel="noopener noreferrer">{t.footer.license}</a>
         </nav>
       </footer>
     </div>
@@ -186,7 +344,7 @@ function Hero({ t, index, setIndex, release }: TrackProps & { release: Release }
         <div>
           <p>{t.hero.text}</p>
           <div className="actions">
-            <a className="get" href={release.builds[build].url}>{isLinux ? t.get.linux : t.get.windows}</a>
+            <a className="get" href={release.builds[build].url} rel="noreferrer">{isLinux ? t.get.linux : t.get.windows}</a>
             <a className="quiet" href="#download">{t.get.other}</a>
           </div>
         </div>
@@ -234,11 +392,15 @@ function Themes({ t, theme, setTheme, onView }: ThemesProps) {
             <button key={item.id} type="button" aria-pressed={item === theme} onClick={() => setTheme(item)}>{item.name}</button>
           ))}
         </div>
-        <div className="screens" role="group" aria-label={t.themes.screen}>
-          {(["home", "player"] as const).map((id) => (
-            <button key={id} type="button" aria-pressed={id === screen} onClick={() => setScreen(id)}>{t.themes[id]}</button>
-          ))}
-        </div>
+        <SlidingTabs
+          ariaLabel={t.themes.screen}
+          value={screen}
+          onChange={setScreen}
+          items={[
+            { id: "home", label: t.themes.home },
+            { id: "player", label: t.themes.player },
+          ]}
+        />
       </div>
       <Stage src={themeShot(theme, screen)} alt={`${t.themes.alt} ${theme.name}`} />
     </section>
@@ -320,7 +482,7 @@ function Download({ t, release }: { t: Copy; release: Release }) {
   const d = t.download;
   const file = (id: BuildId, name: string) => (
     <li key={id}>
-      <a href={release.builds[id].url}>
+      <a href={release.builds[id].url} rel="noreferrer">
         <span>{name}</span>
         {release.builds[id].sizeMb && <small>{release.builds[id].sizeMb} {d.mb}</small>}
       </a>
