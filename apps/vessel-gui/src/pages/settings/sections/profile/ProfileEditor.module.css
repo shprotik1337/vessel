@@ -305,21 +305,57 @@
   line-height: 1.4;
 }
 
-.previewCardImmersive .previewBanner {
-  aspect-ratio: 3.4 / 1;
-  min-height: 185px;
+.previewCardImmersive {
+  min-height: 256px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  isolation: isolate;
 }
 
-.previewCardImmersive .previewBody {
-  margin-top: -98px;
-  padding: 18px 20px 18px;
+.previewCardImmersive .previewBanner {
+  position: absolute;
+  inset: 0;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  min-height: 100%;
+}
+
+.previewCardImmersive .previewBannerFade {
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    color-mix(in srgb, var(--card-bg) 80%, transparent) 38%,
-    color-mix(in srgb, var(--card-bg) 96%, transparent) 100%
+    transparent 38%,
+    color-mix(in srgb, var(--prof-stroke-dark) 44%, transparent) 68%,
+    color-mix(in srgb, var(--prof-stroke-dark) 86%, transparent) 100%
   );
-  backdrop-filter: blur(12px);
+}
+
+.previewCardImmersive .previewBody {
+  z-index: 3;
+  margin-top: 0;
+  padding: 112px 20px 18px;
+  align-items: flex-end;
+  background: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.previewCardImmersive .previewDisplayName {
+  text-shadow: 0 2px 14px color-mix(in srgb, var(--prof-stroke-dark) 70%, transparent);
+}
+
+.previewCardImmersive .previewHandle {
+  color: color-mix(in srgb, var(--prof-shine) 74%, transparent);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
+}
+
+.previewCardImmersive .previewStatus,
+.previewCardImmersive .previewBio {
+  color: color-mix(in srgb, var(--prof-shine) 88%, transparent);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
 }
 
 .previewAvatar {
@@ -351,9 +387,12 @@
 
 .previewCardImmersive .previewAvatar {
   margin-top: 0;
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--prof-shine) 22%, transparent),
+    0 8px 22px color-mix(in srgb, var(--prof-stroke-dark) 55%, transparent);
 }
 
 .previewAvatar img {

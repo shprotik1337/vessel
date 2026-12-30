@@ -422,25 +422,62 @@
 }
 
 /* Layout: Immersive (full-bleed panoramic stage + editorial big typography) */
-.user-prof-hero.layout-immersive.has-banner .user-prof-banner-media {
-  aspect-ratio: 3.4 / 1;
-  max-height: 360px;
+.user-prof-hero.layout-immersive.has-banner {
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  isolation: isolate;
 }
 
-.user-prof-hero.layout-immersive.has-banner .user-prof-hero-content {
-  margin-top: -140px;
-  padding: 28px 28px 24px;
+.user-prof-hero.layout-immersive.has-banner .user-prof-banner-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  min-height: 100%;
+  max-height: none;
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-banner-fade {
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    color-mix(in srgb, var(--prof-surface) 78%, transparent) 42%,
-    var(--prof-surface) 100%
+    transparent 40%,
+    color-mix(in srgb, var(--prof-stroke-dark) 44%, transparent) 70%,
+    color-mix(in srgb, var(--prof-stroke-dark) 86%, transparent) 100%
   );
-  backdrop-filter: blur(12px);
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-hero-content {
+  margin-top: 0;
+  padding: 156px 28px 26px;
+  align-items: flex-end;
+  background: none;
+  backdrop-filter: none;
 }
 
 .user-prof-hero.layout-immersive.has-banner .user-prof-avatar-wrap {
   margin-top: 0;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--prof-shine) 22%, transparent),
+    0 10px 28px color-mix(in srgb, var(--prof-stroke-dark) 55%, transparent);
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-name {
+  text-shadow: 0 2px 16px color-mix(in srgb, var(--prof-stroke-dark) 68%, transparent);
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-handle,
+.user-prof-hero.layout-immersive.has-banner .user-prof-meta-line {
+  color: color-mix(in srgb, var(--prof-shine) 74%, transparent);
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
+}
+
+.user-prof-hero.layout-immersive.has-banner .user-prof-bio {
+  color: color-mix(in srgb, var(--prof-shine) 90%, transparent);
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
 }
 
 .user-prof-hero.layout-immersive .user-prof-name {
