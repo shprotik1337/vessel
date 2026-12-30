@@ -3,6 +3,12 @@
 > Фиксирует каждое изменение межкомпонентных контрактов (`C1–C11`), схем DTO и golden-векторов в `spec/vectors/`.
 > Правило: при изменении формата сначала обновляются `spec/contracts.md`, `spec/vectors/*.json` и этот файл, а затем — реализация.
 
+## 2026-12-30 (`v1.9.8` — Реал-тайм синхронизация подписки `EntitlementsUpdated`, `X-Vessel-Entitlements-Hash` и `ETag`)
+- **C3 / C10 (`CommunityWsServerMsg`, `/api/v1/community/ws`, `/api/v1/community/presence/heartbeat`, `/api/v1/account/entitlements`):**
+  - В `CommunityWsServerMsg` обратно-совместимо добавлен вариант `EntitlementsUpdated { entitlements: AccountEntitlements }` (`{"type":"entitlements_updated","entitlements":{...}}`); старые клиенты безопасно пропускают его через `#[serde(other)] Unknown`.
+  - В `POST /api/v1/community/presence/heartbeat` (HTTP-фоллбек без WS) добавлен заголовок ответа `X-Vessel-Entitlements-Hash` (`16-hex` хэш актуального `AccountEntitlements`).
+  - В `GET /api/v1/account/entitlements` добавлена поддержка `ETag` / `If-None-Match` → `304 Not Modified`.
+
 ## 2026-12-29 (`v1.9.8` — Счётчики прослушиваний/подписчиков артиста, `TrackRef.play_count` и шэринг артиста `/a/{provider}/{id}`)
 - **C1 / C3 / C10 (`TrackRef`, `ArtistProfile`, `PublicShareArtistResponse`):**
   - В `TrackRef` обратно-совместимо добавлено `play_count: Option<u64>` (`#[serde(default, skip_serializing_if = "Option::is_none")]`, `play_count?: number | null` в `contracts.ts`).

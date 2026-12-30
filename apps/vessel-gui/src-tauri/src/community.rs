@@ -183,6 +183,9 @@ struct CommunityRuntime {
 
     // Защита от двойного добавления при локальном approve
     locally_approved_tracks: HashSet<String>,
+
+    // Последний известный хэш прав из HTTP-фоллбека presence/heartbeat
+    last_entitlements_hash: Option<String>,
 }
 
 pub struct CommunityManager {
@@ -238,8 +241,24 @@ impl CommunityManager {
 
     /// Немедленно очищает комнату и разрывает все активные community WebSocket-соединения.
     pub fn notify_logout(&self, app: Option<&AppHandle>) {
+        {
+            let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.last_entitlements_hash = None;
+        }
         self.clear_room(app);
         self.notify_auth_changed();
+    }
+
+    /// Фиксирует хэш `X-Vessel-Entitlements-Hash` из HTTP-heartbeat.
+    /// Возвращает `true`, если хэш сменился относительно предыдущего (нужен refresh прав).
+    pub fn record_entitlements_hash(&self, hash: String) -> bool {
+        let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let changed = inner
+            .last_entitlements_hash
+            .as_deref()
+            .is_some_and(|prev| prev != hash);
+        inner.last_entitlements_hash = Some(hash);
+        changed
     }
 
     pub fn current_room(&self) -> Option<RoomDetail> {
@@ -1128,6 +1147,15 @@ async fn run_community_events_ws_loop(
                                 };
                                 let _ = app.emit_to("main", "vessel:community-updated", normalized);
                             }
+                            vessel_core::protocol::CommunityWsServerMsg::EntitlementsUpdated {
+                                entitlements,
+                            } => {
+                                let _ = app.emit_to(
+                                    "main",
+                                    "vessel:entitlements-updated",
+                                    entitlements,
+                                );
+                            }
                             vessel_core::protocol::CommunityWsServerMsg::Unknown => {}
                         }
                     }
@@ -1409,6 +1437,8 @@ pub async fn run_community_background_loop(
                 last_presence_at = Some(Instant::now());
                 let secrets_path = secrets_file;
                 let track_for_presence = if is_playing { now_track } else { None };
+                let mgr_hb = Arc::clone(&mgr);
+                let app_hb = app.clone();
                 tokio::spawn(async move {
                     if vessel_core::vault_sync::current_account_generation() != start_gen {
                         return;
@@ -1416,7 +1446,13 @@ pub async fn run_community_background_loop(
                     let secrets = SecretStore::new(secrets_path);
                     if let Ok(client) = commands::official_client_with_secrets(secrets).await {
                         let client = client.with_account_generation(start_gen);
-                        let _ = client.community_presence_heartbeat(track_for_presence).await;
+                        if let Ok(Some(hash)) =
+                            client.community_presence_heartbeat(track_for_presence).await
+                            && vessel_core::vault_sync::current_account_generation() == start_gen
+                            && mgr_hb.record_entitlements_hash(hash)
+                        {
+                            let _ = app_hb.emit_to("main", "vessel:entitlements-invalidated", ());
+                        }
                     }
                 });
             }

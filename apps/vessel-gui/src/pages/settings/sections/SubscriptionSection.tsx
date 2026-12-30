@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as api from "../../../api/commands";
 import type { PlanInfo } from "../../../api/types";
@@ -182,9 +182,31 @@ function fmtNum(n: number, ru: boolean): string {
 
 export function SubscriptionSection() {
   const { accountState, serverOffline, lang } = useSession();
-  const { entitlements, loading: entitlementsLoading } = useAccountSubscription();
+  const { entitlements, loading: entitlementsLoading, refreshEntitlements } = useAccountSubscription();
   const { showToast } = useToastActions();
   const ru = lang === "ru";
+  const lastFocusRefreshRef = useRef(0);
+
+  // Мягкое обновление статуса при открытии вкладки «Подписка» и возврате из браузера после оплаты (throttle 15с)
+  useEffect(() => {
+    const triggerRefresh = () => {
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 15_000) return;
+      lastFocusRefreshRef.current = now;
+      void refreshEntitlements();
+    };
+    triggerRefresh();
+    const onFocus = () => triggerRefresh();
+    const onVis = () => {
+      if (document.visibilityState === "visible") triggerRefresh();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [refreshEntitlements]);
 
   const [selectedTier, setSelectedTier] = useState<SelectedTier>("plus");
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(null);

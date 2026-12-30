@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ProfileLink, ProfileShowcaseItem, ProfileStyle, UserStatsResponse};
+use super::{AccountEntitlements, ProfileLink, ProfileShowcaseItem, ProfileStyle, UserStatsResponse};
 use crate::model::TrackRef;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -472,6 +472,9 @@ pub enum RoomWsServerMsg {
 pub enum CommunityWsServerMsg {
     CommunityUpdated {
         kind: String,
+    },
+    EntitlementsUpdated {
+        entitlements: AccountEntitlements,
     },
     #[serde(other)]
     Unknown,

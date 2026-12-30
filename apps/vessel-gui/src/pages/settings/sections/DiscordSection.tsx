@@ -54,15 +54,22 @@ export function DiscordSection() {
   const formatDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.getDiscordRpc().then(setDiscordRpc).catch(() => false);
-    api
-      .getDiscordRpcSettings()
-      .then((loaded) => {
-        setSettings({ ...DEFAULT_SETTINGS, ...loaded });
-        setCustomArtInput(loaded.custom_artwork_url || "");
-      })
-      .catch(() => {});
-  }, []);
+    const loadRpc = () => {
+      api.getDiscordRpc().then(setDiscordRpc).catch(() => false);
+      api
+        .getDiscordRpcSettings()
+        .then((loaded) => {
+          setSettings({ ...DEFAULT_SETTINGS, ...loaded });
+          setCustomArtInput(loaded.custom_artwork_url || "");
+        })
+        .catch(() => {});
+    };
+    loadRpc();
+    window.addEventListener("vessel:discord-rpc-settings-updated", loadRpc);
+    return () => {
+      window.removeEventListener("vessel:discord-rpc-settings-updated", loadRpc);
+    };
+  }, [paywall.canCustomDiscordRpc]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {

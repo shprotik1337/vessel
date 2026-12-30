@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
 
 import type {
+  AccountEntitlements,
   LikesImportProgressPayload,
   ProgressPayload,
   RoomDetail,
@@ -39,6 +40,8 @@ export interface TauriEventPayloadMap {
   "vessel:room-kicked": RoomClosurePayload;
   "vessel:room-error": string;
   "vessel:community-updated": string;
+  "vessel:entitlements-updated": AccountEntitlements;
+  "vessel:entitlements-invalidated": unknown;
   "vessel:deep-link": string;
   "vessel://update-progress": UpdateProgressEvent;
   "global-hotkey": string;

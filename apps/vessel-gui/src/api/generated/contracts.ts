@@ -356,7 +356,7 @@ export type RoomResponse = { room: RoomDetail, server_ts_ms: number, };
 
 export type RoomWsServerMsg = { "type": "pong", client_ts_ms: number, server_ts_ms: number, } | { "type": "room_snapshot", room: RoomDetail, server_ts_ms: number, } | { "type": "playback_updated", playback: RoomPlaybackState, server_ts_ms: number, reason: string, } | { "type": "members_updated", members: Array<RoomMemberInfo>, member_count: number, } | { "type": "chat_message", message: RoomChatMessage, } | { "type": "suggestions_updated", suggestions: Array<RoomTrackSuggestion>, } | { "type": "play_approved_track", track: TrackRef, tracks: Array<TrackRef>, play_immediately: boolean, approved_by_user_id?: string | null, } | { "type": "room_closed", room_id: string, reason: string, } | { "type": "kicked", room_id: string, reason: string, } | { "type": "error", detail: string, } | { "type": "unknown" };
 
-export type CommunityWsServerMsg = { "type": "community_updated", kind: string, } | { "type": "unknown" };
+export type CommunityWsServerMsg = { "type": "community_updated", kind: string, } | { "type": "entitlements_updated", entitlements: AccountEntitlements, } | { "type": "unknown" };
 
 export type WorkshopKind = "preset" | "wallpaper" | "equalizer" | "unknown";
 

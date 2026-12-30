@@ -633,6 +633,39 @@ impl ServerClient {
         })
     }
 
+    pub(super) async fn post_user_empty_header<B: serde::Serialize>(
+        &self,
+        path: &str,
+        session_token: Option<&str>,
+        body: Option<&B>,
+        header_name: &str,
+    ) -> Result<Option<String>> {
+        let (_, response) = self
+            .execute_with_failover(path, session_token, |http, base| {
+                let mut request = http
+                    .post(Self::endpoint_for(base, path))
+                    .timeout(REQUEST_TIMEOUT);
+                if let Some(b) = body {
+                    request = request.json(b);
+                }
+                request
+            })
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let detail = Self::read_error_snippet(response).await;
+            return Err(anyhow!(RemoteError::from_status(status, path, detail)));
+        }
+        let val = response
+            .headers()
+            .get(header_name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        Ok(val)
+    }
+
     pub(super) async fn post_user_empty<B: serde::Serialize>(
         &self,
         path: &str,

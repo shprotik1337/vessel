@@ -13,10 +13,15 @@ impl ServerClient {
     pub async fn community_presence_heartbeat(
         &self,
         current_track: Option<TrackRef>,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
         let req = crate::protocol::CommunityPresenceHeartbeatRequest { current_track };
-        self.post_user_empty("/community/presence/heartbeat", None, Some(&req))
-            .await
+        self.post_user_empty_header(
+            "/community/presence/heartbeat",
+            None,
+            Some(&req),
+            "x-vessel-entitlements-hash",
+        )
+        .await
     }
 
     pub async fn community_friends_search(

@@ -84,7 +84,9 @@ export function EntitlementGuard() {
             try {
               localStorage.setItem(FROZEN_RPC_KEY, JSON.stringify(current));
             } catch {}
-            return api.setDiscordRpcSettings(DEFAULT_RPC_SETTINGS);
+            return api.setDiscordRpcSettings(DEFAULT_RPC_SETTINGS).then(() => {
+              window.dispatchEvent(new CustomEvent("vessel:discord-rpc-settings-updated"));
+            });
           }
         })
         .catch(() => {});
@@ -96,6 +98,9 @@ export function EntitlementGuard() {
           localStorage.removeItem(FROZEN_RPC_KEY);
           void api
             .setDiscordRpcSettings({ ...DEFAULT_RPC_SETTINGS, ...parsed })
+            .then(() => {
+              window.dispatchEvent(new CustomEvent("vessel:discord-rpc-settings-updated"));
+            })
             .catch(() => {});
         }
       } catch {}
