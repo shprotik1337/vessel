@@ -104,7 +104,7 @@ export function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: Com
   }
 
   const lyrics = synced.lyricsData;
-  const effectiveSyncMode = typoSettings.syncMode;
+  const effectiveSyncMode = lyrics.hasWordSync ? typoSettings.syncMode : "line";
   const curSeconds = Math.max(0, ((progress.position_ms || 0) + synced.trackOffsetMs) / 1000);
 
   if (lyrics.braccatoLyrics && lyrics.braccatoLyrics.length > 0) {

@@ -43,7 +43,7 @@ export function FullscreenLyrics({
   } = lyrics;
 
   const [typoSettings, setTypoSettings] = useState<LyricsTypography>(() => loadLyricsTypography());
-  const effectiveSyncMode = typoSettings.syncMode;
+  const effectiveSyncMode = lyricsData?.hasWordSync ? typoSettings.syncMode : "line";
 
   useEffect(() => {
     const sync = () => {

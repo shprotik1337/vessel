@@ -107,66 +107,6 @@ function cleanRawToPlain(raw: string): string {
 }
 
 /**
- * Synthesizes realistic word-by-word Braccato `parts` for line-level synced tracks
- * when the user selects "By word" sync mode, using phonetic length & vowel weighting.
- * Native word-level tracks (Musixmatch Richsync / Wordly) are kept untouched.
- */
-export function synthesizeBraccatoWordParts(lyrics: Lyric[]): Lyric[] {
-  if (!lyrics || lyrics.length === 0) return lyrics;
-
-  return lyrics.map((line, idx) => {
-    if (line.isInstrumental) return line;
-    if (line.parts && line.parts.length > 1) return line;
-
-    const trimmed = (line.words ?? "").trim();
-    if (!trimmed) return line;
-
-    const rawWords = trimmed.split(/\s+/).filter(Boolean);
-    if (rawWords.length === 0) return line;
-
-    const nextLine = lyrics[idx + 1];
-    const rawGapMs =
-      nextLine && nextLine.startTimeMs > line.startTimeMs
-        ? Math.max(500, nextLine.startTimeMs - line.startTimeMs)
-        : line.durationMs && line.durationMs > 400
-          ? Math.min(8000, line.durationMs)
-          : Math.max(1800, rawWords.length * 520);
-
-    const maxNaturalMs = Math.max(1100, rawWords.length * 580);
-    const vocalDurationMs = Math.max(
-      550,
-      Math.min(maxNaturalMs, rawGapMs > 1800 ? rawGapMs - 400 : Math.round(rawGapMs * 0.88)),
-    );
-
-    const weights = rawWords.map((word) => {
-      const vowels = (word.match(/[aeiouyаеёиоуыэюя]/gi) || []).length;
-      const hasPunct = /[,.!?…]$/.test(word);
-      return Math.max(1, word.length + vowels * 1.2 + (hasPunct ? 1.4 : 0));
-    });
-    const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;
-
-    let cursorMs = line.startTimeMs;
-    const parts: LyricPart[] = rawWords.map((word, wIdx) => {
-      const isLast = wIdx === rawWords.length - 1;
-      const durMs = Math.max(140, Math.round((vocalDurationMs * weights[wIdx]) / totalWeight));
-      const part: LyricPart = {
-        startTimeMs: cursorMs,
-        durationMs: durMs,
-        words: isLast ? word : `${word} `,
-      };
-      cursorMs += durMs;
-      return part;
-    });
-
-    return {
-      ...line,
-      durationMs: Math.max(line.durationMs || 0, cursorMs - line.startTimeMs),
-      parts,
-    };
-  });
-}
-
-/**
  * Full lyrics parser converting raw input into Braccato Lyric[] and structured lines
  */
 export function parseRawLyrics(
@@ -262,7 +202,10 @@ export const braccatoVesselThemeCss = `
 braccato-lyrics,
 .blyrics-container {
   background: transparent !important;
-  --blyrics-font-family: inherit, system-ui, sans-serif;
+  --blyrics-font-family: var(--user-font, "Inter", system-ui, -apple-system, sans-serif);
+  font-family: var(--user-font, "Inter", system-ui, -apple-system, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   --blyrics-font-size: var(--fs-lyric-font-size, 28px);
   --blyrics-font-weight: var(--fs-lyric-font-weight, 600);
   --blyrics-line-height: 1.55;
@@ -311,9 +254,7 @@ braccato-lyrics,
   line-height: 1.55 !important;
   text-align: var(--fs-lyric-align, left) !important;
   transform-origin: var(--fs-lyric-align, left) center !important;
-  transform: perspective(820px)
-    translate3d(var(--vessel-tx, 0px), var(--vessel-ty, 0px), 0)
-    rotateX(var(--vessel-rx, 0deg))
+  transform: translate(var(--vessel-tx, 0px), var(--vessel-ty, 0px))
     scale(var(--vessel-scale, 1));
   transition:
     opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
@@ -333,9 +274,10 @@ braccato-lyrics,
   font-size: var(--fs-lyric-font-size, 28px) !important;
   font-weight: var(--fs-lyric-font-weight, 700) !important;
   opacity: 1 !important;
-  filter: blur(0px) !important;
+  filter: none !important;
   color: var(--text, #ffffff) !important;
   text-align: var(--fs-lyric-align, left) !important;
+  transform: none;
   --vessel-tx: 0px;
   --vessel-ty: 0px;
   --vessel-rx: 0deg;
@@ -359,20 +301,31 @@ braccato-lyrics,
   text-align: var(--fs-lyric-align, left) !important;
 }
 
-.blyrics--line-main,
-.blyrics-line-main,
-.blyrics-highlight-run {
-  perspective: 720px;
-}
-
 .blyrics--word,
 .blyrics--word::after,
 .blyrics-word-highlight {
   --blyrics-glow-color: transparent;
   --blyrics-highlight-color: transparent;
   transform-origin: center 55%;
+}
+
+/* 3D perspective strictly scoped to 3D animations so normal/drift lyrics stay razor-sharp */
+braccato-lyrics[data-lyrics-anim="flip3d"] .blyrics--line-main,
+braccato-lyrics[data-lyrics-anim="flip3d"] .blyrics-line-main,
+braccato-lyrics[data-lyrics-anim="flip3d"] .blyrics-highlight-run {
+  perspective: 720px;
+}
+braccato-lyrics[data-lyrics-anim="flip3d"] .blyrics--word,
+braccato-lyrics[data-lyrics-anim="flip3d"] .blyrics--word::after {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+}
+braccato-lyrics[data-lyrics-sync="line"][data-lyrics-anim="flip3d"] .blyrics-container > div:not(.blyrics--active),
+braccato-lyrics[data-lyrics-sync="line"][data-lyrics-anim="wave"] .blyrics-container > div:not(.blyrics--active) {
+  transform: perspective(820px)
+    translate(var(--vessel-tx, 0px), var(--vessel-ty, 0px))
+    rotateX(var(--vessel-rx, 0deg))
+    scale(var(--vessel-scale, 1));
 }
 
 /* Text styles (composited cleanly via CSS vars, no text-shadow dark box artifact) */
@@ -383,6 +336,7 @@ braccato-lyrics[data-lyrics-style="cinema"] .blyrics-container > div:not(.blyric
 }
 braccato-lyrics[data-lyrics-style="cinema"] .blyrics-container > div.blyrics--active {
   --vessel-scale: 1.03;
+  transform: scale(1.03);
 }
 
 braccato-lyrics[data-lyrics-style="shift"] .blyrics-container > div:not(.blyrics--active) {
@@ -392,6 +346,7 @@ braccato-lyrics[data-lyrics-style="shift"] .blyrics-container > div:not(.blyrics
 braccato-lyrics[data-lyrics-style="shift"] .blyrics-container > div.blyrics--active {
   --vessel-tx: 12px;
   --vessel-scale: 1.015;
+  transform: translate(12px, 0px) scale(1.015);
 }
 
 braccato-lyrics[data-lyrics-style="blur"] .blyrics-container > div:not(.blyrics--active) {
@@ -541,14 +496,14 @@ braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics-line
     opacity 0.5s ease;
 }
 braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics--line .blyrics--word:not([data-word-state="active"]):not([data-word-state="past"]) {
-  transform: translate3d(-0.1em, 0.07em, 0);
+  transform: translate(-3px, 2px);
 }
 braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics--line .blyrics-line-main .blyrics--word:not([data-word-state="active"]):not([data-word-state="past"]) {
   opacity: 0.56;
 }
 braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics--word[data-word-state="active"],
 braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics--word[data-word-state="past"] {
-  transform: translate3d(0, 0, 0);
+  transform: none;
 }
 braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics-line-main .blyrics--word[data-word-state="active"],
 braccato-lyrics[data-lyrics-sync="word"][data-lyrics-anim="drift"] .blyrics-line-main .blyrics--word[data-word-state="past"] {

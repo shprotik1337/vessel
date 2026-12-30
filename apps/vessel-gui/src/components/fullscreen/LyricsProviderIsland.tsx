@@ -206,8 +206,8 @@ export function LyricsProviderIsland({
                     title={
                       !hasWordSync && typo.syncMode === "word"
                         ? lang === "ru"
-                          ? "Плавное пословное заполнение по таймингам строк"
-                          : "Smooth word-by-word sweep synthesized from line timings"
+                          ? "У этого трека только построчные тайминги — на следующем пословном треке «По словам» включится само"
+                          : "This track only has line timings — word sync will resume automatically on the next word-synced track"
                         : undefined
                     }
                   >
