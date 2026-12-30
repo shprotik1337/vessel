@@ -1,0 +1,340 @@
+@layer modules {
+  @keyframes gratitudeFadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes gratitudeCardIn {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.965);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes gratitudeShimmer {
+    0% {
+      background-position: 100% 50%;
+    }
+    50% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 100% 50%;
+    }
+  }
+
+  @keyframes gratitudeChevronBob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(3px);
+    }
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: var(--sett-backdrop);
+    backdrop-filter: blur(18px);
+    animation: gratitudeFadeIn 0.24s ease;
+  }
+
+  .card {
+    position: relative;
+    width: min(560px, 92vw);
+    max-height: min(680px, 88vh);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: none;
+    border-radius: 22px;
+    background: var(--card-bg);
+    color: var(--text);
+    backdrop-filter: blur(32px) saturate(190%);
+    box-shadow: 0 28px 80px color-mix(in srgb, var(--app-bg) 70%, transparent);
+    animation: gratitudeCardIn 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .topGlow {
+    position: absolute;
+    top: -90px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 420px;
+    height: 180px;
+    border-radius: 999px;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at center,
+      color-mix(in srgb, var(--sub-plus-a) 26%, transparent) 0%,
+      color-mix(in srgb, var(--accent) 14%, transparent) 48%,
+      transparent 75%
+    );
+    filter: blur(28px);
+    z-index: 0;
+  }
+
+  .header {
+    position: relative;
+    z-index: 1;
+    padding: 28px 28px 18px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .subtitle {
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--text2);
+  }
+
+  .bodyWrap {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: min(350px, 46vh);
+    overflow-y: auto;
+    padding: 20px 28px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    overscroll-behavior: contain;
+  }
+
+  .paragraph {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.62;
+    color: var(--text2);
+  }
+
+  .strong {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .giftCard {
+    margin: 4px 0;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--sett-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .giftHead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .giftIcon {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--sett-active-pill);
+    color: var(--sub-plus-a);
+  }
+
+  .giftHeadText {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .giftTitle {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.3;
+  }
+
+  .giftSub {
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.35;
+  }
+
+  .shimmerPlus {
+    display: inline-block;
+    font-weight: 800;
+    background: linear-gradient(
+      110deg,
+      var(--sub-plus-a) 0%,
+      var(--sub-plus-b) 35%,
+      var(--sub-plus-shine) 50%,
+      var(--sub-plus-b) 65%,
+      var(--sub-plus-a) 100%
+    );
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gratitudeShimmer 3.6s ease-in-out infinite;
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--sub-plus-a) 40%, transparent));
+  }
+
+  .perkList {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .perkItem {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text);
+  }
+
+  .perkCheck {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--sub-plus-a);
+  }
+
+  .signature {
+    margin-top: 4px;
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--text2);
+  }
+
+  .signatureTeam {
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .bottomFade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 46px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent 0%, var(--card-bg) 92%);
+    opacity: 1;
+    transition: opacity 0.22s ease;
+  }
+
+  .bottomFadeHidden {
+    opacity: 0;
+  }
+
+  .footer {
+    position: relative;
+    z-index: 2;
+    padding: 14px 28px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .scrollHint {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text3);
+  }
+
+  .scrollHintChevron {
+    display: inline-flex;
+    animation: gratitudeChevronBob 1.5s ease-in-out infinite;
+  }
+
+  .ctaBtn {
+    width: 100%;
+    height: 46px;
+    border: none;
+    border-radius: 13px;
+    background: var(--sett-surface);
+    color: var(--text3);
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: not-allowed;
+    transition:
+      background-color 0.24s ease,
+      color 0.24s ease,
+      filter 0.16s ease,
+      transform 0.12s ease;
+  }
+
+  .ctaBtnReady {
+    background: var(--sub-plus-btn);
+    color: var(--sub-plus-btn-text);
+    cursor: pointer;
+  }
+
+  .ctaBtnReady:hover {
+    filter: brightness(1.06);
+  }
+
+  .ctaBtnReady:active {
+    transform: scale(0.99);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .backdrop,
+    .card,
+    .shimmerPlus,
+    .scrollHintChevron {
+      animation: none;
+    }
+    .bottomFade,
+    .ctaBtn {
+      transition: none;
+    }
+  }
+}

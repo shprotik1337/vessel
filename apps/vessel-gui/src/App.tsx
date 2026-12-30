@@ -14,6 +14,7 @@ import {
   useToast,
   useToastActions,
 } from "./store";
+import { useAccountSubscription } from "./store/AccountContext";
 import { checkForUpdates, UpdateInfo } from "./services/updater";
 import * as api from "./api/commands";
 import { subscribeTauriEvent } from "./api/events";
@@ -80,6 +81,14 @@ const WrappedInviteModal = lazy(() =>
     default: m.WrappedInviteModal,
   })),
 );
+const ReleaseGratitudeModal = lazy(() =>
+  import("./components/ReleaseGratitudeModal").then((m) => ({
+    default: m.ReleaseGratitudeModal,
+  })),
+);
+
+const BETA_RELEASE_CUTOFF_MS = Date.parse("2026-12-31T00:00:00+03:00");
+const BETA_GRATITUDE_END_MS = Date.parse("2027-01-31T23:59:59+03:00");
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -729,11 +738,37 @@ function AppContent() {
   const { activeRoom } = useRoom();
   const { playTracks } = usePlaybackState();
   const { showToast } = useToastActions();
+  const { entitlements, loading: entitlementsLoading } = useAccountSubscription();
   const [wrappedOpenYear, setWrappedOpenYear] = useState<number | null>(null);
   const [wrappedInviteYear, setWrappedInviteYear] = useState<number | null>(null);
   const [wrappedInviteCover, setWrappedInviteCover] = useState<string | null>(null);
+  const [showBetaGratitude, setShowBetaGratitude] = useState(false);
+  const [gratitudeGateDone, setGratitudeGateDone] = useState(false);
+  const gratitudeWasShownRef = useRef(false);
 
-  // Открытие Итогов года и предпросмотр окна 30 декабря по глобальным событиям
+  const authUserId = accountState?.kind === "authenticated" ? accountState.user_id : null;
+  const prevAuthUserIdRef = useRef<string | null>(authUserId);
+
+  useEffect(() => {
+    if (prevAuthUserIdRef.current !== authUserId) {
+      prevAuthUserIdRef.current = authUserId;
+      setShowBetaGratitude(false);
+      setGratitudeGateDone(false);
+      gratitudeWasShownRef.current = false;
+    }
+  }, [authUserId]);
+
+  const handleCloseBetaGratitude = useCallback(() => {
+    if (authUserId) {
+      try {
+        localStorage.setItem(`vessel:release-beta-gratitude-v1:${authUserId}`, "1");
+      } catch {}
+    }
+    setShowBetaGratitude(false);
+    setGratitudeGateDone(true);
+  }, [authUserId]);
+
+  // Открытие Итогов года, предпросмотр окна 30 декабря и письма релиза по глобальным событиям
   useEffect(() => {
     const onOpenWrapped = (ev: Event) => {
       const detail = (ev as CustomEvent<{ year?: number }>).detail;
@@ -753,17 +788,91 @@ function AppContent() {
         })
         .catch(() => {});
     };
+    const onOpenReleaseGratitude = () => {
+      setShowBetaGratitude(true);
+    };
     window.addEventListener("vessel:open-wrapped", onOpenWrapped);
     window.addEventListener("vessel:open-wrapped-invite", onOpenWrappedInvite);
+    window.addEventListener("vessel:open-release-gratitude", onOpenReleaseGratitude);
     return () => {
       window.removeEventListener("vessel:open-wrapped", onOpenWrapped);
       window.removeEventListener("vessel:open-wrapped-invite", onOpenWrappedInvite);
+      window.removeEventListener("vessel:open-release-gratitude", onOpenReleaseGratitude);
     };
   }, []);
 
-  // Автопоказ праздничного окна «Итоги 2026» 1 раз начиная с 30 декабря 2026
+  // Одноразовое благодарственное письмо участникам беты (показывается ПЕРЕД «Итогами 2026»)
   useEffect(() => {
-    if (accountState?.kind !== "authenticated" || serverOffline) return;
+    if (!authUserId || serverOffline || needsUserSelection) return;
+    if (gratitudeGateDone || showBetaGratitude) return;
+    if (entitlementsLoading && !entitlements) return;
+
+    const previewFlag = (() => {
+      try {
+        return localStorage.getItem("vessel:gratitude-preview") === "1";
+      } catch {
+        return false;
+      }
+    })();
+    const seenKey = `vessel:release-beta-gratitude-v1:${authUserId}`;
+    const alreadySeen = (() => {
+      try {
+        return localStorage.getItem(seenKey) === "1";
+      } catch {
+        return false;
+      }
+    })();
+
+    if (
+      !previewFlag &&
+      (alreadySeen || Date.now() > BETA_GRATITUDE_END_MS || !entitlements?.is_paid)
+    ) {
+      setGratitudeGateDone(true);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api
+        .authGetProfile()
+        .then((profile) => {
+          if (cancelled) return;
+          if (!previewFlag && profile.created_at_ms > BETA_RELEASE_CUTOFF_MS) {
+            setGratitudeGateDone(true);
+            return;
+          }
+          gratitudeWasShownRef.current = true;
+          setShowBetaGratitude(true);
+        })
+        .catch(() => {
+          if (!cancelled) setGratitudeGateDone(true);
+        });
+    }, 1100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    authUserId,
+    serverOffline,
+    needsUserSelection,
+    gratitudeGateDone,
+    showBetaGratitude,
+    entitlements,
+    entitlementsLoading,
+  ]);
+
+  // Автопоказ праздничного окна «Итоги 2026» 1 раз начиная с 30 декабря 2026 — строго после письма релиза
+  useEffect(() => {
+    if (
+      !authUserId ||
+      serverOffline ||
+      needsUserSelection ||
+      !gratitudeGateDone ||
+      showBetaGratitude
+    ) {
+      return;
+    }
     const now = Date.now();
     const startMs = Date.parse("2026-12-30T00:00:00");
     const endMs = Date.parse("2027-01-20T23:59:59");
@@ -775,12 +884,13 @@ function AppContent() {
       }
     })();
     if (!previewFlag && (now < startMs || now > endMs)) return;
-    const seenKey = `vessel:wrapped-2026-seen:${accountState.user_id}`;
+    const seenKey = `vessel:wrapped-2026-release-seen:${authUserId}`;
     try {
       if (!previewFlag && localStorage.getItem(seenKey) === "1") return;
     } catch {}
 
     let cancelled = false;
+    const delayMs = gratitudeWasShownRef.current ? 650 : 2200;
     const timer = window.setTimeout(() => {
       void api
         .getUserWrapped(2026)
@@ -794,12 +904,12 @@ function AppContent() {
           } catch {}
         })
         .catch(() => {});
-    }, 2400);
+    }, delayMs);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [accountState, serverOffline]);
+  }, [authUserId, serverOffline, needsUserSelection, gratitudeGateDone, showBetaGratitude]);
 
   // Обработка входящих ссылок vessel://track/{provider}/{id} и vessel://room/{code}
   const handleDeepLink = useCallback(
@@ -1103,7 +1213,17 @@ function AppContent() {
               </Suspense>
             </ErrorBoundary>
           )}
-          {wrappedInviteYear !== null && wrappedOpenYear === null && (
+          {showBetaGratitude && (
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <ReleaseGratitudeModal
+                  planCode={entitlements?.plan_code}
+                  onClose={handleCloseBetaGratitude}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {!showBetaGratitude && wrappedInviteYear !== null && wrappedOpenYear === null && (
             <ErrorBoundary>
               <Suspense fallback={null}>
                 <WrappedInviteModal

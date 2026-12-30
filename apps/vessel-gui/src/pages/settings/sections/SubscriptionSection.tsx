@@ -9,7 +9,6 @@ import styles from "./SubscriptionSection.module.css";
 type SelectedTier = "plus" | "elisey_pro";
 type CheckoutMode = null | "buy" | "gift";
 type BillingPeriod = "1m" | "3m" | "6m" | "1y";
-type PaymentMethod = "cryptobot" | "xrocket" | "platega" | "rollypay";
 
 interface PerkItem {
   id: string;
@@ -122,13 +121,6 @@ const PERIOD_OPTIONS: Array<{ id: BillingPeriod; labelRu: string; labelEn: strin
   { id: "1y", labelRu: "1 год", labelEn: "1 yr", discount: "-25%" },
 ];
 
-const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; kind: "wallet" | "globe" }> = [
-  { id: "cryptobot", label: "CryptoBot", kind: "wallet" },
-  { id: "xrocket", label: "xrocket", kind: "wallet" },
-  { id: "platega", label: "Platega", kind: "wallet" },
-  { id: "rollypay", label: "RollyPay", kind: "globe" },
-];
-
 function IconDiamond() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -147,23 +139,11 @@ function IconCrown() {
   );
 }
 
-function IconWallet() {
+function IconTelegram() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2" y="6" width="20" height="14" rx="3" />
-      <path d="M16 13h4" />
-      <path d="M5 6V5a2 2 0 0 1 2-2h10" />
-    </svg>
-  );
-}
-
-function IconGlobe() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18" />
-      <path d="M12 3a14 14 0 0 1 0 18" />
-      <path d="M12 3a14 14 0 0 0 0 18" />
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21.2 4.6 3.6 11.4c-1 .4-.9 1.8.1 2.1l4.4 1.4 1.8 5.2c.3.9 1.4 1.1 2 .4l2.7-2.8 4.6 3.4c.8.6 1.9.1 2.1-.9l2.4-13.7c.2-1.1-.8-2-1.9-1.9Z" />
+      <path d="M8.1 14.9 18.6 7.8" />
     </svg>
   );
 }
@@ -217,7 +197,6 @@ export function SubscriptionSection() {
     setLastCheckoutMode(mode);
     setCheckoutMode(mode);
   };
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("platega");
   const [giftUsername, setGiftUsername] = useState("");
   const [showPromo, setShowPromo] = useState(false);
   const [promoCode, setPromoCode] = useState("");
@@ -366,11 +345,10 @@ export function SubscriptionSection() {
   }, [activePlan, freePlan, isElisey, ru]);
 
   const handleCheckoutSubmit = () => {
-    const providerLabel = PAYMENT_OPTIONS.find((p) => p.id === paymentMethod)?.label ?? paymentMethod;
     showToast(
       ru
-        ? `Оплата через ${providerLabel} скоро откроется — сейчас подключаем платёжные шлюзы`
-        : `${providerLabel} checkout is coming soon — payment gateways are being connected`,
+        ? "Оплата через Telegram скоро откроется — подключаем платёжный шлюз"
+        : "Telegram checkout is coming soon — payment gateway is being connected",
     );
   };
 
@@ -564,29 +542,19 @@ export function SubscriptionSection() {
               </div>
             </div>
 
-            <div className={styles.checkoutGroup}>
-              <div className={styles.checkoutGroupTitle}>
-                {ru ? "Способ оплаты" : "Payment method"}
-              </div>
-              <div className={styles.checkoutGroupSub}>
-                {ru ? "Выберите удобный способ оплаты" : "Choose a convenient payment method"}
-              </div>
-              <div className={styles.pillRow}>
-                {PAYMENT_OPTIONS.map((opt) => {
-                  const active = paymentMethod === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`${styles.choicePill} ${active ? styles.choicePillActive : ""}`}
-                      onClick={() => setPaymentMethod(opt.id)}
-                      tabIndex={checkoutMode !== null ? 0 : -1}
-                    >
-                      {opt.kind === "globe" ? <IconGlobe /> : <IconWallet />}
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
+            <div className={styles.telegramNotice}>
+              <span className={styles.telegramNoticeIcon}>
+                <IconTelegram />
+              </span>
+              <div className={styles.telegramNoticeText}>
+                <div className={styles.telegramNoticeTitle}>
+                  {ru ? "Оплата через Telegram — скоро" : "Telegram checkout — coming soon"}
+                </div>
+                <div className={styles.telegramNoticeSub}>
+                  {ru
+                    ? "Подключаем оплату через Telegram, чтобы подписку можно было оформить в пару кликов."
+                    : "We are connecting Telegram payments so you can subscribe in a couple of clicks."}
+                </div>
               </div>
             </div>
 
