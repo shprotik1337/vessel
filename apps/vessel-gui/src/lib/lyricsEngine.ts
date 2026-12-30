@@ -107,6 +107,66 @@ function cleanRawToPlain(raw: string): string {
 }
 
 /**
+ * Synthesizes realistic word-by-word Braccato `parts` for line-level synced tracks
+ * when the user selects "By word" sync mode, using phonetic length & vowel weighting.
+ * Native word-level tracks (Musixmatch Richsync / Wordly) are kept untouched.
+ */
+export function synthesizeBraccatoWordParts(lyrics: Lyric[]): Lyric[] {
+  if (!lyrics || lyrics.length === 0) return lyrics;
+
+  return lyrics.map((line, idx) => {
+    if (line.isInstrumental) return line;
+    if (line.parts && line.parts.length > 1) return line;
+
+    const trimmed = (line.words ?? "").trim();
+    if (!trimmed) return line;
+
+    const rawWords = trimmed.split(/\s+/).filter(Boolean);
+    if (rawWords.length === 0) return line;
+
+    const nextLine = lyrics[idx + 1];
+    const rawGapMs =
+      nextLine && nextLine.startTimeMs > line.startTimeMs
+        ? Math.max(500, nextLine.startTimeMs - line.startTimeMs)
+        : line.durationMs && line.durationMs > 400
+          ? Math.min(8000, line.durationMs)
+          : Math.max(1800, rawWords.length * 520);
+
+    const maxNaturalMs = Math.max(1100, rawWords.length * 580);
+    const vocalDurationMs = Math.max(
+      550,
+      Math.min(maxNaturalMs, rawGapMs > 1800 ? rawGapMs - 400 : Math.round(rawGapMs * 0.88)),
+    );
+
+    const weights = rawWords.map((word) => {
+      const vowels = (word.match(/[aeiouyаеёиоуыэюя]/gi) || []).length;
+      const hasPunct = /[,.!?…]$/.test(word);
+      return Math.max(1, word.length + vowels * 1.2 + (hasPunct ? 1.4 : 0));
+    });
+    const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;
+
+    let cursorMs = line.startTimeMs;
+    const parts: LyricPart[] = rawWords.map((word, wIdx) => {
+      const isLast = wIdx === rawWords.length - 1;
+      const durMs = Math.max(140, Math.round((vocalDurationMs * weights[wIdx]) / totalWeight));
+      const part: LyricPart = {
+        startTimeMs: cursorMs,
+        durationMs: durMs,
+        words: isLast ? word : `${word} `,
+      };
+      cursorMs += durMs;
+      return part;
+    });
+
+    return {
+      ...line,
+      durationMs: Math.max(line.durationMs || 0, cursorMs - line.startTimeMs),
+      parts,
+    };
+  });
+}
+
+/**
  * Full lyrics parser converting raw input into Braccato Lyric[] and structured lines
  */
 export function parseRawLyrics(

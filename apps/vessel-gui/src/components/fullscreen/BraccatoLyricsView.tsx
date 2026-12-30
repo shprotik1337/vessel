@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useCallback, useMemo } from "react";
 import type { Lyric } from "@braccato/parsers";
-import { braccatoVesselThemeCss } from "../../lib/lyricsEngine";
+import { braccatoVesselThemeCss, synthesizeBraccatoWordParts } from "../../lib/lyricsEngine";
 import type {
   LyricsAnimation,
   LyricsSyncMode,
@@ -60,7 +60,7 @@ export const BraccatoLyricsView: React.FC<BraccatoLyricsViewProps> = ({
   scrolledTop,
 }) => {
   const effectiveLyrics = useMemo(() => {
-    if (syncMode === "word") return lyrics;
+    if (syncMode === "word") return synthesizeBraccatoWordParts(lyrics);
     return lyrics.map((line) => (line.parts?.length ? { ...line, parts: undefined } : line));
   }, [lyrics, syncMode]);
 

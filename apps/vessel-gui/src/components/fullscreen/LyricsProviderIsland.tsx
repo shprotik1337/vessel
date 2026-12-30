@@ -195,21 +195,19 @@ export function LyricsProviderIsland({
             {/* Sync Mode / Text Style / Animation */}
             <div className="fs-vq-meta-rows">
               {(() => {
-                const effectiveSync: LyricsSyncMode = hasWordSync ? typo.syncMode : "line";
-                const found = SYNC_OPTIONS.find((o) => o.id === effectiveSync) ?? SYNC_OPTIONS[0];
+                const found = SYNC_OPTIONS.find((o) => o.id === typo.syncMode) ?? SYNC_OPTIONS[0];
                 return (
                   <button
                     type="button"
-                    disabled={!hasWordSync}
-                    className={`fs-vq-meta-row ${!hasWordSync ? "is-locked" : ""}`}
+                    className="fs-vq-meta-row"
                     onClick={() =>
-                      hasWordSync && updateTypo({ syncMode: cycleOption(SYNC_OPTIONS, typo.syncMode) })
+                      updateTypo({ syncMode: cycleOption(SYNC_OPTIONS, typo.syncMode) })
                     }
                     title={
-                      !hasWordSync
+                      !hasWordSync && typo.syncMode === "word"
                         ? lang === "ru"
-                          ? "Для этого трека доступны только построчные тайминги"
-                          : "Only line-level timings available for this track"
+                          ? "Плавное пословное заполнение по таймингам строк"
+                          : "Smooth word-by-word sweep synthesized from line timings"
                         : undefined
                     }
                   >
