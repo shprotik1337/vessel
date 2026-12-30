@@ -420,7 +420,7 @@
 .room-member-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text);

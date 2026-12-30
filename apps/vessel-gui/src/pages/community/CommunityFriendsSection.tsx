@@ -190,7 +190,6 @@ export function CommunityFriendsSection({
                 <div className="comm-friend-meta">
                   <div className="comm-friend-name">
                     <StyledUserName user={f.user} />
-                    {" "}
                     <TierBadge badge={f.user.plan_badge} compact />
                   </div>
                   <div className="comm-friend-track">

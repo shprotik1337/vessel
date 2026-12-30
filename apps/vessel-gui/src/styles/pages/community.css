@@ -513,10 +513,18 @@
 }
 
 .comm-friend-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
+}
+
+.comm-friend-name > :first-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -776,7 +784,7 @@
 .comm-listener-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
