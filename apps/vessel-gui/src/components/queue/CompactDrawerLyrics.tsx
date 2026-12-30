@@ -6,6 +6,7 @@ import type { Lang } from "../../i18n";
 import { usePlaybackRate } from "../player/usePlaybackRate";
 import { ActiveLineFill, ActiveWordLine } from "../lyrics/ActiveWordLine";
 import { useSyncedLyrics } from "../lyrics/useSyncedLyrics";
+import { BraccatoLyricsView } from "../fullscreen/BraccatoLyricsView";
 import {
   LYRICS_SETTINGS_EVENT,
   applyLyricsTypography,
@@ -104,6 +105,28 @@ export function CompactDrawerLyrics({ track, isPlaying, lang, guestLocked }: Com
 
   const lyrics = synced.lyricsData;
   const effectiveSyncMode = lyrics.hasWordSync ? typoSettings.syncMode : "line";
+  const curSeconds = Math.max(0, ((progress.position_ms || 0) + synced.trackOffsetMs) / 1000);
+
+  if (lyrics.braccatoLyrics && lyrics.braccatoLyrics.length > 0) {
+    return (
+      <div className="queue-drawer-lyrics-braccato-wrap">
+        <BraccatoLyricsView
+          key={`${track.provider}:${track.id}:${synced.activeProvider}`}
+          lyrics={lyrics.braccatoLyrics}
+          curSeconds={curSeconds}
+          isPlaying={isPlaying}
+          playbackRate={playbackRate}
+          syncMode={effectiveSyncMode}
+          textStyle={typoSettings.textStyle}
+          animation={typoSettings.animation}
+          onSeek={(timeS) => void seekToLine(timeS)}
+          onUserScrollInteraction={synced.handleUserScrollInteraction}
+          onContainerScroll={synced.handleContainerScroll}
+          scrolledTop={synced.scrolledTop}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

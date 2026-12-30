@@ -320,6 +320,18 @@
 }
 
 /* Compact lyrics inside QueueDrawer */
+.queue-drawer-lyrics-braccato-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  --fs-lyric-font-size: var(--drawer-lyric-font-size, 22px);
+  --fs-lyric-line-gap: var(--drawer-lyric-line-gap, 20px);
+  --blyrics-padding: 14vh 16px 22vh 16px;
+}
+
 .queue-drawer-lyrics-container {
   flex: 1;
   overflow-y: auto;

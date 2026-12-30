@@ -3,8 +3,8 @@ import type { LyricsData } from "../../lib/lyrics";
 import type { LyricsClockRef } from "./useSyncedLyrics";
 import { isMotionAsleep } from "../../lib/ambientMotion";
 
-/** Заливка слова идёт 30 раз в секунду: глазу этого хватает, а окно рисуется вдвое реже. */
-const PAINT_MS = 1000 / 30 - 4;
+/** Плавная 60 FPS заливка слова без лишнего троттлинга. */
+const PAINT_MS = 0;
 
 interface ActiveWordLineProps {
   words: NonNullable<LyricsData["lines"][number]["words"]>;

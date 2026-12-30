@@ -3,12 +3,6 @@ import type { TrackRef } from "../../api/types";
 import { parseCandidateToLyricsData } from "../../lib/lyrics";
 import * as api from "../../api/commands";
 import { usePlaybackRate } from "../player/usePlaybackRate";
-import {
-  applyLyricsTypography,
-  loadLyricsTypography,
-  saveLyricsTypography,
-  type LyricsSyncMode,
-} from "./lyricsTypography";
 import { useSyncedLyrics } from "../lyrics/useSyncedLyrics";
 import type { Lang } from "../../i18n";
 
@@ -52,18 +46,8 @@ export function useFullscreenLyrics({
     playbackRate,
     followTrack,
     scrollTimeoutMs: 4500,
+    preferMetaCandidate: true,
     defaultProvider,
-    onAutoProviderLoaded: (chosenLyrics) => {
-      if (chosenLyrics) {
-        const curTypo = loadLyricsTypography();
-        const desiredSync: LyricsSyncMode = chosenLyrics.hasWordSync ? "word" : "line";
-        if (curTypo.syncMode !== desiredSync) {
-          const updated = { ...curTypo, syncMode: desiredSync };
-          saveLyricsTypography(updated);
-          applyLyricsTypography(updated);
-        }
-      }
-    },
   });
 
   const selectProvider = useCallback(

@@ -176,16 +176,26 @@ export function useSyncedLyrics({
         setCandidates(res.candidates);
         let chosenProvider = res.activeProvider;
         let chosenLyrics = res.initialLyrics;
-        if (preferMetaCandidate && res.candidates.length > 0) {
+        if (res.candidates.length > 0) {
+          const explicitProvider =
+            defaultProvider && defaultProvider !== "Vessel"
+              ? res.candidates.find((c) => c.provider === defaultProvider)
+              : undefined;
+          const bestMetaWord = res.candidates.find(
+            (c) => (c.provider === "Vessel" || c.isMeta) && c.syncLevel === "word_level",
+          );
+          const anyWord = res.candidates.find((c) => c.syncLevel === "word_level");
+          const metaCandidate = res.candidates.find(
+            (c) => c.provider === "Vessel" || c.isMeta,
+          );
           const candidate =
-            res.candidates.find((c) => c.provider === "Vessel" || c.isMeta) || res.candidates[0];
-          chosenProvider = candidate.provider;
-          chosenLyrics = parseCandidateToLyricsData(candidate, durSecs);
-        } else if (defaultProvider && defaultProvider !== "Vessel" && res.candidates.length > 0) {
-          const preferred = res.candidates.find((c) => c.provider === defaultProvider);
-          if (preferred) {
-            chosenProvider = preferred.provider;
-            chosenLyrics = parseCandidateToLyricsData(preferred, durSecs);
+            explicitProvider ??
+            bestMetaWord ??
+            (preferMetaCandidate ? metaCandidate ?? anyWord : anyWord ?? metaCandidate) ??
+            res.candidates[0];
+          if (candidate) {
+            chosenProvider = candidate.provider;
+            chosenLyrics = parseCandidateToLyricsData(candidate, durSecs);
           }
         }
         setActiveProvider(chosenProvider);

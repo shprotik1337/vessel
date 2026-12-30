@@ -235,7 +235,7 @@ braccato-lyrics,
 }
 
 .blyrics-container {
-  padding: 24vh 16px 24vh 6px !important;
+  padding: var(--blyrics-padding, 24vh 16px 24vh 6px) !important;
   box-sizing: border-box !important;
 }
 
