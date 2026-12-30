@@ -139,8 +139,8 @@ export function ProfileShowcaseEditor({
               </div>
               <div className="sett-row-desc">
                 {lang === "ru"
-                  ? "Закрепи до 10 треков, плейлистов или артистов (3 на Free · до 10 с подпиской)."
-                  : "Pin up to 10 tracks, playlists or artists (3 on Free · up to 10 with subscription)."}
+                  ? "Закрепи до 10 треков, плейлистов или артистов (до 3 бесплатно · до 10 с Vessel+)."
+                  : "Pin up to 10 tracks, playlists or artists (up to 3 free · up to 10 with Vessel+)."}
               </div>
             </div>
             <span className="sett-field-counter">

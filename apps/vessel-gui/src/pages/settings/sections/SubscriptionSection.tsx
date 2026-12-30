@@ -139,15 +139,6 @@ function IconCrown() {
   );
 }
 
-function IconTelegram() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21.2 4.6 3.6 11.4c-1 .4-.9 1.8.1 2.1l4.4 1.4 1.8 5.2c.3.9 1.4 1.1 2 .4l2.7-2.8 4.6 3.4c.8.6 1.9.1 2.1-.9l2.4-13.7c.2-1.1-.8-2-1.9-1.9Z" />
-      <path d="M8.1 14.9 18.6 7.8" />
-    </svg>
-  );
-}
-
 function IconCheck() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -491,8 +482,10 @@ export function SubscriptionSection() {
         <div className={styles.collapseInner}>
           <div className={styles.checkoutCard}>
             <div
-              className={`${styles.collapseGrid} ${
-                lastCheckoutMode === "gift" ? styles.collapseGridOpen : ""
+              className={`${styles.collapseGrid} ${styles.giftCollapseWrap} ${
+                lastCheckoutMode === "gift"
+                  ? `${styles.collapseGridOpen} ${styles.giftCollapseWrapOpen}`
+                  : ""
               }`}
               aria-hidden={lastCheckoutMode !== "gift"}
             >
@@ -543,17 +536,14 @@ export function SubscriptionSection() {
             </div>
 
             <div className={styles.telegramNotice}>
-              <span className={styles.telegramNoticeIcon}>
-                <IconTelegram />
-              </span>
               <div className={styles.telegramNoticeText}>
                 <div className={styles.telegramNoticeTitle}>
-                  {ru ? "Оплата через Telegram — скоро" : "Telegram checkout — coming soon"}
+                  {ru ? "Оплата через Telegram" : "Telegram checkout"}
                 </div>
                 <div className={styles.telegramNoticeSub}>
                   {ru
-                    ? "Подключаем оплату через Telegram, чтобы подписку можно было оформить в пару кликов."
-                    : "We are connecting Telegram payments so you can subscribe in a couple of clicks."}
+                    ? "Скоро подключаем оплату через Telegram."
+                    : "Telegram payments are coming soon."}
                 </div>
               </div>
             </div>
