@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { subscribeTauriEvent } from "../../../api/events";
 import * as api from "../../../api/commands";
 import { useSession, useToastActions } from "../../../store";
+import { LegalDocModal } from "../../../components/LegalDocModal";
+import {
+  SITE_URL,
+  SUPPORT_TELEGRAM_HANDLE,
+  SUPPORT_TELEGRAM_URL,
+  type LegalDocKind,
+} from "../../../data/legalDocs";
 import {
   APP_CURRENT_VERSION,
   GITHUB_REPO,
@@ -29,6 +36,7 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
   const [bugDetails, setBugDetails] = useState("");
   const [bugIncludeLogs, setBugIncludeLogs] = useState(true);
   const [bugSending, setBugSending] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
 
   const handleSendBugReport = async () => {
     const cleanSummary = bugSummary.trim();
@@ -273,6 +281,84 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
         )}
       </div>
 
+      {/* Legal & Support */}
+      <div className="sett-section-label">
+        {lang === "ru" ? "Документы и поддержка" : "Legal & Support"}
+      </div>
+      <div className="sett-group-card">
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {lang === "ru" ? "Пользовательское соглашение" : "Terms of Service"}
+            </div>
+            <div className="sett-row-desc">
+              {lang === "ru"
+                ? "Условия использования сервиса и подписок Vessel+ / Елисей Pro."
+                : "Terms of service and Vessel+ / Елисей Pro subscription conditions."}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sett-btn-secondary"
+            onClick={() => setLegalDoc("terms")}
+          >
+            {lang === "ru" ? "Открыть" : "Open"}
+          </button>
+        </div>
+
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {lang === "ru" ? "Политика конфиденциальности" : "Privacy Policy"}
+            </div>
+            <div className="sett-row-desc">
+              {lang === "ru"
+                ? "Порядок сбора, хранения и защиты данных пользователей."
+                : "How Vessel collects, stores, and protects user data."}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sett-btn-secondary"
+            onClick={() => setLegalDoc("privacy")}
+          >
+            {lang === "ru" ? "Открыть" : "Open"}
+          </button>
+        </div>
+
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {lang === "ru" ? "Официальный сайт" : "Official Website"}
+            </div>
+            <div className="sett-row-desc">{SITE_URL}</div>
+          </div>
+          <button
+            type="button"
+            className="sett-btn-secondary"
+            onClick={() => void openExternal(SITE_URL)}
+          >
+            {lang === "ru" ? "Открыть" : "Open"}
+          </button>
+        </div>
+
+        <div className="sett-row">
+          <div className="sett-row-info">
+            <div className="sett-row-title">
+              {lang === "ru" ? "Поддержка" : "Support"}
+            </div>
+            <div className="sett-row-desc">{`Telegram ${SUPPORT_TELEGRAM_HANDLE}`}</div>
+          </div>
+          <button
+            type="button"
+            className="sett-btn-secondary"
+            onClick={() => void openExternal(SUPPORT_TELEGRAM_URL)}
+          >
+            {lang === "ru" ? "Написать" : "Contact"}
+          </button>
+        </div>
+      </div>
+
       {/* Reset / Danger Zone */}
       <div className="sett-section-label">
         {lang === "ru" ? "Сброс данных" : "Reset"}
@@ -307,6 +393,8 @@ export function AboutSection({ onResetApp }: AboutSectionProps) {
           </div>
         </div>
       </div>
+
+      <LegalDocModal doc={legalDoc} lang={lang} onClose={() => setLegalDoc(null)} />
     </div>
   );
 }

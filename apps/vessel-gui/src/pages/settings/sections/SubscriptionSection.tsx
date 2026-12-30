@@ -4,6 +4,8 @@ import * as api from "../../../api/commands";
 import type { PlanInfo } from "../../../api/types";
 import { useSession, useToastActions } from "../../../store";
 import { useAccountSubscription } from "../../../store/AccountContext";
+import { LegalDocModal } from "../../../components/LegalDocModal";
+import type { LegalDocKind } from "../../../data/legalDocs";
 import styles from "./SubscriptionSection.module.css";
 
 type SelectedTier = "plus" | "elisey_pro";
@@ -191,6 +193,7 @@ export function SubscriptionSection() {
   const [giftUsername, setGiftUsername] = useState("");
   const [showPromo, setShowPromo] = useState(false);
   const [promoCode, setPromoCode] = useState("");
+  const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
 
   const plansQuery = useQuery<PlanInfo[]>({
     queryKey: ["account-plans"],
@@ -551,13 +554,45 @@ export function SubscriptionSection() {
             <div className={styles.termsBar}>
               {ru ? (
                 <>
-                  Оплачивая, вы принимаете <span className={styles.termsStrong}>условия подписки</span> и{" "}
-                  <span className={styles.termsStrong}>соглашение</span>
+                  Оплачивая, вы принимаете{" "}
+                  <button
+                    type="button"
+                    className={styles.termsLink}
+                    onClick={() => setLegalDoc("terms")}
+                    tabIndex={checkoutMode !== null ? 0 : -1}
+                  >
+                    условия подписки и соглашение
+                  </button>{" "}
+                  и{" "}
+                  <button
+                    type="button"
+                    className={styles.termsLink}
+                    onClick={() => setLegalDoc("privacy")}
+                    tabIndex={checkoutMode !== null ? 0 : -1}
+                  >
+                    политику конфиденциальности
+                  </button>
                 </>
               ) : (
                 <>
-                  By paying, you accept the <span className={styles.termsStrong}>subscription terms</span> and{" "}
-                  <span className={styles.termsStrong}>agreement</span>
+                  By paying, you accept the{" "}
+                  <button
+                    type="button"
+                    className={styles.termsLink}
+                    onClick={() => setLegalDoc("terms")}
+                    tabIndex={checkoutMode !== null ? 0 : -1}
+                  >
+                    subscription terms &amp; agreement
+                  </button>{" "}
+                  and{" "}
+                  <button
+                    type="button"
+                    className={styles.termsLink}
+                    onClick={() => setLegalDoc("privacy")}
+                    tabIndex={checkoutMode !== null ? 0 : -1}
+                  >
+                    privacy policy
+                  </button>
                 </>
               )}
             </div>
@@ -658,6 +693,8 @@ export function SubscriptionSection() {
             : "Ad-free streaming, high audio quality, 11-band equalizer, My Wave and local cache are never paywalled."}
         </div>
       </div>
+
+      <LegalDocModal doc={legalDoc} lang={lang} onClose={() => setLegalDoc(null)} />
     </div>
   );
 }

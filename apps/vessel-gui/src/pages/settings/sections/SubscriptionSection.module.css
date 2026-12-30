@@ -414,6 +414,24 @@
   font-weight: 600;
 }
 
+.termsLink {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.termsLink:hover {
+  opacity: 0.8;
+}
+
 .promoToggle {
   align-self: flex-start;
   padding: 0;
