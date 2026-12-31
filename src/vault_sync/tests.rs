@@ -822,6 +822,7 @@ async fn d1_vault_sync_blocking_clear_locked_does_not_deadlock_and_clears_stale_
             profile_style: None,
             profile_links: None,
             profile_showcase: None,
+            favorite_artists: None,
             created_at_ms: 1,
         },
     };

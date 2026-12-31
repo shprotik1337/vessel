@@ -157,6 +157,14 @@ export type PlansListResponse = { plans: Array<PlanInfo>, };
 
 export type AccountEntitlements = { user_id: string, role: UserRole, plan_code: string, plan_name: string, status: SubscriptionStatus, is_paid: boolean, provider?: string | null, current_period_end_ms?: number | null, features: PlanFeatures, };
 
+export type BillingStatusResponse = { platega_enabled: boolean, methods: Array<string>, };
+
+export type BillingCheckoutRequest = { plan_code: string, period: string, payment_method: string, email: string, gift_username?: string | null, };
+
+export type BillingCheckoutResponse = { order_id: string, payment_url: string, amount_rub: number, status: string, };
+
+export type BillingOrderStatusResponse = { order_id: string, status: string, plan_code: string, period_code: string, amount_rub: number, is_gift: boolean, confirmed_at_ms?: number | null, };
+
 export type CollectionKind = "playlist" | "album" | "artist";
 
 export type CollectionItem = { kind: CollectionKind, provider: ProviderKind, id: string, title: string, subtitle: string, artwork_url: string | null, web_url: string, track_count: number, };
@@ -220,9 +228,39 @@ export type ProfileShowcaseItem = { kind: string, id: string, provider?: string 
 
 export type ProfileMediaUploadResponse = { url: string, media_id: string, mime: string, animated: boolean, };
 
-export type UserInfo = { id: string, username: string, created_at_ms: number, display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, };
+export type ProfilePrivacySettings = { 
+/**
+ * "everyone" | "friends" | "nobody"
+ */
+online_status: string, 
+/**
+ * Статус и текущий трек: "everyone" | "friends" | "nobody"
+ */
+activity: string, 
+/**
+ * Количество друзей: "everyone" | "friends" | "nobody"
+ */
+friends_count: string, 
+/**
+ * Статистика прослушиваний профиля: "everyone" | "friends" | "nobody"
+ */
+profile_stats: string, 
+/**
+ * Дата регистрации / стаж: "everyone" | "friends" | "nobody"
+ */
+activity_dates: string, 
+/**
+ * Кто может отправлять заявки в друзья: "everyone" | "friends_of_friends" | "nobody"
+ */
+friend_requests: string, 
+/**
+ * Музыкальная витрина и любимые артисты: "everyone" | "friends" | "nobody"
+ */
+showcase: string, };
 
-export type UpdateProfileRequest = { display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, };
+export type UserInfo = { id: string, username: string, created_at_ms: number, display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, favorite_artists?: Array<ProfileShowcaseItem> | null, };
+
+export type UpdateProfileRequest = { display_name?: string | null, avatar_url?: string | null, banner_url?: string | null, status?: string | null, bio?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, favorite_artists?: Array<ProfileShowcaseItem> | null, };
 
 export type ActiveSessionInfo = { id: string, device_id?: string | null, device_label?: string | null, created_at_ms: number, last_active_at_ms: number, expires_at_ms: number, current: boolean, legacy: boolean, };
 
@@ -306,11 +344,11 @@ export type ListenerEntry = { rank: number, user: CommunityUser, play_count: num
 
 export type ListenersLeaderboard = { all_time: Array<ListenerEntry>, monthly: Array<ListenerEntry>, my_all_time?: ListenerEntry | null, my_monthly?: ListenerEntry | null, };
 
-export type CommunityUserProfileResponse = { user: CommunityUser, created_at_ms: number, bio?: string | null, banner_url?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, 
+export type CommunityUserProfileResponse = { user: CommunityUser, created_at_ms: number, bio?: string | null, banner_url?: string | null, profile_style?: ProfileStyle | null, profile_links?: Array<ProfileLink> | null, profile_showcase?: Array<ProfileShowcaseItem> | null, favorite_artists?: Array<ProfileShowcaseItem> | null, 
 /**
  * "self" | "friends" | "incoming" | "outgoing" | "none"
  */
-friendship_status: string, friends_count: number, all_time_rank?: number | null, all_time_plays: number, all_time_played_ms: number, monthly_rank?: number | null, monthly_plays: number, monthly_played_ms: number, stats: UserStatsResponse, };
+friendship_status: string, friends_count: number, friends_count_visible: boolean, stats_visible: boolean, can_send_friend_request: boolean, all_time_rank?: number | null, all_time_plays: number, all_time_played_ms: number, monthly_rank?: number | null, monthly_plays: number, monthly_played_ms: number, stats: UserStatsResponse, };
 
 export type RoomMemberInfo = { user: CommunityUser, 
 /**

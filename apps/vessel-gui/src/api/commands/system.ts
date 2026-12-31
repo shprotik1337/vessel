@@ -4,6 +4,10 @@ import type {
   AccountState,
   ActiveSessionInfo,
   AuthResult,
+  BillingCheckoutRequest,
+  BillingCheckoutResponse,
+  BillingOrderStatusResponse,
+  BillingStatusResponse,
   CaptchaChallenge,
   CloudSyncResult,
   CustomizationPayload,
@@ -14,6 +18,7 @@ import type {
   LoginRequest,
   PlansListResponse,
   ProfileMediaUploadResponse,
+  ProfilePrivacySettings,
   RegisterRequest,
   StorageStats,
   SyncedUserSettings,
@@ -264,8 +269,34 @@ export async function getAccountPlans(): Promise<PlansListResponse> {
   return invokeCommand<PlansListResponse>("get_account_plans");
 }
 
+export async function billingGetStatus(): Promise<BillingStatusResponse> {
+  return invokeCommand<BillingStatusResponse>("billing_get_status");
+}
+
+export async function billingCreateCheckout(
+  req: BillingCheckoutRequest,
+): Promise<BillingCheckoutResponse> {
+  return invokeCommand<BillingCheckoutResponse>("billing_create_checkout", { req });
+}
+
+export async function billingGetOrderStatus(
+  orderId: string,
+): Promise<BillingOrderStatusResponse> {
+  return invokeCommand<BillingOrderStatusResponse>("billing_get_order_status", { orderId });
+}
+
 export async function authUpdateProfile(req: UpdateProfileRequest): Promise<UserInfo> {
   return invokeCommand<UserInfo>("auth_update_profile", { req });
+}
+
+export async function authGetPrivacy(): Promise<ProfilePrivacySettings> {
+  return invokeCommand<ProfilePrivacySettings>("auth_get_privacy");
+}
+
+export async function authUpdatePrivacy(
+  settings: ProfilePrivacySettings,
+): Promise<ProfilePrivacySettings> {
+  return invokeCommand<ProfilePrivacySettings>("auth_update_privacy", { settings });
 }
 
 export async function authUploadProfileMedia(

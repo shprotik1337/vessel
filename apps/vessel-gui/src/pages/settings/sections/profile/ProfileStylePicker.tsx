@@ -21,6 +21,7 @@ interface Props {
   locked?: boolean;
   onLockedClick?: (featureRu: string, featureEn: string) => void;
   onChangeStyle: (patch: Partial<ProfileStyle>) => void;
+  onOpenStudio?: () => void;
 }
 
 function LayoutSchematic({ id }: { id: ProfileLayoutId }) {
@@ -98,6 +99,7 @@ export function ProfileStylePicker({
   locked = false,
   onLockedClick,
   onChangeStyle,
+  onOpenStudio,
 }: Props) {
   const hasAccent = isValidHexColor(style.accent_color);
   const styleVars = profileStyleCssVars(style);
@@ -119,6 +121,30 @@ export function ProfileStylePicker({
         )}
       </div>
       <div className="sett-group-card">
+        {onOpenStudio && (
+          <div className="sett-row">
+            <div className="sett-row-info">
+              <div className="sett-row-title">
+                {lang === "ru"
+                  ? "Редактор на странице профиля"
+                  : "On-Page Profile Editor"}
+              </div>
+              <div className="sett-row-desc">
+                {lang === "ru"
+                  ? "Настраивай фон, раскладку, шрифты и витрину прямо поверх своего настоящего профиля."
+                  : "Customize background, layout, fonts and showcase directly on your real profile page."}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onOpenStudio}
+            >
+              {lang === "ru" ? "Открыть →" : "Open →"}
+            </button>
+          </div>
+        )}
+
         {/* Accent Color */}
         <div className="sett-row-col">
           <div className="sett-row-info" style={{ marginBottom: 10 }}>

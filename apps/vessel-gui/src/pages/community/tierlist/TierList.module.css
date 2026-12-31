@@ -1,0 +1,1073 @@
+@layer modules {
+/* =========================================================
+   Musical Tier List (Елисей Pro Beta) — Borderless Frosted Glass
+   ========================================================= */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ---------- Top Toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--sett-card-bg);
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 220px;
+  flex: 1 1 280px;
+}
+
+.crownBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.titleInput {
+  flex: 1;
+  min-width: 140px;
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  outline: none;
+  transition: background-color 0.14s ease;
+}
+
+.titleInput:hover,
+.titleInput:focus {
+  background: var(--sett-surface);
+}
+
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--sett-surface-hover);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btnActive {
+  background: var(--sett-active-pill);
+  color: var(--text);
+}
+
+.btnPrimary {
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--accent-hover, var(--accent));
+}
+
+.btnDanger {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 20%, transparent);
+}
+
+.iconBtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.iconBtn:hover:not(:disabled) {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.iconBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------- Tier Board Rows ---------- */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+}
+
+.tierRow {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 56px;
+  min-height: 98px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--sett-card-bg);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tierRowDropActive {
+  background: color-mix(in srgb, var(--accent) 10%, var(--sett-card-bg));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.tierLabelCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  word-break: break-word;
+  cursor: text;
+}
+
+.tierLabelLong {
+  font-size: 14px;
+}
+
+.tierLabelInput {
+  width: 100%;
+  border: none;
+  border-radius: 6px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--app-bg) 24%, transparent);
+  color: inherit;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  outline: none;
+}
+
+.tierItemsZone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  min-height: 98px;
+}
+
+.tierEmptyHint {
+  align-self: center;
+  font-size: 12px;
+  color: var(--text3);
+  padding-left: 6px;
+  pointer-events: none;
+}
+
+.tierControls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.tierArrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.addTierRowBtn {
+  align-self: flex-start;
+}
+
+/* ---------- Cards ---------- */
+
+.card {
+  position: relative;
+  width: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: 10px;
+  cursor: grab;
+  touch-action: none;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.card:active {
+  cursor: grabbing;
+}
+
+.cardDragging {
+  opacity: 0.28;
+  transform: scale(0.95);
+}
+
+.cardDropBefore::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.cardArtWrap {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--sett-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cardArt {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.cardArtFallback {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text3);
+}
+
+.cardOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sett-backdrop);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.card:hover .cardOverlay,
+.cardPlaying .cardOverlay {
+  opacity: 1;
+}
+
+.cardPlayBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.cardPlayBtn:hover {
+  transform: scale(1.08);
+}
+
+.cardRemoveBtn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  background: var(--card-bg);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.card:hover .cardRemoveBtn {
+  opacity: 1;
+}
+
+.cardRemoveBtn:hover {
+  background: var(--red);
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.cardMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 2px;
+}
+
+.cardTitle {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cardSub {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Floating Drag Ghost */
+.dragGhost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 90px;
+  pointer-events: none;
+  z-index: var(--z-ctx-menu, 99999);
+  border-radius: 10px;
+  box-shadow: var(--sett-shadow);
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* ---------- Unranked Pool ---------- */
+
+.poolSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--sett-card-bg);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.poolDropActive {
+  background: color-mix(in srgb, var(--accent) 8%, var(--sett-card-bg));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sectionTitle {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.countPill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.poolGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 92px;
+  align-items: flex-start;
+  align-content: flex-start;
+}
+
+.poolEmpty {
+  width: 100%;
+  padding: 22px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text3);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.poolShowMoreWrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+/* ---------- Music Source Picker ---------- */
+
+.pickerSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--sett-card-bg);
+}
+
+.sourceTabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sourceTab {
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sourceTab:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.sourceTabActive {
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.searchControls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.searchInputWrap {
+  position: relative;
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 12px;
+  color: var(--text3);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: none;
+  border-radius: 11px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: background-color 0.14s ease;
+}
+
+.searchInput:focus {
+  background: var(--sett-surface-hover);
+}
+
+.platformRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.platformBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.platformBtn:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.platformBtnActive {
+  background: var(--sett-active-pill);
+  color: var(--text);
+}
+
+.platformBtn:not(.platformBtnActive) img {
+  filter: grayscale(1) brightness(1.25) opacity(0.62);
+}
+
+/* ---------- Glass Select (Portal Dropdown in Vessel style) ---------- */
+
+.glassSelectBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.glassSelectBtn:hover,
+.glassSelectBtnOpen {
+  background: var(--sett-surface-hover);
+}
+
+.glassSelectLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.glassSelectText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glassSelectBadge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.glassSelectChevron {
+  color: var(--text2);
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.glassSelectChevronOpen {
+  transform: rotate(180deg);
+}
+
+.glassSelectMenu {
+  position: fixed;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: none;
+  z-index: var(--z-ctx-menu, 99999);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: miniCtxIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glassSelectOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.glassSelectOption:hover {
+  background: var(--sett-surface-hover);
+}
+
+.glassSelectOptionActive {
+  background: var(--sett-active-pill);
+  font-weight: 600;
+}
+
+.glassSelectOptionText {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glassSelectOptionRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: var(--text2);
+}
+
+.resultsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.resultItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 11px;
+  background: var(--sett-surface);
+  transition: background-color 0.14s ease;
+}
+
+.resultItem:hover {
+  background: var(--sett-surface-hover);
+}
+
+.resultItemNow {
+  background: var(--sett-active-pill);
+}
+
+.resultThumbWrap {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resultThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.resultThumbOverlay {
+  position: absolute;
+  inset: 0;
+  background: var(--sett-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.resultItem:hover .resultThumbOverlay,
+.resultThumbPlaying .resultThumbOverlay {
+  opacity: 1;
+}
+
+.nativePlayCircle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--sett-shadow);
+}
+
+.resultText {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.resultTitle {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultSub {
+  font-size: 11px;
+  color: var(--text3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultAddBtn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: var(--sett-active-pill);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.resultAddBtn:hover {
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+}
+
+.resultAddBtnAdded {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
+.libraryBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.uploadDrop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.14s ease;
+}
+
+.uploadDrop:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.uploadHint {
+  font-size: 12px;
+  color: var(--text3);
+}
+
+/* ---------- Tier Row Settings Popover (Portal) ---------- */
+
+.tierPopover {
+  position: fixed;
+  width: 248px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: none;
+  z-index: var(--z-ctx-menu, 99999);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.popoverLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.popoverInput {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
+.popoverInput:focus {
+  background: var(--sett-surface-hover);
+}
+
+.swatchGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.swatchBtn {
+  height: 26px;
+  border-radius: 7px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.swatchBtn:hover {
+  transform: scale(1.08);
+}
+
+.swatchBtnActive {
+  border-color: var(--text);
+}
+
+.popoverActions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.popoverActionBtn {
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.popoverActionBtn:hover {
+  background: var(--sett-surface-hover);
+}
+
+.popoverActionDanger {
+  color: var(--red);
+}
+
+.popoverActionDanger:hover {
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+}
+
+/* ---------- Locked Teaser (for non-Elisey Pro users) ---------- */
+
+.lockedWrap {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 28px 24px;
+  background: var(--sett-card-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+
+.lockedPreview {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0.42;
+  filter: blur(1.5px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.lockedRow {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  height: 46px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--sett-surface);
+}
+
+.lockedRowBadge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--app-bg);
+}
+
+.lockedRowCells {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.lockedCellStub {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: var(--sett-surface-hover);
+}
+
+.lockedTitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.lockedDesc {
+  margin: 0;
+  max-width: 480px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text2);
+}
+
+.lockedCta {
+  height: 40px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast-text, var(--app-bg));
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.lockedCta:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+}

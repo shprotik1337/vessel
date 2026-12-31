@@ -264,6 +264,79 @@ pub struct ProfileMediaUploadResponse {
     pub animated: bool,
 }
 
+fn default_privacy_everyone() -> String {
+    "everyone".to_string()
+}
+
+/// Настройки приватности аккаунта и профиля.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct ProfilePrivacySettings {
+    /// "everyone" | "friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub online_status: String,
+    /// Статус и текущий трек: "everyone" | "friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub activity: String,
+    /// Количество друзей: "everyone" | "friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub friends_count: String,
+    /// Статистика прослушиваний профиля: "everyone" | "friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub profile_stats: String,
+    /// Дата регистрации / стаж: "everyone" | "friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub activity_dates: String,
+    /// Кто может отправлять заявки в друзья: "everyone" | "friends_of_friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub friend_requests: String,
+    /// Музыкальная витрина и любимые артисты: "everyone" | "friends" | "nobody"
+    #[serde(default = "default_privacy_everyone")]
+    pub showcase: String,
+}
+
+impl Default for ProfilePrivacySettings {
+    fn default() -> Self {
+        Self {
+            online_status: default_privacy_everyone(),
+            activity: default_privacy_everyone(),
+            friends_count: default_privacy_everyone(),
+            profile_stats: default_privacy_everyone(),
+            activity_dates: default_privacy_everyone(),
+            friend_requests: default_privacy_everyone(),
+            showcase: default_privacy_everyone(),
+        }
+    }
+}
+
+impl ProfilePrivacySettings {
+    fn norm_audience(raw: &str) -> String {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "everyone" | "friends" | "nobody" => raw.trim().to_ascii_lowercase(),
+            _ => "everyone".to_string(),
+        }
+    }
+
+    fn norm_friend_requests(raw: &str) -> String {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "everyone" | "friends_of_friends" | "nobody" => raw.trim().to_ascii_lowercase(),
+            _ => "everyone".to_string(),
+        }
+    }
+
+    pub fn normalized(&self) -> Self {
+        Self {
+            online_status: Self::norm_audience(&self.online_status),
+            activity: Self::norm_audience(&self.activity),
+            friends_count: Self::norm_audience(&self.friends_count),
+            profile_stats: Self::norm_audience(&self.profile_stats),
+            activity_dates: Self::norm_audience(&self.activity_dates),
+            friend_requests: Self::norm_friend_requests(&self.friend_requests),
+            showcase: Self::norm_audience(&self.showcase),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 pub struct UserInfo {
@@ -295,6 +368,9 @@ pub struct UserInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub profile_showcase: Option<Vec<ProfileShowcaseItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub favorite_artists: Option<Vec<ProfileShowcaseItem>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -324,6 +400,9 @@ pub struct UpdateProfileRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub profile_showcase: Option<Vec<ProfileShowcaseItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub favorite_artists: Option<Vec<ProfileShowcaseItem>>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]

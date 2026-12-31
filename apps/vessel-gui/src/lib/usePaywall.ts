@@ -13,6 +13,7 @@ export interface PaywallState {
   canCustomDiscordRpc: boolean;
   maxProfileLinks: number;
   maxShowcaseItems: number;
+  maxFavoriteArtists: number;
   maxSavedPresets: number;
   maxLikedTracks: number;
   maxPlaylists: number;
@@ -60,6 +61,7 @@ export function usePaywall(): PaywallState {
       canCustomDiscordRpc: !enforced || Boolean(entitlements?.features.custom_discord_rpc),
       maxProfileLinks: enforced ? (entitlements?.features.profile_links_limit ?? 0) : 5,
       maxShowcaseItems: enforced ? (entitlements?.features.max_showcase_items ?? 3) : 10,
+      maxFavoriteArtists: !enforced || isPaid ? 5 : 2,
       maxSavedPresets: enforced ? (entitlements?.features.max_saved_presets ?? 2) : 50,
       maxLikedTracks: enforced ? (entitlements?.features.max_liked_tracks ?? 5000) : 10000,
       maxPlaylists: enforced ? (entitlements?.features.max_playlists ?? 50) : 100,

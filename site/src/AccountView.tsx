@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import type { Lang } from "./copy";
 import {
+  ApiHttpError,
+  createBillingCheckout,
+  fetchBillingOrderStatus,
   fetchCaptcha,
   fetchEntitlements,
   fetchUserProfile,
@@ -75,6 +78,37 @@ function profileNameClasses(style?: ProfileStyleData | null, enabled = false): s
   return cls.join(" ");
 }
 
+function isAllowedPaymentRedirectUrl(raw?: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:" || u.username || u.password) return false;
+    const host = u.hostname.toLowerCase();
+    return (
+      host === "platega.io" ||
+      host.endsWith(".platega.io") ||
+      host === "platega.com" ||
+      host.endsWith(".platega.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readPaymentReturnFromHash(): { payment: "success" | "failed"; orderId: string } | null {
+  if (typeof window === "undefined") return null;
+  const hash = window.location.hash || "";
+  const qIdx = hash.indexOf("?");
+  if (qIdx < 0) return null;
+  const params = new URLSearchParams(hash.slice(qIdx + 1));
+  const payment = params.get("payment");
+  const orderId = params.get("order");
+  if ((payment !== "success" && payment !== "failed") || !orderId || !/^[0-9a-f-]{36}$/i.test(orderId)) {
+    return null;
+  }
+  return { payment, orderId };
+}
+
 function formatDate(ms: number | null | undefined, lang: Lang): string | null {
   if (!ms || ms <= 0) return null;
   try {
@@ -119,9 +153,12 @@ export function AccountView({
   const [giftUsername, setGiftUsername] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>("sbp");
   const [email, setEmail] = useState(loadSavedEmail);
-  const [showPromo, setShowPromo] = useState(false);
-  const [promoCode, setPromoCode] = useState("");
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutNotice, setCheckoutNotice] = useState<{ kind: "info" | "error"; text: string } | null>(null);
+  const [pendingReturn, setPendingReturn] = useState<{ payment: "success" | "failed"; orderId: string } | null>(
+    () => readPaymentReturnFromHash(),
+  );
+  const authUserId = auth?.user?.id ?? null;
 
   useEffect(() => {
     setTier(initialTier);
@@ -134,6 +171,102 @@ export function AccountView({
   useEffect(() => {
     setProfile(auth?.user ?? null);
   }, [auth]);
+
+  // Подхватываем возврат с платёжной страницы, если хэш обновился уже при смонтированном AccountView
+  useEffect(() => {
+    const syncHash = () => {
+      const parsed = readPaymentReturnFromHash();
+      if (parsed) setPendingReturn(parsed);
+    };
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, []);
+
+  // Обработка возврата с платёжной страницы Platega (?payment=success|failed&order=<uuid>).
+  // Зависит только от `authUserId` и `pendingReturn`, чтобы фоновый fetchUserProfile() в App.tsx не прерывал поллинг.
+  useEffect(() => {
+    if (!authUserId || !pendingReturn) return;
+    const { payment, orderId } = pendingReturn;
+
+    if (window.location.hash.includes("?")) {
+      window.history.replaceState(null, "", "#account");
+    }
+
+    if (payment === "failed") {
+      setPendingReturn(null);
+      setCheckoutNotice({
+        kind: "error",
+        text: ru
+          ? "Оплата была отменена или не завершена. Деньги не списаны — можно попробовать ещё раз."
+          : "Payment was cancelled or did not complete. You can try again.",
+      });
+      return;
+    }
+
+    let cancelled = false;
+    setCheckoutNotice({
+      kind: "info",
+      text: ru ? "Проверяем подтверждение оплаты..." : "Verifying your payment...",
+    });
+
+    const pollOrder = async () => {
+      for (let attempt = 0; attempt < 10 && !cancelled; attempt++) {
+        try {
+          const st = await fetchBillingOrderStatus(orderId);
+          if (cancelled) return;
+          if (st.status === "confirmed") {
+            const currentAuth = loadStoredAuth();
+            const [freshProfile, freshEnt] = await Promise.all([
+              fetchUserProfile().catch(() => currentAuth?.user ?? null),
+              fetchEntitlements().catch(() => null),
+            ]);
+            if (cancelled) return;
+            const latestAuth = loadStoredAuth();
+            if (latestAuth && freshProfile) {
+              const updated: StoredAuth = { ...latestAuth, user: freshProfile };
+              setProfile(freshProfile);
+              onAuthChange(updated, freshEnt);
+            }
+            setPendingReturn(null);
+            setCheckoutNotice({
+              kind: "info",
+              text: st.is_gift
+                ? (ru ? "Оплата прошла! Подарочная подписка уже активирована получателю." : "Payment confirmed! Gift subscription is now active.")
+                : (ru ? "Оплата прошла! Подписка активирована и уже синхронизируется с приложением Vessel." : "Payment confirmed! Your subscription is active and syncing to Vessel."),
+            });
+            return;
+          }
+          if (st.status === "canceled" || st.status === "expired" || st.status === "failed") {
+            setPendingReturn(null);
+            setCheckoutNotice({
+              kind: "error",
+              text: ru
+                ? "Оплата не подтверждена (заказ отменён или истёк)."
+                : "Payment was not confirmed (order canceled or expired).",
+            });
+            return;
+          }
+        } catch {
+          // игнорируем кратковременную сетевую ошибку между попытками
+        }
+        await new Promise((r) => window.setTimeout(r, 2500));
+      }
+      if (!cancelled) {
+        setPendingReturn(null);
+        setCheckoutNotice({
+          kind: "info",
+          text: ru
+            ? `Платёж обрабатывается банком — подписка появится автоматически в течение минуты. При вопросах: ${SUPPORT_TELEGRAM_HANDLE}.`
+            : `Payment is still being confirmed by the bank — your subscription will appear automatically shortly. Support: ${SUPPORT_TELEGRAM_HANDLE}.`,
+        });
+      }
+    };
+
+    void pollOrder();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUserId, pendingReturn, onAuthChange, ru]);
 
   const loadCaptcha = useCallback(async () => {
     setAuthError(null);
@@ -241,10 +374,10 @@ export function AccountView({
     setProfile(null);
     setEmail("");
     setGiftUsername("");
-    setPromoCode("");
     setNickname("");
     setUsername("");
     setPassword("");
+    setPendingReturn(null);
     setCheckoutNotice(null);
     onAuthChange(null, null);
   };
@@ -254,8 +387,9 @@ export function AccountView({
   const totalRub = selectedTier.pricesRub[period];
   const perMonthRub = pricePerMonthRub(tier, period);
 
-  const handleCheckout = (e: FormEvent) => {
+  const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
+    if (checkoutBusy) return;
     const cleanEmail = email.trim();
     if (!EMAIL_RE.test(cleanEmail) || cleanEmail.length > 254) {
       setCheckoutNotice({
@@ -266,8 +400,9 @@ export function AccountView({
       });
       return;
     }
+    let cleanRecipient: string | null = null;
     if (buyMode === "gift") {
-      const cleanRecipient = giftUsername.trim().replace(/^@+/, "");
+      cleanRecipient = giftUsername.trim().replace(/^@+/, "");
       if (!isValidUsername(cleanRecipient)) {
         setCheckoutNotice({
           kind: "error",
@@ -288,12 +423,37 @@ export function AccountView({
       }
     }
     saveReceiptEmail(cleanEmail);
-    setCheckoutNotice({
-      kind: "info",
-      text: ru
-        ? `Заказ подготовлен (${selectedTier.name} · ${selectedPeriod.labelRu} · ${formatRub(totalRub, lang)} · ${paymentMethod === "sbp" ? "СБП" : "Криптовалюта"}, чек на ${cleanEmail}). Платёжный шлюз проходит финальное согласование — онлайн-оплата откроется сразу после активации кассы. По вопросам: ${SUPPORT_TELEGRAM_HANDLE}.`
-        : `Order ready (${selectedTier.name} · ${selectedPeriod.labelEn} · ${formatRub(totalRub, lang)} · ${paymentMethod === "sbp" ? "SBP" : "Crypto"}, receipt to ${cleanEmail}). Payment gateway is completing bank approval — live checkout will open immediately after activation. Support: ${SUPPORT_TELEGRAM_HANDLE}.`,
-    });
+    setCheckoutNotice(null);
+    setCheckoutBusy(true);
+    try {
+      const res = await createBillingCheckout({
+        plan_code: tier,
+        period,
+        payment_method: paymentMethod,
+        email: cleanEmail,
+        gift_username: cleanRecipient,
+      });
+      if (!isAllowedPaymentRedirectUrl(res.payment_url)) {
+        throw new Error(ru ? "Некорректная ссылка на оплату от платёжного шлюза." : "Invalid payment URL returned.");
+      }
+      window.location.assign(res.payment_url);
+    } catch (err) {
+      if (err instanceof ApiHttpError && err.status === 503) {
+        setCheckoutNotice({
+          kind: "info",
+          text: ru
+            ? `Заказ подготовлен (${selectedTier.name} · ${selectedPeriod.labelRu} · ${formatRub(totalRub, lang)} · ${paymentMethod === "sbp" ? "СБП" : "Криптовалюта"}, чек на ${cleanEmail}). Платёжный шлюз проходит финальное согласование — онлайн-оплата откроется сразу после активации кассы. По вопросам: ${SUPPORT_TELEGRAM_HANDLE}.`
+            : `Order ready (${selectedTier.name} · ${selectedPeriod.labelEn} · ${formatRub(totalRub, lang)} · ${paymentMethod === "sbp" ? "SBP" : "Crypto"}, receipt to ${cleanEmail}). Payment gateway is completing bank approval — live checkout will open immediately after activation. Support: ${SUPPORT_TELEGRAM_HANDLE}.`,
+        });
+      } else {
+        setCheckoutNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : (ru ? "Не удалось создать платёж" : "Failed to create payment"),
+        });
+      }
+    } finally {
+      setCheckoutBusy(false);
+    }
   };
 
   const avatarUrl = resolveMediaUrl(profile?.avatar_url);
@@ -646,35 +806,18 @@ export function AccountView({
                 </small>
               </label>
 
-              <div className="promo-block">
-                <button type="button" className="text-btn" onClick={() => setShowPromo((v) => !v)}>
-                  {showPromo
-                    ? (ru ? "Скрыть промокод" : "Hide promo code")
-                    : (ru ? "Есть промокод или подарочный ключ?" : "Have a promo or gift code?")}
-                </button>
-                {showPromo && (
-                  <div className="promo-row">
-                    <input
-                      type="text"
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value)}
-                      placeholder="VESSEL-XXXX"
-                      maxLength={64}
-                    />
-                  </div>
-                )}
-              </div>
-
               {checkoutNotice && (
                 <div className={`notice ${checkoutNotice.kind === "error" ? "notice-err" : "notice-info"}`} role="status">
                   {checkoutNotice.text}
                 </div>
               )}
 
-              <button type="submit" className="get form-submit">
-                {buyMode === "gift"
-                  ? (ru ? `Подарить за ${formatRub(totalRub, lang)}` : `Gift for ${formatRub(totalRub, lang)}`)
-                  : (ru ? `Оплатить ${formatRub(totalRub, lang)}` : `Pay ${formatRub(totalRub, lang)}`)}
+              <button type="submit" className="get form-submit" disabled={checkoutBusy}>
+                {checkoutBusy
+                  ? (ru ? "Переход к оплате..." : "Creating payment...")
+                  : buyMode === "gift"
+                    ? (ru ? `Подарить за ${formatRub(totalRub, lang)}` : `Gift for ${formatRub(totalRub, lang)}`)
+                    : (ru ? `Оплатить ${formatRub(totalRub, lang)}` : `Pay ${formatRub(totalRub, lang)}`)}
               </button>
 
               <p className="legal-hint">
@@ -683,7 +826,9 @@ export function AccountView({
                 {ru ? " и " : " and "}
                 <a href="#privacy">{ru ? "Политику конфиденциальности" : "Privacy Policy"}</a>.
                 {" "}
-                {ru ? "Комиссия кассы уже включена — с вас спишется ровно указанная сумма." : "No extra gateway fees added on top."}
+                {ru
+                  ? "Платёжный шлюз может взимать комиссию за обработку платежа — итоговая сумма отображается перед подтверждением."
+                  : "The payment gateway may apply a processing fee — the final total is shown before confirmation."}
               </p>
             </form>
 

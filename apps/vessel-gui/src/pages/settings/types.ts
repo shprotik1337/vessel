@@ -21,6 +21,7 @@ export type SettingsTab =
   | "storage"
   | "about"
   | "account"
+  | "account_privacy"
   | "account_subscription"
   | "account_taste"
   | "account_stats";
@@ -121,6 +122,16 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItemMeta[] = [
     labelRu: "Профиль",
     labelEn: "Profile",
     keywords: ["аккаунт", "профиль", "account", "profile", "аватар", "avatar", "био", "bio"],
+  },
+  {
+    id: "account_privacy",
+    group: "account",
+    labelRu: "Приватность",
+    labelEn: "Privacy",
+    keywords: [
+      "приватность", "конфиденциальность", "privacy", "онлайн", "online", "статус", "друзья",
+      "заявки", "скрыть", "статистика", "витрина",
+    ],
   },
   {
     id: "account_subscription",

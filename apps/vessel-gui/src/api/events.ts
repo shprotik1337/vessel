@@ -40,6 +40,7 @@ export interface TauriEventPayloadMap {
   "vessel:room-kicked": RoomClosurePayload;
   "vessel:room-error": string;
   "vessel:community-updated": string;
+  "vessel:app-update-available": string;
   "vessel:entitlements-updated": AccountEntitlements;
   "vessel:entitlements-invalidated": unknown;
   "vessel:deep-link": string;

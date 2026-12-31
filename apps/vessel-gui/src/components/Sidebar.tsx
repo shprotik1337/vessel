@@ -102,6 +102,19 @@ function IconWorkshop() {
   );
 }
 
+function IconTierList() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="4.2" rx="1.3" />
+      <rect x="3" y="9.9" width="18" height="4.2" rx="1.3" />
+      <rect x="3" y="15.8" width="18" height="4.2" rx="1.3" />
+      <line x1="8.5" y1="4.4" x2="8.5" y2="7.8" />
+      <line x1="8.5" y1="10.3" x2="8.5" y2="13.7" />
+      <line x1="8.5" y1="16.2" x2="8.5" y2="19.6" />
+    </svg>
+  );
+}
+
 function IconSettings() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -123,7 +136,8 @@ export function Sidebar() {
 
   const isCommunityHubView = view === "community" || view === "room" || view === "user-profile" || view === "user_profile";
   const isWorkshopView = view === "workshop";
-  const isCommunityView = isCommunityHubView || isWorkshopView;
+  const isTierListView = view === "tierlist";
+  const isCommunityView = isCommunityHubView || isWorkshopView || isTierListView;
 
   // Подкатегории Сообщества, выдвигающиеся над основной кнопкой «Сообщество»
   const communityCategories: Array<{
@@ -133,6 +147,15 @@ export function Sidebar() {
     active: boolean;
     onSelect: () => void;
   }> = [
+    {
+      id: "tierlist",
+      label: lang === "ru" ? "Тир-листы (Елисей Pro)" : "Tier Lists (Елисей Pro)",
+      icon: <IconTierList />,
+      active: isTierListView,
+      onSelect: () => {
+        handleNavClick("tierlist");
+      },
+    },
     {
       id: "workshop",
       label: lang === "ru" ? "Мастерская" : "Workshop",

@@ -32,6 +32,7 @@
   gap: 22px;
   padding-top: 6px;
   padding-bottom: var(--safe-area-bottom);
+  transition: padding-right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .user-prof-page > *:not(.user-prof-fs-backdrop) {
@@ -88,8 +89,6 @@
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  filter: blur(var(--prof-bg-blur, 4px)) saturate(112%);
-  transform: scale(1.06);
   animation: profFadeIn 0.22s ease-out both;
 }
 
@@ -124,6 +123,75 @@
 .user-prof-topbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.user-prof-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.user-prof-edit-btn:hover {
+  background: var(--sett-surface-hover);
+}
+
+.user-prof-edit-btn.active {
+  background: var(--prof-accent, var(--accent));
+  color: var(--prof-accent-contrast, var(--accent-contrast-text, var(--app-bg)));
+}
+
+@media (min-width: 1120px) {
+  .user-prof-page.is-studio-open {
+    padding-right: 488px;
+  }
+}
+
+@media (max-width: 1440px) {
+  .user-prof-page.is-studio-open .user-prof-sidebar-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.user-prof-banner-cropping {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.user-prof-banner-cropping:active {
+  cursor: grabbing;
+}
+
+.user-prof-crop-badge {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--app-bg) 78%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  pointer-events: none;
 }
 
 .user-prof-loading {
@@ -667,6 +735,375 @@
   color: var(--text2);
 }
 
+/* Sidebar 2-Column Showcase Bento (left) + Favorite Artists Bento (right) */
+.user-prof-sidebar-media-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.user-prof-sidebar-media-row[data-artist-count="1"] {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
+}
+
+.user-prof-sidebar-media-row[data-artist-count="2"] {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.user-prof-sidebar-media-row[data-artist-count="3"] {
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+}
+
+.user-prof-sidebar-media-row[data-artist-count="4"],
+.user-prof-sidebar-media-row[data-artist-count="5"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.user-prof-sidebar-media-row[data-showcase-many="1"] {
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+}
+
+.user-prof-sidebar-media-row > .user-prof-section {
+  height: 100%;
+}
+
+.user-prof-showcase-bento-shell {
+  width: 100%;
+  flex: 1;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--prof-surface);
+  backdrop-filter: blur(18px) saturate(140%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.user-prof-showcase-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.user-prof-showcase-bento-grid[data-count="9"],
+.user-prof-showcase-bento-grid[data-count="10"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.user-prof-showcase-bento-grid.is-bento[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.user-prof-showcase-bento-grid.is-bento[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.user-prof-showcase-bento-grid.is-bento[data-count="3"] {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.user-prof-showcase-bento-grid.is-bento[data-count="4"],
+.user-prof-showcase-bento-grid.is-bento[data-count="5"] {
+  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.user-prof-showcase-bento-grid.is-bento[data-count="4"] > .user-prof-showcase-bento-card:nth-child(4) {
+  grid-column: 2 / span 2;
+  aspect-ratio: auto;
+  height: 100%;
+}
+
+.user-prof-showcase-bento-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--prof-surface-soft);
+  color: var(--prof-shine);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+}
+
+.user-prof-showcase-bento-card.is-lead {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.user-prof-showcase-bento-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--prof-accent, var(--app-bg)) 22%, color-mix(in srgb, var(--app-bg) 42%, transparent));
+}
+
+.user-prof-showcase-bento-card:hover .user-prof-showcase-art {
+  transform: scale(1.05);
+}
+
+.user-prof-showcase-bento-meta {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.user-prof-showcase-bento-card.is-lead .user-prof-showcase-bento-meta {
+  padding: 13px 15px;
+}
+
+.user-prof-showcase-bento-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--prof-shine);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-prof-showcase-bento-card.is-lead .user-prof-showcase-bento-title {
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.user-prof-showcase-bento-sub {
+  font-size: 11px;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--prof-shine) 78%, transparent);
+  text-shadow: 0 1px 6px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-prof-showcase-bento-card.is-lead .user-prof-showcase-bento-sub {
+  font-size: 12.5px;
+}
+
+@media (max-width: 1120px) {
+  .user-prof-sidebar-media-row,
+  .user-prof-sidebar-media-row[data-artist-count="1"],
+  .user-prof-sidebar-media-row[data-artist-count="2"],
+  .user-prof-sidebar-media-row[data-artist-count="3"],
+  .user-prof-sidebar-media-row[data-artist-count="4"],
+  .user-prof-sidebar-media-row[data-artist-count="5"],
+  .user-prof-sidebar-media-row[data-showcase-many="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.user-prof-page.is-studio-open .user-prof-sidebar-media-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Favorite Artists — Full-Bleed Square Cards + Bento Layout for Sidebar Profile */
+.user-prof-fav-artists-shell {
+  width: 100%;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--prof-surface);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.user-prof-fav-artists-shell.is-bento {
+  padding: 12px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.user-prof-fav-artists-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.user-prof-fav-artists-row:not(.is-bento) .user-prof-fav-artist-card {
+  aspect-ratio: 6 / 5;
+}
+
+@media (max-width: 1120px) {
+  .user-prof-fav-artists-row:not(.is-bento) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .user-prof-fav-artists-row:not(.is-bento) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .user-prof-fav-artists-row:not(.is-bento) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Bento layout (Sidebar profile): lead square + right 2x2 grid filling full column */
+.user-prof-fav-artists-row.is-bento {
+  gap: 10px;
+  width: 100%;
+}
+
+.user-prof-fav-artists-row.is-bento[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.user-prof-fav-artists-row.is-bento[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.user-prof-fav-artists-row.is-bento[data-count="3"] {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.user-prof-fav-artists-row.is-bento[data-count="4"],
+.user-prof-fav-artists-row.is-bento[data-count="5"] {
+  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.user-prof-fav-artists-row.is-bento[data-count="4"] > .user-prof-fav-artist-card:nth-child(4) {
+  grid-column: 2 / span 2;
+  aspect-ratio: auto;
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .user-prof-fav-artists-row.is-bento[data-count="3"],
+  .user-prof-fav-artists-row.is-bento[data-count="4"],
+  .user-prof-fav-artists-row.is-bento[data-count="5"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .user-prof-fav-artists-row.is-bento > .user-prof-fav-artist-card.is-lead {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    aspect-ratio: 16 / 10;
+    height: auto;
+  }
+
+  .user-prof-fav-artists-row.is-bento[data-count="4"] > .user-prof-fav-artist-card:nth-child(4) {
+    grid-column: auto;
+    aspect-ratio: 1 / 1;
+    height: auto;
+  }
+}
+
+.user-prof-fav-artist-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--prof-surface-soft);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+}
+
+.user-prof-fav-artist-card.is-lead {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.user-prof-fav-artist-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--prof-accent, var(--app-bg)) 22%, color-mix(in srgb, var(--app-bg) 42%, transparent));
+}
+
+.user-prof-fav-artist-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.user-prof-fav-artist-card:hover .user-prof-fav-artist-img {
+  transform: scale(1.05);
+}
+
+.user-prof-fav-artist-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--text) 16%, var(--app-bg)) 0%,
+    color-mix(in srgb, var(--text) 8%, var(--app-bg)) 100%
+  );
+  color: color-mix(in srgb, var(--text) 34%, transparent);
+}
+
+.user-prof-fav-artist-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--prof-stroke-dark) 88%, transparent) 0%,
+    color-mix(in srgb, var(--prof-stroke-dark) 44%, transparent) 24%,
+    transparent 46%
+  );
+  pointer-events: none;
+}
+
+.user-prof-fav-artist-name {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--prof-shine);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--prof-stroke-dark) 75%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-prof-fav-artist-card.is-lead .user-prof-fav-artist-name {
+  padding: 14px 16px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
 /* Music Showcase Gallery — Full-Width 5-Column Grid (5 = 1 full row, 10 = 2 full rows) */
 .user-prof-showcase-grid {
   display: grid;
@@ -1051,4 +1488,5 @@
     3px 3px 0 color-mix(in srgb, var(--prof-accent, var(--accent)) 36%, var(--app-bg)),
     4px 5px 14px color-mix(in srgb, var(--app-bg) 60%, transparent);
 }
+
 }

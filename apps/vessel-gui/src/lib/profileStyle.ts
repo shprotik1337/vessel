@@ -37,7 +37,7 @@ export const DEFAULT_PROFILE_STYLE: ProfileStyle = {
   background_mode: "banner",
   background_url: null,
   background_color: null,
-  background_blur: 4,
+  background_blur: 0,
   background_dim: 45,
   layout: "classic",
   name_font: "default",
@@ -160,7 +160,7 @@ export function normalizeProfileStyle(raw?: ProfileStyle | null): ProfileStyle {
     background_mode: isValidBgMode(raw.background_mode) ? raw.background_mode : "banner",
     background_url: raw.background_url?.trim() || null,
     background_color: isValidHexColor(raw.background_color) ? raw.background_color!.toLowerCase() : null,
-    background_blur: clampNumber(raw.background_blur, 0, 24, 4),
+    background_blur: clampNumber(raw.background_blur, 0, 24, 0),
     background_dim: clampNumber(raw.background_dim, 0, 85, 45),
     layout: isValidLayout(rawLayout) ? rawLayout : "classic",
     name_font: isValidFont(raw.name_font) ? raw.name_font : "default",
@@ -230,6 +230,17 @@ export function profileBannerImgStyle(style: ProfileStyle): CSSProperties {
   };
 }
 
+export function profileBackgroundImgStyle(style: ProfileStyle): CSSProperties {
+  const blur = clampNumber(style.background_blur, 0, 24, 0);
+  if (blur > 0.1) {
+    return {
+      filter: `blur(${blur.toFixed(1)}px)`,
+      transform: "scale(1.06)",
+    };
+  }
+  return {};
+}
+
 export function profileAccentCssVar(accentColor?: string | null): CSSProperties | undefined {
   if (!isValidHexColor(accentColor)) return undefined;
   const hex = accentColor!.toLowerCase();
@@ -241,7 +252,7 @@ export function profileAccentCssVar(accentColor?: string | null): CSSProperties 
 
 export function profileStyleCssVars(style: ProfileStyle): CSSProperties {
   const vars: Record<string, string> = {
-    "--prof-bg-blur": `${clampNumber(style.background_blur, 0, 24, 4).toFixed(1)}px`,
+    "--prof-bg-blur": `${clampNumber(style.background_blur, 0, 24, 0).toFixed(1)}px`,
     "--prof-bg-dim": (clampNumber(style.background_dim, 0, 85, 45) / 100).toFixed(2),
     "--prof-banner-blur": `${clampNumber(style.banner_blur, 0, 16, 0).toFixed(1)}px`,
     "--prof-banner-dim": (clampNumber(style.banner_dim, 0, 75, 15) / 100).toFixed(2),
@@ -358,6 +369,7 @@ export function areProfileStatesEqual(
     style: ProfileStyle;
     links: ProfileLink[];
     showcase: ProfileShowcaseItem[];
+    favoriteArtists?: ProfileShowcaseItem[];
   },
   b: {
     displayName: string;
@@ -368,6 +380,7 @@ export function areProfileStatesEqual(
     style: ProfileStyle;
     links: ProfileLink[];
     showcase: ProfileShowcaseItem[];
+    favoriteArtists?: ProfileShowcaseItem[];
   },
 ): boolean {
   return JSON.stringify(a) === JSON.stringify(b);

@@ -1,8 +1,8 @@
 use vessel_core::{
     protocol::{
-        AccountEntitlements, CaptchaChallenge, LoginRequest, MigrateDataRequest, PlansListResponse,
-    RegisterRequest,
-        UpdateProfileRequest, UserInfo,
+        AccountEntitlements, BillingCheckoutRequest, BillingCheckoutResponse,
+        BillingOrderStatusResponse, BillingStatusResponse, CaptchaChallenge, LoginRequest,
+        MigrateDataRequest, PlansListResponse, RegisterRequest, UpdateProfileRequest, UserInfo,
     },
     remote::ServerClient,
     secrets::SecretStore,
@@ -698,6 +698,29 @@ pub async fn auth_get_profile(core: CoreState<'_>) -> Result<UserInfo, String> {
 }
 
 #[tauri::command]
+pub async fn auth_get_privacy(
+    core: CoreState<'_>,
+) -> Result<vessel_core::protocol::ProfilePrivacySettings, String> {
+    let (client, token) = user_client_and_token(&core).await?;
+    client
+        .user_get_privacy(&token)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn auth_update_privacy(
+    core: CoreState<'_>,
+    settings: vessel_core::protocol::ProfilePrivacySettings,
+) -> Result<vessel_core::protocol::ProfilePrivacySettings, String> {
+    let (client, token) = user_client_and_token(&core).await?;
+    client
+        .user_update_privacy(&token, &settings)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_account_entitlements(core: CoreState<'_>) -> Result<AccountEntitlements, String> {
     let (client, token) = user_client_and_token(&core).await?;
     client
@@ -711,6 +734,63 @@ pub async fn get_account_plans(core: CoreState<'_>) -> Result<PlansListResponse,
     let (client, token) = user_client_and_token(&core).await?;
     client
         .get_account_plans(&token)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn is_allowed_platega_checkout_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 2048
+        || trimmed.bytes().any(|b| b.is_ascii_control())
+    {
+        return false;
+    }
+    let Ok(parsed) = url::Url::parse(trimmed) else {
+        return false;
+    };
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    let Some(host) = parsed.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase()) else {
+        return false;
+    };
+    host == "platega.io"
+        || host.ends_with(".platega.io")
+        || host == "platega.com"
+        || host.ends_with(".platega.com")
+}
+
+#[tauri::command]
+pub async fn billing_get_status() -> Result<BillingStatusResponse, String> {
+    let client = official_client_async().await?;
+    client.billing_status().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn billing_create_checkout(
+    core: CoreState<'_>,
+    req: BillingCheckoutRequest,
+) -> Result<BillingCheckoutResponse, String> {
+    let (client, token) = user_client_and_token(&core).await?;
+    let resp = client
+        .billing_checkout(&token, &req)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !is_allowed_platega_checkout_url(&resp.payment_url) {
+        return Err("Платёжный шлюз вернул недопустимую ссылку на оплату".to_string());
+    }
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn billing_get_order_status(
+    core: CoreState<'_>,
+    order_id: String,
+) -> Result<BillingOrderStatusResponse, String> {
+    let (client, token) = user_client_and_token(&core).await?;
+    client
+        .billing_order_status(&token, &order_id)
         .await
         .map_err(|e| e.to_string())
 }

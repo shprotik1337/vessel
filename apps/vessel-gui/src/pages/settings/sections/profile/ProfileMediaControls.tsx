@@ -127,7 +127,7 @@ export function ProfileMediaControls({
         onChangeBanner(uploadedUrl);
         onChangeStyle({ banner_pos_x: 50, banner_pos_y: 50, banner_zoom: 1 });
       } else {
-        onChangeStyle({ background_mode: "custom", background_url: uploadedUrl });
+        onChangeStyle({ background_mode: "custom", background_url: uploadedUrl, background_blur: 0 });
       }
       showToast(
         animated

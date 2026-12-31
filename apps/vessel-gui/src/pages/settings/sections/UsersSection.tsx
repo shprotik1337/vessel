@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSession, useToastActions } from "../../../store";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigation, useSession, useToastActions } from "../../../store";
 import { usePaywall } from "../../../lib/usePaywall";
 import { PaywallDiamond } from "../../../components/PaywallLock";
 import { IconUser } from "../../../components/Icons";
@@ -21,6 +21,7 @@ import { ProfilePreviewCard } from "./profile/ProfilePreviewCard";
 import { ProfileMediaControls } from "./profile/ProfileMediaControls";
 import { ProfileStylePicker } from "./profile/ProfileStylePicker";
 import { ProfileLinksEditor } from "./profile/ProfileLinksEditor";
+import { ProfileFavoriteArtistsEditor } from "./profile/ProfileFavoriteArtistsEditor";
 import { ProfileShowcaseEditor } from "./profile/ProfileShowcaseEditor";
 import { UnsavedChangesBar } from "./profile/UnsavedChangesBar";
 import css from "./profile/ProfileEditor.module.css";
@@ -43,6 +44,7 @@ interface ProfileSnapshot {
   style: ProfileStyle;
   links: ProfileLink[];
   showcase: ProfileShowcaseItem[];
+  favoriteArtists: ProfileShowcaseItem[];
 }
 
 const EMPTY_SNAPSHOT: ProfileSnapshot = {
@@ -54,10 +56,12 @@ const EMPTY_SNAPSHOT: ProfileSnapshot = {
   style: { ...DEFAULT_PROFILE_STYLE },
   links: [],
   showcase: [],
+  favoriteArtists: [],
 };
 
 export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionProps) {
   const { accountState, lang, logoutAccount } = useSession();
+  const { navigateTo } = useNavigation();
   const { showToast } = useToastActions();
   const paywall = usePaywall();
 
@@ -74,7 +78,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
   const [profileStyle, setProfileStyle] = useState<ProfileStyle>({ ...DEFAULT_PROFILE_STYLE });
   const [profileLinks, setProfileLinks] = useState<ProfileLink[]>([]);
   const [profileShowcase, setProfileShowcase] = useState<ProfileShowcaseItem[]>([]);
+  const [profileFavoriteArtists, setProfileFavoriteArtists] = useState<ProfileShowcaseItem[]>([]);
   const [croppingBanner, setCroppingBanner] = useState(false);
+  const previewWrapRef = useRef<HTMLDivElement | null>(null);
 
   const [sessions, setSessions] = useState<ActiveSessionInfo[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -110,6 +116,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
     setProfileStyle({ ...snap.style });
     setProfileLinks(snap.links.map((l) => ({ ...l })));
     setProfileShowcase(snap.showcase.map((s) => ({ ...s })));
+    setProfileFavoriteArtists(snap.favoriteArtists.map((a) => ({ ...a })));
   }, []);
 
   useEffect(() => {
@@ -132,6 +139,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
           style: normalizeProfileStyle(p.profile_style),
           links: p.profile_links ?? [],
           showcase: p.profile_showcase ?? [],
+          favoriteArtists: p.favorite_artists ?? [],
         };
         setSavedSnap(snap);
         applyProfileSnapshot(snap);
@@ -163,6 +171,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
       style: profileStyle,
       links: profileLinks,
       showcase: profileShowcase,
+      favoriteArtists: profileFavoriteArtists,
     }),
     [
       profileDisplayName,
@@ -173,6 +182,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
       profileStyle,
       profileLinks,
       profileShowcase,
+      profileFavoriteArtists,
     ],
   );
 
@@ -206,6 +216,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         profile_style: normalizeProfileStyle(profileStyle),
         profile_links: cleanedLinks,
         profile_showcase: profileShowcase,
+        favorite_artists: profileFavoriteArtists,
       });
 
       const dn = updated.display_name || updated.username || "";
@@ -219,6 +230,7 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         style: normalizeProfileStyle(updated.profile_style),
         links: updated.profile_links ?? [],
         showcase: updated.profile_showcase ?? [],
+        favoriteArtists: updated.favorite_artists ?? [],
       };
       setSavedSnap(nextSnap);
       applyProfileSnapshot(nextSnap);
@@ -295,8 +307,9 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
         profileStyle.background_mode === "ambient_track");
     const hasFrozenLinks = profileLinks.length > paywall.maxProfileLinks;
     const hasFrozenShowcase = profileShowcase.length > paywall.maxShowcaseItems;
-    return hasPaidStyle || hasFrozenLinks || hasFrozenShowcase;
-  }, [paywall, profileStyle, profileLinks.length, profileShowcase.length]);
+    const hasFrozenArtists = profileFavoriteArtists.length > paywall.maxFavoriteArtists;
+    return hasPaidStyle || hasFrozenLinks || hasFrozenShowcase || hasFrozenArtists;
+  }, [paywall, profileStyle, profileLinks.length, profileShowcase.length, profileFavoriteArtists.length]);
 
   const effectivePreviewStyle = useMemo<ProfileStyle>(() => {
     if (paywall.canCustomProfile) return profileStyle;
@@ -316,6 +329,11 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
   const effectivePreviewShowcase = useMemo(
     () => profileShowcase.slice(0, paywall.maxShowcaseItems),
     [profileShowcase, paywall.maxShowcaseItems],
+  );
+
+  const effectivePreviewFavoriteArtists = useMemo(
+    () => profileFavoriteArtists.slice(0, paywall.maxFavoriteArtists),
+    [profileFavoriteArtists, paywall.maxFavoriteArtists],
   );
 
   return (
@@ -372,28 +390,34 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
           )}
 
           {/* 1. Живая карточка-превью с интерактивным кадрированием баннера (бесплатно для всех) */}
-          <ProfilePreviewCard
-            lang={lang}
-            username={accountState.username}
-            userId={accountState.user_id}
-            displayName={profileDisplayName}
-            avatarUrl={profileAvatarUrl}
-            bannerUrl={profileBannerUrl}
-            status={profileStatus}
-            bio={profileBio}
-            style={effectivePreviewStyle}
-            links={effectivePreviewLinks}
-            showcase={effectivePreviewShowcase}
-            croppingBanner={croppingBanner}
-            saving={profileSaving}
-            onToggleCropBanner={setCroppingBanner}
-            onChangeBannerFrame={patchStyle}
-            onSaveBannerFrame={() =>
-              void handleSaveProfile(
-                lang === "ru" ? "Кадр баннера сохранён" : "Banner frame saved",
-              )
-            }
-          />
+          <div ref={previewWrapRef}>
+            <ProfilePreviewCard
+              lang={lang}
+              username={accountState.username}
+              userId={accountState.user_id}
+              displayName={profileDisplayName}
+              avatarUrl={profileAvatarUrl}
+              bannerUrl={profileBannerUrl}
+              status={profileStatus}
+              bio={profileBio}
+              style={effectivePreviewStyle}
+              links={effectivePreviewLinks}
+              showcase={effectivePreviewShowcase}
+              croppingBanner={croppingBanner}
+              saving={profileSaving}
+              onToggleCropBanner={setCroppingBanner}
+              onChangeBannerFrame={patchStyle}
+              onOpenProfile={() => {
+                onClose?.();
+                navigateTo("user-profile", { userId: accountState.user_id });
+              }}
+              onSaveBannerFrame={() =>
+                void handleSaveProfile(
+                  lang === "ru" ? "Кадр баннера сохранён" : "Banner frame saved",
+                )
+              }
+            />
+          </div>
 
           {/* 2. Картинки, GIF-анимация и фон страницы */}
           <ProfileMediaControls
@@ -408,7 +432,10 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             onChangeAvatar={setProfileAvatarUrl}
             onChangeBanner={setProfileBannerUrl}
             onChangeStyle={patchStyle}
-            onStartBannerCrop={() => setCroppingBanner(true)}
+            onStartBannerCrop={() => {
+              setCroppingBanner(true);
+              previewWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
             showToast={showToast}
           />
 
@@ -420,6 +447,15 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             locked={!paywall.canCustomProfile}
             onLockedClick={paywall.openPaywall}
             onChangeStyle={patchStyle}
+            onOpenStudio={() => {
+              try {
+                sessionStorage.setItem("vessel:open_profile_studio", "1");
+              } catch {
+                // ignore
+              }
+              onClose?.();
+              navigateTo("user-profile", { userId: accountState.user_id });
+            }}
           />
 
           {/* 4. Имя, статус, описание и кликабельные ссылки */}
@@ -507,7 +543,16 @@ export function UsersSection({ onClose, onProfileLoadedOrSaved }: UsersSectionPr
             />
           </div>
 
-          {/* 5. Музыкальная витрина (3 на Free, до 10 с подпиской) */}
+          {/* 5. Любимые артисты (2 на Free, до 5 с подпиской) */}
+          <ProfileFavoriteArtistsEditor
+            lang={lang}
+            items={effectivePreviewFavoriteArtists}
+            maxItems={paywall.maxFavoriteArtists}
+            onLockedClick={paywall.openPaywall}
+            onChangeItems={setProfileFavoriteArtists}
+          />
+
+          {/* 6. Музыкальная витрина (3 на Free, до 10 с подпиской) */}
           <ProfileShowcaseEditor
             lang={lang}
             items={effectivePreviewShowcase}

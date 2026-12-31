@@ -15,7 +15,7 @@ import {
   useToastActions,
 } from "./store";
 import { useAccountSubscription } from "./store/AccountContext";
-import { checkForUpdates, UpdateInfo } from "./services/updater";
+import { APP_CURRENT_VERSION, checkForUpdates, compareVersions, UpdateInfo } from "./services/updater";
 import * as api from "./api/commands";
 import { subscribeTauriEvent } from "./api/events";
 import { Sidebar } from "./components/Sidebar";
@@ -63,6 +63,7 @@ const Artist = lazy(loadArtist);
 const PlayerPage = lazy(loadPlayerPage);
 const Community = lazy(() => import("./pages/Community").then((m) => ({ default: m.Community })));
 const Workshop = lazy(() => import("./pages/Workshop").then((m) => ({ default: m.Workshop })));
+const TierList = lazy(() => import("./pages/TierList").then((m) => ({ default: m.TierList })));
 const Room = lazy(() => import("./pages/Room").then((m) => ({ default: m.Room })));
 const UserProfile = lazy(() => import("./pages/UserProfile").then((m) => ({ default: m.UserProfile })));
 const FullscreenPlayer = lazy(loadFullscreenPlayer);
@@ -330,6 +331,8 @@ const MainPageView = memo(function MainPageView({
       return <Community />;
     case "workshop":
       return <Workshop />;
+    case "tierlist":
+      return <TierList />;
     case "customize":
     case "themes":
       // Сюда не попадаем: navigateTo("customize"/"themes") открывает Настройки → Темы
@@ -1032,7 +1035,11 @@ function AppContent() {
   }, [goBack, goForward, view]);
 
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const lastVerifiedVersionRef = useRef<string | null>(null);
+  const lastPushVersionRef = useRef<string | null>(null);
+  const lastPushCheckAtRef = useRef<number>(0);
+  const updateCheckInFlightRef = useRef(false);
+  const lastFallbackUpdateCheckRef = useRef<number>(0);
   const contentRef = useRef<HTMLElement | null>(null);
 
   // Номер записи истории различает и два внешних альбома: у обоих playlistId === "external"
@@ -1050,16 +1057,73 @@ function AppContent() {
 
   useEffect(() => {
     let active = true;
-    void checkForUpdates().then((info) => {
-      if (active && info) {
-        setUpdateInfo(info);
-        if (info.hasUpdate) {
-          setIsUpdateModalOpen(true);
-        }
+    let pushJitterTimer: number | null = null;
+
+    const runUpdateCheck = () => {
+      if (updateCheckInFlightRef.current) return;
+      updateCheckInFlightRef.current = true;
+      lastFallbackUpdateCheckRef.current = Date.now();
+      void checkForUpdates()
+        .then((info) => {
+          if (!active || !info) return;
+          if (info.latestVersion) {
+            lastVerifiedVersionRef.current = info.latestVersion;
+          }
+          setUpdateInfo(info);
+        })
+        .finally(() => {
+          updateCheckInFlightRef.current = false;
+        });
+    };
+
+    runUpdateCheck();
+
+    const unlistenPush = subscribeTauriEvent("vessel:app-update-available", (incomingVersion) => {
+      if (!active || !incomingVersion) return;
+      if (compareVersions(incomingVersion, APP_CURRENT_VERSION) <= 0) return;
+      if (lastVerifiedVersionRef.current === incomingVersion) return;
+
+      const now = Date.now();
+      // Защита от Reconnect Storm для одной и той же версии (для нового релиза срабатываем сразу с лёгким jitter)
+      if (
+        lastPushVersionRef.current === incomingVersion &&
+        now - lastPushCheckAtRef.current < 5 * 60_000
+      ) {
+        return;
       }
+
+      lastPushVersionRef.current = incomingVersion;
+      lastPushCheckAtRef.current = now;
+      if (pushJitterTimer !== null) {
+        window.clearTimeout(pushJitterTimer);
+      }
+      // Распределяем запросы клиентов в окно 1–8 сек, чтобы исключить Thundering Herd по GitHub API
+      const jitterMs = 1_000 + Math.floor(Math.random() * 7_000);
+      pushJitterTimer = window.setTimeout(() => {
+        pushJitterTimer = null;
+        if (active) runUpdateCheck();
+      }, jitterMs);
     });
+
+    const unlistenReconnect = subscribeTauriEvent("server-reconnected", () => {
+      if (!active) return;
+      if (Date.now() - lastFallbackUpdateCheckRef.current < 10 * 60_000) return;
+      runUpdateCheck();
+    });
+
+    const fallbackInterval = window.setInterval(() => {
+      if (!active || document.visibilityState !== "visible") return;
+      runUpdateCheck();
+    }, 30 * 60_000);
+
     return () => {
       active = false;
+      if (pushJitterTimer !== null) {
+        window.clearTimeout(pushJitterTimer);
+      }
+      unlistenPush();
+      unlistenReconnect();
+      window.clearInterval(fallbackInterval);
     };
   }, []);
 
@@ -1102,7 +1166,6 @@ function AppContent() {
     >
       <Titlebar
         hasUpdate={Boolean(updateInfo?.hasUpdate)}
-        onOpenUpdate={() => setIsUpdateModalOpen(true)}
       />
       <PreviewFloatingBar />
       <EntitlementGuard />
@@ -1202,13 +1265,12 @@ function AppContent() {
               </Suspense>
             </ErrorBoundary>
           )}
-          {isUpdateModalOpen && (
+          {Boolean(updateInfo?.hasUpdate) && (
             <ErrorBoundary>
               <Suspense fallback={null}>
                 <UpdateModal
-                  isOpen={isUpdateModalOpen}
+                  isOpen={Boolean(updateInfo?.hasUpdate)}
                   updateInfo={updateInfo}
-                  onClose={() => setIsUpdateModalOpen(false)}
                 />
               </Suspense>
             </ErrorBoundary>

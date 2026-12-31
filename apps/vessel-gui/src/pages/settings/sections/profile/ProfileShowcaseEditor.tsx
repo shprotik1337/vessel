@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Lang } from "../../../../i18n";
-import type { FollowedArtist, ProfileShowcaseItem } from "../../../../api/types";
+import type { ProfileShowcaseItem } from "../../../../api/types";
 import { useLibrary } from "../../../../store";
-import * as api from "../../../../api/commands";
 import { artistLabel, isPrivateExternalPlaylistUrl, resolveArtworkUrl } from "../../../../lib/utils";
 import { PaywallDiamond } from "../../../../components/PaywallLock";
 import css from "./ProfileEditor.module.css";
@@ -24,20 +23,12 @@ export function ProfileShowcaseEditor({
   onChangeItems,
 }: Props) {
   const { library, playlists } = useLibrary();
-  const [followedArtists, setFollowedArtists] = useState<FollowedArtist[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [tab, setTab] = useState<"track" | "playlist" | "artist">("track");
+  const [tab, setTab] = useState<"track" | "playlist">("track");
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!pickerOpen) return;
-    let active = true;
-    api
-      .getFollowedArtists()
-      .then((list) => {
-        if (active) setFollowedArtists(list);
-      })
-      .catch(() => {});
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -46,7 +37,6 @@ export function ProfileShowcaseEditor({
     };
     window.addEventListener("keydown", onKey, true);
     return () => {
-      active = false;
       window.removeEventListener("keydown", onKey, true);
     };
   }, [pickerOpen]);
@@ -78,40 +68,26 @@ export function ProfileShowcaseEditor({
           web_url: tr.web_url ?? null,
         }));
     }
-    if (tab === "playlist") {
-      return playlists
-        .filter((pl) => pl.is_public !== false && !isPrivateExternalPlaylistUrl(pl.source_url))
-        .filter((pl) => !q || pl.title.toLowerCase().includes(q))
-        .slice(0, 50)
-        .map((pl) => ({
-          kind: "playlist",
-          id: pl.id,
-          provider: null,
-          title: pl.title,
-          subtitle:
-            lang === "ru"
-              ? `${pl.is_album ? "Альбом" : "Плейлист"} · ${pl.tracks.length} треков`
-              : `${pl.is_album ? "Album" : "Playlist"} · ${pl.tracks.length} tracks`,
-          artwork_url: pl.cover_url ?? pl.tracks[0]?.artwork_url ?? null,
-          web_url:
-            pl.source_url && !isPrivateExternalPlaylistUrl(pl.source_url)
-              ? pl.source_url
-              : null,
-        }));
-    }
-    return followedArtists
-      .filter((ar) => !q || ar.name.toLowerCase().includes(q))
+    return playlists
+      .filter((pl) => pl.is_public !== false && !isPrivateExternalPlaylistUrl(pl.source_url))
+      .filter((pl) => !q || pl.title.toLowerCase().includes(q))
       .slice(0, 50)
-      .map((ar) => ({
-        kind: "artist",
-        id: ar.id,
-        provider: ar.provider,
-        title: ar.name,
-        subtitle: lang === "ru" ? "Исполнитель" : "Artist",
-        artwork_url: ar.avatar_url ?? null,
-        web_url: null,
+      .map((pl) => ({
+        kind: "playlist",
+        id: pl.id,
+        provider: null,
+        title: pl.title,
+        subtitle:
+          lang === "ru"
+            ? `${pl.is_album ? "Альбом" : "Плейлист"} · ${pl.tracks.length} треков`
+            : `${pl.is_album ? "Album" : "Playlist"} · ${pl.tracks.length} tracks`,
+        artwork_url: pl.cover_url ?? pl.tracks[0]?.artwork_url ?? null,
+        web_url:
+          pl.source_url && !isPrivateExternalPlaylistUrl(pl.source_url)
+            ? pl.source_url
+            : null,
       }));
-  }, [tab, query, library, playlists, followedArtists, lang]);
+  }, [tab, query, library, playlists, lang]);
 
   const addItem = (item: ProfileShowcaseItem) => {
     if (items.length >= maxItems) return;
@@ -139,8 +115,8 @@ export function ProfileShowcaseEditor({
               </div>
               <div className="sett-row-desc">
                 {lang === "ru"
-                  ? "Закрепи до 10 треков, плейлистов или артистов."
-                  : "Pin up to 10 tracks, playlists or artists."}
+                  ? "Закрепи до 10 треков или плейлистов."
+                  : "Pin up to 10 tracks or playlists."}
               </div>
             </div>
             <span className="sett-field-counter">
@@ -227,7 +203,6 @@ export function ProfileShowcaseEditor({
                   [
                     ["track", lang === "ru" ? "Треки" : "Tracks"],
                     ["playlist", lang === "ru" ? "Плейлисты" : "Playlists"],
-                    ["artist", lang === "ru" ? "Артисты" : "Artists"],
                   ] as const
                 ).map(([k, label]) => (
                   <button

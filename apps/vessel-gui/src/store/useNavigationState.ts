@@ -18,6 +18,7 @@ const TOP_LEVEL_VIEWS = new Set([
   "local",
   "community",
   "workshop",
+  "tierlist",
   "queue",
 ]);
 

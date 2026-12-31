@@ -158,13 +158,22 @@ export function resolveMediaUrl(url?: string | null): string | undefined {
   return undefined;
 }
 
-async function parseError(resp: Response): Promise<Error> {
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiHttpError";
+    this.status = status;
+  }
+}
+
+async function parseError(resp: Response): Promise<ApiHttpError> {
   const body = await resp.json().catch(() => null);
   const detail =
     body && typeof body.detail === "string"
       ? body.detail
       : `Ошибка сервера (HTTP ${resp.status})`;
-  return new Error(detail);
+  return new ApiHttpError(detail, resp.status);
 }
 
 async function fetchWithFailover(
@@ -263,9 +272,9 @@ async function refreshSession(staleAccessToken?: string): Promise<StoredAuth | n
 
 async function apiRequest<T>(
   path: string,
-  options: RequestInit & { authMode?: "user" | "device" | "none" } = {},
+  options: RequestInit & { authMode?: "user" | "device" | "none"; retryOnServerError?: boolean } = {},
 ): Promise<T> {
-  const { authMode = "user", headers: rawHeaders, ...rest } = options;
+  const { authMode = "user", retryOnServerError = true, headers: rawHeaders, ...rest } = options;
   const initialToken = authMode === "user" ? loadStoredAuth()?.accessToken : undefined;
 
   const makeInit = async (origin: string, forceToken?: string): Promise<RequestInit> => {
@@ -283,12 +292,16 @@ async function apiRequest<T>(
     return { ...rest, headers: h };
   };
 
-  let resp = await fetchWithFailover(path, (origin) => makeInit(origin));
+  let resp = await fetchWithFailover(path, (origin) => makeInit(origin), retryOnServerError);
 
   if (resp.status === 401 && authMode === "user") {
     const refreshed = await refreshSession(initialToken);
     if (refreshed?.accessToken) {
-      resp = await fetchWithFailover(path, (origin) => makeInit(origin, refreshed.accessToken));
+      resp = await fetchWithFailover(
+        path,
+        (origin) => makeInit(origin, refreshed.accessToken),
+        retryOnServerError,
+      );
       if (resp.status === 401) {
         saveStoredAuth(null);
       }
@@ -391,4 +404,48 @@ export async function updateDisplayName(displayName: string): Promise<UserInfo> 
 
 export async function fetchEntitlements(): Promise<AccountEntitlements> {
   return apiRequest<AccountEntitlements>("/api/v1/account/entitlements", { method: "GET" });
+}
+
+export interface BillingCheckoutRequest {
+  plan_code: "plus" | "elisey_pro";
+  period: "1m" | "3m" | "6m" | "1y";
+  payment_method: "sbp" | "crypto";
+  email: string;
+  gift_username?: string | null;
+}
+
+export interface BillingCheckoutResponse {
+  order_id: string;
+  payment_url: string;
+  amount_rub: number;
+  status: string;
+}
+
+export interface BillingOrderStatusResponse {
+  order_id: string;
+  status: string;
+  plan_code: string;
+  period_code: string;
+  amount_rub: number;
+  is_gift: boolean;
+  confirmed_at_ms?: number | null;
+}
+
+export async function createBillingCheckout(
+  payload: BillingCheckoutRequest,
+): Promise<BillingCheckoutResponse> {
+  return apiRequest<BillingCheckoutResponse>("/api/v1/billing/checkout", {
+    method: "POST",
+    retryOnServerError: false,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchBillingOrderStatus(
+  orderId: string,
+): Promise<BillingOrderStatusResponse> {
+  return apiRequest<BillingOrderStatusResponse>(
+    `/api/v1/billing/orders/${encodeURIComponent(orderId)}`,
+    { method: "GET", retryOnServerError: false },
+  );
 }

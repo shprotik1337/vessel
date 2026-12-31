@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import * as api from "../api/commands";
 import { subscribeTauriEvent } from "../api/events";
 import {
   UpdateInfo,
@@ -12,15 +13,7 @@ import {
 interface UpdateModalProps {
   isOpen: boolean;
   updateInfo: UpdateInfo | null;
-  onClose: () => void;
 }
-
-const CLOSE_ICON = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-);
 
 const GITHUB_ICON = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -105,7 +98,7 @@ function renderFormattedText(text: string) {
   });
 }
 
-export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
+export function UpdateModal({ isOpen, updateInfo }: UpdateModalProps) {
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<UpdateProgressEvent | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
@@ -117,16 +110,20 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
       setInstallError(null);
       return;
     }
+    // Обязательное обновление: блокируем Escape и фоновые хоткеи приложения, закрыть окно нельзя.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !installing) {
+      if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        return;
+      }
+      if (!e.altKey && !e.metaKey && e.key !== "Tab" && e.key !== "Enter") {
+        e.stopPropagation();
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen, installing, onClose]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -182,30 +179,57 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
   return createPortal(
     <div
       className="update-modal-backdrop"
-      onClick={() => {
-        if (!installing) onClose();
-      }}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="mandatory-update-title"
     >
-      <div className="update-modal-card" onClick={(e) => e.stopPropagation()}>
-        <button
-          className="update-modal-close"
-          onClick={() => {
-            if (!installing) onClose();
+      <div className="update-modal-winbar">
+        <div
+          className="update-modal-drag"
+          onMouseDown={(e) => {
+            if (e.button === 0 && e.detail === 1) {
+              void api.windowStartDragging();
+            }
           }}
-          disabled={installing}
-          title="Закрыть"
-          aria-label="Закрыть"
-        >
-          {CLOSE_ICON}
-        </button>
+        />
+        <div className="update-modal-winbtns">
+          <button
+            type="button"
+            className="titlebar-btn minimize"
+            onClick={() => void api.windowMinimize()}
+            title="Свернуть"
+            aria-label="Свернуть"
+          >
+            <svg width="10" height="1" viewBox="0 0 10 1">
+              <line x1="0" y1="0.5" x2="10" y2="0.5" stroke="currentColor" strokeWidth="1" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="titlebar-btn close"
+            onClick={() => void api.windowClose()}
+            title="Закрыть приложение"
+            aria-label="Закрыть приложение"
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2">
+              <line x1="1" y1="1" x2="9" y2="9" />
+              <line x1="9" y1="1" x2="1" y2="9" />
+            </svg>
+          </button>
+        </div>
+      </div>
 
+      <div className="update-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="update-modal-header">
+          <span className="update-modal-required-pill">Обязательное обновление</span>
           <div className="update-modal-title-row">
-            <span className="update-modal-app-name">Vessel {updateInfo.latestVersion}</span>
+            <span id="mandatory-update-title" className="update-modal-app-name">
+              Vessel {updateInfo.latestVersion}
+            </span>
             <span className="update-modal-old-version">(v{updateInfo.currentVersion})</span>
           </div>
           <p className="update-modal-subtitle">
-            Доступна новая версия Vessel с улучшениями и исправлениями.
+            Для продолжения работы необходимо установить актуальную версию Vessel.
           </p>
           {updateInfo.signatureVerified && (
             <div
@@ -316,8 +340,8 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
                 {installing
                   ? `Обновление (${percentValue}%)…`
                   : installError
-                    ? "Повторить"
-                    : "Обновить"}
+                    ? "Повторить установку"
+                    : "Обновить сейчас"}
               </span>
             </button>
           )}
@@ -329,7 +353,7 @@ export function UpdateModal({ isOpen, updateInfo, onClose }: UpdateModalProps) {
             title="Открыть страницу релиза на GitHub"
           >
             {GITHUB_ICON}
-            <span>Подробнее на GitHub</span>
+            <span>{updateInfo.manualOnly ? "Скачать обновление на GitHub" : "Скачать вручную с GitHub"}</span>
           </button>
         </div>
       </div>

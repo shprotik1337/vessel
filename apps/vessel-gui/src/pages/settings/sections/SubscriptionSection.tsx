@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as api from "../../../api/commands";
 import type { PlanInfo } from "../../../api/types";
+import { openExternal } from "../../../services/updater";
 import { useSession, useToastActions } from "../../../store";
 import { useAccountSubscription } from "../../../store/AccountContext";
 import { LegalDocModal } from "../../../components/LegalDocModal";
@@ -11,6 +12,14 @@ import styles from "./SubscriptionSection.module.css";
 type SelectedTier = "plus" | "elisey_pro";
 type CheckoutMode = null | "buy" | "gift";
 type BillingPeriod = "1m" | "3m" | "6m" | "1y";
+type PaymentMethod = "sbp" | "crypto";
+
+interface PendingOrderState {
+  orderId: string;
+  paymentUrl: string;
+  amountRub: number;
+  isGift: boolean;
+}
 
 interface PerkItem {
   id: string;
@@ -18,6 +27,42 @@ interface PerkItem {
   desc?: string;
   freeLabel?: string;
   soon?: boolean;
+  beta?: boolean;
+}
+
+const CATALOG_PRICES_RUB: Record<SelectedTier, Record<BillingPeriod, number>> = {
+  plus: { "1m": 150, "3m": 414, "6m": 756, "1y": 1350 },
+  elisey_pro: { "1m": 500, "3m": 1380, "6m": 2520, "1y": 4500 },
+};
+
+const RECEIPT_EMAIL_STORAGE_KEY = "vessel:receipt_email";
+
+function isValidEmail(raw: string): boolean {
+  const s = raw.trim();
+  if (s.length < 5 || s.length > 254 || /\s/.test(s)) return false;
+  const parts = s.split("@");
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || !domain || !domain.includes(".")) return false;
+  const tld = domain.split(".").pop() ?? "";
+  return tld.length >= 2 && !domain.startsWith(".") && !domain.endsWith(".");
+}
+
+function isAllowedPaymentRedirectUrl(raw?: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:" || u.username || u.password) return false;
+    const host = u.hostname.toLowerCase();
+    return (
+      host === "platega.io" ||
+      host.endsWith(".platega.io") ||
+      host === "platega.com" ||
+      host.endsWith(".platega.com")
+    );
+  } catch {
+    return false;
+  }
 }
 
 const FALLBACK_PLANS: Record<"free" | "plus" | "elisey_pro", PlanInfo> = {
@@ -181,19 +226,104 @@ export function SubscriptionSection() {
     };
   }, [refreshEntitlements]);
 
-  const [selectedTier, setSelectedTier] = useState<SelectedTier>("plus");
+  const [selectedTier, setSelectedTier] = useState<SelectedTier>(() => {
+    try {
+      const pref = sessionStorage.getItem("vessel:preferred_sub_tier");
+      if (pref === "elisey_pro" || pref === "plus") {
+        sessionStorage.removeItem("vessel:preferred_sub_tier");
+        return pref;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return "plus";
+  });
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>(null);
   const [lastCheckoutMode, setLastCheckoutMode] = useState<"buy" | "gift">("buy");
   const [period, setPeriod] = useState<BillingPeriod>("1m");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("sbp");
+  const [receiptEmail, setReceiptEmail] = useState<string>(() => {
+    try {
+      return localStorage.getItem(RECEIPT_EMAIL_STORAGE_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<PendingOrderState | null>(null);
 
   const openCheckout = (mode: "buy" | "gift") => {
     setLastCheckoutMode(mode);
     setCheckoutMode(mode);
+    setCheckoutError(null);
   };
   const [giftUsername, setGiftUsername] = useState("");
   const [showPromo, setShowPromo] = useState(false);
   const [promoCode, setPromoCode] = useState("");
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
+
+  const billingStatusQuery = useQuery({
+    queryKey: ["billing-status"],
+    enabled: !serverOffline,
+    staleTime: 2 * 60_000,
+    gcTime: 10 * 60_000,
+    queryFn: () => api.billingGetStatus().catch(() => null),
+  });
+  const plategaEnabled = billingStatusQuery.data ? billingStatusQuery.data.platega_enabled : true;
+
+  // Поллинг статуса созданного заказа Platega каждые 3 сек + при возврате фокуса окна
+  useEffect(() => {
+    if (!pendingOrder) return;
+    let active = true;
+    const startedAt = Date.now();
+
+    const pollOnce = async () => {
+      if (!active) return;
+      if (Date.now() - startedAt > 15 * 60_000) {
+        setPendingOrder(null);
+        return;
+      }
+      try {
+        const res = await api.billingGetOrderStatus(pendingOrder.orderId);
+        if (!active) return;
+        const st = res.status.toLowerCase();
+        if (st === "confirmed") {
+          setPendingOrder(null);
+          setCheckoutMode(null);
+          setCheckoutError(null);
+          void refreshEntitlements();
+          showToast(
+            res.is_gift
+              ? ru
+                ? "Оплата прошла! Подарочная подписка активирована получателю."
+                : "Payment confirmed! Gift subscription activated."
+              : ru
+                ? "Оплата прошла! Подписка активирована."
+                : "Payment confirmed! Subscription activated.",
+          );
+        } else if (st === "canceled" || st === "failed" || st === "expired") {
+          setPendingOrder(null);
+          setCheckoutError(
+            ru
+              ? "Платёж не был завершён или истёк. Попробуйте создать счёт снова."
+              : "Payment was not completed or expired. Please try again.",
+          );
+        }
+      } catch {
+        // transient network hiccup — retry on next tick
+      }
+    };
+
+    const timer = window.setInterval(() => void pollOnce(), 3_000);
+    const onFocus = () => void pollOnce();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [pendingOrder, refreshEntitlements, ru, showToast]);
 
   const plansQuery = useQuery<PlanInfo[]>({
     queryKey: ["account-plans"],
@@ -233,6 +363,14 @@ export function SubscriptionSection() {
         {
           id: "badge_elisey",
           title: ru ? "Бейдж Елисей Pro с короной и переливом" : "Елисей Pro crown badge with shimmer",
+        },
+        {
+          id: "tierlist",
+          title: ru ? "Музыкальный Тир-лист треков, альбомов и артистов" : "Musical Tier List for tracks, albums & artists",
+          desc: ru
+            ? "Собирай тир-листы из поиска или своей медиатеки, слушай треки в один клик и сохраняй PNG."
+            : "Build tier lists from search or your library, play tracks in one click and export PNG.",
+          beta: true,
         },
         {
           id: "smokedope_review",
@@ -338,12 +476,85 @@ export function SubscriptionSection() {
     return list;
   }, [activePlan, freePlan, isElisey, ru]);
 
-  const handleCheckoutSubmit = () => {
-    showToast(
-      ru
-        ? "Оплата через Telegram скоро откроется — подключаем платёжный шлюз"
-        : "Telegram checkout is coming soon — payment gateway is being connected",
-    );
+  const selectedPriceRub = CATALOG_PRICES_RUB[selectedTier][period];
+
+  const handleCheckoutSubmit = async () => {
+    if (checkoutBusy) return;
+    setCheckoutError(null);
+
+    if (accountState?.kind !== "authenticated") {
+      setCheckoutError(
+        ru ? "Войдите в аккаунт Vessel, чтобы оформить подписку." : "Sign in to your Vessel account first.",
+      );
+      return;
+    }
+    if (serverOffline || !plategaEnabled) {
+      setCheckoutError(
+        ru
+          ? "Онлайн-оплата временно недоступна — проверьте подключение к серверу."
+          : "Online checkout is temporarily unavailable.",
+      );
+      return;
+    }
+
+    const cleanEmail = receiptEmail.trim();
+    if (!isValidEmail(cleanEmail)) {
+      setCheckoutError(
+        ru
+          ? "Укажите корректный E-mail — он обязателен для чека об оплате."
+          : "Enter a valid e-mail address for the payment receipt.",
+      );
+      return;
+    }
+
+    const cleanGift = lastCheckoutMode === "gift" ? giftUsername.trim().replace(/^@+/, "") : "";
+    if (lastCheckoutMode === "gift" && !cleanGift) {
+      setCheckoutError(
+        ru
+          ? "Укажите @username получателя подарка в Vessel."
+          : "Enter the recipient's Vessel @username.",
+      );
+      return;
+    }
+
+    try {
+      localStorage.setItem(RECEIPT_EMAIL_STORAGE_KEY, cleanEmail);
+    } catch {
+      // ignore storage failure
+    }
+
+    setCheckoutBusy(true);
+    try {
+      const res = await api.billingCreateCheckout({
+        plan_code: selectedTier,
+        period,
+        payment_method: paymentMethod,
+        email: cleanEmail,
+        gift_username: cleanGift || null,
+      });
+      if (!isAllowedPaymentRedirectUrl(res.payment_url)) {
+        throw new Error(
+          ru ? "Платёжный шлюз вернул некорректную ссылку." : "Invalid payment URL returned.",
+        );
+      }
+      setPendingOrder({
+        orderId: res.order_id,
+        paymentUrl: res.payment_url,
+        amountRub: res.amount_rub,
+        isGift: lastCheckoutMode === "gift",
+      });
+      await openExternal(res.payment_url);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err ?? "");
+      setCheckoutError(
+        msg ||
+          (ru
+            ? "Не удалось создать платёж — попробуйте через минуту."
+            : "Failed to create payment — please try again."),
+      );
+    } finally {
+      setCheckoutBusy(false);
+    }
   };
 
   const handleApplyPromo = () => {
@@ -499,14 +710,17 @@ export function SubscriptionSection() {
                   </div>
                   <div className={styles.checkoutGroupSub}>
                     {ru
-                      ? "Укажите @username друга или оставьте пустым для подарочной ссылки"
-                      : "Enter a friend's @username or leave blank for a gift link"}
+                      ? "Укажите @username друга в Vessel — подписка придёт ему сразу после оплаты"
+                      : "Enter a friend's Vessel @username — the subscription activates right after payment"}
                   </div>
                   <input
                     type="text"
                     className={styles.inlineInput}
                     value={giftUsername}
-                    onChange={(e) => setGiftUsername(e.target.value)}
+                    onChange={(e) => {
+                      setGiftUsername(e.target.value);
+                      if (checkoutError) setCheckoutError(null);
+                    }}
                     placeholder="@username"
                     tabIndex={checkoutMode === "gift" ? 0 : -1}
                   />
@@ -522,6 +736,7 @@ export function SubscriptionSection() {
               <div className={styles.pillRow}>
                 {PERIOD_OPTIONS.map((opt) => {
                   const active = period === opt.id;
+                  const price = CATALOG_PRICES_RUB[selectedTier][opt.id];
                   return (
                     <button
                       key={opt.id}
@@ -530,26 +745,97 @@ export function SubscriptionSection() {
                       onClick={() => setPeriod(opt.id)}
                       tabIndex={checkoutMode !== null ? 0 : -1}
                     >
-                      <span>{ru ? opt.labelRu : opt.labelEn}</span>
-                      {opt.discount && <span className={styles.discountTag}>{opt.discount}</span>}
+                      <span className={styles.choicePillTop}>
+                        <span>{ru ? opt.labelRu : opt.labelEn}</span>
+                        {opt.discount && <span className={styles.discountTag}>{opt.discount}</span>}
+                      </span>
+                      <span className={styles.choicePillPrice}>{fmtNum(price, ru)} ₽</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className={styles.telegramNotice}>
-              <div className={styles.telegramNoticeText}>
-                <div className={styles.telegramNoticeTitle}>
-                  {ru ? "Оплата через Telegram" : "Telegram checkout"}
-                </div>
-                <div className={styles.telegramNoticeSub}>
-                  {ru
-                    ? "Скоро подключаем оплату через Telegram."
-                    : "Telegram payments are coming soon."}
-                </div>
+            <div className={styles.checkoutGroup}>
+              <div className={styles.checkoutGroupTitle}>{ru ? "Способ оплаты" : "Payment method"}</div>
+              <div className={styles.methodRow}>
+                <button
+                  type="button"
+                  className={`${styles.methodCard} ${paymentMethod === "sbp" ? styles.methodCardActive : ""}`}
+                  onClick={() => setPaymentMethod("sbp")}
+                  tabIndex={checkoutMode !== null ? 0 : -1}
+                >
+                  <span className={styles.methodTitle}>{ru ? "СБП (НСПК)" : "SBP (QR / Bank)"}</span>
+                  <span className={styles.methodSub}>
+                    {ru ? "QR-код или ссылка в банке" : "QR code or bank app"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.methodCard} ${paymentMethod === "crypto" ? styles.methodCardActive : ""}`}
+                  onClick={() => setPaymentMethod("crypto")}
+                  tabIndex={checkoutMode !== null ? 0 : -1}
+                >
+                  <span className={styles.methodTitle}>{ru ? "Криптовалюта" : "Cryptocurrency"}</span>
+                  <span className={styles.methodSub}>
+                    {ru ? "USDT, TON, BTC и другие" : "USDT, TON, BTC and more"}
+                  </span>
+                </button>
               </div>
             </div>
+
+            <div className={styles.checkoutGroup}>
+              <div className={styles.checkoutGroupTitle}>{ru ? "E-mail для чека *" : "Receipt e-mail *"}</div>
+              <div className={styles.checkoutGroupSub}>
+                {ru ? "На эту почту придёт чек об оплате" : "Your payment receipt will be sent here"}
+              </div>
+              <input
+                type="email"
+                className={styles.inlineInput}
+                value={receiptEmail}
+                onChange={(e) => {
+                  setReceiptEmail(e.target.value);
+                  if (checkoutError) setCheckoutError(null);
+                }}
+                placeholder="you@example.com"
+                tabIndex={checkoutMode !== null ? 0 : -1}
+              />
+            </div>
+
+            {pendingOrder && (
+              <div className={styles.pendingBox}>
+                <div className={styles.pendingTitle}>
+                  {ru ? "Ожидаем подтверждение оплаты…" : "Waiting for payment confirmation…"}
+                </div>
+                <div className={styles.pendingDesc}>
+                  {ru
+                    ? "Страница оплаты Platega открылась в браузере. Как только платёж пройдёт, подписка активируется в приложении автоматически."
+                    : "The Platega checkout page opened in your browser. Your subscription will activate automatically as soon as payment completes."}
+                </div>
+                <div className={styles.pendingActions}>
+                  <button
+                    type="button"
+                    className={styles.pendingActionBtn}
+                    onClick={() => {
+                      if (isAllowedPaymentRedirectUrl(pendingOrder.paymentUrl)) {
+                        void openExternal(pendingOrder.paymentUrl);
+                      }
+                    }}
+                  >
+                    {ru ? "Открыть оплату снова" : "Reopen checkout"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.pendingCancelBtn}
+                    onClick={() => setPendingOrder(null)}
+                  >
+                    {ru ? "Скрыть" : "Dismiss"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {checkoutError && <div className={styles.checkoutError}>{checkoutError}</div>}
 
             <div className={styles.termsBar}>
               {ru ? (
@@ -572,6 +858,7 @@ export function SubscriptionSection() {
                   >
                     политику конфиденциальности
                   </button>
+                  . Платёжный шлюз может взимать комиссию — итоговая сумма видна перед подтверждением.
                 </>
               ) : (
                 <>
@@ -593,6 +880,7 @@ export function SubscriptionSection() {
                   >
                     privacy policy
                   </button>
+                  . Gateway processing fees are shown before confirmation.
                 </>
               )}
             </div>
@@ -635,17 +923,31 @@ export function SubscriptionSection() {
               <button
                 type="button"
                 className={`${styles.primaryBtn} ${isElisey ? styles.primaryBtnElisey : ""}`}
-                onClick={handleCheckoutSubmit}
+                onClick={() => void handleCheckoutSubmit()}
+                disabled={checkoutBusy}
                 tabIndex={checkoutMode !== null ? 0 : -1}
               >
                 <span className={styles.primaryBtnLabel}>
-                  {lastCheckoutMode === "gift" ? (ru ? "Подарить" : "Send gift") : (ru ? "Купить" : "Buy")}
+                  {checkoutBusy
+                    ? ru
+                      ? "Создание счёта…"
+                      : "Creating checkout…"
+                    : lastCheckoutMode === "gift"
+                      ? ru
+                        ? `Подарить за ${fmtNum(selectedPriceRub, ru)} ₽`
+                        : `Gift for ${fmtNum(selectedPriceRub, ru)} ₽`
+                      : ru
+                        ? `Оплатить ${fmtNum(selectedPriceRub, ru)} ₽`
+                        : `Pay ${fmtNum(selectedPriceRub, ru)} ₽`}
                 </span>
               </button>
               <button
                 type="button"
                 className={styles.secondaryBtn}
-                onClick={() => setCheckoutMode(null)}
+                onClick={() => {
+                  setCheckoutMode(null);
+                  setCheckoutError(null);
+                }}
                 tabIndex={checkoutMode !== null ? 0 : -1}
               >
                 {ru ? "Отмена" : "Cancel"}
@@ -673,7 +975,9 @@ export function SubscriptionSection() {
                   {perk.desc && <span className={styles.perkDesc}>{perk.desc}</span>}
                 </div>
               </div>
-              {perk.soon ? (
+              {perk.beta ? (
+                <span className={styles.betaPill}>Beta</span>
+              ) : perk.soon ? (
                 <span className={styles.soonPill}>{ru ? "Скоро" : "Soon"}</span>
               ) : perk.freeLabel ? (
                 <span className={styles.freePill}>{perk.freeLabel}</span>

@@ -531,6 +531,52 @@
   gap: 6px;
 }
 
+.mediaInputWrap :global(.sett-input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.mediaInputWrap :global(.sett-input-readonly-tag) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  line-height: 36px;
+}
+
+.mediaInputWrap :global(.sett-icon-btn),
+.mediaInputWrap .chipBtn {
+  flex-shrink: 0;
+}
+
+/* Компактная адаптация внутри выдвижного Profile Studio Drawer */
+:global([data-studio-compact="1"]) .mediaRow {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+:global([data-studio-compact="1"]) .mediaLabel {
+  width: auto;
+  flex: 1;
+}
+
+:global([data-studio-compact="1"]) .mediaInputWrap {
+  flex: 1 0 100%;
+  width: 100%;
+}
+
+:global([data-studio-compact="1"]) .layoutGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:global([data-studio-compact="1"]) .styleGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:global([data-studio-compact="1"]) .showcaseGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .sliderGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1249,5 +1295,196 @@
   opacity: 1;
   background: color-mix(in srgb, var(--sub-plus-a) 16%, var(--sett-surface));
   color: var(--text);
+}
+
+/* Favorite Artists Grid */
+.favArtistsGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:global([data-studio-compact="1"]) .favArtistsGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.favArtistCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: var(--sett-surface);
+  text-align: center;
+}
+
+.favArtistAvatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--sett-surface-hover);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+  font-size: 18px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.favArtistAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.favArtistName {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.favArtistAddTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 8px;
+  border: none;
+  border-radius: 12px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 98px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.favArtistAddTile:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.favArtistAddCircle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.favArtistLockedTile {
+  opacity: 0.78;
+  color: var(--sub-plus-b);
+  background: color-mix(in srgb, var(--sub-plus-a) 8%, var(--sett-surface));
+}
+
+.favArtistLockedTile:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--sub-plus-a) 16%, var(--sett-surface));
+  color: var(--text);
+}
+
+.pickerThumbRound {
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.artistPlatformRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.artistPlatformBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.artistPlatformBtn:hover {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.artistPlatformBtnActive {
+  background: var(--sett-active-pill);
+  color: var(--text);
+}
+
+.artistPlatformBtn:not(.artistPlatformBtnActive) img {
+  filter: grayscale(1) brightness(1.25) opacity(0.62);
+}
+
+.pickerInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pickerTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pickerSub {
+  font-size: 11.5px;
+  color: var(--text3);
+  text-transform: capitalize;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pickerEmpty {
+  padding: 20px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text3);
+}
+
+.pickerStatus {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text2);
+  flex-shrink: 0;
 }
 }

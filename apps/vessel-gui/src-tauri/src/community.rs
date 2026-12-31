@@ -1140,6 +1140,22 @@ async fn run_community_events_ws_loop(
                             vessel_core::protocol::CommunityWsServerMsg::CommunityUpdated {
                                 kind,
                             } => {
+                                if let Some(raw_ver) = kind.strip_prefix("app_update:") {
+                                    let ver = raw_ver.trim();
+                                    if !ver.is_empty()
+                                        && ver.len() <= 32
+                                        && ver.bytes().all(|b| {
+                                            b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_'
+                                        })
+                                    {
+                                        let _ = app.emit_to(
+                                            "main",
+                                            "vessel:app-update-available",
+                                            ver.to_string(),
+                                        );
+                                    }
+                                    continue;
+                                }
                                 let normalized = if kind.trim().is_empty() {
                                     "refresh".to_string()
                                 } else {

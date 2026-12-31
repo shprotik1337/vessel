@@ -335,21 +335,171 @@
 }
 
 .choicePill {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 2px;
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
+  min-height: 50px;
+  padding: 7px 8px;
   border: none;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--sett-surface);
   color: var(--text2);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.choicePillTop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.choicePillPrice {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.methodRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.methodCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 12px;
+  background: var(--sett-surface);
+  color: var(--text2);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.methodCard:hover:not(.methodCardActive) {
+  background: var(--sett-surface-hover);
+  color: var(--text);
+}
+
+.methodCardActive,
+.methodCardActive:hover {
+  background: var(--sub-pill-active-bg);
+  color: var(--sub-pill-active-text);
+}
+
+.methodTitle {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.methodSub {
+  font-size: 11.5px;
+  opacity: 0.76;
+  line-height: 1.3;
+}
+
+.checkoutError {
+  padding: 10px 13px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pendingBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--sett-surface);
+}
+
+.pendingTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.pendingDesc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text2);
+}
+
+.pendingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.pendingActionBtn {
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sett-active-pill);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.pendingActionBtn:hover {
+  background: var(--sett-surface-hover);
+}
+
+.pendingCancelBtn {
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pendingCancelBtn:hover {
+  color: var(--text);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+
+.betaPill {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .choicePill:hover:not(.choicePillActive) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { subscribeTauriEvent } from "../api/events";
 import {
   useLibrary,
@@ -9,22 +9,36 @@ import {
   useToastActions,
 } from "../store";
 import { useRoomSwitchConfirm } from "../components/useRoomSwitchConfirm";
+import { ConfirmModal } from "../components/Modal";
 import { Artwork } from "../components/Artwork";
 import { UserAvatar, formatDurationBadge, formatPlays } from "../components/UserAvatar";
 import { TierBadge } from "../components/AccountPlanBadge";
 import { ProfileLinkIcon } from "./settings/sections/profile/ProfileLinkIcon";
+import {
+  ProfileStudioDrawer,
+  type ProfileStudioDraft,
+  type ProfileStudioTab,
+} from "./settings/sections/profile/ProfileStudioDrawer";
+import { usePaywall } from "../lib/usePaywall";
 import { artistLabel, resolveArtworkUrl, safeCssUrl, trackKey } from "../lib/utils";
 import {
+  areProfileStatesEqual,
+  DEFAULT_PROFILE_STYLE,
   isValidHexColor,
+  normalizeLinkUrlInput,
   normalizeProfileStyle,
+  profileBackgroundImgStyle,
   profileBannerImgStyle,
   profileNameClassNames,
   profileStyleCssVars,
+  type ProfileLinkKind,
 } from "../lib/profileStyle";
 import * as api from "../api/commands";
 import type {
   CommunityUserProfileResponse,
+  ProfileLink,
   ProfileShowcaseItem,
+  ProfileStyle,
   ProviderKind,
 } from "../api/types";
 
@@ -104,12 +118,182 @@ export function UserProfile({ userId }: { userId: string }) {
   const { playlists, setExternalPlaylist } = useLibrary();
   const { setActiveRoom } = useRoom();
   const roomSwitch = useRoomSwitchConfirm();
+  const paywall = usePaywall();
 
   const isAuth = accountState?.kind === "authenticated";
+  const isOwnProfile = isAuth && accountState.user_id === userId;
   const [period, setPeriod] = useState<"week" | "month" | "all">("all");
   const [profile, setProfile] = useState<CommunityUserProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyFriend, setBusyFriend] = useState(false);
+
+  // Живой редактор профиля (Profile Studio Drawer)
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioTab, setStudioTab] = useState<ProfileStudioTab>("style");
+  const [studioCollapsed, setStudioCollapsed] = useState(false);
+  const [studioSaving, setStudioSaving] = useState(false);
+  const [croppingBanner, setCroppingBanner] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [savedSnap, setSavedSnap] = useState<ProfileStudioDraft | null>(null);
+  const [draft, setDraft] = useState<ProfileStudioDraft | null>(null);
+  const bannerDragRef = useRef<{
+    startX: number;
+    startY: number;
+    originPosX: number;
+    originPosY: number;
+  } | null>(null);
+
+  const openStudioFromProfile = useCallback((p: CommunityUserProfileResponse) => {
+    const snap: ProfileStudioDraft = {
+      displayName: p.user.display_name || p.user.username || "",
+      avatarUrl: p.user.avatar_url || "",
+      bannerUrl: p.banner_url || "",
+      status: p.user.status || "",
+      bio: p.bio || "",
+      style: normalizeProfileStyle(p.profile_style),
+      links: p.profile_links ?? [],
+      showcase: p.profile_showcase ?? [],
+      favoriteArtists: p.favorite_artists ?? [],
+    };
+    setSavedSnap(snap);
+    setDraft(snap);
+    setStudioCollapsed(false);
+    setCroppingBanner(false);
+    setStudioOpen(true);
+  }, []);
+
+  // Если перешли с чужого/на чужой профиль — закрываем редактор
+  useEffect(() => {
+    setStudioOpen(false);
+    setCroppingBanner(false);
+    setConfirmDiscardOpen(false);
+    setDraft(null);
+    setSavedSnap(null);
+  }, [userId]);
+
+  // Автооткрытие живого редактора при переходе по кнопке из Настроек
+  useEffect(() => {
+    if (!isOwnProfile || !profile || studioOpen) return;
+    try {
+      if (sessionStorage.getItem("vessel:open_profile_studio") === "1") {
+        sessionStorage.removeItem("vessel:open_profile_studio");
+        openStudioFromProfile(profile);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [isOwnProfile, profile, studioOpen, openStudioFromProfile]);
+
+  const isStudioDirty = useMemo(
+    () => Boolean(studioOpen && draft && savedSnap && !areProfileStatesEqual(draft, savedSnap)),
+    [studioOpen, draft, savedSnap],
+  );
+
+  const handleChangeDraft = useCallback((patch: Partial<ProfileStudioDraft>) => {
+    setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
+  const handleChangeDraftStyle = useCallback((patch: Partial<ProfileStyle>) => {
+    setDraft((prev) => (prev ? { ...prev, style: { ...prev.style, ...patch } } : prev));
+  }, []);
+
+  const handleSaveStudio = useCallback(async () => {
+    if (!draft || studioSaving) return;
+    setStudioSaving(true);
+    try {
+      const cleanedLinks: ProfileLink[] = draft.links
+        .map((lnk) => ({
+          kind: lnk.kind,
+          label: lnk.label.trim(),
+          url: normalizeLinkUrlInput(lnk.kind as ProfileLinkKind, lnk.url),
+        }))
+        .filter((lnk) => lnk.url.length > 0 && lnk.url !== "https://");
+
+      const updated = await api.authUpdateProfile({
+        display_name: draft.displayName.trim() || null,
+        avatar_url: draft.avatarUrl.trim() || null,
+        banner_url: draft.bannerUrl.trim() || null,
+        status: draft.status.trim() || null,
+        bio: draft.bio.trim() || null,
+        profile_style: normalizeProfileStyle(draft.style),
+        profile_links: cleanedLinks,
+        profile_showcase: draft.showcase,
+        favorite_artists: draft.favoriteArtists,
+      });
+
+      const nextSnap: ProfileStudioDraft = {
+        displayName: updated.display_name || updated.username || "",
+        avatarUrl: updated.avatar_url || "",
+        bannerUrl: updated.banner_url || "",
+        status: updated.status || "",
+        bio: updated.bio || "",
+        style: normalizeProfileStyle(updated.profile_style),
+        links: updated.profile_links ?? [],
+        showcase: updated.profile_showcase ?? [],
+        favoriteArtists: updated.favorite_artists ?? [],
+      };
+      setSavedSnap(nextSnap);
+      setDraft(nextSnap);
+      setCroppingBanner(false);
+      window.dispatchEvent(new CustomEvent("vessel:profile-updated"));
+      showToast(lang === "ru" ? "Профиль сохранён" : "Profile saved");
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStudioSaving(false);
+    }
+  }, [draft, studioSaving, lang, showToast]);
+
+  const handleDiscardStudio = useCallback(() => {
+    if (savedSnap) {
+      setDraft(savedSnap);
+    }
+    setCroppingBanner(false);
+  }, [savedSnap]);
+
+  const handleRequestCloseStudio = useCallback(() => {
+    if (isStudioDirty) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    setStudioOpen(false);
+    setCroppingBanner(false);
+  }, [isStudioDirty]);
+
+  const handleBannerPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!studioOpen || !croppingBanner || !draft) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    bannerDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originPosX: draft.style.banner_pos_x,
+      originPosY: draft.style.banner_pos_y,
+    };
+  };
+
+  const handleBannerPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = bannerDragRef.current;
+    if (!drag) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = ((e.clientX - drag.startX) / Math.max(rect.width, 1)) * 100;
+    const dy = ((e.clientY - drag.startY) / Math.max(rect.height, 1)) * 100;
+    const nextX = Math.min(100, Math.max(0, drag.originPosX - dx));
+    const nextY = Math.min(100, Math.max(0, drag.originPosY - dy));
+    handleChangeDraftStyle({
+      banner_pos_x: Math.round(nextX * 10) / 10,
+      banner_pos_y: Math.round(nextY * 10) / 10,
+    });
+  };
+
+  const handleBannerPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (bannerDragRef.current) {
+      bannerDragRef.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    }
+  };
 
   const loadProfile = useCallback(
     async (silent = false) => {
@@ -284,17 +468,48 @@ export function UserProfile({ userId }: { userId: string }) {
     );
   }
 
-  const u = profile.user;
+  const activeDraft = studioOpen && isOwnProfile && draft ? draft : null;
+  const u = activeDraft
+    ? {
+        ...profile.user,
+        display_name: activeDraft.displayName.trim() || profile.user.username,
+        avatar_url: activeDraft.avatarUrl.trim() || null,
+        status: activeDraft.status.trim() || null,
+      }
+    : profile.user;
   const displayName = u.display_name || u.username;
-  const pStyle = normalizeProfileStyle(profile.profile_style);
-  const pLinks = profile.profile_links ?? [];
-  const pShowcase = profile.profile_showcase ?? [];
+  const pStyle = activeDraft
+    ? paywall.canCustomProfile
+      ? normalizeProfileStyle(activeDraft.style)
+      : {
+          ...DEFAULT_PROFILE_STYLE,
+          banner_pos_x: activeDraft.style.banner_pos_x,
+          banner_pos_y: activeDraft.style.banner_pos_y,
+          banner_zoom: activeDraft.style.banner_zoom,
+        }
+    : normalizeProfileStyle(profile.profile_style);
+  const pLinks = activeDraft
+    ? activeDraft.links.slice(0, paywall.maxProfileLinks)
+    : (profile.profile_links ?? []);
+  const pShowcase = activeDraft
+    ? activeDraft.showcase.slice(0, paywall.maxShowcaseItems)
+    : (profile.profile_showcase ?? []);
+  const pFavoriteArtists = activeDraft
+    ? activeDraft.favoriteArtists.slice(0, paywall.maxFavoriteArtists)
+    : (profile.favorite_artists ?? []);
+  const effectiveBio = activeDraft ? activeDraft.bio.trim() || null : profile.bio;
   const hasAccent = isValidHexColor(pStyle.accent_color);
   const styleVars = profileStyleCssVars(pStyle);
 
-  const customBannerImg = resolveArtworkUrl(profile.banner_url);
+  const customBannerImg = resolveArtworkUrl(
+    activeDraft ? activeDraft.bannerUrl.trim() : profile.banner_url,
+  );
   const ambientFallbackImg = !customBannerImg ? resolveArtworkUrl(u.avatar_url) : undefined;
+  const hasRegDate = profile.created_at_ms > 0;
   const reg = formatRegistrationInfo(profile.created_at_ms, lang);
+  const friendsCountVisible = profile.friends_count_visible !== false;
+  const statsVisible = profile.stats_visible !== false;
+  const canSendFriendRequest = profile.can_send_friend_request !== false;
 
   const pageBgImgUrl =
     pStyle.background_mode === "custom"
@@ -350,7 +565,7 @@ export function UserProfile({ userId }: { userId: string }) {
           <span className="user-prof-friend-badge">
             {lang === "ru" ? "Заявка отправлена" : "Request sent"}
           </span>
-        ) : (
+        ) : profile.friendship_status === "none" && !canSendFriendRequest ? null : (
           <button
             type="button"
             className={
@@ -375,85 +590,181 @@ export function UserProfile({ userId }: { userId: string }) {
     </>
   );
 
-  const renderStatsSection = () => (
-    <section className="user-prof-summary-grid user-prof-anim user-prof-anim-d1">
-      <div className="user-prof-stat-tile">
-        <div className="user-prof-stat-label">
-          {lang === "ru" ? "За всё время" : "All time"}
+  const renderStatsSection = () =>
+    statsVisible ? (
+      <section className="user-prof-summary-grid user-prof-anim user-prof-anim-d1">
+        <div className="user-prof-stat-tile">
+          <div className="user-prof-stat-label">
+            {lang === "ru" ? "За всё время" : "All time"}
+          </div>
+          <div className="user-prof-stat-val">
+            {formatDurationBadge(profile.all_time_played_ms, lang)}
+          </div>
+          <div className="user-prof-stat-sub">
+            {formatPlays(profile.all_time_plays, lang)}
+            {profile.all_time_rank ? ` · #${profile.all_time_rank}` : ""}
+          </div>
         </div>
-        <div className="user-prof-stat-val">
-          {formatDurationBadge(profile.all_time_played_ms, lang)}
-        </div>
-        <div className="user-prof-stat-sub">
-          {formatPlays(profile.all_time_plays, lang)}
-          {profile.all_time_rank ? ` · #${profile.all_time_rank}` : ""}
-        </div>
-      </div>
 
-      <div className="user-prof-stat-tile">
-        <div className="user-prof-stat-label">
-          {lang === "ru" ? "За месяц" : "Last 30 days"}
+        <div className="user-prof-stat-tile">
+          <div className="user-prof-stat-label">
+            {lang === "ru" ? "За месяц" : "Last 30 days"}
+          </div>
+          <div className="user-prof-stat-val">
+            {formatDurationBadge(profile.monthly_played_ms, lang)}
+          </div>
+          <div className="user-prof-stat-sub">
+            {formatPlays(profile.monthly_plays, lang)}
+            {profile.monthly_rank ? ` · #${profile.monthly_rank}` : ""}
+          </div>
         </div>
-        <div className="user-prof-stat-val">
-          {formatDurationBadge(profile.monthly_played_ms, lang)}
-        </div>
-        <div className="user-prof-stat-sub">
-          {formatPlays(profile.monthly_plays, lang)}
-          {profile.monthly_rank ? ` · #${profile.monthly_rank}` : ""}
-        </div>
-      </div>
 
-      <div className="user-prof-stat-tile">
-        <div className="user-prof-stat-label">
-          {lang === "ru" ? "За выбранный период" : "Selected period"}
+        <div className="user-prof-stat-tile">
+          <div className="user-prof-stat-label">
+            {lang === "ru" ? "За выбранный период" : "Selected period"}
+          </div>
+          <div className="user-prof-stat-val">
+            {formatDurationBadge(profile.stats.total_listened_ms, lang)}
+          </div>
+          <div className="user-prof-stat-sub">
+            {profile.stats.top_tracks.length}{" "}
+            {lang === "ru" ? "топ-треков" : "top tracks"}
+          </div>
         </div>
-        <div className="user-prof-stat-val">
-          {formatDurationBadge(profile.stats.total_listened_ms, lang)}
-        </div>
-        <div className="user-prof-stat-sub">
-          {profile.stats.top_tracks.length}{" "}
-          {lang === "ru" ? "топ-треков" : "top tracks"}
-        </div>
-      </div>
-    </section>
-  );
+      </section>
+    ) : null;
 
-  const renderShowcaseSection = () =>
+  const renderFavoriteArtistsSection = (bentoOverride?: boolean) => {
+    if (pFavoriteArtists.length === 0) return null;
+    const isBento = bentoOverride ?? pStyle.layout === "sidebar";
+    const count = pFavoriteArtists.length;
+    const grid = (
+      <div
+        className={`user-prof-fav-artists-row${isBento ? " is-bento" : ""}`}
+        data-count={count}
+      >
+        {pFavoriteArtists.map((item, idx) => {
+          const art = resolveArtworkUrl(item.artwork_url);
+          const isLead = isBento && count >= 3 && idx === 0;
+          return (
+            <button
+              key={`fav-art-${item.provider || ""}-${item.id}-${idx}`}
+              type="button"
+              className={`user-prof-fav-artist-card${isLead ? " is-lead" : ""}`}
+              onClick={() => void handleShowcaseClick(item)}
+            >
+              {art ? (
+                <img src={art} alt="" className="user-prof-fav-artist-img" />
+              ) : (
+                <div className="user-prof-fav-artist-fallback" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor" width="44%" height="44%">
+                    <circle cx="12" cy="8.2" r="4.2" />
+                    <path d="M4.5 20.5c0-4.1 3.4-6.8 7.5-6.8s7.5 2.7 7.5 6.8" />
+                  </svg>
+                </div>
+              )}
+              <div className="user-prof-fav-artist-scrim" aria-hidden="true" />
+              <span className="user-prof-fav-artist-name">{item.title}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+
+    return (
+      <section className="user-prof-section user-prof-anim user-prof-anim-d2">
+        <h2 className="user-prof-sec-title">
+          {lang === "ru" ? "Любимые артисты" : "Favorite artists"}
+        </h2>
+        <div
+          className={`user-prof-fav-artists-shell${isBento ? " is-bento" : ""}`}
+          data-count={count}
+        >
+          {grid}
+        </div>
+      </section>
+    );
+  };
+
+  const renderShowcaseSection = (bentoMode = false) =>
     pShowcase.length > 0 ? (
       <section className="user-prof-section user-prof-anim user-prof-anim-d2">
         <h2 className="user-prof-sec-title">
           {lang === "ru" ? "Витрина" : "Showcase"}
         </h2>
-        <div className="user-prof-showcase-grid">
-          {pShowcase.map((item, idx) => {
-            const art = resolveArtworkUrl(item.artwork_url);
-            return (
-              <button
-                key={`${item.kind}-${item.id}-${idx}`}
-                type="button"
-                className="user-prof-showcase-card"
-                onClick={() => void handleShowcaseClick(item)}
-              >
-                {art && <img src={art} alt="" className="user-prof-showcase-art" />}
-                <div className="user-prof-showcase-scrim" />
-                <span className="user-prof-showcase-kind">
-                  {showcaseKindLabel(item.kind)}
-                </span>
-                <div className="user-prof-showcase-meta">
-                  <div className="user-prof-showcase-title">{item.title}</div>
-                  {item.subtitle && (
-                    <div className="user-prof-showcase-sub">{item.subtitle}</div>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        {bentoMode ? (
+          <div className="user-prof-showcase-bento-shell" data-count={pShowcase.length}>
+            <div
+              className={`user-prof-showcase-bento-grid${pShowcase.length <= 5 ? " is-bento" : ""}`}
+              data-count={pShowcase.length}
+            >
+              {pShowcase.map((item, idx) => {
+                const art = resolveArtworkUrl(item.artwork_url);
+                const isLead = pShowcase.length >= 3 && pShowcase.length <= 5 && idx === 0;
+                return (
+                  <button
+                    key={`${item.kind}-${item.id}-${idx}`}
+                    type="button"
+                    className={`user-prof-showcase-bento-card${isLead ? " is-lead" : ""}`}
+                    onClick={() => void handleShowcaseClick(item)}
+                  >
+                    {art ? (
+                      <img src={art} alt="" className="user-prof-showcase-art" />
+                    ) : (
+                      <div className="user-prof-fav-artist-fallback" aria-hidden="true">
+                        <span>{(item.title[0] || "♪").toUpperCase()}</span>
+                      </div>
+                    )}
+                    <div className="user-prof-fav-artist-scrim" aria-hidden="true" />
+                    {item.kind === "playlist" && (
+                      <span className="user-prof-showcase-kind">
+                        {showcaseKindLabel(item.kind)}
+                      </span>
+                    )}
+                    <div className="user-prof-showcase-bento-meta">
+                      <div className="user-prof-showcase-bento-title">{item.title}</div>
+                      {item.subtitle && (
+                        <div className="user-prof-showcase-bento-sub">{item.subtitle}</div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="user-prof-showcase-grid">
+            {pShowcase.map((item, idx) => {
+              const art = resolveArtworkUrl(item.artwork_url);
+              return (
+                <button
+                  key={`${item.kind}-${item.id}-${idx}`}
+                  type="button"
+                  className="user-prof-showcase-card"
+                  onClick={() => void handleShowcaseClick(item)}
+                >
+                  {art && <img src={art} alt="" className="user-prof-showcase-art" />}
+                  <div className="user-prof-showcase-scrim" />
+                  <span className="user-prof-showcase-kind">
+                    {showcaseKindLabel(item.kind)}
+                  </span>
+                  <div className="user-prof-showcase-meta">
+                    <div className="user-prof-showcase-title">{item.title}</div>
+                    {item.subtitle && (
+                      <div className="user-prof-showcase-sub">{item.subtitle}</div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
     ) : null;
 
-  const renderTopsAndRecent = (withPanels = false) => (
-    <>
+  const renderTopsAndRecent = (withPanels = false) =>
+    statsVisible ? (
+      <>
       <div className="user-prof-period-row user-prof-anim user-prof-anim-d2">
         <button
           type="button"
@@ -605,7 +916,7 @@ export function UserProfile({ userId }: { userId: string }) {
         </section>
       )}
     </>
-  );
+    ) : null;
 
   const heroClasses = [
     "user-prof-hero",
@@ -617,7 +928,10 @@ export function UserProfile({ userId }: { userId: string }) {
     .join(" ");
 
   return (
-    <div className="view user-prof-page" style={styleVars}>
+    <div
+      className={`view user-prof-page${studioOpen && !studioCollapsed ? " is-studio-open" : ""}`}
+      style={styleVars}
+    >
       {/* Бесшовный полнооконный фон профиля (полностью изолирован от обоев и прозрачности клиента зрителя) */}
       <div className="user-prof-fs-backdrop" aria-hidden="true">
         {pStyle.background_mode === "color" && <div className="user-prof-fs-color" />}
@@ -625,7 +939,10 @@ export function UserProfile({ userId }: { userId: string }) {
           <>
             <div
               className="user-prof-fs-img"
-              style={{ backgroundImage: safeCssUrl(pageBgImgUrl) }}
+              style={{
+                backgroundImage: safeCssUrl(pageBgImgUrl),
+                ...profileBackgroundImgStyle(pStyle),
+              }}
             />
             <div className="user-prof-fs-dim" />
             <div className="user-prof-fs-bottom-fade" />
@@ -640,6 +957,34 @@ export function UserProfile({ userId }: { userId: string }) {
         <button type="button" className="btn-back-pill" onClick={goBack}>
           {lang === "ru" ? "← Назад" : "← Back"}
         </button>
+
+        {isOwnProfile && (
+          <button
+            type="button"
+            className={`user-prof-edit-btn${studioOpen ? " active" : ""}`}
+            onClick={() => {
+              if (studioOpen) {
+                handleRequestCloseStudio();
+              } else {
+                openStudioFromProfile(profile);
+              }
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+            </svg>
+            <span>
+              {studioOpen
+                ? lang === "ru"
+                  ? "Закрыть редактор"
+                  : "Close editor"
+                : lang === "ru"
+                  ? "Оформить профиль"
+                  : "Customize profile"}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* 1) Раскладка «Боковая панель» — полноценный 2-колоночный профиль */}
@@ -647,17 +992,29 @@ export function UserProfile({ userId }: { userId: string }) {
         <div className="user-prof-sidebar-grid">
           <aside className="user-prof-sidebar-rail user-prof-anim">
             <div className="user-prof-sidebar-card">
-              <div className="user-prof-sidebar-banner">
+              <div
+                className={`user-prof-sidebar-banner${studioOpen && croppingBanner && customBannerImg ? " user-prof-banner-cropping" : ""}`}
+                onPointerDown={handleBannerPointerDown}
+                onPointerMove={handleBannerPointerMove}
+                onPointerUp={handleBannerPointerUp}
+                onPointerCancel={handleBannerPointerUp}
+              >
                 {customBannerImg && (
                   <img
                     key={customBannerImg}
                     src={customBannerImg}
                     alt=""
+                    draggable={false}
                     style={profileBannerImgStyle(pStyle)}
                   />
                 )}
                 <div className="user-prof-banner-dim" />
                 <div className="user-prof-banner-fade" />
+                {studioOpen && croppingBanner && customBannerImg && (
+                  <span className="user-prof-crop-badge">
+                    {lang === "ru" ? "Тяните кадр мышкой" : "Drag to adjust"}
+                  </span>
+                )}
               </div>
 
               <div className="user-prof-sidebar-body">
@@ -678,9 +1035,9 @@ export function UserProfile({ userId }: { userId: string }) {
 
                 <div className="user-prof-sidebar-actions">{renderActionButtons()}</div>
 
-                {profile.bio && (
+                {effectiveBio && (
                   <p className="user-prof-bio" style={{ textAlign: "center" }}>
-                    {profile.bio}
+                    {effectiveBio}
                   </p>
                 )}
 
@@ -691,7 +1048,6 @@ export function UserProfile({ userId }: { userId: string }) {
                     style={{ alignSelf: "center", maxWidth: "100%" }}
                     onClick={() => void playTracks([u.current_track!], 0)}
                   >
-                    <span className="room-sync-dot live" />
                     <span
                       style={{
                         overflow: "hidden",
@@ -707,20 +1063,28 @@ export function UserProfile({ userId }: { userId: string }) {
               </div>
             </div>
 
-            <div className="user-prof-sidebar-meta-card">
-              <div>{reg.tenureStr}</div>
-              <div>
-                {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
+            {(hasRegDate || friendsCountVisible) && (
+              <div className="user-prof-sidebar-meta-card">
+                {hasRegDate && (
+                  <>
+                    <div>{reg.tenureStr}</div>
+                    <div>
+                      {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
+                    </div>
+                  </>
+                )}
+                {friendsCountVisible && (
+                  <div>
+                    {profile.friends_count}{" "}
+                    {lang === "ru"
+                      ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
+                      : profile.friends_count === 1
+                        ? "friend"
+                        : "friends"}
+                  </div>
+                )}
               </div>
-              <div>
-                {profile.friends_count}{" "}
-                {lang === "ru"
-                  ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
-                  : profile.friends_count === 1
-                    ? "friend"
-                    : "friends"}
-              </div>
-            </div>
+            )}
 
             {pLinks.length > 0 && (
               <div className="user-prof-sidebar-links">
@@ -757,7 +1121,21 @@ export function UserProfile({ userId }: { userId: string }) {
 
           <div className="user-prof-sidebar-main">
             {renderStatsSection()}
-            {renderShowcaseSection()}
+            {pFavoriteArtists.length > 0 && pShowcase.length > 0 ? (
+              <div
+                className="user-prof-sidebar-media-row"
+                data-artist-count={pFavoriteArtists.length}
+                data-showcase-many={pShowcase.length > 5 ? "1" : "0"}
+              >
+                {renderShowcaseSection(true)}
+                {renderFavoriteArtistsSection(true)}
+              </div>
+            ) : (
+              <>
+                {renderFavoriteArtistsSection(false)}
+                {renderShowcaseSection(false)}
+              </>
+            )}
             {renderTopsAndRecent(true)}
           </div>
         </div>
@@ -766,15 +1144,27 @@ export function UserProfile({ userId }: { userId: string }) {
         <>
           <section className={heroClasses}>
             {customBannerImg ? (
-              <div className="user-prof-banner-media">
+              <div
+                className={`user-prof-banner-media${studioOpen && croppingBanner ? " user-prof-banner-cropping" : ""}`}
+                onPointerDown={handleBannerPointerDown}
+                onPointerMove={handleBannerPointerMove}
+                onPointerUp={handleBannerPointerUp}
+                onPointerCancel={handleBannerPointerUp}
+              >
                 <img
                   key={customBannerImg}
                   src={customBannerImg}
                   alt=""
+                  draggable={false}
                   style={profileBannerImgStyle(pStyle)}
                 />
                 <div className="user-prof-banner-dim" />
                 <div className="user-prof-banner-fade" />
+                {studioOpen && croppingBanner && (
+                  <span className="user-prof-crop-badge">
+                    {lang === "ru" ? "Тяните, чтобы выровнять кадр" : "Drag to adjust framing"}
+                  </span>
+                )}
               </div>
             ) : (
               <>
@@ -805,7 +1195,7 @@ export function UserProfile({ userId }: { userId: string }) {
                   {u.status && <span className="user-prof-status-pill">{u.status}</span>}
                 </div>
 
-                {profile.bio && <p className="user-prof-bio">{profile.bio}</p>}
+                {effectiveBio && <p className="user-prof-bio">{effectiveBio}</p>}
 
                 {pLinks.length > 0 && (
                   <div className="user-prof-links-row">
@@ -828,22 +1218,30 @@ export function UserProfile({ userId }: { userId: string }) {
                   </div>
                 )}
 
-                <div className="user-prof-meta-line">
-                  <span>{reg.tenureStr}</span>
-                  <span>·</span>
-                  <span>
-                    {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {profile.friends_count}{" "}
-                    {lang === "ru"
-                      ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
-                      : profile.friends_count === 1
-                        ? "friend"
-                        : "friends"}
-                  </span>
-                </div>
+                {(hasRegDate || friendsCountVisible) && (
+                  <div className="user-prof-meta-line">
+                    {hasRegDate && (
+                      <>
+                        <span>{reg.tenureStr}</span>
+                        <span>·</span>
+                        <span>
+                          {lang === "ru" ? "Регистрация:" : "Joined:"} {reg.dateStr}
+                        </span>
+                      </>
+                    )}
+                    {hasRegDate && friendsCountVisible && <span>·</span>}
+                    {friendsCountVisible && (
+                      <span>
+                        {profile.friends_count}{" "}
+                        {lang === "ru"
+                          ? pluralRu(profile.friends_count, "друг", "друга", "друзей")
+                          : profile.friends_count === 1
+                            ? "friend"
+                            : "friends"}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {u.current_track && (
                   <button
@@ -851,7 +1249,6 @@ export function UserProfile({ userId }: { userId: string }) {
                     className="user-prof-now-listening"
                     onClick={() => void playTracks([u.current_track!], 0)}
                   >
-                    <span className="room-sync-dot live" />
                     <span>
                       {lang === "ru" ? "Сейчас слушает:" : "Listening to:"} {u.current_track.title}
                       {u.current_track.artists?.length ? ` — ${u.current_track.artists[0]}` : ""}
@@ -867,6 +1264,7 @@ export function UserProfile({ userId }: { userId: string }) {
           {/* В раскладке «По центру» Витрина идёт сразу под шапкой для максимального акцента */}
           {pStyle.layout === "centered" ? (
             <>
+              {renderFavoriteArtistsSection()}
               {renderShowcaseSection()}
               {renderStatsSection()}
               {renderTopsAndRecent(false)}
@@ -874,6 +1272,7 @@ export function UserProfile({ userId }: { userId: string }) {
           ) : (
             <>
               {renderStatsSection()}
+              {renderFavoriteArtistsSection()}
               {renderShowcaseSection()}
               {renderTopsAndRecent(pStyle.layout === "immersive")}
             </>
@@ -882,6 +1281,63 @@ export function UserProfile({ userId }: { userId: string }) {
       )}
 
       {roomSwitch.modal}
+
+      {studioOpen && isOwnProfile && draft && (
+        <ProfileStudioDrawer
+          lang={lang}
+          username={profile.user.username}
+          draft={draft}
+          isDirty={isStudioDirty}
+          saving={studioSaving}
+          activeTab={studioTab}
+          collapsed={studioCollapsed}
+          croppingBanner={croppingBanner}
+          canCustomProfile={paywall.canCustomProfile}
+          canAnimatedAvatar={paywall.canAnimatedAvatar}
+          canAnimatedBanner={paywall.canAnimatedBanner}
+          maxProfileLinks={paywall.maxProfileLinks}
+          maxShowcaseItems={paywall.maxShowcaseItems}
+          maxFavoriteArtists={paywall.maxFavoriteArtists}
+          onLockedClick={paywall.openPaywall}
+          onChangeTab={setStudioTab}
+          onToggleCollapsed={() => setStudioCollapsed((c) => !c)}
+          onToggleCropBanner={(active) => {
+            setCroppingBanner(active);
+            if (active) {
+              setStudioTab("media");
+              document.querySelector<HTMLElement>(".content")?.scrollTo({
+                top: 0,
+                behavior: "smooth",
+              });
+            }
+          }}
+          onChangeDraft={handleChangeDraft}
+          onChangeStyle={handleChangeDraftStyle}
+          onSave={() => void handleSaveStudio()}
+          onDiscard={handleDiscardStudio}
+          onRequestClose={handleRequestCloseStudio}
+          showToast={showToast}
+        />
+      )}
+
+      {confirmDiscardOpen && (
+        <ConfirmModal
+          lang={lang}
+          title={lang === "ru" ? "Закрыть без сохранения?" : "Discard unsaved changes?"}
+          text={
+            lang === "ru"
+              ? "У вас есть несохранённые изменения профиля. Если закрыть редактор, они будут сброшены."
+              : "You have unsaved profile changes. Closing the editor will discard them."
+          }
+          confirmText={lang === "ru" ? "Закрыть" : "Discard"}
+          onConfirm={() => {
+            setConfirmDiscardOpen(false);
+            setStudioOpen(false);
+            setCroppingBanner(false);
+          }}
+          onClose={() => setConfirmDiscardOpen(false)}
+        />
+      )}
     </div>
   );
 }

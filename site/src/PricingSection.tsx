@@ -168,8 +168,8 @@ export function PricingSection({ lang, onSelectPlan }: PricingSectionProps) {
       <div className="pricing-foot">
         <p>
           {ru
-            ? "Оплата через СБП (QR / банк) и криптовалюту. Итоговая сумма к оплате указана точно — без скрытых комиссий сверху."
-            : "Payments via SBP (QR / bank app) and crypto. Final prices shown with no extra checkout fee."}
+            ? "Оплата через СБП (QR / банк) и криптовалюту. Комиссия платёжного шлюза отображается на странице оплаты до подтверждения."
+            : "Payments via SBP (QR / bank app) and crypto. Any gateway fee is shown on the payment page before confirmation."}
         </p>
         <div className="pricing-links">
           <a href="#terms">{ru ? "Пользовательское соглашение" : "Terms of Service"}</a>

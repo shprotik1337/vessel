@@ -239,6 +239,14 @@ impl AccountEntitlements {
         }
     }
 
+    pub fn effective_max_favorite_artists(&self) -> usize {
+        if self.features.paywall_enforced {
+            if self.is_paid { 5 } else { 2 }
+        } else {
+            5
+        }
+    }
+
     pub fn has_cosmetic_flag(&self, key: &str) -> bool {
         match key {
             "badge_glow" => self.features.cosmetics.badge_glow,
@@ -308,5 +316,48 @@ pub struct AuditLogEntry {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AdminAuditLogResponse {
     pub entries: Vec<AuditLogEntry>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct BillingStatusResponse {
+    pub platega_enabled: bool,
+    pub methods: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct BillingCheckoutRequest {
+    pub plan_code: String,
+    pub period: String,
+    pub payment_method: String,
+    pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub gift_username: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct BillingCheckoutResponse {
+    pub order_id: String,
+    pub payment_url: String,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub amount_rub: i64,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
+pub struct BillingOrderStatusResponse {
+    pub order_id: String,
+    pub status: String,
+    pub plan_code: String,
+    pub period_code: String,
+    #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
+    pub amount_rub: i64,
+    pub is_gift: bool,
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable, type = "number | null"))]
+    pub confirmed_at_ms: Option<i64>,
 }
 

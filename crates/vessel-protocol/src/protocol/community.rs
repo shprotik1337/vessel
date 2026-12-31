@@ -85,6 +85,10 @@ pub struct ListenersLeaderboard {
     pub my_monthly: Option<ListenerEntry>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "ts-bindings", derive(ts_rs::TS))]
 pub struct CommunityUserProfileResponse {
@@ -106,10 +110,19 @@ pub struct CommunityUserProfileResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub profile_showcase: Option<Vec<ProfileShowcaseItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
+    pub favorite_artists: Option<Vec<ProfileShowcaseItem>>,
     /// "self" | "friends" | "incoming" | "outgoing" | "none"
     pub friendship_status: String,
     #[cfg_attr(feature = "ts-bindings", ts(type = "number"))]
     pub friends_count: u64,
+    #[serde(default = "default_true")]
+    pub friends_count_visible: bool,
+    #[serde(default = "default_true")]
+    pub stats_visible: bool,
+    #[serde(default = "default_true")]
+    pub can_send_friend_request: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-bindings", ts(optional = nullable))]
     pub all_time_rank: Option<usize>,

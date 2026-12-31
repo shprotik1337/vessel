@@ -43,5 +43,6 @@
   --z-toast: 70000;
   --z-ctx-menu: 99999;
   --z-tooltip: 100000;
+  --z-mandatory-update: 110000;
 }
 }

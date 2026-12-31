@@ -26,9 +26,10 @@ interface Props {
   showcase?: ProfileShowcaseItem[];
   croppingBanner: boolean;
   saving?: boolean;
-  onToggleCropBanner: (active: boolean) => void;
+  onToggleCropBanner?: (active: boolean) => void;
   onChangeBannerFrame: (patch: { banner_pos_x?: number; banner_pos_y?: number; banner_zoom?: number }) => void;
   onSaveBannerFrame: () => void;
+  onOpenProfile?: () => void;
 }
 
 export function ProfilePreviewCard({
@@ -45,9 +46,9 @@ export function ProfilePreviewCard({
   showcase = [],
   croppingBanner,
   saving = false,
-  onToggleCropBanner,
   onChangeBannerFrame,
   onSaveBannerFrame,
+  onOpenProfile,
 }: Props) {
   const [bannerErr, setBannerErr] = useState(false);
   const [avatarErr, setAvatarErr] = useState(false);
@@ -138,12 +139,21 @@ export function ProfilePreviewCard({
       <div className={css.previewBannerDim} />
       <div className={css.previewBannerFade} />
 
-      {safeBanner && !bannerErr && (
+      {((safeBanner && !bannerErr && croppingBanner) || (onOpenProfile && !croppingBanner)) && (
         <div
           className={`${css.previewCropToolbar}${compactToolbar ? ` ${css.previewCropToolbarCompact}` : ""}`}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {croppingBanner && (
+          {onOpenProfile && !croppingBanner && (
+            <button
+              type="button"
+              className={css.previewCropBtn}
+              onClick={onOpenProfile}
+            >
+              {lang === "ru" ? "Перейти в профиль" : "View profile"}
+            </button>
+          )}
+          {safeBanner && !bannerErr && croppingBanner && (
             <>
               <input
                 type="range"
@@ -171,36 +181,20 @@ export function ProfilePreviewCard({
               >
                 {lang === "ru" ? "Сброс" : "Reset"}
               </button>
+              <button
+                type="button"
+                className={`${css.previewCropBtn} ${css.previewCropBtnActive}`}
+                disabled={saving}
+                onClick={onSaveBannerFrame}
+              >
+                {saving
+                  ? "…"
+                  : lang === "ru"
+                    ? "Сохранить"
+                    : "Save"}
+              </button>
             </>
           )}
-          <button
-            type="button"
-            className={`${css.previewCropBtn}${croppingBanner ? ` ${css.previewCropBtnActive}` : ""}`}
-            disabled={saving}
-            onClick={() => {
-              if (croppingBanner) {
-                onSaveBannerFrame();
-              } else {
-                onToggleCropBanner(true);
-              }
-            }}
-          >
-            {croppingBanner
-              ? saving
-                ? lang === "ru"
-                  ? "…"
-                  : "…"
-                : lang === "ru"
-                  ? "Сохранить"
-                  : "Save"
-              : compactToolbar
-                ? lang === "ru"
-                  ? "Кадр"
-                  : "Crop"
-                : lang === "ru"
-                  ? "Настроить кадр"
-                  : "Adjust frame"}
-          </button>
         </div>
       )}
 

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Версия релиза (например 2.0.1)
+        description: Версия релиза (например 2.0.2)
         required: true
-        default: 2.0.1
+        default: 2.0.2
         type: string
       release_notes:
         description: Дополнительное описание изменений релиза (опционально)

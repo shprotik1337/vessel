@@ -101,12 +101,62 @@ impl ServerClient {
         self.get_user_json("/account/plans", Some(token), &[]).await
     }
 
+    pub async fn billing_status(&self) -> Result<crate::protocol::BillingStatusResponse> {
+        self.ensure_secure_transport()?;
+        self.get_json("/billing/status", &[]).await
+    }
+
+    pub async fn billing_checkout(
+        &self,
+        token: &str,
+        req: &crate::protocol::BillingCheckoutRequest,
+    ) -> Result<crate::protocol::BillingCheckoutResponse> {
+        self.ensure_secure_transport()?;
+        self.post_user_json_mutating("/billing/checkout", Some(token), req)
+            .await
+    }
+
+    pub async fn billing_order_status(
+        &self,
+        token: &str,
+        order_id: &str,
+    ) -> Result<crate::protocol::BillingOrderStatusResponse> {
+        self.ensure_secure_transport()?;
+        let clean = order_id.trim();
+        if clean.is_empty()
+            || clean.len() > 128
+            || !clean
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            anyhow::bail!("некорректный идентификатор заказа");
+        }
+        let path = format!("/billing/orders/{}", urlencoding(clean));
+        self.get_user_json(&path, Some(token), &[]).await
+    }
+
     pub async fn user_update_profile(
         &self,
         token: &str,
         req: &UpdateProfileRequest,
     ) -> Result<UserInfo> {
         self.post_user_json_mutating("/user/profile", Some(token), req)
+            .await
+    }
+
+    pub async fn user_get_privacy(
+        &self,
+        token: &str,
+    ) -> Result<crate::protocol::ProfilePrivacySettings> {
+        self.get_user_json("/user/privacy", Some(token), &[]).await
+    }
+
+    pub async fn user_update_privacy(
+        &self,
+        token: &str,
+        req: &crate::protocol::ProfilePrivacySettings,
+    ) -> Result<crate::protocol::ProfilePrivacySettings> {
+        self.post_user_json_mutating("/user/privacy", Some(token), req)
             .await
     }
 
