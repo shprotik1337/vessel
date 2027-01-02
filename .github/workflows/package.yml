@@ -35,6 +35,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Проверка секрета приватных тем (VESSEL_PREMIUM_TOKEN)
+        shell: pwsh
+        env:
+          VESSEL_PREMIUM_TOKEN: ${{ secrets.VESSEL_PREMIUM_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VESSEL_PREMIUM_TOKEN)) {
+            throw "FATAL: Не задан секрет VESSEL_PREMIUM_TOKEN для доступа к shprotik1337/vessel-premium (fail-closed)"
+          }
+
+      - name: Подключение приватных премиум-тем (vessel-premium)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: shprotik1337/vessel-premium
+          ref: main
+          path: apps/vessel-gui/src/themes/premium
+          token: ${{ secrets.VESSEL_PREMIUM_TOKEN }}
+          persist-credentials: false
+
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       # Hermetic release build: намеренно без Swatinem/rust-cache (исключает cache poisoning подписанных релизов)
@@ -102,7 +120,12 @@ jobs:
 
       - name: Полная проверка перед релизом (секреты, spec/, фронт, cargo tree, тесты)
         shell: pwsh
+        env:
+          VESSEL_REQUIRE_PREMIUM_THEMES: '1'
         run: |
+          if (-not (Test-Path "apps/vessel-gui/src/themes/premium/index.ts")) {
+            throw "FATAL: apps/vessel-gui/src/themes/premium/index.ts отсутствует перед сборкой релиза"
+          }
           if (Test-Path "apps/vessel-server/Cargo.toml") {
             powershell -ExecutionPolicy Bypass -File tools/check.ps1
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -119,6 +142,7 @@ jobs:
           VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
           VESSEL_OFFICIAL_SERVER_URL_EU: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_EU }}
+          VESSEL_REQUIRE_PREMIUM_THEMES: '1'
         run: npm run tauri build -- -- --locked
 
       - name: Проверка бинарных артефактов Windows
@@ -150,6 +174,24 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
+
+      - name: Проверка секрета приватных тем (VESSEL_PREMIUM_TOKEN)
+        env:
+          VESSEL_PREMIUM_TOKEN: ${{ secrets.VESSEL_PREMIUM_TOKEN }}
+        run: |
+          if [ -z "${VESSEL_PREMIUM_TOKEN:-}" ]; then
+            echo "FATAL: Не задан секрет VESSEL_PREMIUM_TOKEN для доступа к shprotik1337/vessel-premium (fail-closed)" >&2
+            exit 1
+          fi
+
+      - name: Подключение приватных премиум-тем (vessel-premium)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: shprotik1337/vessel-premium
+          ref: main
+          path: apps/vessel-gui/src/themes/premium
+          token: ${{ secrets.VESSEL_PREMIUM_TOKEN }}
           persist-credentials: false
 
       - name: Системные зависимости Linux (GTK / WebKit / RPM / AppImage)
@@ -221,7 +263,10 @@ jobs:
 
       - name: Зависимости и тесты фронтенда
         working-directory: apps/vessel-gui
+        env:
+          VESSEL_REQUIRE_PREMIUM_THEMES: '1'
         run: |
+          test -f src/themes/premium/index.ts
           npm ci
           npm run build
           npm test
@@ -238,6 +283,7 @@ jobs:
           VESSEL_OFFICIAL_SERVER_URL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL }}
           VESSEL_OFFICIAL_SERVER_URL_PL: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_PL }}
           VESSEL_OFFICIAL_SERVER_URL_EU: ${{ secrets.VESSEL_OFFICIAL_SERVER_URL_EU }}
+          VESSEL_REQUIRE_PREMIUM_THEMES: '1'
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: npm run tauri build -- --config src-tauri/tauri.linux.conf.json --bundles deb,rpm,appimage -- --locked
 

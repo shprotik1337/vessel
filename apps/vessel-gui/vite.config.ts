@@ -5,7 +5,14 @@ import react from "@vitejs/plugin-react";
 
 const host = process.env.TAURI_DEV_HOST;
 const premiumThemesEntry = path.resolve(import.meta.dirname, "src/themes/premium/index.ts");
-const premiumThemesAlias = fs.existsSync(premiumThemesEntry)
+const requirePremiumThemes = process.env.VESSEL_REQUIRE_PREMIUM_THEMES === "1";
+const hasPremiumThemes = fs.existsSync(premiumThemesEntry);
+if (requirePremiumThemes && !hasPremiumThemes) {
+  throw new Error(
+    "FATAL: VESSEL_REQUIRE_PREMIUM_THEMES=1 is set, but src/themes/premium/index.ts is missing. Refusing to fall back to OSS stub."
+  );
+}
+const premiumThemesAlias = hasPremiumThemes
   ? premiumThemesEntry
   : path.resolve(import.meta.dirname, "src/themes/premium.oss.ts");
 
